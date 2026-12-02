@@ -560,6 +560,11 @@ struct DesignCdc::Elab {
 			CombNode n = work.back();
 			work.pop_back();
 			for (auto &arc : cg.out(n)) {
+				// The asynchronous reset of a register is not data it
+				// captures: what clocks the reset does not come out of the
+				// register with its value.  (`rstsync` checks resets.)
+				if (arc.async)
+					continue;
 				uint32_t merged = set_union(l.set[arc.to], l.set[n]);
 				if (merged != l.set[arc.to]) {
 					l.set[arc.to] = merged;
