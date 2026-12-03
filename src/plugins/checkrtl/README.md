@@ -512,6 +512,13 @@ captures a signal launched under a reset that does not reset the register
 itself, unless the capture is a legal synchronizer (the same two kinds as for
 `cdc`).
 
+**Registers with no reset.** A register with no asynchronous reset is in no
+reset domain: it is data (the storage of a FIFO, a pipeline stage), and what
+it holds after a reset is as good as what it captured. It is not reported as
+the end of a crossing (`-all` shows it); instead it passes the reset domains
+of what it captures on to whatever reads it, so `rst_a` flop → unreset flop →
+`rst_b` flop is reported at the `rst_b` flop.
+
 What is *not* a crossing:
 
 - the capturing flop is reset by every reset of the launching flop

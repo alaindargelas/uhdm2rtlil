@@ -8,7 +8,7 @@ Resets: 2 asynchronous, 0 synchronous
   {rst_ni, test_en_i, scan_rst_ni} 933 flip-flop bits (asynchronous, active low)
   (no reset)                   1472 flip-flop bits
 
-Violations: 67
+Violations: 38
 
   dead: an instance or a case item that can have no effect
     1. ibex_lockstep.shadow_rf_rdata_b_intg [6:0]  [instance]  ibex_lockstep.sv:419.56-419.78
@@ -65,140 +65,6 @@ Violations: 67
         this instance end a path from the same start: illegal_c_insn_id_o (54), instr_expanded_id_o
         (54), instr_fetch_err_o (54), instr_fetch_err_plus2_o (54), +7 more (in instance
         u_shadow_core.if_stage_i)
-
-  rdc: a signal that crosses to another reset domain without a synchronizer
-    1. ibex_compressed_decoder#(RV32ZC=3,ResetAll=0,ADDR_W=32,BUS_SIZE=32,+53 more).cm_rlist_q [4:0]  [logic]  ibex_compressed_decoder.sv:193.27-193.37
-        register with no asynchronous reset captures
-        u_shadow_core.id_stage_i.controller_i.load_err_q, which {rst_ni, test_en_i, scan_rst_ni}
-        resets, with no synchronizer: it is used as a condition (in instance
-        u_shadow_core.if_stage_i.compressed_decoder_i)
-    2. ibex_compressed_decoder#(RV32ZC=3,ResetAll=0,ADDR_W=32,BUS_SIZE=32,+53 more).cm_sp_offset_q [4:0]  [logic]  ibex_compressed_decoder.sv:194.31-194.45
-        register with no asynchronous reset captures
-        u_shadow_core.id_stage_i.controller_i.load_err_q, which {rst_ni, test_en_i, scan_rst_ni}
-        resets, with no synchronizer: it is used as a condition (in instance
-        u_shadow_core.if_stage_i.compressed_decoder_i)
-    3. ibex_fetch_fifo#(NUM_REQS=2,ResetAll=0).err_q [2:0]  [logic]  ibex_fetch_fifo.sv:45.40-45.45
-        register with no asynchronous reset captures busy_o, which {rst_ni, test_en_i, scan_rst_ni}
-        resets, with no synchronizer: it is used as a condition (in instance
-        u_shadow_core.if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.fifo_i)
-    4. ibex_fetch_fifo#(NUM_REQS=2,ResetAll=0).instr_addr_q [30:0]  [logic]  ibex_fetch_fifo.sv:60.43-60.55
-        register with no asynchronous reset captures
-        u_shadow_core.id_stage_i.controller_i.load_err_q, which {rst_ni, test_en_i, scan_rst_ni}
-        resets, with no synchronizer: it is used as a condition (in instance
-        u_shadow_core.if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.fifo_i)
-    5. ibex_fetch_fifo#(NUM_REQS=2,ResetAll=0).rdata_q [95:0]  [logic]  ibex_fetch_fifo.sv:44.40-44.47
-        register with no asynchronous reset captures busy_o, which {rst_ni, test_en_i, scan_rst_ni}
-        resets, with no synchronizer: it is used as a condition (in instance
-        u_shadow_core.if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.fifo_i)
-    6. ibex_if_stage#(DmHaltAddr=437323776,DmExceptionAddr=437323784,DummyInstructions=0,ICache=0,+68 more).illegal_c_insn_id_o  [logic]  ibex_if_stage.sv:84.39-84.58
-        register with no asynchronous reset captures
-        u_shadow_core.if_stage_i.compressed_decoder_i.cm_state_q, which {rst_ni, test_en_i,
-        scan_rst_ni} resets, with no synchronizer: it is used as a condition (in instance
-        u_shadow_core.if_stage_i)
-    7. ibex_if_stage#(DmHaltAddr=437323776,DmExceptionAddr=437323784,DummyInstructions=0,ICache=0,+68 more).instr_expanded_id_o [15:0]  [logic]  ibex_if_stage.sv:78.39-78.58
-        register with no asynchronous reset captures
-        u_shadow_core.if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.fifo_i.valid_q, which
-        {rst_ni, test_en_i, scan_rst_ni} resets, with no synchronizer: it is used as a condition (in
-        instance u_shadow_core.if_stage_i)
-    8. ibex_if_stage#(DmHaltAddr=437323776,DmExceptionAddr=437323784,DummyInstructions=0,ICache=0,+68 more).instr_fetch_err_o  [logic]  ibex_if_stage.sv:82.39-82.56
-        register with no asynchronous reset captures
-        u_shadow_core.if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.fifo_i.valid_q, which
-        {rst_ni, test_en_i, scan_rst_ni} resets, with no synchronizer: it is used as a condition (in
-        instance u_shadow_core.if_stage_i)
-    9. ibex_if_stage#(DmHaltAddr=437323776,DmExceptionAddr=437323784,DummyInstructions=0,ICache=0,+68 more).instr_fetch_err_plus2_o  [logic]  ibex_if_stage.sv:83.39-83.62
-        register with no asynchronous reset captures
-        u_shadow_core.if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.fifo_i.busy_o, which {rst_ni,
-        test_en_i, scan_rst_ni} resets, with no synchronizer: it is used as a condition (in instance
-        u_shadow_core.if_stage_i)
-   10. ibex_if_stage#(DmHaltAddr=437323776,DmExceptionAddr=437323784,DummyInstructions=0,ICache=0,+68 more).instr_gets_expanded_id_o [1:0]  [logic]  ibex_if_stage.sv:75.39-75.63
-        register with no asynchronous reset captures
-        u_shadow_core.if_stage_i.compressed_decoder_i.cm_state_q, which {rst_ni, test_en_i,
-        scan_rst_ni} resets, with no synchronizer: it is used as a condition (in instance
-        u_shadow_core.if_stage_i)
-   11. ibex_if_stage#(DmHaltAddr=437323776,DmExceptionAddr=437323784,DummyInstructions=0,ICache=0,+68 more).instr_is_compressed_id_o  [logic]  ibex_if_stage.sv:73.39-73.63
-        register with no asynchronous reset captures
-        u_shadow_core.if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.fifo_i.valid_q, which
-        {rst_ni, test_en_i, scan_rst_ni} resets, with no synchronizer: it is used as a condition (in
-        instance u_shadow_core.if_stage_i)
-   12. ibex_if_stage#(DmHaltAddr=437323776,DmExceptionAddr=437323784,DummyInstructions=0,ICache=0,+68 more).instr_rdata_alu_id_o [31:0]  [logic]  ibex_if_stage.sv:68.39-68.59
-        register with no asynchronous reset captures
-        u_shadow_core.if_stage_i.compressed_decoder_i.cm_state_q, which {rst_ni, test_en_i,
-        scan_rst_ni} resets, with no synchronizer: it is used as a condition (in instance
-        u_shadow_core.if_stage_i)
-   13. ibex_if_stage#(DmHaltAddr=437323776,DmExceptionAddr=437323784,DummyInstructions=0,ICache=0,+68 more).instr_rdata_c_id_o [15:0]  [logic]  ibex_if_stage.sv:70.39-70.57
-        register with no asynchronous reset captures
-        u_shadow_core.if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.fifo_i.valid_q, which
-        {rst_ni, test_en_i, scan_rst_ni} resets, with no synchronizer: it is used as a condition (in
-        instance u_shadow_core.if_stage_i)
-   14. ibex_if_stage#(DmHaltAddr=437323776,DmExceptionAddr=437323784,DummyInstructions=0,ICache=0,+68 more).instr_rdata_id_o [31:0]  [logic]  ibex_if_stage.sv:67.39-67.55
-        register with no asynchronous reset captures
-        u_shadow_core.if_stage_i.compressed_decoder_i.cm_state_q, which {rst_ni, test_en_i,
-        scan_rst_ni} resets, with no synchronizer: it is used as a condition (in instance
-        u_shadow_core.if_stage_i)
-   15. ibex_if_stage#(DmHaltAddr=437323776,DmExceptionAddr=437323784,DummyInstructions=0,ICache=0,+68 more).pc_id_o [31:0]  [logic]  ibex_if_stage.sv:88.39-88.46
-        register with no asynchronous reset captures
-        u_shadow_core.id_stage_i.controller_i.load_err_q, which {rst_ni, test_en_i, scan_rst_ni}
-        resets, with no synchronizer: it is used as a condition (in instance
-        u_shadow_core.if_stage_i)
-   16. ibex_prefetch_buffer#(ResetAll=0).fetch_addr_q [31:0]  [logic]  ibex_prefetch_buffer.sv:53.38-53.50
-        register with no asynchronous reset captures
-        u_shadow_core.id_stage_i.controller_i.load_err_q, which {rst_ni, test_en_i, scan_rst_ni}
-        resets, with no synchronizer: it is used as a condition (in instance
-        u_shadow_core.if_stage_i.gen_prefetch_buffer.prefetch_buffer_i)
-   17. ibex_prefetch_buffer#(ResetAll=0).stored_addr_q [31:0]  [logic]  ibex_prefetch_buffer.sv:51.39-51.52
-        register with no asynchronous reset captures valid_req_q, which {rst_ni, test_en_i,
-        scan_rst_ni} resets, with no synchronizer: it is used as a condition (in instance
-        u_shadow_core.if_stage_i.gen_prefetch_buffer.prefetch_buffer_i)
-   18. ibex_lockstep.shadow_outputs_q [3:0]  [logic]  ibex_lockstep.sv:364.60-364.76
-        register with no asynchronous reset captures u_shadow_core.load_store_unit_i.ls_fsm_cs,
-        which {rst_ni, test_en_i, scan_rst_ni} resets, with no synchronizer: it goes through
-        combinational logic first
-   19. ibex_lockstep.shadow_outputs_q [4]  [logic]  ibex_lockstep.sv:364.60-364.76
-        register with no asynchronous reset captures
-        u_shadow_core.cs_registers_i.u_cpuctrlsts_part_csr.rd_data_o, which {rst_ni, test_en_i,
-        scan_rst_ni} resets, with no synchronizer: it goes through combinational logic first
-   20. ibex_lockstep.shadow_outputs_q [36:5]  [single_flop]  ibex_lockstep.sv:364.60-364.76
-        register with no asynchronous reset captures
-        u_shadow_core.cs_registers_i.u_mtval_csr.rd_data_o, which {rst_ni, test_en_i, scan_rst_ni}
-        resets, with no synchronizer: its output is used by logic
-   21. ibex_lockstep.shadow_outputs_q [68:37]  [single_flop]  ibex_lockstep.sv:364.60-364.76
-        register with no asynchronous reset captures
-        u_shadow_core.cs_registers_i.u_mepc_csr.rd_data_o, which {rst_ni, test_en_i, scan_rst_ni}
-        resets, with no synchronizer: its output is used by logic
-   22. ibex_lockstep.shadow_outputs_q [100:69]  [single_flop]  ibex_lockstep.sv:364.60-364.76
-        register with no asynchronous reset captures u_shadow_core.load_store_unit_i.addr_last_o,
-        which {rst_ni, test_en_i, scan_rst_ni} resets, with no synchronizer: its output is used by
-        logic
-   23. ibex_lockstep.shadow_outputs_q [165]  [logic]  ibex_lockstep.sv:364.60-364.76
-        register with no asynchronous reset captures
-        u_shadow_core.cs_registers_i.u_mie_csr.rd_data_o, which {rst_ni, test_en_i, scan_rst_ni}
-        resets, with no synchronizer: it goes through combinational logic first
-   24. ibex_lockstep.shadow_outputs_q [306:275]  [logic]  ibex_lockstep.sv:364.60-364.76
-        register with no asynchronous reset captures
-        u_shadow_core.ex_block_i.gen_multdiv_fast.multdiv_i.md_state_q, which {rst_ni, test_en_i,
-        scan_rst_ni} resets, with no synchronizer: it goes through combinational logic first
-   25. ibex_lockstep.shadow_outputs_q [338:309]  [logic]  ibex_lockstep.sv:364.60-364.76
-        register with no asynchronous reset captures
-        u_shadow_core.ex_block_i.gen_multdiv_fast.multdiv_i.md_state_q, which {rst_ni, test_en_i,
-        scan_rst_ni} resets, with no synchronizer: it goes through combinational logic first
-   26. ibex_lockstep.shadow_outputs_q [342:339]  [logic]  ibex_lockstep.sv:364.60-364.76
-        register with no asynchronous reset captures
-        u_shadow_core.load_store_unit_i.handle_misaligned_q, which {rst_ni, test_en_i, scan_rst_ni}
-        resets, with no synchronizer: it goes through combinational logic first
-   27. ibex_lockstep.shadow_outputs_q [344]  [logic]  ibex_lockstep.sv:364.60-364.76
-        register with no asynchronous reset captures u_shadow_core.load_store_unit_i.ls_fsm_cs,
-        which {rst_ni, test_en_i, scan_rst_ni} resets, with no synchronizer: it goes through
-        combinational logic first
-   28. ibex_lockstep.shadow_outputs_q [376:347]  [logic]  ibex_lockstep.sv:364.60-364.76
-        register with no asynchronous reset captures
-        u_shadow_core.if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.valid_req_q, which {rst_ni,
-        test_en_i, scan_rst_ni} resets, with no synchronizer: it goes through combinational logic
-        first
-   29. ibex_lockstep.shadow_outputs_q [377]  [logic]  ibex_lockstep.sv:364.60-364.76
-        register with no asynchronous reset captures
-        u_shadow_core.if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.rdata_outstanding_q, which
-        {rst_ni, test_en_i, scan_rst_ni} resets, with no synchronizer: it goes through combinational
-        logic first
 
   unused: a signal that is driven but never read, or not connected at all
     1. ibex_alu#(RV32B=0,ADDR_W=32,BUS_SIZE=32,BUS_BYTES=4,+52 more).bfp_len [4:0]  [unused]  ibex_alu.sv:259.16-259.23
@@ -302,9 +168,6 @@ Summary
   rule           violations   waived
   dead                    1        0
   depth                   9        0
-  rdc                    29        0
   unused                 28        0
-  total                  67        0
-  no violation of: cdc, cdcbus, clkdata, clkgate, combloop, connspec, fsm, initonly, latch,
-  looppath, multidriven, portwidth, power, reconv, rstsync, stuck, tristate, undriven, xsource
+  total                  38        0
 ==== end of checkrtl report ====
