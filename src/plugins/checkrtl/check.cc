@@ -126,7 +126,7 @@ void Reporter::report(Finding finding)
 			continue;
 		if (!patmatch(w.module.c_str(), module.c_str()) && !patmatch(w.module.c_str(), finding.module->name.unescape().c_str()))
 			continue;
-		if (w.source != "*" && !patmatch(w.source.c_str(), pin_value(finding, {"source ", "bus "}).c_str()))
+		if (w.source != "*" && !patmatch(w.source.c_str(), pin_value(finding, {"source ", "bus ", "signals "}).c_str()))
 			continue;
 		if (w.instance != "*" && !patmatch(w.instance.c_str(), pin_value(finding, {"instance "}).c_str()))
 			continue;

@@ -100,7 +100,8 @@ struct CheckRtlPass : public Pass {
 		log("    -sync-modules <file.json>\n");
 		log("        For 'cdc': module names to trust as synchronizers, as a JSON list\n");
 		log("        (or {\"synchronizers\": [...]}).  '*' and '?' are wildcards.  A\n");
-		log("        module whose name contains '_sync' is always trusted.\n");
+		log("        module whose name contains '_sync' is always trusted, unless it is\n");
+		log("        a FIFO or holds a memory.\n");
 		log("\n");
 		log("    -waivers <file.json>\n");
 		log("        Findings that are known and accepted.  A JSON list (or\n");
