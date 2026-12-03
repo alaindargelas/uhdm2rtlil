@@ -98,7 +98,7 @@ jobs:
             sed -n '/^| core /,$p' build/checkrtl_cores_console.txt
             echo
             echo '```'
-            grep -E '^(PASS|FAIL|UPDATED) ' build/checkrtl_cores_console.txt
+            grep -E '^(PASS|FAIL|UPDATED) ' build/checkrtl_cores_console.txt || true
             echo '```'
           else
             echo 'The run did not start.'

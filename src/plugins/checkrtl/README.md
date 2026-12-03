@@ -1059,7 +1059,7 @@ list.
 ## Large cores
 
 `test/checkrtl_cores.py` runs every rule on a few large designs, each with
-its own directory under `test/checkrtl_cores/`: a `core.json` (top module,
+its own directory under `test/checkrtl_cores/`: a `config.json` (top module,
 file list, and optionally Surelog flags, a constraint file and a waiver
 file) and the report the run must produce, `checkrtl.expected`. It prints
 the wall-clock time and peak memory of Surelog and of the yosys run

@@ -77,7 +77,7 @@ Resets: 4 asynchronous, 237 synchronous
 Constraints: test/checkrtl_cores/earlgrey/earlgrey.sdc
   8 clocks, 2 case-analysis bits (141813 nets constant)
 
-Violations: 1368, 1168 waived
+Violations: 1365, 1168 waived
 
   cdc: a signal that crosses to another clock domain without a synchronizer
     1. alert_handler_ping_timer#(RndCnstLfsrSeed=1575975009,RndCnstLfsrPerm=-1787984717,MaxLenSVA=1,LockupSVA=1).cnt_q [23:0]  [logic]  alert_handler_ping_timer.sv:108.34-108.39
@@ -3158,59 +3158,53 @@ Violations: 1368, 1168 waived
         latch inferred (1 bit): process $proc$ibex_pmp.sv:107$N does not assign it on every path
     6. ibex_pmp#(PMPGranularity=0,PMPNumChan=2,PMPNumRegions=16,PMP_MAX_REGIONS=16,+17 more).pmp_req_err_o[1]  [inferred]  ibex_pmp.sv:26.37-26.50
         latch inferred (1 bit): process $proc$ibex_pmp.sv:107$N does not assign it on every path
-    7. prim_generic_clock_gating#(NoFpgaGate=0).en_latch  [inferred]  prim_generic_clock_gating.sv:17.9-17.17
-        latch inferred (1 bit): process $proc$prim_generic_clock_gating.sv:18$N does not assign
-        it on every path
-    8. prim_generic_clock_gating#(NoFpgaGate=1).en_latch  [inferred]  prim_generic_clock_gating.sv:17.9-17.17
-        latch inferred (1 bit): process $proc$prim_generic_clock_gating.sv:18$N does not assign
-        it on every path
-    9. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [11:10]  [inferred]  usbdev.sv:92.19-92.25
+    7. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [11:10]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:466$N does not assign it on every path
-   10. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [13:12]  [inferred]  usbdev.sv:92.19-92.25
+    8. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [13:12]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:458$N does not assign it on every path
-   11. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [15:14]  [inferred]  usbdev.sv:92.19-92.25
+    9. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [15:14]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:466$N does not assign it on every path
-   12. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [17:16]  [inferred]  usbdev.sv:92.19-92.25
+   10. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [17:16]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:458$N does not assign it on every path
-   13. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [19:18]  [inferred]  usbdev.sv:92.19-92.25
+   11. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [19:18]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:466$N does not assign it on every path
-   14. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [21:20]  [inferred]  usbdev.sv:92.19-92.25
+   12. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [21:20]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:458$N does not assign it on every path
-   15. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [23:22]  [inferred]  usbdev.sv:92.19-92.25
+   13. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [23:22]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:466$N does not assign it on every path
-   16. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [25:24]  [inferred]  usbdev.sv:92.19-92.25
+   14. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [25:24]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:458$N does not assign it on every path
-   17. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [27:26]  [inferred]  usbdev.sv:92.19-92.25
+   15. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [27:26]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:466$N does not assign it on every path
-   18. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [29:28]  [inferred]  usbdev.sv:92.19-92.25
+   16. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [29:28]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:458$N does not assign it on every path
-   19. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [31:30]  [inferred]  usbdev.sv:92.19-92.25
+   17. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [31:30]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:466$N does not assign it on every path
-   20. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [33:32]  [inferred]  usbdev.sv:92.19-92.25
+   18. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [33:32]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:458$N does not assign it on every path
-   21. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [35:34]  [inferred]  usbdev.sv:92.19-92.25
+   19. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [35:34]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:466$N does not assign it on every path
-   22. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [37:36]  [inferred]  usbdev.sv:92.19-92.25
+   20. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [37:36]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:458$N does not assign it on every path
-   23. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [39:38]  [inferred]  usbdev.sv:92.19-92.25
+   21. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [39:38]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:466$N does not assign it on every path
-   24. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [41:40]  [inferred]  usbdev.sv:92.19-92.25
+   22. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [41:40]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:458$N does not assign it on every path
-   25. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [43:42]  [inferred]  usbdev.sv:92.19-92.25
+   23. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [43:42]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:466$N does not assign it on every path
-   26. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [45:44]  [inferred]  usbdev.sv:92.19-92.25
+   24. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [45:44]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:458$N does not assign it on every path
-   27. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [47:46]  [inferred]  usbdev.sv:92.19-92.25
+   25. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [47:46]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:466$N does not assign it on every path
-   28. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [49:48]  [inferred]  usbdev.sv:92.19-92.25
+   26. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [49:48]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:458$N does not assign it on every path
-   29. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [51:50]  [inferred]  usbdev.sv:92.19-92.25
+   27. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [51:50]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:466$N does not assign it on every path
-   30. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [53:52]  [inferred]  usbdev.sv:92.19-92.25
+   28. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [53:52]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:458$N does not assign it on every path
-   31. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [55:54]  [inferred]  usbdev.sv:92.19-92.25
+   29. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [55:54]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:466$N does not assign it on every path
-   32. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [57:56]  [inferred]  usbdev.sv:92.19-92.25
+   30. usbdev#(NEndpoints=12,USBDEV_INTR_STATE_OFFSET=0,USBDEV_INTR_ENABLE_OFFSET=4,USBDEV_INTR_TEST_OFFSET=8,+28 more).hw2reg [57:56]  [inferred]  usbdev.sv:92.19-92.25
         latch inferred (2 bits): process $proc$usbdev.sv:458$N does not assign it on every path
 
   multidriven: a signal with more than one driver
@@ -4666,7 +4660,7 @@ Violations: 1368, 1168 waived
   100. ibex_pmp#(PMPGranularity=0,PMPNumChan=2,PMPNumRegions=16,PMP_MAX_REGIONS=16,+17 more).region_start_addr[4] [1:0]  [unused]  ibex_pmp.sv:33.47-33.64
         wire is driven but never used (2 bits) [same net as $auto$rtlil.cc:Mux$N [0]];
         driven by: port Y[0] of cell $mux$ibex_pmp.sv:53$N ($mux)
-       ... and 322 more (-max-violations 100; the JSON file has them all)
+       ... and 321 more (-max-violations 100; the JSON file has them all)
 
   xsource: an `x` assigned to a signal that can reach an output or a register
     1. ibex_cs_registers#(DbgTriggerEn=1,DbgHwBreakNum=1,DataIndTiming=0,DummyInstructions=0,+27 more).csr_rdata_int [31:0]  [cell]  ibex_cs_registers.sv:251.16-251.29
@@ -4764,15 +4758,13 @@ Summary
   clkgate                 2        0
   dead                   94        0
   depth                 185        0
-  latch                  32        0
+  latch                  30        0
   multidriven             6        0
   rdc                   177        0
   reconv                 56       33
   rstsync                 9        0
   stuck                   2        0
-  unused                422        0
+  unused                421        0
   xsource                43        0
-  total                1368     1168
-  no violation of: combloop, connspec, fsm, initonly, looppath, portwidth, power, sdc, tristate,
-  undriven
+  total                1365     1168
 ==== end of checkrtl report ====

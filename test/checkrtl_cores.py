@@ -3,7 +3,7 @@
 
 The cores are the directories of test/checkrtl_cores/.  Each has
 
-  core.json           {"top": ..., "filelist": ..., "surelog_flags": [...],
+  config.json           {"top": ..., "filelist": ..., "surelog_flags": [...],
                        "sdc": ..., "waivers": ...}   (the last three optional)
   <filelist>          the Surelog file list; @ROOT@ is the repository
   <sdc>               the constraints of the design (checkrtl -sdc)
@@ -65,7 +65,7 @@ def timed(cmd, log, timeout, cwd):
 def run_core(name, out, mt, timeout, update):
     """Returns (ok, row for the summary)."""
     src = os.path.join(CORES, name)
-    with open(os.path.join(src, "core.json")) as f:
+    with open(os.path.join(src, "config.json")) as f:
         core = json.load(f)
     work = os.path.join(out, name)
     os.makedirs(work, exist_ok=True)
@@ -151,12 +151,16 @@ def main():
     ap.add_argument("--timeout", type=int, default=3600, help="seconds, for surelog and for yosys separately")
     ap.add_argument("--update", action="store_true", help="record the reports as the expected ones")
     args = ap.parse_args()
-    names = sorted(d for d in os.listdir(CORES) if os.path.isfile(os.path.join(CORES, d, "core.json")))
+    args.out = os.path.abspath(args.out)
+    os.makedirs(args.out, exist_ok=True)
+    names = sorted(d for d in os.listdir(CORES) if os.path.isfile(os.path.join(CORES, d, "config.json")))
     if args.cores:
         unknown = [c for c in args.cores if c not in names]
         if unknown:
             sys.exit(f"unknown core(s): {', '.join(unknown)} (there are: {', '.join(names)})")
         names = args.cores
+    if not names:
+        sys.exit(f"no core in {CORES}")
     rows, failed = [], []
     for name in names:
         ok, row = run_core(name, args.out, args.mt, args.timeout, args.update)
