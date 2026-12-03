@@ -453,6 +453,15 @@ struct UhdmImporter {
     void build_block_localparam_map();
     bool is_block_localparam_net(const UHDM::net* n, const std::string& name);
     bool is_unit_enum_const_net(const UHDM::net* n, const std::string& name);
+    // $unit (compilation-unit) TYPEDEF names -> their typespec.  Same Surelog
+    // behaviour as for a $unit enum constant, one level up: `$bits(T)` on a
+    // $unit typedef `T` in a file other than the one that declared it (through
+    // BlackParrot's `*_pkt_width` macros, `$bits(bp_cache_data_mem_opcode_e)`)
+    // does not resolve, and Surelog fabricates a 1-bit implicit net named `T`
+    // on the module (issue #1747).  Built by build_enum_const_map().
+    std::map<std::string, const UHDM::typespec*> unit_typedefs_;
+    bool is_unit_typedef_name_net(const UHDM::net* n, const std::string& name,
+                                  const UHDM::module_inst* mod);
     // Outer (unpacked/packed) element count of a package parameter that is an
     // array/table (e.g. prim_cipher_pkg::PRESENT_SBOX4 `logic [15:0][3:0]` -> 16),
     // so a `pkg::TABLE[idx]` element-select can derive its element width.
@@ -1447,6 +1456,12 @@ struct UhdmImporter {
     // interleaved blocking/non-blocking ordering and NB snapshots right where
     // the flat $0\-wire+switch model can't (always03).
     bool ff_body_is_simple(const UHDM::any* stmt);
+    bool ff_body_has_blocking(const UHDM::any* stmt);
+    // Names an always_ff body assigns to themselves (`c <= c`), cached per body.
+    std::map<const UHDM::any*, std::set<std::string>> ff_self_hold_cache_;
+    const std::set<std::string>& ff_self_hold_names(const UHDM::any* body);
+    // Registers an always_ff assigns to themselves (`c <= c`): keep their flop.
+    pool<RTLIL::Wire*> explicit_self_hold_regs_;
     void ff_simple_eval(const UHDM::any* stmt,
                         std::map<std::string, RTLIL::SigSpec>& blk,
                         std::map<std::string, RTLIL::SigSpec>& nb);
@@ -1850,6 +1865,8 @@ struct UhdmImporter {
     // already in loop_values, or a parameter/constant, is compile-time constant
     // (folds on import), so it returns false.
     bool offset_is_dynamic(const UHDM::any* e);
+    // Value of a package parameter reached by its bare name (`import pkg::*`).
+    const RTLIL::Const* imported_package_param(const std::string& name);
     // A variable reference with no module wire yet (a loop-declared index):
     // a const-ness probe must not import it (issue #1742).
     bool index_refs_unmaterialised_var(const UHDM::any* e);
