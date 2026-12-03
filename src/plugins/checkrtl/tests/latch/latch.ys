@@ -1,8 +1,8 @@
 # 3 inferred latches (a, b, c[3:2]); e, f, g (a case with every value) and
 # h (a `unique case`) and k (a casez covering every value) are fully assigned.
 #
-# `hold` is written as always_latch.  Both frontends mark the process
-# (read_uhdm since #1743), so it is left out and only shows with -all.
+# `hold` is written as always_latch.  Both frontends mark the process, so it
+# is left out and only shows with -all.
 # through the UHDM frontend (run_tests.sh replaces @UHDM@)
 read_uhdm @UHDM@
 hierarchy -check -top latch

@@ -343,6 +343,4 @@ Summary
   unused                135        0
   xsource                29        0
   total                 179        0
-  no violation of: cdc, cdcbus, clkdata, clkgate, combloop, connspec, dead, depth, fsm, initonly,
-  latch, looppath, multidriven, power, rdc, reconv, rstsync, tristate
 ==== end of checkrtl report ====
