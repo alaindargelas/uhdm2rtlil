@@ -5,7 +5,7 @@ Clocks: 1 domain, 0 flip-flop bits
 
 Resets: 0 asynchronous, 0 synchronous
 
-Violations: 6
+Violations: 2
 
   unused: a signal that is driven but never read, or not connected at all
     1. top.memrd_m_DATA [15:0]  [unused]
@@ -13,19 +13,8 @@ Violations: 6
     2. top.memrd_m_DATA_1 [15:0]  [unused]
         wire is driven but never used (16 bits); driven by: port DATA[0] of cell memrd_m_1 ($memrd)
 
-  xsource: an `x` assigned to a signal that can reach an output or a register
-    1. top.memrd_m_DATA_2 [15:0]  [cell]
-        it is computed by an operator with a constant `x` operand
-    2. top.memrd_m_DATA_3 [15:0]  [cell]
-        it is computed by an operator with a constant `x` operand
-    3. top.memrd_ma_DATA [15:0]  [cell]
-        it is computed by an operator with a constant `x` operand
-    4. top.memrd_mb_DATA [15:0]  [cell]
-        it is computed by an operator with a constant `x` operand
-
 Summary
   rule           violations   waived
   unused                  2        0
-  xsource                 4        0
-  total                   6        0
+  total                   2        0
 ==== end of checkrtl report ====
