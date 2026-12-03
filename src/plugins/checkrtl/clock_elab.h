@@ -92,7 +92,10 @@ struct DesignCdc::Elab {
 		std::string source; // the launching register, by design name
 		uint32_t instance = 0; // where it comes out
 		BitId bit = 0;
-		bool launched = false; // `source` is the launching register (not the output of a synchronizer module)
+		// The launching register's bit, when it is in the instance of the
+		// synchronizer: (instance << 32) | net.  -1 when it comes through a port,
+		// where only the name of its wire is known.
+		int64_t launch = -1;
 	};
 	std::vector<SyncTag> tags;
 
@@ -1170,7 +1173,8 @@ struct DesignCdc::Elab {
 					for (DomainId d : from)
 						sdc_related(d, to, ci, reg.q, false);
 				tags.push_back(SyncTag{from.size() == 1 ? from[0] : kNoDomain, to,
-						       design_name(ci, find_source(seq, l, which, source, to)), ci, reg.q, true});
+						       design_name(ci, find_source(seq, l, which, source, to)), ci, reg.q,
+						       seq->regs_driving(source) != nullptr ? (int64_t(ci) << 32) | int64_t(source) : int64_t(-1)});
 				RegRef last = sync_chain_end(ci, r);
 				const ModuleSeq *lseq = dc.instances_[last.first].seq;
 				ctx[last.first].tag_seeds.push_back({CombNode(lseq->graph().net(lseq->regs()[last.second].q)), uint32_t(tags.size() - 1)});

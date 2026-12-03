@@ -728,9 +728,11 @@ two copies on the other side, and each synchronizer settles on its own: when
 the signal changes near a clock edge, one copy can show the old value and the
 other the new one for a cycle. Synchronize once and send the result to every
 place that needs it. One finding per signal and receiving clock (kind
-`duplicate`), on one of the synchronizers, naming another. Only synchronizers
-made of flops the checker sees are compared: two synchronizer modules
-(`-sync-modules`) fed by the same signal are not.
+`duplicate`), on one of the synchronizers, naming another. The launching
+register and the synchronizers must be in one module: a signal that leaves
+its module and is synchronized in two others is not seen (through a port only
+the name of its wire is known, and two bits of a bus are not one signal), and
+neither are two synchronizer modules (`-sync-modules`) fed by the same signal.
 
 ## Crossing guidelines (`oneclock`, `cdcpulse`)
 

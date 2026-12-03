@@ -95,10 +95,13 @@ void cdcpulse_finish(DesignCdc::Elab &e)
 // it.  One finding per signal and receiving clock, on the second synchronizer.
 void cdcdup_finish(DesignCdc::Elab &e)
 {
-	std::map<std::pair<std::string, DomainId>, std::vector<uint32_t>> by_source;
+	// By the launching BIT: the name of a source that comes through a port is
+	// the name of its wire, and two bits of a bus (the two halves of a
+	// differential pair) are not one signal.
+	std::map<std::pair<int64_t, DomainId>, std::vector<uint32_t>> by_source;
 	for (uint32_t t = 0; t < e.tags.size(); t++)
-		if (!e.tags[t].source.empty() && e.tags[t].launched)
-			by_source[{e.tags[t].source, e.tags[t].to}].push_back(t);
+		if (e.tags[t].launch >= 0)
+			by_source[{e.tags[t].launch, e.tags[t].to}].push_back(t);
 	for (auto &it : by_source) {
 		// The same synchronizer in the same place is one synchronizer.
 		std::set<std::pair<uint32_t, BitId>> places;
@@ -114,8 +117,8 @@ void cdcdup_finish(DesignCdc::Elab &e)
 		e.add_finding("cdcdup", "duplicate", second.instance, second.bit,
 			      stringf("%s is synchronized into clock %s in %d places (another is %s): the copies settle separately and can "
 				      "disagree for a cycle. Synchronize it once and use that everywhere",
-				      it.first.first, e.dc.domain_name(it.first.second), int(distinct.size()), other),
-			      {"source " + it.first.first, "to clock " + e.dc.domain_name(it.first.second)});
+				      first.source, e.dc.domain_name(it.first.second), int(distinct.size()), other),
+			      {"source " + first.source, "to clock " + e.dc.domain_name(it.first.second)});
 	}
 }
 
