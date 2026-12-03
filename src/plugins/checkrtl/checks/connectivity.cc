@@ -420,11 +420,6 @@ struct ConnectivityCheck : Check {
 			auto class_of = [&](int i) {
 				BitClass cls = analysis.cls[base + i];
 				bool unused = cls == BitClass::Unused || cls == BitClass::Unconnected;
-				// A wire that nothing drives or reads and that has no place
-				// in the source was not declared by the designer: a frontend
-				// made it (a type name read as a signal).
-				if (cls == BitClass::Unconnected && !options.report_all && !wire->has_attribute(ID::src))
-					return BitClass::Fine;
 				if (unused && (skip_unused || !enabled.count("unused")))
 					return BitClass::Fine;
 				if (cls == BitClass::Unused && analysis.is_combinational_variable(base + i))
