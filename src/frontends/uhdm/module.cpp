@@ -831,7 +831,60 @@ void UhdmImporter::import_port(const port* uhdm_port, int positional_idx) {
                         // element of the flat wire, not bit i (import_hier_path).
                         {
                             int iac = iface_array_count(sig_name);
-                            if (iac <= 1 && found_count >= 1) {
+                            // The ELABORATED array_var of the connected
+                            // interface knows the count for THIS instance;
+                            // the definition (found_count) has the default.
+                            // rp32's tcb_lite_lib_register_request takes a
+                            // `sub` on a DLY=1 bus and a `man` on a DLY=0 bus:
+                            // `req_dly [0:CFG.HSK.DLY]` is 1 element on `man`,
+                            // but the definition said 2, and a count of 1 from
+                            // iface_array_count cannot be told from "not an
+                            // array" -- `man.req_dly` came out 152 bits for a
+                            // 76-bit signal (issue #1749).
+                            int elab_cnt = 0, elab_ew = 0;
+                            if (iface_inst && iface_inst->Variables())
+                                for (auto var : *iface_inst->Variables()) {
+                                    if (var->UhdmType() != uhdmarray_var ||
+                                        std::string(var->VpiName()) != sig_name) continue;
+                                    auto av = any_cast<const UHDM::array_var*>(var);
+                                    int total = av->Ranges() && !av->Ranges()->empty() ? 1 : 0;
+                                    if (av->Ranges())
+                                        for (auto r : *av->Ranges()) {
+                                            int lv = 0, rv = 0;
+                                            if (!iface_bound(r->Left_expr(), lv) ||
+                                                !iface_bound(r->Right_expr(), rv)) { total = 0; break; }
+                                            total *= std::abs(lv - rv) + 1;
+                                        }
+                                    elab_cnt = total;
+                                    if (av->Variables() && !av->Variables()->empty())
+                                        elab_ew = compute_signal_width((*av->Variables())[0]);
+                                    break;
+                                }
+                            // A struct-element member (`req_t req_dly [...]`) is an
+                            // array_net, not an array_var.
+                            if (elab_cnt == 0 && iface_inst && iface_inst->Array_nets())
+                                for (auto an : *iface_inst->Array_nets()) {
+                                    if (std::string(an->VpiName()) != sig_name) continue;
+                                    int total = an->Ranges() && !an->Ranges()->empty() ? 1 : 0;
+                                    if (an->Ranges())
+                                        for (auto r : *an->Ranges()) {
+                                            int lv = 0, rv = 0;
+                                            if (!iface_bound(r->Left_expr(), lv) ||
+                                                !iface_bound(r->Right_expr(), rv)) { total = 0; break; }
+                                            total *= std::abs(lv - rv) + 1;
+                                        }
+                                    elab_cnt = total;
+                                    if (an->Nets() && !an->Nets()->empty())
+                                        elab_ew = compute_signal_width((*an->Nets())[0]);
+                                    break;
+                                }
+                            if (elab_cnt >= 1) {
+                                iac = elab_cnt;
+                                if (!found_struct_ts && (elab_ew > 0 || found_elem_w > 0))
+                                    sig_w = elab_ew > 0 ? elab_ew : found_elem_w;
+                                if (found_count >= 1 && found_count != elab_cnt)
+                                    found_dims.clear();   // the definition's dims are the default's
+                            } else if (iac <= 1 && found_count >= 1) {
                                 iac = found_count;
                                 if (!found_struct_ts && found_elem_w > 0) sig_w = found_elem_w;
                             }
@@ -4684,7 +4737,20 @@ int UhdmImporter::get_width(const any* uhdm_obj, const UHDM::scope* inst) {
                     }
                 }
                 const any* elem0 = (*pav->Elements())[0];
-                int elem_width = get_width(elem0, inst);
+                // Measure the element by its OWN typespec first.  The element
+                // var carries the ARRAY's name (`synced.synced` for `synced`),
+                // so get_width's by-name lookups can land on the array's own
+                // packed_array_typespec and count the array as one element:
+                // `lc_tx_t [4:0] synced` over a typedef ALIAS of an enum
+                // measured 100 bits instead of 20 (OpenTitan otp_ctrl's
+                // lc_escalate_en, 576 for 48; issue #1745).
+                int elem_width = 0;
+                if (auto ev = dynamic_cast<const UHDM::expr*>(elem0))
+                    if (ev->Typespec())
+                        if (auto ets = ev->Typespec()->Actual_typespec())
+                            elem_width = get_width_from_typespec(ets, inst);
+                if (elem_width <= 0)
+                    elem_width = get_width(elem0, inst);
                 // Local-var case: `logic4 [1:0] x` keeps the outer
                 // range on pav->Ranges() and stores just the ELEMENT
                 // typespec (logic4) on pav->Typespec().  Elements()[0]
