@@ -1251,6 +1251,25 @@ struct DesignCdc::Elab {
 			} else if (!reset) {
 				// A legal synchronizer: remember what comes out of it.
 				const std::vector<DomainId> &from = foreign;
+				// ... unless its first flop has a load enable (Golson, SNUG
+				// 2014, 5.6): the flop that goes metastable then feeds its
+				// own input through the hold multiplexer, and what resolves
+				// is that loop, not a flop with a full cycle to settle.
+				bool holds = false;
+				std::string from_names;
+				for (DomainId d : from)
+					from_names += (from_names.empty() ? "" : ", ") + dc.domain_name(d);
+				bool related = sdc_bound; // with constraints: only clocks they declare asynchronous
+				if (sdc_bound)
+					for (DomainId d : from)
+						related = related && sdc_related(d, to, ci, reg.q, false);
+				if (wants("cdc") && !related && !load_conditions(seq, reg, skip, holds).empty() && holds)
+					add_finding("cdc", "sync_enable", ci, reg.q,
+						    stringf("first flop of a synchronizer from clock %s into clock %s has a load enable: while it holds, a "
+							    "metastable value goes round through its own input. Synchronize every cycle and apply the "
+							    "enable after the synchronizer",
+							    from_names, dc.domain_name(to)),
+						    {"from clock " + from_names, "to clock " + dc.domain_name(to)});
 				if (sdc_bound)
 					for (DomainId d : from)
 						sdc_related(d, to, ci, reg.q, false);
