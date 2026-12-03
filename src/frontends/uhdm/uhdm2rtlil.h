@@ -1839,12 +1839,14 @@ struct UhdmImporter {
     int context_operand_width(const UHDM::any* o, const std::map<std::string, RTLIL::SigSpec>* input_mapping);
     void equality_extend_operands(const UHDM::operation* uhdm_op, RTLIL::SigSpec& lhs, RTLIL::SigSpec& rhs);
     RTLIL::SigSpec case_item_wildcards(const UHDM::case_stmt* uhdm_case, const RTLIL::SigSpec& sig);
+    std::set<std::string> dyn_expanded_skipped_;   // filled by extract_assigned_signals
     bool int_atom_param_resize(const UHDM::any* param, const UHDM::any* rhs, RTLIL::Const& value);
     int unsized_literal_width(const RTLIL::Const& digits);
     void fill_default_call_args();
     bool dedup_dyn_bitsel_ = false;   // see import_process / import_bit_select_inner
     std::map<std::string, RTLIL::SigSpec> dyn_bitsel_cache_;
     void check_replication_width(long long count, int width, const UHDM::any* where);
+    void drop_constant_target_actions();
     RTLIL::SigSpec import_case_item_expr(const UHDM::case_stmt* cs, const UHDM::expr* e,
             const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
     bool one_bit_array_is_memory(const std::string& name, int unpacked_dims);
