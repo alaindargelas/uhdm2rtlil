@@ -1468,6 +1468,7 @@ struct DesignCdc::Elab {
 			const ModuleGraph &g = inst.seq->graph();
 			bool together = trusted_clocks[ci].size() >= 2;
 			std::map<DomainId, uint32_t> shared; // receiving clock -> the one tag of this instance
+			std::map<std::pair<DomainId, int>, uint32_t> shared_bit; // ... per bit of the one input
 			// Flops in a row: the input each output bit was synchronized
 			// from, when one input wire carries everything that comes from
 			// another clock (`d_i` of a synchronizer `d_i -> q_o`).
@@ -1510,8 +1511,15 @@ struct DesignCdc::Elab {
 					if (sources.empty())
 						continue;
 					uint32_t tag = uint32_t(tags.size());
+					// Several outputs made from the same synchronized bit
+					// (the level and the two edges of `sync_wedge`) are
+					// one synchronized signal.
+					bool same_input = one_input && foreign_in->width == wire->width;
+					auto per_bit = std::make_pair(to, k);
 					if (together && shared.count(to))
 						tag = shared[to];
+					else if (same_input && shared_bit.count(per_bit))
+						tag = shared_bit[per_bit];
 					else {
 						tags.push_back(SyncTag{sources.size() == 1 ? *sources.begin() : kNoDomain, to, qualified(ci, bit_name(g.sigbit(bit))), ci, bit});
 						const ModuleSeq *pseq = one_input ? dc.instances_[inst.parent].seq : nullptr;
@@ -1529,6 +1537,8 @@ struct DesignCdc::Elab {
 					}
 					if (together)
 						shared[to] = tag;
+					else if (same_input)
+						shared_bit[per_bit] = tag;
 					ctx[ci].out_seed[TAG][bit] = {set_id({DomainId(tag)}), true};
 				}
 			}
