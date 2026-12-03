@@ -681,7 +681,7 @@ struct DesignCdc::Elab {
 	// unchanged from exactly one place.  True when the walk ends on a
 	// launching register's output with nothing but wires in between.
 	bool direct_source(const ModuleSeq *seq, const Launch &l, int which, CombNode start, CombNode own_q, DomainId to, CombNode &source,
-			   std::string &why) const
+			   std::string &why, const std::vector<CombNode> &skip = {}) const
 	{
 		const CombGraph &cg = seq->comb();
 		CombNode cur = start;
@@ -695,6 +695,8 @@ struct DesignCdc::Elab {
 			for (auto &arc : cg.in(cur)) {
 				if (arc.to == own_q && arc.copy)
 					continue; // the register keeping its own value
+				if (std::find(skip.begin(), skip.end(), arc.to) != skip.end())
+					continue; // the test of its asynchronous reset
 				if (!arc.copy) {
 					if (cg.is_net(arc.to) || carries_foreign(l, which, arc.to, to)) {
 						why = cg.is_net(arc.to) ? "it goes through combinational logic first" : "it is used as a condition";
@@ -864,7 +866,8 @@ struct DesignCdc::Elab {
 	// after: the walk only follows nodes that carry one, and a name another
 	// instance gave is taken only when it is the name of such a domain.
 	template <typename Wanted>
-	std::pair<std::string, bool> find_source_if(const ModuleSeq *seq, const Launch &l, CombNode start, Wanted wanted) const
+	std::pair<std::string, bool> find_source_if(const ModuleSeq *seq, const Launch &l, CombNode start, Wanted wanted,
+						    const std::vector<CombNode> &skip = {}) const
 	{
 		const ModuleGraph &g = seq->graph();
 		const CombGraph &cg = seq->comb();
@@ -875,6 +878,7 @@ struct DesignCdc::Elab {
 			return false;
 		};
 		std::set<CombNode> seen = {start};
+		seen.insert(skip.begin(), skip.end());
 		std::vector<CombNode> stack = {start};
 		while (!stack.empty()) {
 			CombNode n = stack.back();
@@ -906,9 +910,61 @@ struct DesignCdc::Elab {
 
 	// ... for a signal foreign to domain `to` (every domain is foreign to
 	// kNoDomain).
-	std::pair<std::string, bool> find_source(const ModuleSeq *seq, const Launch &l, int which, CombNode start, DomainId to) const
+	std::pair<std::string, bool> find_source(const ModuleSeq *seq, const Launch &l, int which, CombNode start, DomainId to,
+						 const std::vector<CombNode> &skip = {}) const
 	{
-		return find_source_if(seq, l, start, [&](DomainId d) { return is_foreign(which, d, to); });
+		return find_source_if(seq, l, start, [&](DomainId d) { return is_foreign(which, d, to); }, skip);
+	}
+
+	// In a process, the next value of a register with an asynchronous reset
+	// is written under `if (rst) ... else ...`: the reset is a condition of
+	// what the register captures.  It is not data (`rstsync` is the rule
+	// about where a reset comes from), so those conditions are set aside:
+	// the nodes that feed the captured value and read nothing but the
+	// asynchronous controls of the register.
+	std::vector<CombNode> reset_tests(const ModuleSeq *seq, const ModuleSeq::Reg &reg) const
+	{
+		std::vector<CombNode> tests;
+		if (reg.d == none || reg.async.empty())
+			return tests;
+		const CombGraph &cg = seq->comb();
+		auto is_control = [&](CombNode n) { return std::find(reg.async.begin(), reg.async.end(), n) != reg.async.end(); };
+		for (auto &arc : cg.in(reg.d)) {
+			if (is_control(arc.to)) {
+				tests.push_back(arc.to);
+				continue;
+			}
+			if (cg.is_net(arc.to))
+				continue;
+			bool only_controls = false;
+			for (auto &in : cg.in(arc.to)) {
+				only_controls = is_control(in.to);
+				if (!only_controls)
+					break;
+			}
+			if (only_controls)
+				tests.push_back(arc.to);
+		}
+		return tests;
+	}
+
+	// The launch domains foreign to `to` that reach the captured value of
+	// a register, the tests of its asynchronous reset set aside.
+	std::vector<DomainId> captured_foreign(const ModuleSeq *seq, const Launch &l, int which, CombNode d, DomainId to,
+					       const std::vector<CombNode> &skip) const
+	{
+		if (skip.empty())
+			return foreign_domains(l, which, d, to);
+		std::vector<DomainId> result;
+		for (auto &arc : seq->comb().in(d)) {
+			if (std::find(skip.begin(), skip.end(), arc.to) != skip.end())
+				continue;
+			for (DomainId domain : foreign_domains(l, which, arc.to, to))
+				if (std::find(result.begin(), result.end(), domain) == result.end())
+					result.push_back(domain);
+		}
+		std::sort(result.begin(), result.end());
+		return result;
 	}
 
 	// The source of each domain a net carries, by design name: what the
@@ -1040,19 +1096,22 @@ struct DesignCdc::Elab {
 						     find_source(seq, l, which, control, to).first, "it is used as an enable or reset");
 			if (reg.d == none || !carries_foreign(l, which, reg.d, to) || is_clock_crossing(reg.d))
 				continue;
+			// Clock crossings: not what only the reset test brings.
+			const std::vector<CombNode> skip = reset ? std::vector<CombNode>() : reset_tests(seq, reg);
+			const std::vector<DomainId> foreign = captured_foreign(seq, l, which, reg.d, to, skip);
+			if (foreign.empty())
+				continue;
 			CombNode source = none;
 			std::string why;
-			if (!direct_source(seq, l, which, reg.d, CombNode(g.net(reg.q)), to, source, why)) {
-				add_crossing(Logic, reset, ci, reg.q, foreign_domains(l, which, reg.d, to), to,
-					     find_source(seq, l, which, reg.d, to).first, why);
+			if (!direct_source(seq, l, which, reg.d, CombNode(g.net(reg.q)), to, source, why, skip)) {
+				add_crossing(Logic, reset, ci, reg.q, foreign, to, find_source(seq, l, which, reg.d, to, skip).first, why);
 				continue;
 			}
 			if (!has_second_stage(ci, which, r, why)) {
-				add_crossing(SingleFlop, reset, ci, reg.q, foreign_domains(l, which, reg.d, to), to,
-					     find_source(seq, l, which, source, to).first, why);
+				add_crossing(SingleFlop, reset, ci, reg.q, foreign, to, find_source(seq, l, which, source, to).first, why);
 			} else if (!reset) {
 				// A legal synchronizer: remember what comes out of it.
-				std::vector<DomainId> from = foreign_domains(l, which, reg.d, to);
+				const std::vector<DomainId> &from = foreign;
 				if (sdc_bound)
 					for (DomainId d : from)
 						sdc_related(d, to, ci, reg.q, false);

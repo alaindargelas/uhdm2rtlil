@@ -1,12 +1,13 @@
 ==== checkrtl report ====
 
-Clocks: 2 domains, 10 flip-flop bits
-  clk_a                        4 flip-flop bits (3 on the clock itself, 1 on a gated clock)
+Clocks: 2 domains, 13 flip-flop bits
+  clk_a                        6 flip-flop bits (5 on the clock itself, 1 on a gated clock)
       clock gate enable computed from register b_en
-  clk_b                        6 flip-flop bits (6 on the clock itself)
+  clk_b                        7 flip-flop bits (7 on the clock itself)
 
-Resets: 0 asynchronous, 0 synchronous
-  (no reset)                   10 flip-flop bits
+Resets: 1 asynchronous, 0 synchronous
+  rst_b                        1 flip-flop bit (asynchronous, active high)
+  (no reset)                   12 flip-flop bits
 
 Violations: 2
 
@@ -25,13 +26,14 @@ Summary
 ==== end of checkrtl report ====
 ==== checkrtl report ====
 
-Clocks: 2 domains, 10 flip-flop bits
-  clk_a                        4 flip-flop bits (3 on the clock itself, 1 on a gated clock)
+Clocks: 2 domains, 13 flip-flop bits
+  clk_a                        6 flip-flop bits (5 on the clock itself, 1 on a gated clock)
       clock gate enable computed from register b_en
-  clk_b                        6 flip-flop bits (6 on the clock itself)
+  clk_b                        7 flip-flop bits (7 on the clock itself)
 
-Resets: 0 asynchronous, 0 synchronous
-  (no reset)                   10 flip-flop bits
+Resets: 1 asynchronous, 0 synchronous
+  rst_b                        1 flip-flop bit (asynchronous, active high)
+  (no reset)                   12 flip-flop bits
 
 Violations: 2
 

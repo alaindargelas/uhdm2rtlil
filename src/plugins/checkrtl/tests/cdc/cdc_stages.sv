@@ -34,7 +34,7 @@ module cdc_stages (
     input  logic       clk_a,
     input  logic       clk_b,
     input  logic [3:0] d,
-    output logic [4:0] y
+    output logic [5:0] y
 );
     logic a_q, a_q2, b_q, b_en;
     always_ff @(posedge clk_a) a_q <= d[0];
@@ -59,4 +59,15 @@ module cdc_stages (
     // CDC 2: the signal carries both clocks; for a flop of clk_a the
     // crossing is b_q, and that is the register the finding names.
     capture u_cap (.clk(clk_a), .d(a_q2 & b_q), .q(y[4]));
+
+    // fine: a flop of clk_a reset asynchronously by a reset that a flop of
+    // clk_b generates.  The reset is not data the flop captures, and what
+    // comes out of the flop is clk_a (`rstsync` is the rule about resets).
+    logic rst_b, r_q, r_q2;
+    always_ff @(posedge clk_b) rst_b <= d[3];
+    always_ff @(posedge clk_a or posedge rst_b)
+        if (rst_b) r_q <= 1'b0;
+        else r_q <= d[0];
+    always_ff @(posedge clk_a) r_q2 <= r_q & a_q;
+    assign y[5] = r_q2;
 endmodule
