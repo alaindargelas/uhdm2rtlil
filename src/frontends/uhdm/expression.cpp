@@ -6507,8 +6507,58 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 int saved_ctx_args = expression_context_width;
                 if (func_name == "$signed" || func_name == "$unsigned")
                     expression_context_width = 0;
+                // `$bits(T)` & co. on a TYPE name (`$bits(bp_cache_data_mem_opcode_e)`
+                // in BlackParrot's `*_pkt_width` macros): the name is not a
+                // signal, and importing it fabricated a 1-bit module wire named
+                // after the enum in every module that used the macro (issue
+                // #1747).  Stand in a placeholder of the type's width instead.
+                bool type_query = (func_name == "$bits" || func_name == "$size" ||
+                                   func_name == "$high" || func_name == "$low" ||
+                                   func_name == "$left" || func_name == "$right" ||
+                                   func_name == "$dimensions" ||
+                                   func_name == "$unpacked_dimensions" ||
+                                   func_name == "$increment");
+                auto type_name_width = [&](const UHDM::any* a) -> int {
+                    auto ro = dynamic_cast<const UHDM::ref_obj*>(a);
+                    if (!ro || !module) return 0;
+                    std::string nm(ro->VpiName());
+                    if (nm.empty() || (input_mapping && input_mapping->count(nm)) ||
+                        loop_values.count(nm) || name_map.count(nm) ||
+                        module->wire(RTLIL::escape_id(nm)) || find_wire_in_scope(nm) ||
+                        module->parameter_default_values.count(uid(RTLIL::escape_id(nm))))
+                        return 0;
+                    const UHDM::any* act = ro->Actual_group();
+                    if (auto ts = dynamic_cast<const UHDM::typespec*>(act))
+                        return std::max(1, get_width_from_typespec(ts, current_instance));
+                    // Bound to the net Surelog fabricated for a $unit typedef
+                    // name (import_module drops that net): measure the typedef.
+                    if (auto fn = dynamic_cast<const UHDM::net*>(act))
+                        if (is_unit_typedef_name_net(fn, nm, dynamic_cast<const UHDM::module_inst*>(fn->VpiParent())))
+                            return std::max(1, get_width_from_typespec(unit_typedefs_.at(nm), current_instance));
+                    if (act) return 0;                 // a net / variable / parameter
+                    // Unbound: a $unit typedef, or a typedef of an imported package.
+                    std::string bare = nm.substr(nm.rfind(':') == std::string::npos ? 0 : nm.rfind(':') + 1);
+                    build_enum_const_map();
+                    if (auto ut = unit_typedefs_.find(bare); ut != unit_typedefs_.end())
+                        return std::max(1, get_width_from_typespec(ut->second, current_instance));
+                    if (uhdm_design && uhdm_design->TopPackages())
+                        for (auto pk : *uhdm_design->TopPackages())
+                            if (pk->Typespecs())
+                                for (auto ts : *pk->Typespecs()) {
+                                    std::string tn(ts->VpiName());
+                                    std::string tb = tn.substr(tn.rfind(':') == std::string::npos ? 0 : tn.rfind(':') + 1);
+                                    if (tb == bare)
+                                        return std::max(1, get_width_from_typespec(ts, current_instance));
+                                }
+                    return 0;
+                };
                 if (func_call->Tf_call_args()) {
                     for (auto arg : *func_call->Tf_call_args()) {
+                        if (type_query && args.empty())
+                            if (int tw = type_name_width(arg)) {
+                                args.push_back(RTLIL::SigSpec(RTLIL::State::Sx, tw));
+                                continue;
+                            }
                         // Pass input_mapping so args resolve function params/locals
                         // in the inline path (rp32 imm_i_f: `$signed(op.imm_11_0)`).
                         RTLIL::SigSpec arg_sig = import_expression(any_cast<const expr*>(arg), input_mapping);
@@ -12223,15 +12273,24 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 // two 32-bit halves, resetting the counter to 0 instead of the
                 // overridden value — acc_loop_controller cex).  Then append in
                 // list order.  Mirrors the vpiAssignmentPatternOp path above.
+                // `{22-TAG_SIZE{1'b0}}` with TAG_SIZE = 22 (ibex_icache's tag ECC
+                // padding, OpenTitan Earlgrey): a ZERO-count replication inside a
+                // larger concatenation is legal and contributes no bits (LRM
+                // 11.4.12.1).  It is the one empty operand not worth a warning.
+                auto zero_repl = [&](size_t i) -> bool {
+                    if (!uhdm_op->Operands() || i >= uhdm_op->Operands()->size()) return false;
+                    auto o = dynamic_cast<const UHDM::operation*>((*uhdm_op->Operands())[i]);
+                    return o && o->VpiOpType() == vpiMultiConcatOp;
+                };
                 if (uhdm_op->VpiReordered()) {
                     for (size_t i = 0; i < operands.size(); i++) {
-                        if (operands[i].size() == 0)
+                        if (operands[i].size() == 0 && !zero_repl(i))
                             log_warning("Empty operand in concatenation at position %zu\n", i);
                         result.append(operands[i]);
                     }
                 } else {
                     for (int i = operands.size() - 1; i >= 0; i--) {
-                        if (operands[i].size() == 0)
+                        if (operands[i].size() == 0 && !zero_repl(i))
                             log_warning("Empty operand in concatenation at position %d\n", i);
                         result.append(operands[i]);
                     }
@@ -12253,7 +12312,10 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                     log_debug("UHDM: Processing vpiMultiConcatOp: replicating %d-bit signal %d times\n",
                               operands[1].size(), rep_count);
                     if (rep_count <= 0) {
-                        log_warning("Invalid replication count %d in multi-concat\n", rep_count);
+                        // 0 is legal inside a larger concatenation (see the
+                        // concatenation case); only a negative count is wrong.
+                        if (rep_count < 0)
+                            log_warning("Invalid replication count %d in multi-concat\n", rep_count);
                         return RTLIL::SigSpec();
                     }
                     RTLIL::SigSpec result;
@@ -12776,6 +12838,8 @@ void UhdmImporter::build_enum_const_map() {
     // real nets.
     if (uhdm_design->Typespecs())
         for (auto ts : *uhdm_design->Typespecs()) {
+            if (!ts->VpiName().empty())
+                unit_typedefs_.emplace(std::string(ts->VpiName()), ts);
             auto ets = dynamic_cast<const UHDM::enum_typespec*>(ts);
             if (!ets || !ets->Enum_consts()) continue;
             for (auto ec : *ets->Enum_consts()) {
@@ -12939,6 +13003,24 @@ bool UhdmImporter::is_unit_enum_const_net(const UHDM::net* n, const std::string&
     } else {
         return false;
     }
+    return true;
+}
+
+// True for a net Surelog fabricated out of an unresolved reference to a $unit
+// TYPEDEF name (`$bits(T)`, see unit_typedefs_).  A $unit name is visible in
+// every file, so it can never legally also be a net.  A declared net carries a
+// typespec; a PORT's net may not (`input wire x`), so ports are excluded by
+// name as well.
+bool UhdmImporter::is_unit_typedef_name_net(const UHDM::net* n, const std::string& name,
+                                            const UHDM::module_inst* mod) {
+    if (name.empty() || !n) return false;
+    build_enum_const_map();
+    if (!unit_typedefs_.count(name)) return false;
+    auto ln = dynamic_cast<const UHDM::logic_net*>(n);
+    if (!ln || ln->Typespec()) return false;
+    if (mod && mod->Ports())
+        for (auto p : *mod->Ports())
+            if (p->VpiName() == name) return false;
     return true;
 }
 
@@ -16835,6 +16917,24 @@ bool UhdmImporter::declared_vector_bounds(const UHDM::any* node, const std::stri
 }
 
 
+// The value of a bare NAME that is a package parameter: package_parameter_map
+// keys them `pkg::NAME`, so a reference through `import pkg::*` misses the
+// direct lookup.  Only a UNIQUE match counts.
+const RTLIL::Const* UhdmImporter::imported_package_param(const std::string& name) {
+    if (name.empty() || name.find("::") != std::string::npos) return nullptr;
+    const RTLIL::Const* found = nullptr;
+    const std::string suffix = "::" + name;
+    for (auto& kv : package_parameter_map) {
+        const std::string& k = kv.first;
+        if (k.size() > suffix.size() &&
+            k.compare(k.size() - suffix.size(), suffix.size(), suffix) == 0) {
+            if (found) return nullptr;          // ambiguous
+            found = &kv.second;
+        }
+    }
+    return found;
+}
+
 RTLIL::SigSpec UhdmImporter::import_indexed_part_select(const indexed_part_select* uhdm_indexed, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     if (mode_debug)
         uhdm_trace("    Importing indexed part select\n");
@@ -16972,6 +17072,15 @@ RTLIL::SigSpec UhdmImporter::import_indexed_part_select(const indexed_part_selec
                             base = padded;
                         }
                     }
+                } else if (const RTLIL::Const* pv = imported_package_param(base_signal_name)) {
+                    // A package parameter reached through `import pkg::*`, which
+                    // package_parameter_map keys as `pkg::NAME`.  OpenTitan
+                    // otp_ctrl's `.DataDefault(PartInvDefault[off*8 +: size*8])`
+                    // folded to all-x in the otp_ctrl_part_buf paramod NAME (the
+                    // body was right): two instances with different defaults
+                    // but the same Info would have shared one module (#1750).
+                    base = RTLIL::SigSpec(*pv);
+                    base_is_param = true;
                 } else {
                     std::string gen_scope = get_current_gen_scope();
                     log_warning("Base signal '%s' not found in module or generate scope %s\n",
@@ -26621,6 +26730,7 @@ bool UhdmImporter::calculate_struct_member_offset(const typespec* ts, const std:
                 }
             };
             const UHDM::any* cur = found_member_ts;
+            const UHDM::typespec* leaf_struct = nullptr;   // a struct/union element
             int hops = 0;
             while (cur && hops++ < 8) {
                 if (cur->UhdmType() == uhdmlogic_typespec) {
@@ -26671,6 +26781,9 @@ bool UhdmImporter::calculate_struct_member_offset(const typespec* ts, const std:
                     // Leaf (enum/struct): its width is the innermost stride.
                     int lw = get_width_from_typespec(cur, inst);
                     if (lw > 1) dims.push_back({lw, 0, false});
+                    if (cur->UhdmType() == uhdmstruct_typespec ||
+                        cur->UhdmType() == uhdmunion_typespec)
+                        leaf_struct = any_cast<const UHDM::typespec*>(cur);
                     break;
                 }
             }
@@ -26690,7 +26803,12 @@ bool UhdmImporter::calculate_struct_member_offset(const typespec* ts, const std:
             }
             bit_offset += within;
             member_width = leaf_w;
-            found_member_ts = nullptr; // sliced to a leaf — no further nesting
+            // Every array dimension selected and the element is a STRUCT
+            // (`configin[0].rdy.de`): the next path level descends into it.
+            // Anything else is sliced to a leaf -- no further nesting.  The
+            // loop-member bound of issue #1770 needs `arr[k].field`.
+            found_member_ts = (leaf_struct && sel_idxs.size() + 1 == dims.size())
+                              ? leaf_struct : nullptr;
         }
 
         // For the next iteration, use the member's typespec
