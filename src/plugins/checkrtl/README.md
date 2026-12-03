@@ -26,10 +26,15 @@ the graph built from it.
 | `latch` | A latch inferred from a combinational block that does not assign a variable on every path. |
 | `clkdata` | A clock sampled as data, or a clock computed from register outputs. |
 | `rstclk` | An asynchronous set or reset that is also used as a clock. |
-| `clkgate` | A clock gated by an enable that no latch holds. |
+| `rstglitch` | An asynchronous reset computed from two or more register outputs. |
+| `rstmix` | One reset signal used with both polarities in a module. |
+| `rstenable` | A register with no reset written in the block of registers that have one. Only with `-rule rstenable`. |
+| `clkgate` | A clock gated by an enable that no latch holds, or that the wrong latch holds. |
 | `looppath` | A clock or an asynchronous reset that goes through a combinational loop. |
 | `reconv` | Signals synchronized separately from one clock domain and then combined. |
 | `cdcbus` | Bits of a bus synchronized one by one and then looked at together. |
+| `oneclock` | A module below the top with registers in more than one clock. Only with `-rule oneclock`. |
+| `cdcpulse` | A signal synchronized into a clock too slow to see a one-cycle pulse, with nothing coming back. Only with `-rule cdcpulse` and `-sdc`. |
 | `xsource` | An `x` assigned to a signal that can reach an output or a register. |
 | `stuck` | A register that only ever gets one constant, or its own value. |
 | `portwidth` | A signal connected to a wider port. |
@@ -458,13 +463,22 @@ instances of a module is one finding that says how many.
 | `single_flop` | Captured directly by one flop whose output is then used (by logic, an instance, an output port, another domain) instead of going to a second flop. |
 | `logic` | Captured through combinational logic, as a condition, as an enable or reset of a flip-flop cell, or after a choice among sources. |
 | `memory` | A memory written in one clock and read through a clocked port in another. |
+| `qualified` | With `-all` only: a `single_flop` crossing whose register is enabled by a signal synchronized from the clock of the data. |
 
 What this means in practice:
 
 - The inputs of a top module come from outside the design and have no domain,
   so a top-level input captured in two domains is not reported.
-- Data read from a dual-clock RAM or an asynchronous FIFO is reported. It is
-  safe by protocol, not by structure; waive it.
+- Data that crosses with no synchronizer is not reported when the register
+  that takes it is enabled by a signal synchronized from the clock of the
+  data: the multi-cycle path formulation (a bus sent with a synchronized
+  load pulse, a handshake, the storage of an asynchronous FIFO read under
+  synchronized pointers). The enable may go through two registers of the
+  capturing clock on the way (an edge detector, a state). `-all` shows these,
+  as kind `qualified`. The structure shows that such an enable exists, not
+  that the data is held until it arrives.
+- Data read from a dual-clock RAM with no such enable is reported. It is safe
+  by protocol, not by structure; waive it.
 - A bus whose bits each go through their own two-flop synchronizer is legal
   here. Whether the bus is Gray-coded is not checked, and neither is
   reconvergence of separately synchronized signals.
@@ -582,7 +596,23 @@ rule walks back from each gated clock pin to the signals it is made from: the
 clock (the one whose root is the domain of the flops); a latch output, or an
 enable that goes through a latch inside a child module such as a clock-gating
 cell, which is held; and a flip-flop output or anything else, which is a raw
-enable and is reported. One finding per gated clock net.
+enable and is reported (kind `no_latch`). One finding per gated clock net.
+
+For the plain gate written in the module, `clk & en` or `clk | en`, the rule
+also knows at which level of the clock the enable must not move (high for an
+AND gate, low for an OR gate), and checks what holds it:
+
+| Kind | What |
+|---|---|
+| `wrong_phase` | The latch is transparent at that very level: an AND gate with a latch that is open while the clock is high. The enable goes straight through when it must be held. |
+| `latch_clock` | The latch is not controlled by the gated clock at all. |
+
+A flip-flop of the same clock on the opposite edge (a falling-edge flop in
+front of an AND gate) holds the enable as well as a latch does and is not
+reported. The phase is read from `if (!clk) en_l = en;` and from `$dlatch`
+cells, through inversions of the clock; a gate or a latch written any other
+way gets the `no_latch` test only. Not checked: that the gate is forced on in
+scan mode.
 
 **`looppath`**: a clock or an asynchronous reset that goes through a
 combinational loop. The loop analysis of phase 2 marks the nodes that sit on
@@ -610,9 +640,76 @@ a further register stage is not seen.
 **`cdcbus`** is the same problem inside one signal: the bits of a bus go
 through a synchronizer each and are then looked at together (compared,
 decoded, added). That is only safe when the bus changes one bit at a time,
-which is what a Gray-coded pointer does and what the structure cannot show; a
-Gray-coded bus is therefore reported too, and waived. A bus that is
+which is what a Gray-coded pointer does. A bus whose launching registers
+capture `(v >> 1) ^ v` (through an enable or a reset, nothing else) holds a
+Gray code and is not reported; `-all` shows it as kind `gray`. Any other
+encoding that changes one bit at a time (a Gray pointer computed another way,
+a one-hot token) is reported, and waived. A bus that is
 synchronized bit by bit and merely passed on as a bus is not reported.
+
+## Reset coding (`rstglitch`, `rstmix`, `rstenable`)
+
+Three rules after Cummings, Mills and Golson, *Asynchronous & Synchronous
+Reset Design Techniques - Part Deux* (SNUG 2003).
+
+**`rstglitch`**: an asynchronous reset computed from two or more register
+outputs of the module (`cnt == 9`, `a_q & b_q`). An asynchronous reset acts
+on any pulse a flip-flop can see, and a decode of registers that do not
+switch at the same instant makes such pulses. One register output, alone or
+combined with inputs (a reset synchronizer and a test bypass), has one
+changing input and is fine. One finding per set of registers (kind
+`computed`), with the number of flip-flop bits it resets. The walk stays in
+the module: a reset computed in one module from registers of another is not
+seen.
+
+**`rstmix`**: the same net resets some flip-flops of a module when it is high
+and others when it is low (kind `polarity`): one group is in reset whenever
+the other is not. `-all` also reports a net that is the asynchronous reset of
+some flip-flops and a synchronous reset of others (kind `sync_and_async`),
+which leave reset in different cycles; a design may mean that.
+
+**`rstenable`** (only with `-rule rstenable`): a register with no reset,
+written in the clocked block of registers that have one.
+
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) q1 <= '0;
+        else begin q1 <= d; q2 <= q1; end
+
+`q2` must hold its value while the reset is active, so the reset becomes its
+enable: a multiplexer per bit, and the reset net on a data path. The fix is a
+block of its own for the registers that are not reset. Kind `follower`. It is
+a rule of style and area, and fires on sound designs (the read data of a
+register bank is a common case), hence not a default rule. With a synchronous
+reset it needs the block to reach the checker as a process; `read_uhdm`
+lowers some of those blocks to multiplexers, and they are then not seen.
+
+## Crossing guidelines (`oneclock`, `cdcpulse`)
+
+Two rules about how a design organises its crossings, after Cummings, *Clock
+Domain Crossing (CDC) Design & Verification Techniques Using SystemVerilog*
+(SNUG 2008). They report sound designs too, so neither runs unless it is
+named with `-rule`.
+
+**`oneclock`**: a module has one clock. The crossings are then at module
+boundaries, where a synchronizer module or a FIFO takes them, and timing
+analysis has one clock per module. A module below the top with registers in
+two clocks or more is a finding (kind `module`, on a register of the clock
+with the fewest bits), once per module. A module that only passes two clocks
+to the modules below has no register of its own and is fine; so are the top
+module and the synchronizer modules (`-sync-modules`), where two clocks are
+meant to meet.
+
+**`cdcpulse`**: a two-flop synchronizer passes a level, not an event. A value
+held for one cycle of its own clock is sure to be seen only when that cycle
+lasts 1.5 periods of the receiving clock (the three-edge rule); otherwise the
+sender must hold it until it is acknowledged. With the periods of the
+constraint file (`-sdc`), a legal synchronizer from a clock whose period is
+less than 1.5 times the receiving clock's is a finding (kind `open_loop`)
+when nothing at all is synchronized the other way between the two clocks.
+What it cannot see: whether the signal is a pulse or a level that stays (a
+configuration bit is reported like a strobe), and whether a signal coming
+back is the acknowledge of this one. Clocks with no period in the file
+(generated clocks) are not compared.
 
 ## X sources
 

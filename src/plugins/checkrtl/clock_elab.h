@@ -70,6 +70,11 @@ void depth_run(DesignCdc::Elab &e, int max_depth);
 
 // checks/reconv.cc
 void reconv_instance(DesignCdc::Elab &e, uint32_t ci, const ElabLaunch &synced);
+void qualified_instance(DesignCdc::Elab &e, uint32_t ci, const ElabLaunch &synced);
+void oneclock_instance(DesignCdc::Elab &e, uint32_t ci);
+void reset_rules_instance(DesignCdc::Elab &e, uint32_t ci);
+void reset_rules_finish(DesignCdc::Elab &e);
+void cdcpulse_finish(DesignCdc::Elab &e);
 
 struct DesignCdc::Elab {
 	DesignCdc &dc;
@@ -84,8 +89,25 @@ struct DesignCdc::Elab {
 	struct SyncTag {
 		DomainId from, to;  // clock domains; `from` is kNoDomain when unknown
 		std::string source; // the launching register, by design name
+		uint32_t instance = 0; // where it comes out
+		BitId bit = 0;
 	};
 	std::vector<SyncTag> tags;
+
+	// A single-flop clock crossing, kept until the synchronized signals are
+	// known: one whose enable was synchronized from the clock of the data
+	// is a multi-cycle path formulation (checks/reconv.cc).
+	struct SingleFlop {
+		uint32_t instance, reg;
+		size_t finding; // index into the findings
+		std::vector<DomainId> from;
+		DomainId to;
+		std::vector<CombNode> skip; // the tests of its asynchronous reset
+	};
+	std::vector<SingleFlop> single_flops;
+	// The design names of the registers that hold a Gray code.
+	bool gray_known = false;
+	std::set<std::string> gray_names;
 
 	// A net traced to the design's roots.
 	struct GTrace {
@@ -924,12 +946,39 @@ struct DesignCdc::Elab {
 	// about where a reset comes from), so those conditions are set aside:
 	// the nodes that feed the captured value and are computed from nothing
 	// but the asynchronous controls of the register.
-	std::vector<CombNode> reset_tests(const ModuleSeq *seq, const ModuleSeq::Reg &reg) const
+	std::vector<CombNode> reset_tests(uint32_t ci, const ModuleSeq *seq, const Launch &l, const ModuleSeq::Reg &reg, DomainId to) const
 	{
 		std::vector<CombNode> tests;
 		if (reg.d == none || reg.async.empty())
 			return tests;
 		const CombGraph &cg = seq->comb();
+		// An asynchronous arc ends at the output of a register: what its
+		// reset does to it.  When that register is in the clock of the one
+		// that captures, its output brings nothing foreign but its reset,
+		// and stays with the reset tests.  The output of a register of
+		// ANOTHER clock is data that crosses, whatever its reset: setting it
+		// aside hid every crossing between two registers with one reset.
+		auto same_clock_register = [&](CombNode q) {
+			const std::vector<uint32_t> *regs = seq->regs_driving(q);
+			if (regs != nullptr && !regs->empty()) {
+				for (uint32_t r : *regs)
+					if (ctx[ci].reg_domain[CLOCK][r] != to)
+						return false;
+				return true;
+			}
+			// An output of an instance below (a synchronizer module with
+			// the same reset): its registers are not seen from here.  What
+			// it carries besides what its reset brings is its own clock.
+			std::set<DomainId> from_reset;
+			for (auto &in : cg.in(q))
+				if (in.async)
+					for (DomainId d : sets[l.set[in.to]])
+						from_reset.insert(d);
+			for (DomainId d : sets[l.set[q]])
+				if (d != to && !from_reset.count(d))
+					return false;
+			return true;
+		};
 		// A control, or something computed from the controls alone
 		// (`!rst_n`, `rst_a | rst_b`): a few levels, no more.
 		std::function<bool(CombNode, int)> only_controls = [&](CombNode n, int depth) {
@@ -938,12 +987,12 @@ struct DesignCdc::Elab {
 			if (depth == 0 || cg.in(n).empty())
 				return false;
 			for (auto &in : cg.in(n))
-				if (!only_controls(in.to, depth - 1))
+				if ((in.async && !same_clock_register(n)) || !only_controls(in.to, depth - 1))
 					return false;
 			return true;
 		};
 		for (auto &arc : cg.in(reg.d))
-			if (only_controls(arc.to, 4))
+			if ((!arc.async || same_clock_register(reg.d)) && only_controls(arc.to, 4))
 				tests.push_back(arc.to);
 		return tests;
 	}
@@ -1097,7 +1146,7 @@ struct DesignCdc::Elab {
 			if (reg.d == none || !carries_foreign(l, which, reg.d, to) || is_clock_crossing(reg.d))
 				continue;
 			// Clock crossings: not what only the reset test brings.
-			const std::vector<CombNode> skip = reset ? std::vector<CombNode>() : reset_tests(seq, reg);
+			const std::vector<CombNode> skip = reset ? std::vector<CombNode>() : reset_tests(ci, seq, l, reg, to);
 			const std::vector<DomainId> foreign = captured_foreign(seq, l, which, reg.d, to, skip);
 			if (foreign.empty())
 				continue;
@@ -1108,7 +1157,10 @@ struct DesignCdc::Elab {
 				continue;
 			}
 			if (!has_second_stage(ci, which, r, why)) {
+				size_t before = dc.findings_.size();
 				add_crossing(SingleFlop, reset, ci, reg.q, foreign, to, find_source(seq, l, which, source, to).first, why);
+				if (!reset && dc.findings_.size() == before + 1)
+					single_flops.push_back({ci, r, before, foreign, to, skip});
 			} else if (!reset) {
 				// A legal synchronizer: remember what comes out of it.
 				const std::vector<DomainId> &from = foreign;
@@ -1116,7 +1168,7 @@ struct DesignCdc::Elab {
 					for (DomainId d : from)
 						sdc_related(d, to, ci, reg.q, false);
 				tags.push_back(SyncTag{from.size() == 1 ? from[0] : kNoDomain, to,
-						       design_name(ci, find_source(seq, l, which, source, to))});
+						       design_name(ci, find_source(seq, l, which, source, to)), ci, reg.q});
 				RegRef last = sync_chain_end(ci, r);
 				const ModuleSeq *lseq = dc.instances_[last.first].seq;
 				ctx[last.first].tag_seeds.push_back({CombNode(lseq->graph().net(lseq->regs()[last.second].q)), uint32_t(tags.size() - 1)});
@@ -1220,6 +1272,12 @@ struct DesignCdc::Elab {
 		for (uint32_t ci = 0; ci < ctx.size(); ci++)
 			if (wants("looppath"))
 				looppath_instance(*this, ci);
+		if (wants("rstglitch") || wants("rstmix") || wants("rstenable")) {
+			for (uint32_t ci = 0; ci < ctx.size(); ci++)
+				reset_rules_instance(*this, ci);
+			reset_rules_finish(*this);
+		}
+		profile.lap("4 reset rules");
 		profile.lap("4 looppath");
 		if (wants("depth"))
 			depth_run(*this, dc.max_depth);
@@ -1230,8 +1288,8 @@ struct DesignCdc::Elab {
 		if (wants("power"))
 			power_run(*this);
 		profile.lap("4 power");
-		bool want_tags = wants("reconv") || wants("cdcbus");
-		bool want_clock = wants("cdc") || wants("rdc") || wants("rstsync") || want_tags || (wants("sdc") && sdc_bound);
+		bool want_tags = wants("reconv") || wants("cdcbus") || wants("cdc") || wants("cdcpulse"); // cdc: the enables of its single-flop crossings
+		bool want_clock = wants("cdc") || wants("rdc") || wants("rstsync") || wants("oneclock") || want_tags || (wants("sdc") && sdc_bound);
 		bool want_reset = wants("rdc");
 		if (!want_clock) {
 			if (dc.sdc != nullptr)
@@ -1263,6 +1321,8 @@ struct DesignCdc::Elab {
 				find_crossings(ci, RESET, resets, clocks);
 			if (wants("rstsync"))
 				rstsync_instance(*this, ci, clocks);
+			if (wants("oneclock"))
+				oneclock_instance(*this, ci);
 		}
 		if (wants("rstsync"))
 			rstsync_finish(*this);
@@ -1307,7 +1367,7 @@ struct DesignCdc::Elab {
 					// synchronous RAM named `mem_1rw_sync`).
 					if (sources.empty())
 						continue;
-					tags.push_back(SyncTag{sources.size() == 1 ? *sources.begin() : kNoDomain, to, qualified(ci, bit_name(g.sigbit(bit)))});
+					tags.push_back(SyncTag{sources.size() == 1 ? *sources.begin() : kNoDomain, to, qualified(ci, bit_name(g.sigbit(bit))), ci, bit});
 					ctx[ci].out_seed[TAG][bit] = {set_id({DomainId(tags.size() - 1)}), true};
 				}
 			}
@@ -1321,7 +1381,10 @@ struct DesignCdc::Elab {
 			Launch synced = propagate(ci, TAG, true);
 			seed_children(ci, TAG, synced);
 			reconv_instance(*this, ci, synced);
+			qualified_instance(*this, ci, synced);
 		}
+		if (wants("cdcpulse"))
+			cdcpulse_finish(*this);
 	}
 
 	// Scratch space of the rules in their own files.
@@ -1332,6 +1395,7 @@ struct DesignCdc::Elab {
 	};
 	// description of a clock computed from register outputs -> its flops
 	std::map<std::string, ClockUse> clkdata_generated;
+	std::map<std::string, ClockUse> rstglitch_computed; // by the registers it is computed from
 	struct RstSyncUse {
 		size_t bits = 0;
 		uint32_t instance = 0;

@@ -126,6 +126,10 @@ public:
 		// give the register a constant.  none when there is none.
 		CombNode sync_reset = CombNode(-1);
 		bool sync_high = true;
+		// It has asynchronous controls (those of its block) and none of them
+		// gives it a value: a register with no reset in a block that has one.
+		bool async_unreset = false;
+		bool clock_rising = true; // the edge it is clocked on
 	};
 	struct Inst {
 		RTLIL::Cell *cell;
