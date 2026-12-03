@@ -883,6 +883,11 @@ A design is analysed in a mode. Without one, a reset muxed with a scan reset
 has two sources and a clock behind a test mux is two clocks, and `cdc` and
 `rdc` report crossings that only exist in test mode.
 
+The constants of the RTL itself are propagated the same way, with or without
+a constraint file: a parameter folded into `FALL_THROUGH & push_i` cuts what
+depends on `push_i` there, so a loop, a path or a latch that only exists for
+another value of the parameter is not reported.
+
 ```tcl
 set_case_analysis 0 [get_ports test_en_i]
 ```
