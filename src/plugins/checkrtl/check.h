@@ -38,6 +38,8 @@ struct CheckOptions {
 	int max_depth = 40;
 	// `testability`: how many signals to report per module and measure.
 	int testability_points = 3;
+	// `testability`: rank by SCOAP's counts instead of the entropy measure.
+	bool testability_scoap = false;
 };
 
 // What a check gets to look at.  All of it is read-only.

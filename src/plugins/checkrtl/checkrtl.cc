@@ -170,6 +170,13 @@ struct CheckRtlPass : public Pass {
 				options.max_depth = atoi(args[++argidx].c_str());
 				continue;
 			}
+			if (args[argidx] == "-testability-measure" && argidx + 1 < args.size()) {
+				std::string measure = args[++argidx];
+				if (measure != "entropy" && measure != "scoap")
+					log_cmd_error("checkrtl -testability-measure: entropy or scoap, not '%s'.\n", measure);
+				options.testability_scoap = measure == "scoap";
+				continue;
+			}
 			if (args[argidx] == "-testability-points" && argidx + 1 < args.size()) {
 				options.testability_points = atoi(args[++argidx].c_str());
 				continue;

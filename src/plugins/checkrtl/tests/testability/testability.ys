@@ -8,6 +8,7 @@ read_uhdm @UHDM@
 hierarchy -check -top testability
 checkrtl -rule testability -expect testability 6
 checkrtl -rule testability -testability-points 1 -expect testability 2
+checkrtl -rule testability -testability-measure scoap -expect testability 6
 checkrtl -expect testability 0
 design -reset
 # and through read_verilog

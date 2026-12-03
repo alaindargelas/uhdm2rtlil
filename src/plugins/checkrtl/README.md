@@ -61,6 +61,7 @@ Options (`help checkrtl` prints the same list):
 | `-all` | Also report what the rules leave out by default; see below. |
 | `-connections <file.json>` | For `connspec`: the connections the design must or must not have. |
 | `-power <file.json>` | For `power`: the power domains and the isolation cell modules. |
+| `-testability-measure entropy\|scoap` | For `testability`: what the signals are ranked by (default `entropy`). |
 | `-testability-points <n>` | For `testability`: report the `<n>` lowest signals of each module for each measure (default 3). |
 | `-max-depth <n>` | For `depth`: report combinational paths of more than `<n>` levels (default 40). |
 | `-sdc <file.sdc>` | The constraint file of the design: `set_case_analysis` gives the mode it is analysed in, the clocks are what rule `sdc` checks. See [Constraints](#constraints-sdc). |
@@ -712,6 +713,18 @@ module inputs have no controllability to report and outputs no
 observability. A constant, and a signal nothing observes at all, are left to
 `stuck`, `unused` and `dead`. Signals at 1 are not listed, so a module where
 everything is easy has no finding.
+
+`-testability-measure scoap` ranks by SCOAP's counts instead (Goldstein,
+1979): the least number of signals to set to bring the bit to 0 and to 1, and
+to make a change of it show at an output. An input costs 1 and every cell
+and every register on the way adds 1. The gate rules are extended to the
+word-level operators: a comparison needs every pair of bits to agree, an
+adder is a chain of full adders, a multiplexer needs its select, a branch of
+a process needs its conditions; a multiplier or an ordered comparison is
+counted as needing every input bit. Unlike the entropy measure it counts the
+reset branch of a register, since that is how the register gets its first
+value, and it shows sequential depth: the top bit of a 16-bit counter costs
+some 200000. Whichever ranks, each finding gives both figures.
 
 These are estimates, good for ranking the signals of a module and not as
 absolute figures:
