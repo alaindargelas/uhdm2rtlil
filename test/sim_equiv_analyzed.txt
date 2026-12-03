@@ -1300,3 +1300,12 @@ Test: packed_inner_index_oor
     read_verilog, linearises the index into the flat vector and changes a
     neighbouring bit, so the RTL side of the co-sim is the one off the LRM.
     read_uhdm's values are proven by test_structural.ys.
+
+Test: func_default_arg_outer_scope
+    MikePopoloski/slang#2147.  IEEE 1800-2023 13.5.3: a default argument "shall
+    be evaluated in the scope containing the subroutine declaration", so
+    `int y = a + x` reads the module's x (10) and Y = 11, which read_uhdm
+    gives and test_structural.ys proves.  Verilator 5.054 binds the earlier
+    FORMAL x instead (21 in a runtime context; in this constant context it
+    rejects the code, "variable isn't const: 'x'", and the co-sim is skipped).
+    read_slang rejects it too (the slang#2147 bug itself).

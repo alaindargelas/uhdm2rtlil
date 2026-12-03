@@ -6,4 +6,4 @@ hierarchy -top top
 opt_clean
 delete t:$check t:$assert
 async2sync
-sat -verify -prove y1 7 -prove y2 9 -prove y3 13 -set i 10
+sat -verify -prove y1 7 -prove y2 9 -prove y3 13 -prove y4 4 -set i 10
