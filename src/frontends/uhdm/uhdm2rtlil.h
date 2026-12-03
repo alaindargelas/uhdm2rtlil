@@ -1839,6 +1839,7 @@ struct UhdmImporter {
     int context_operand_width(const UHDM::any* o, const std::map<std::string, RTLIL::SigSpec>* input_mapping);
     void equality_extend_operands(const UHDM::operation* uhdm_op, RTLIL::SigSpec& lhs, RTLIL::SigSpec& rhs);
     RTLIL::SigSpec case_item_wildcards(const UHDM::case_stmt* uhdm_case, const RTLIL::SigSpec& sig);
+    std::set<std::string> dyn_expanded_skipped_;   // filled by extract_assigned_signals
     bool one_bit_array_is_memory(const std::string& name, int unpacked_dims);
     RTLIL::SigSpec wildcard_eq(const RTLIL::SigSpec& sig, const RTLIL::SigSpec& cmp);
     // SV §11.8.1: a binary arithmetic op (+ - * / %) is SIGNED only if EVERY
