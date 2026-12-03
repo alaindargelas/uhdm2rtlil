@@ -77,7 +77,7 @@ Resets: 4 asynchronous, 237 synchronous
 Constraints: test/checkrtl_cores/earlgrey/earlgrey.sdc
   8 clocks, 2 case-analysis bits (107796 nets constant)
 
-Violations: 1064, 1146 waived
+Violations: 1060, 1149 waived
 
   cdc: a signal that crosses to another clock domain without a synchronizer
     1. alert_handler_ping_timer#(RndCnstLfsrSeed=1575975009,RndCnstLfsrPerm=-1787984717,MaxLenSVA=1,LockupSVA=1).cnt_q [23:0]  [logic]  alert_handler_ping_timer.sv:108.34-108.39
@@ -4135,5 +4135,5 @@ Summary
   stuck                   2        0
   unused                382        0
   xsource                 2        0
-  total                1064     1146
+  total                1060     1149
 ==== end of checkrtl report ====
