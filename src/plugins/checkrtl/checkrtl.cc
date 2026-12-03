@@ -105,7 +105,8 @@ struct CheckRtlPass : public Pass {
 		log("    -waivers <file.json>\n");
 		log("        Findings that are known and accepted.  A JSON list (or\n");
 		log("        {\"waivers\": [...]}) of objects with a 'reason' and any of 'rule',\n");
-		log("        'kind', 'module', 'signal'; '*' and '?' are wildcards.  A waived\n");
+		log("        'kind', 'module', 'signal', and for a crossing 'source', 'from',\n");
+		log("        'to', 'instance'; '*' and '?' are wildcards.  A waived\n");
 		log("        finding is logged but is not a warning and is not counted.  A\n");
 		log("        waiver that covers nothing is reported.  A signal can also carry\n");
 		log("        (* checkrtl_waive *) or (* checkrtl_waive = \"cdc unused\" *).\n");

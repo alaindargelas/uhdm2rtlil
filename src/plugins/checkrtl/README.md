@@ -947,6 +947,22 @@ logged (without being a warning), is not counted, does not trip `-assert` or
   `module`, `signal`. A field that is left out matches everything; `*` and `?`
   are wildcards. `module` is the module name without its parameter suffix;
   `signal` is the wire name (the array name for a grouped finding).
+  A finding about a path (`cdc`, `rdc`, `reconv`, `cdcbus`, `rstsync`) can
+  also be chosen by where it comes from, which is what one usually accepts
+  (a configuration register, an asynchronous FIFO), rather than by each wire
+  it ends on:
+  - `source`: the launching register or memory, by its name in the design,
+    as the finding prints it (`u_cfg.mode_q`, `memory u_fifo.storage`); for
+    `cdcbus`, the bus;
+  - `from`, `to`: the launching and the capturing domain. With constraints a
+    domain is printed `clk_main (clk_main_i)`; the pattern may be the name
+    in the constraints, the root in the design, or both as printed. When
+    the signal carries several domains, `from` must match each of them;
+  - `instance`: the instance the finding is in (the first one, when the
+    finding stands for several instances of a module).
+
+  A finding with no source, domain or instance is not covered by a waiver
+  that asks for one.
 - **On the signal**: `(* checkrtl_waive *)` waives every rule on that wire,
   `(* checkrtl_waive = "cdc unused" *)` the rules listed.
 
