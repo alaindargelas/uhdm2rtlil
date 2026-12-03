@@ -712,6 +712,14 @@ the other is not. `-all` also reports a net that is the asynchronous reset of
 some flip-flops and a synchronous reset of others (kind `sync_and_async`),
 which leave reset in different cycles; a design may mean that.
 
+Kind `set_reset` (after Mills, *Yet Another Latch and Gotchas Paper*, SNUG
+2012): a flip-flop with an asynchronous set and an asynchronous reset. The
+only form synthesis takes, `if (!rstn) q <= 0; else if (!setn) q <= 1; else
+q <= d;` in a block sensitive to the edges of both, does not simulate like
+the flop it makes: when the reset is released while the set is still active,
+no edge runs the block and `q` stays 0 until the next clock, where the real
+flop goes to 1 at once. Two asynchronous resets to the same value are fine.
+
 **`rstenable`** (only with `-rule rstenable`): a register with no reset,
 written in the clocked block of registers that have one.
 
