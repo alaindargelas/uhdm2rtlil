@@ -24,7 +24,8 @@
 // bypass that works makes the finding go away, and what is left is what test
 // mode does not cover.
 //
-// Neither rule runs unless it is named with -rule or -testmode is given.
+// No rule of this file runs unless it is named with -rule or -testmode is
+// given.
 // One finding per cause (the registers or the signals the clock comes from),
 // on the first flip-flop, with the number of flip-flop bits behind it.
 
@@ -171,6 +172,204 @@ void dft_run(DesignCdc::Elab &e)
 					      int(c.bits), c.bits == 1 ? " is" : "s are", what, how, fix),
 				      {(which == 0 ? "clock from " : "reset from ") + c.names});
 		}
+}
+
+// `dftx`: an unknown value that a flip-flop captures.
+//
+// A scan flip-flop that captures an `x` during test spoils the signature of a
+// compactor and masks the faults seen with it (Bushnell and Agrawal, 2000;
+// Wang, Wu and Wen, "VLSI Test Principles and Architectures", 2006).  The
+// places a value is unknown to the pattern generator:
+//
+//  * `memory`: what a memory reads; its content is not set by scan.
+//  * `blackbox`: an output of a cell the design only has a declaration of
+//    (an analog block, a hard macro).
+//  * `undriven`: a net with no driver.
+//  * `assigned_x`: an `x` written in the RTL (rule `xsource`).
+//
+// From each, forward through the combinational logic of the module to the
+// flip-flops that capture it.  The usual cure is a bypass in test mode (a
+// multiplexer that takes the write data, or a constant, in place of the read
+// data): with -testmode the path through the functional side is cut by the
+// constant, and the finding goes away.  One finding per source (a memory, a
+// cell, a wire) and per module, with the number of flip-flop bits it reaches
+// there; what leaves a module unknown is followed in the modules above.  The
+// register a synchronous memory reads into counts as the memory.
+namespace {
+
+struct DftX {
+	DesignCdc::Elab &e;
+	// What leaves a module unknown: output port bit -> (kind, source name).
+	using Outputs = std::map<BitId, std::pair<std::string, std::string>>;
+	std::map<const ModuleSeq *, Outputs> memo;
+	std::map<const ModuleSeq *, uint32_t> first_instance;
+
+	explicit DftX(DesignCdc::Elab &e) : e(e) {}
+
+	// `$0\pick`, `$1\pick[0:0]`: the variable a process temporary stands for.
+	static std::string source_name(const ModuleGraph &g, NetId net, RTLIL::Wire *wire)
+	{
+		for (BitId bit : g.net_bits(net))
+			if (g.sigbit(bit).wire->name.isPublic())
+				return g.sigbit(bit).wire->name.unescape();
+		std::string name = wire->name.unescape();
+		size_t slash = name.find('\\');
+		if (name[0] == '$' && slash != std::string::npos && name.find_first_not_of("0123456789", 1) == slash) {
+			name = name.substr(slash + 1);
+			size_t bracket = name.rfind('[');
+			if (bracket != std::string::npos && name.find(':', bracket) != std::string::npos)
+				name = name.substr(0, bracket);
+		}
+		return name;
+	}
+
+	const Outputs &analyse(const ModuleSeq *seq)
+	{
+		auto found = memo.find(seq);
+		if (found != memo.end())
+			return found->second;
+		const ModuleGraph &g = seq->graph();
+		const CombGraph &cg = seq->comb();
+		RTLIL::Module *module = g.module();
+
+		struct Source {
+			std::string kind, name;
+			std::vector<CombNode> nets;
+		};
+		std::map<std::string, Source> sources;
+		auto add = [&](const std::string &kind, const std::string &name, const RTLIL::SigSpec &sig) {
+			Source &src = sources[kind + ":" + name];
+			src.kind = kind;
+			src.name = name;
+			for (auto bit : sig)
+				if (bit.wire != nullptr)
+					src.nets.push_back(seq->net_of(bit));
+		};
+		for (auto cell : module->cells()) {
+			if (cell->type.in(ID($memrd), ID($memrd_v2))) {
+				add("memory", "memory " + RTLIL::unescape_id(cell->getParam(ID::MEMID).decode_string()), cell->getPort(ID::DATA));
+			} else if (cell->type.in(ID($mem), ID($mem_v2))) {
+				add("memory", "memory " + RTLIL::unescape_id(cell->getParam(ID::MEMID).decode_string()), cell->getPort(ID::RD_DATA));
+			} else {
+				RTLIL::Module *child = module->design->module(cell->type);
+				if (child == nullptr || !child->get_blackbox_attribute())
+					continue;
+				for (auto &conn : cell->connections())
+					if (cell->output(conn.first))
+						add("blackbox", "cell " + cell->name.unescape() + " (" + readable_module_name(child) + ")", conn.second);
+			}
+		}
+		// What the instances below let out.
+		for (auto &inst : seq->insts()) {
+			if (inst.child == nullptr)
+				continue;
+			const Outputs outputs = analyse(inst.child); // a copy: the memo may grow
+			const ModuleGraph &cgph = inst.child->graph();
+			for (auto &out : outputs) {
+				RTLIL::SigBit port_bit = cgph.sigbit(out.first);
+				if (!inst.cell->hasPort(port_bit.wire->name))
+					continue;
+				RTLIL::SigSpec actual = inst.cell->getPort(port_bit.wire->name);
+				if (port_bit.offset >= actual.size())
+					continue;
+				std::string name = out.second.second;
+				// `memory mem` -> `memory u_ram.mem`
+				size_t space = name.find(' ');
+				std::string prefix = inst.cell->name.unescape() + ".";
+				name = out.second.first == "memory" || out.second.first == "blackbox" ? name.substr(0, space + 1) + prefix + name.substr(space + 1)
+												      : prefix + name;
+				add(out.second.first, name, RTLIL::SigSpec(actual[port_bit.offset]));
+			}
+		}
+		for (auto wire : g.wires()) {
+			if (wire->name.unescape().find("$memwr$") != std::string::npos)
+				continue; // the defaults of a memory write port
+			BitId base = g.wire_base(wire);
+			for (int i = 0; i < wire->width; i++) {
+				NetId net = g.net(base + i);
+				if (cg.x_source(CombNode(net)) != 0) {
+					add("assigned_x", source_name(g, net, wire), RTLIL::SigBit(wire, i));
+					continue;
+				}
+				if (!wire->name.isPublic())
+					continue;
+				bool driven = false;
+				for (BitId bit : g.net_bits(net))
+					driven = driven || g.is_driven(bit) || g.has_init(bit) || g.sigbit(bit).wire->port_input;
+				if (!driven && !cg.is_const(CombNode(net)))
+					add("undriven", wire->name.unescape(), RTLIL::SigBit(wire, i));
+			}
+		}
+
+		Outputs outputs;
+		uint32_t ci = first_instance[seq];
+		for (auto &it : sources) {
+			Source &src = it.second;
+			// The register a synchronous memory reads into is part of the
+			// memory: what it holds is as unknown as what it read.
+			if (src.kind == "memory") {
+				std::set<CombNode> seen(src.nets.begin(), src.nets.end());
+				std::vector<CombNode> stack = src.nets;
+				while (!stack.empty() && seen.size() < 20000) {
+					CombNode n = stack.back();
+					stack.pop_back();
+					if (cg.is_net(n))
+						if (auto captured = seq->regs_capturing(n))
+							for (uint32_t r : *captured)
+								src.nets.push_back(seq->net_of(g.sigbit(seq->regs()[r].q)));
+					for (auto &arc : cg.out(n))
+						if (arc.copy && !arc.async && seen.insert(arc.to).second)
+							stack.push_back(arc.to);
+				}
+			}
+			std::set<CombNode> seen(src.nets.begin(), src.nets.end());
+			std::vector<CombNode> stack = src.nets;
+			std::set<uint32_t> regs;
+			while (!stack.empty() && seen.size() < 20000) {
+				CombNode n = stack.back();
+				stack.pop_back();
+				if (cg.is_net(n)) {
+					if (auto captured = seq->regs_capturing(n))
+						for (uint32_t r : *captured)
+							if (!seen.count(seq->net_of(g.sigbit(seq->regs()[r].q))))
+								regs.insert(r);
+					for (BitId bit : g.net_bits(NetId(n))) {
+						RTLIL::SigBit sig = g.sigbit(bit);
+						if (sig.wire->port_output)
+							outputs.emplace(bit, std::make_pair(src.kind, src.name));
+					}
+				}
+				for (auto &arc : cg.out(n))
+					if (!arc.async && seen.insert(arc.to).second)
+						stack.push_back(arc.to);
+			}
+			if (regs.empty())
+				continue;
+			const char *why = src.kind == "memory"	   ? "its content is not set by scan"
+					  : src.kind == "blackbox" ? "the design has no description of it"
+					  : src.kind == "undriven" ? "it has no driver"
+								   : "the RTL assigns it x";
+			e.add_finding("dftx", src.kind, ci, seq->regs()[*regs.begin()].q,
+				      stringf("%d flip-flop bit%s capture%s a value that depends on %s%s, which is unknown during test (%s): an unknown "
+					      "captured in a scan chain masks faults and spoils a compacted response; this is the first of them. "
+					      "Bypass it in test mode, and name the test mode pin with -testmode",
+					      int(regs.size()), regs.size() == 1 ? "" : "s", regs.size() == 1 ? "s" : "",
+					      src.kind == "undriven" || src.kind == "assigned_x" ? "signal " : "", src.name, why),
+				      {"unknown from " + src.name});
+		}
+		return memo[seq] = outputs;
+	}
+};
+
+} // namespace
+
+void dftx_run(DesignCdc::Elab &e)
+{
+	DftX x(e);
+	for (uint32_t ci = 0; ci < e.ctx.size(); ci++)
+		x.first_instance.emplace(e.dc.instances_[ci].seq, ci);
+	for (uint32_t ci = 0; ci < e.ctx.size(); ci++)
+		x.analyse(e.dc.instances_[ci].seq);
 }
 
 } // namespace checkrtl

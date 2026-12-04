@@ -43,6 +43,8 @@ struct CheckRtlPass : public Pass {
 		log("\n");
 		log("    -rule <id>\n");
 		log("        Run only this rule.  May be given several times.  Default: all.\n");
+		log("        -rule all runs every rule, including those marked 'only with\n");
+		log("        -rule', which the default leaves out.\n");
 		log("\n");
 		log("    -public\n");
 		log("        Report only wires with a public name (no '$' wires).\n");
@@ -67,7 +69,7 @@ struct CheckRtlPass : public Pass {
 		log("    -testmode <port>[=0|1]\n");
 		log("        A pin held at a value during scan test (default 1); may be\n");
 		log("        repeated.  Propagated as a constant, and turns on the rules\n");
-		log("        'dftclk' and 'dftrst'.\n");
+		log("        'dftclk', 'dftrst' and 'dftx'.\n");
 		log("\n");
 		log("    -sdc <file.sdc>\n");
 		log("        The constraint file of the design.  Its 'set_case_analysis' commands\n");
@@ -146,7 +148,7 @@ struct CheckRtlPass : public Pass {
 		std::vector<Waiver> waivers;
 		int threads = 1;
 		checkrtl_sdc::Sdc sdc;
-		bool testmode = false;
+		bool testmode = false, all_rules = false;
 
 		auto rule_arg = [&](const std::string &id) {
 			if (!known.count(id))
@@ -157,6 +159,12 @@ struct CheckRtlPass : public Pass {
 		size_t argidx;
 		for (argidx = 1; argidx < args.size(); argidx++) {
 			if (args[argidx] == "-rule" && argidx + 1 < args.size()) {
+				if (args[argidx + 1] == "all") {
+					// Every rule, those that only run when named included.
+					all_rules = true;
+					argidx++;
+					continue;
+				}
 				enabled.insert(rule_arg(args[++argidx]));
 				continue;
 			}
@@ -266,7 +274,11 @@ struct CheckRtlPass : public Pass {
 		}
 		extra_args(args, argidx, design);
 
-		if (enabled.empty()) {
+		if (all_rules) {
+			enabled = known;
+			if (!sdc.loaded)
+				enabled.erase("sdc");
+		} else if (enabled.empty()) {
 			enabled = known;
 			// Rules of style, or with many findings on sound designs: only
 			// when they are named.
@@ -279,6 +291,7 @@ struct CheckRtlPass : public Pass {
 			if (!testmode) {
 				enabled.erase("dftclk");
 				enabled.erase("dftrst");
+				enabled.erase("dftx");
 			}
 			// A rule about a file that was not given has nothing to say.
 			if (!sdc.loaded)
