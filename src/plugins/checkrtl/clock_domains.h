@@ -202,6 +202,9 @@ public:
 		// Logic between a register output and the pin: not a plain divided
 		// clock, but one computed from register outputs.
 		bool logic_then_register = false;
+		// Of `dividers` and of `roots`: those reached only behind a latch.
+		// What a latch holds is the enable of a clock gate, not the clock.
+		std::vector<uint32_t> held, latched_roots;
 	};
 	const Traced &trace(CombNode net, Trace mode) const;
 	const std::vector<uint32_t> &raw_roots(CombNode net) const { return trace(net, Trace::Clock).roots; }
