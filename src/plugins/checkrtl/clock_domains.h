@@ -87,6 +87,10 @@ struct SyncModules {
 	std::string load_json(const std::string &filename);
 };
 
+// A module name without the mark of a copy made for the instances that a
+// test mode or a case analysis puts in a different state (`...$variant3`).
+std::string strip_variant(std::string name);
+
 // `$paramod\name\W=8` and `$paramod$<hash>\name` -> `name`.
 std::string module_base_name(const RTLIL::Module *module);
 

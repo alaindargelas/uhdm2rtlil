@@ -244,7 +244,7 @@ std::string readable_type_name(const std::string &full_name)
 {
 	// `...$ifcfg2`: the read_uhdm name of a module specialised for the
 	// interfaces connected to it; kept as a suffix of the readable name.
-	std::string name = full_name, suffix;
+	std::string name = strip_variant(full_name), suffix;
 	size_t variant = name.rfind("$ifcfg");
 	if (variant != std::string::npos && variant + 6 < name.size() &&
 	    name.find_first_not_of("0123456789", variant + 6) == std::string::npos) {

@@ -21,6 +21,99 @@ using namespace checkrtl;
 
 PRIVATE_NAMESPACE_BEGIN
 
+// Constants are kept per module.  A module whose instances a test mode (or
+// a case analysis) puts in different states -- a clock gate whose test
+// enable is the test pin in most instances and tied to 0 in one -- would be
+// in none of them: its instances are given copies of the module, one per
+// state, for the time of the analysis.  The design is put back when this
+// goes out of scope.
+struct ModuleVariants {
+	RTLIL::Design *design;
+	std::vector<std::pair<RTLIL::Cell *, RTLIL::IdString>> retyped;
+	std::vector<RTLIL::Module *> copies;
+	int serial = 0;
+
+	explicit ModuleVariants(RTLIL::Design *design) : design(design) {}
+	~ModuleVariants()
+	{
+		for (auto it = retyped.rbegin(); it != retyped.rend(); ++it)
+			it->first->type = it->second;
+		for (auto module : copies)
+			design->remove(module);
+	}
+
+	// One pass over the design.  True when a module was copied.
+	bool round(const checkrtl_sdc::Sdc &sdc, size_t max_copies)
+	{
+		DesignGraph graph(design, design->selected_unboxed_modules());
+		DesignConstants with(graph, sdc);
+		if (with.seeds() == 0)
+			return false;
+		checkrtl_sdc::Sdc rtl_only = sdc;
+		rtl_only.cases.clear();
+		DesignConstants without(graph, rtl_only);
+		// Per module, its instances in the order of the design.
+		std::vector<RTLIL::Module *> order;
+		std::map<RTLIL::Module *, std::vector<RTLIL::Cell *>> instances;
+		std::vector<const ModuleGraph *> bottom_up = graph.bottom_up();
+		for (auto it = bottom_up.rbegin(); it != bottom_up.rend(); ++it)
+			for (auto cell : (*it)->module()->cells()) {
+				RTLIL::Module *child = design->module(cell->type);
+				if (child == nullptr || graph.graph(child) == nullptr || with.pins_of(cell) == nullptr)
+					continue;
+				if (instances.count(child) == 0)
+					order.push_back(child);
+				instances[child].push_back(cell);
+			}
+		bool changed = false;
+		for (auto child : order) {
+			const std::vector<RTLIL::Cell *> &cells = instances[child];
+			if (cells.size() < 2)
+				continue;
+			// The pins the mode changes in at least one instance.
+			size_t width = with.pins_of(cells[0])->size();
+			std::vector<bool> mask(width, false);
+			bool any = false;
+			for (auto cell : cells) {
+				const std::vector<uint8_t> *a = with.pins_of(cell), *b = without.pins_of(cell);
+				for (size_t i = 0; i < width && i < a->size(); i++)
+					if (b == nullptr || i >= b->size() || (*a)[i] != (*b)[i])
+						mask[i] = any = true;
+			}
+			if (!any)
+				continue;
+			std::vector<std::vector<uint8_t>> states;
+			std::vector<std::vector<RTLIL::Cell *>> members;
+			for (auto cell : cells) {
+				std::vector<uint8_t> state;
+				const std::vector<uint8_t> *a = with.pins_of(cell);
+				for (size_t i = 0; i < width && i < a->size(); i++)
+					if (mask[i])
+						state.push_back((*a)[i]);
+				size_t k = std::find(states.begin(), states.end(), state) - states.begin();
+				if (k == states.size()) {
+					states.push_back(state);
+					members.emplace_back();
+				}
+				members[k].push_back(cell);
+			}
+			for (size_t k = 1; k < states.size(); k++) {
+				if (copies.size() >= max_copies)
+					return changed;
+				std::string name = strip_variant(child->name.str()) + stringf("$variant%d", ++serial);
+				RTLIL::Module *copy = child->clone(design, design->twines().add(name));
+				copies.push_back(copy);
+				for (auto cell : members[k]) {
+					retyped.push_back({cell, cell->type});
+					cell->type = copy->name;
+				}
+				changed = true;
+			}
+		}
+		return changed;
+	}
+};
+
 struct CheckRtlPass : public Pass {
 	CheckRtlPass() : Pass("checkrtl", "structural checks on RTLIL before synthesis") {}
 
@@ -354,6 +447,16 @@ struct CheckRtlPass : public Pass {
 		Profile &profile = Profile::get();
 		profile.start();
 		set_thread_count(threads);
+		ModuleVariants variants(design);
+		if (!sdc.cases.empty()) {
+			const size_t max_copies = 4096;
+			for (int pass = 0; pass < 32 && variants.round(sdc, max_copies); pass++)
+				;
+			if (!variants.copies.empty())
+				log("  %d module cop%s for instances that the mode puts in different states%s.\n", int(variants.copies.size()),
+				    variants.copies.size() == 1 ? "y" : "ies", variants.copies.size() >= max_copies ? " (limit reached)" : "");
+			profile.lap("1 module variants");
+		}
 		DesignGraph graph(design, design->selected_unboxed_modules());
 		profile.lap("1 connectivity graph");
 		DesignLiveness liveness(graph);

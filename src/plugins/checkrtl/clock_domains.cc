@@ -16,9 +16,18 @@ namespace checkrtl {
 // Synchronizer modules
 // ---------------------------------------------------------------------------
 
+std::string strip_variant(std::string name)
+{
+	size_t mark = name.rfind("$variant");
+	if (mark != std::string::npos && mark + 8 < name.size() &&
+	    std::all_of(name.begin() + mark + 8, name.end(), [](char c) { return isdigit((unsigned char)c); }))
+		name.erase(mark);
+	return name;
+}
+
 std::string module_base_name(const RTLIL::Module *module)
 {
-	std::string name = module->name.unescape();
+	std::string name = strip_variant(module->name.unescape());
 	if (name.rfind("$paramod", 0) == 0) {
 		size_t start = name.find('\\');
 		if (start != std::string::npos) {
