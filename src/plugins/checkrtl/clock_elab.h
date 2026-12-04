@@ -76,6 +76,7 @@ void reset_rules_instance(DesignCdc::Elab &e, uint32_t ci);
 void reset_rules_finish(DesignCdc::Elab &e);
 void cdcpulse_finish(DesignCdc::Elab &e);
 void cdcdup_finish(DesignCdc::Elab &e);
+void dft_run(DesignCdc::Elab &e);
 
 struct DesignCdc::Elab {
 	DesignCdc &dc;
@@ -1413,6 +1414,9 @@ struct DesignCdc::Elab {
 			reset_rules_finish(*this);
 		}
 		profile.lap("4 reset rules");
+		if (wants("dftclk") || wants("dftrst"))
+			dft_run(*this);
+		profile.lap("4 dft");
 		profile.lap("4 looppath");
 		if (wants("depth"))
 			depth_run(*this, dc.max_depth);

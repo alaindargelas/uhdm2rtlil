@@ -30,6 +30,8 @@ the graph built from it.
 | `rstmix` | One reset signal used with both polarities in a module. |
 | `rststyle` | Reset styles mixed in one module: asynchronous and synchronous, or active high and active low. Only with `-rule rststyle`. |
 | `clkedge` | Flip-flops on both edges of one clock in a module. |
+| `dftclk` | A flip-flop clock a tester does not control from one input of the design: generated, gated, internal, or constant in test mode. Only with `-rule` or `-testmode`. |
+| `dftrst` | The same for an asynchronous set / reset. Only with `-rule` or `-testmode`. |
 | `testability` | The least controllable and the least observable signals of every module. Only with `-rule testability`. |
 | `xctrl` | A register with no reset that decides what other registers capture. Only with `-rule xctrl`. |
 | `rstenable` | A register with no reset written in the block of registers that have one. Only with `-rule rstenable`. |
@@ -61,6 +63,7 @@ Options (`help checkrtl` prints the same list):
 | `-all` | Also report what the rules leave out by default; see below. |
 | `-connections <file.json>` | For `connspec`: the connections the design must or must not have. |
 | `-power <file.json>` | For `power`: the power domains and the isolation cell modules. |
+| `-testmode <port>[=0\|1]` | A pin held at a value during test (default 1); may be repeated. Propagated as a constant, like `set_case_analysis`, and turns on `dftclk` and `dftrst`. |
 | `-testability-measure entropy\|scoap` | For `testability`: what the signals are ranked by (default `entropy`). |
 | `-testability-points <n>` | For `testability`: report the `<n>` lowest signals of each module for each measure (default 3). |
 | `-max-depth <n>` | For `depth`: report combinational paths of more than `<n>` levels (default 40). |
@@ -683,6 +686,42 @@ A clock used on its falling edge only is fine, and so is a module whose
 flip-flops are all on the falling edge next to a parent on the rising edge:
 the rule looks at one module at a time, so a mix across the hierarchy is not
 seen. Latches are not counted.
+
+## Scan test: clocks and resets (`dftclk`, `dftrst`)
+
+Only with `-rule dftclk` / `-rule dftrst`, or when `-testmode` is given
+(`checks/dft.cc`). For scan test every flip-flop has to be clocked from a pin
+of the design, and its asynchronous set / reset held off from one, while the
+chains shift (Williams and Parker, *Design for testability: a survey*, 1982;
+Abramovici, Breuer and Friedman, *Digital Systems Testing and Testable
+Design*, 1990). Each clock and each asynchronous control is traced back to
+where it starts, the way the clock and reset domains are found, and reported
+when that is not one input of the design:
+
+| kind | what |
+|---|---|
+| `generated` | made by a register: a divided clock, a reset that is the output of a flip-flop or of a reset synchronizer |
+| `gated` | it also depends on other signals: an enable ANDed into the clock, a soft reset combined with the reset |
+| `internal` | it starts somewhere that is not an input of the design: the output of a cell with no description, a net with no driver |
+| `constant` | (`dftclk`, with `-testmode`) test mode switches the clock off |
+
+Designs deal with these by a test mode: a multiplexer that puts the test
+clock in place of the divided one, a scan enable ORed into the enable of a
+clock gate, a test reset in place of the synchronized one.
+`-testmode <port>[=0|1]` gives the value of such a pin during test. It is a
+case-analysis constant, propagated before anything is traced, so a bypass
+that works makes the finding go away and what remains is what test mode does
+not cover:
+
+```
+checkrtl -testmode scanmode_i -testmode scan_en=1
+```
+
+One finding per cause (the registers or the signals the clock or the reset
+comes from), on the first flip-flop, with the number of flip-flop bits behind
+it. As with a constraint file, a constant is kept per module: a clock gate
+module whose test enable is tied to the test pin in some instances and to 0 in
+others is not seen as bypassed in any.
 
 ## Testability (`testability`)
 

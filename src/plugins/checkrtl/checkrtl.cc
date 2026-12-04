@@ -64,6 +64,11 @@ struct CheckRtlPass : public Pass {
 		log("        modules, the loop analysis and the module-level rules run in\n");
 		log("        parallel; the report does not depend on the number of threads.\n");
 		log("\n");
+		log("    -testmode <port>[=0|1]\n");
+		log("        A pin held at a value during scan test (default 1); may be\n");
+		log("        repeated.  Propagated as a constant, and turns on the rules\n");
+		log("        'dftclk' and 'dftrst'.\n");
+		log("\n");
 		log("    -sdc <file.sdc>\n");
 		log("        The constraint file of the design.  Its 'set_case_analysis' commands\n");
 		log("        give the mode the design is analysed in: those signals are held at\n");
@@ -141,6 +146,7 @@ struct CheckRtlPass : public Pass {
 		std::vector<Waiver> waivers;
 		int threads = 1;
 		checkrtl_sdc::Sdc sdc;
+		bool testmode = false;
 
 		auto rule_arg = [&](const std::string &id) {
 			if (!known.count(id))
@@ -168,6 +174,26 @@ struct CheckRtlPass : public Pass {
 			}
 			if (args[argidx] == "-max-depth" && argidx + 1 < args.size()) {
 				options.max_depth = atoi(args[++argidx].c_str());
+				continue;
+			}
+			if (args[argidx] == "-testmode" && argidx + 1 < args.size()) {
+				// A pin held at a value during test: a case-analysis
+				// constant, like set_case_analysis of a constraint file.
+				std::string pin = args[++argidx];
+				checkrtl_sdc::CaseAnalysis c;
+				c.value = true;
+				size_t eq = pin.rfind('=');
+				if (eq != std::string::npos) {
+					std::string value = pin.substr(eq + 1);
+					if (value != "0" && value != "1")
+						log_cmd_error("checkrtl -testmode %s: the value is 0 or 1.\n", pin);
+					c.value = value == "1";
+					pin = pin.substr(0, eq);
+				}
+				c.object.name = pin;
+				c.line = 0;
+				sdc.cases.push_back(c);
+				testmode = true;
 				continue;
 			}
 			if (args[argidx] == "-testability-measure" && argidx + 1 < args.size()) {
@@ -250,6 +276,10 @@ struct CheckRtlPass : public Pass {
 			enabled.erase("xctrl");
 			enabled.erase("rststyle");
 			enabled.erase("testability");
+			if (!testmode) {
+				enabled.erase("dftclk");
+				enabled.erase("dftrst");
+			}
 			// A rule about a file that was not given has nothing to say.
 			if (!sdc.loaded)
 				enabled.erase("sdc");
@@ -279,6 +309,12 @@ struct CheckRtlPass : public Pass {
 		std::unique_ptr<DesignConstants> constants = std::make_unique<DesignConstants>(graph, sdc);
 		if (constants->constant_nets() > 0)
 			graph.set_constants(constants.get());
+		if (testmode && !sdc.loaded) {
+			for (auto &note : constants->notes())
+				log_warning("checkrtl: %s\n", note.text);
+			log("  test mode: %d bit%s held, %d net%s constant.\n", int(constants->seeds()), constants->seeds() == 1 ? "" : "s",
+			    int(constants->constant_nets()), constants->constant_nets() == 1 ? "" : "s");
+		}
 		if (sdc.loaded) {
 			for (auto &problem : sdc.problems)
 				log_warning("checkrtl -sdc: %s\n", problem);
@@ -338,6 +374,7 @@ struct CheckRtlPass : public Pass {
 		// ---- Phase 4: the checks ---------------------------------------
 		log("\nPhase 4: checks.\n");
 		cdc.max_depth = options.max_depth;
+		cdc.testmode = testmode;
 		cdc.conn_specs = conn_specs;
 		if (sdc.loaded) {
 			cdc.sdc = &sdc;
