@@ -7,7 +7,7 @@
 // Usage:
 //   yosys -m checkrtl.so -p "read_verilog -sv top.sv; hierarchy -top top; checkrtl"
 //
-// Layout of this directory: see README.md.
+// Layout of this directory: see docs/internals.md.
 
 #include <thread>
 #include <fstream>
