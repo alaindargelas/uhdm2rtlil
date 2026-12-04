@@ -66,6 +66,19 @@ struct CheckRtlPass : public Pass {
 		log("        modules, the loop analysis and the module-level rules run in\n");
 		log("        parallel; the report does not depend on the number of threads.\n");
 		log("\n");
+		log("    -clock-buffers <list>\n");
+		log("        The black box cells a clock goes through: a clock behind one is\n");
+		log("        the clock (or clocks) at its inputs, not a clock of its own.\n");
+		log("        Shell patterns separated by commas; 'none' for none.  Default:\n");
+		log("        the buffers of the common FPGA libraries (BUFG*, BUFH*, IBUFG*,\n");
+		log("        CC_BUFG, SB_GB, DCCA, CLKINT, CLKBUF*, ...).\n");
+		log("\n");
+		log("    -cdc-attr <name>\n");
+		log("        The attribute that marks a register as an intended clock\n");
+		log("        crossing (default ASYNC_REG; 'none' for none).  A register that\n");
+		log("        captures one register of another clock, with no logic, and has\n");
+		log("        it is recorded as waived instead of reported by 'cdc'.\n");
+		log("\n");
 		log("    -testmode <port>[=0|1]\n");
 		log("        A pin held at a value during scan test (default 1); may be\n");
 		log("        repeated.  Propagated as a constant, and turns on the rules\n");
@@ -151,6 +164,7 @@ struct CheckRtlPass : public Pass {
 		checkrtl_sdc::Sdc sdc;
 		bool testmode = false, all_rules = false;
 		int dftscore_modules = 5;
+		std::string cdc_attr = "ASYNC_REG";
 
 		auto rule_arg = [&](const std::string &id) {
 			if (!known.count(id))
@@ -204,6 +218,25 @@ struct CheckRtlPass : public Pass {
 				c.line = 0;
 				sdc.cases.push_back(c);
 				testmode = true;
+				continue;
+			}
+			if (args[argidx] == "-clock-buffers" && argidx + 1 < args.size()) {
+				sync_modules.clock_buffers.clear();
+				std::string list = args[++argidx];
+				for (size_t pos = 0; pos < list.size();) {
+					size_t end = list.find_first_of(" ,", pos);
+					if (end == std::string::npos)
+						end = list.size();
+					if (end > pos && list.substr(pos, end - pos) != "none")
+						sync_modules.clock_buffers.push_back(list.substr(pos, end - pos));
+					pos = end + 1;
+				}
+				continue;
+			}
+			if (args[argidx] == "-cdc-attr" && argidx + 1 < args.size()) {
+				cdc_attr = args[++argidx];
+				if (cdc_attr == "none")
+					cdc_attr.clear();
 				continue;
 			}
 			if (args[argidx] == "-dftscore-modules" && argidx + 1 < args.size()) {
@@ -311,6 +344,7 @@ struct CheckRtlPass : public Pass {
 		log_header(design, "Executing CHECKRTL pass (structural checks on RTLIL).\n");
 		Reporter reporter;
 		reporter.set_waivers(waivers);
+		reporter.set_cdc_attr(cdc_attr);
 
 		// ---- Phase 1: the design-level graph --------------------------
 		// Connectivity of every module, what is observable from the top of

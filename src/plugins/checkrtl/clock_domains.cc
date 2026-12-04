@@ -55,6 +55,15 @@ bool SyncModules::matches(const RTLIL::Module *module) const
 	return false;
 }
 
+bool SyncModules::is_clock_buffer(const RTLIL::Module *module) const
+{
+	std::string name = module_base_name(module);
+	for (auto &pattern : clock_buffers)
+		if (patmatch(pattern.c_str(), name.c_str()))
+			return true;
+	return false;
+}
+
 std::string SyncModules::load_json(const std::string &filename)
 {
 	std::ifstream in(filename);
@@ -310,8 +319,27 @@ ModuleSeq::ModuleSeq(const ModuleGraph &graph, const CombGraph &comb, const Desi
 		if (type == nullptr)
 			continue;
 		const ModuleSeq *child = children.of(design.graph(type));
-		if (child == nullptr)
+		if (child == nullptr) {
+			// A black box of a vendor library that a clock goes through.
+			if (type->get_blackbox_attribute() && sync_modules.is_clock_buffer(type)) {
+				std::vector<CombNode> inputs;
+				for (auto &conn : cell->connections()) {
+					RTLIL::Wire *port = type->wire(conn.first);
+					if (port != nullptr && port->port_input && !port->port_output)
+						for (auto bit : conn.second)
+							if (bit.wire != nullptr)
+								inputs.push_back(net_of(bit));
+				}
+				for (auto &conn : cell->connections()) {
+					RTLIL::Wire *port = type->wire(conn.first);
+					if (port != nullptr && port->port_output && !port->port_input)
+						for (auto bit : conn.second)
+							if (bit.wire != nullptr)
+								buffer_outputs_[net_of(bit)] = inputs;
+				}
+			}
 			continue;
+		}
 		uint32_t index = uint32_t(insts_.size());
 		insts_.push_back({cell, child, sync_modules.matches(type)});
 		for (auto &conn : cell->connections()) {
@@ -452,6 +480,16 @@ const ModuleSeq::Traced &ModuleSeq::trace(CombNode start, Trace mode) const
 		if (preds.empty()) {
 			if (!comb_.is_net(n))
 				continue;
+			auto buffer = buffer_outputs_.find(n);
+			if (buffer != buffer_outputs_.end()) {
+				// One input: a buffer, wiring.  More: a gate or a multiplexer.
+				if (buffer->second.size() > 1)
+					result.through_logic = saw_logic = true;
+				for (CombNode in : buffer->second)
+					if (seen.insert(in).second)
+						stack.push_back(in);
+				continue;
+			}
 			// Where the walk ends: a module input, or something with no
 			// combinational source (an undriven net, a black box output).
 			BitId input = BitId(-1), first = graph_.net_bits(NetId(n))[0];

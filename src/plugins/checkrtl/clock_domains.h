@@ -77,6 +77,11 @@ struct SyncModules {
 	// parameter suffix.  A name containing `_sync` always matches.
 	std::vector<std::string> patterns;
 	bool matches(const RTLIL::Module *module) const;
+	// Black box cells a clock goes through: the buffers and clock
+	// multiplexers of a vendor library (-clock-buffers).  Shell patterns.
+	std::vector<std::string> clock_buffers = {"BUFG*", "BUFH*", "BUFR", "BUFIO", "BUFMR*", "IBUF", "IBUFG*", "IBUFDS*",
+						   "CC_BUFG", "SB_GB", "DCCA", "DCC", "CLKINT", "CLKBUF*"};
+	bool is_clock_buffer(const RTLIL::Module *module) const;
 	// Reads `["name", ...]` or `{"synchronizers": ["name", ...]}`.
 	// Returns an error message, empty on success.
 	std::string load_json(const std::string &filename);
@@ -210,6 +215,8 @@ private:
 	std::unordered_map<CombNode, std::vector<uint32_t>> regs_by_q_, regs_by_d_;
 	// Nets driven by an output of a child: (instance, child output bit).
 	std::unordered_map<CombNode, std::vector<std::pair<uint32_t, BitId>>> child_outputs_;
+	// The output of a black box clock buffer -> its inputs.
+	std::unordered_map<CombNode, std::vector<CombNode>> buffer_outputs_;
 	// raw_roots() is computed on demand.
 	mutable std::vector<LocalRoot> roots_;
 	mutable std::map<std::tuple<int, BitId, uint32_t, uint32_t>, uint32_t> root_ids_;
