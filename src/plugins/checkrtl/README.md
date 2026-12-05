@@ -88,7 +88,7 @@ the sources when they are not in the repository, elaborates with Surelog,
 and runs `read_uhdm`, `hierarchy` and `checkrtl -rule all`:
 
 ```
-python3 test/checkrtl_regression.py                  # every core
+python3 test/checkrtl_regression.py --max-violations 1000   # every core
 python3 test/checkrtl_regression.py veer-el2 cva6    # these two
 python3 test/checkrtl_regression.py --max-mb 10000   # those that fit in 10 GB
 python3 test/checkrtl_regression.py --list           # the names
@@ -96,17 +96,21 @@ python3 test/checkrtl_regression.py --list           # the names
 
 It prints one line per core: the status, the flip-flop bits, the violations
 and the waived ones, and the wall-clock time and peak memory of the
-elaboration and of the check. The same data, with the count of each rule, goes
-to `build/checkrtl_regression/results.json`, and each core's report, JSON and
+elaboration and of the check (`--show` adds the violations, one per line).
+The same data, with the count of each rule, goes to
+`build/checkrtl_regression/results.json`, and each core's report, JSON and
 logs to `build/checkrtl_regression/<core>/`.
 
-The results of a full run are recorded in
-[`test/checkrtl_regression/results.json`](../../../test/checkrtl_regression/results.json)
-and, as tables, in
-[`results.md`](../../../test/checkrtl_regression/results.md). Every run is
-compared with them: a core that was checked there and now fails makes the
-run fail, and a number of violations that changed is shown (`--strict` fails
-on it, `--update` records the run).
+The run checks itself. The violations of each core are recorded in
+[`test/checkrtl_regression/expected/`](../../../test/checkrtl_regression/expected):
+for each one the rule, the kind, the module, the signal and the source
+location. Any difference is an error, and the run prints the violations that
+appeared (`+`) and those that went away (`-`). `--update` records the run
+instead. `--max-violations N` keeps the first `N` violations of each rule in
+the report, the record and the comparison; it is off by default, and the
+record and the nightly runs use 1000, which keeps the 68 recorded files at
+9.5 MB. The table of the recording run, with its times and memory, is in
+[`results.md`](../../../test/checkrtl_regression/results.md).
 
 The workflow `checkrtl-regression.yml` runs the cores that fit in the memory
 of a hosted runner, a share of them each night, so that a week covers them

@@ -6,10 +6,11 @@
 # For each core: fetch (and generate) the sources, Surelog, read_uhdm,
 # hierarchy, `checkrtl -rule all`.  The run prints one line per core
 # (status, violations, time and peak memory of the elaboration and of the
-# check) and compares it with the recorded results,
-# test/checkrtl_regression/results.json.  It fails when a core that is
-# recorded as checked fails; a number of violations that moved is shown in
-# the summary and does not fail the run.
+# check) and compares the violations of each core with the recorded ones,
+# test/checkrtl_regression/expected/<core>.json (the first 1000 of each
+# rule: --max-violations 1000).  Any difference fails the run: a violation
+# that appeared or went away, a count, a core that stops being checked.
+# Each one is printed in the log and in the summary.
 #
 # A hosted runner has 16 GB: only the cores whose recorded peak memory is
 # under 10 GB run here (the others, Caliptra, Pavona, the two XiangShan
@@ -31,7 +32,7 @@ on:
   pull_request:
     paths:
       - 'test/checkrtl_regression.py'
-      - 'test/checkrtl_regression/cores.json'
+      - 'test/checkrtl_regression/**'
       - '.github/workflows/checkrtl-regression.yml'
   workflow_dispatch:
     inputs:
@@ -203,6 +204,7 @@ jobs:
           which="--night ${{ matrix.share }}"
         fi
         python3 test/checkrtl_regression.py $which \
+          --max-violations 1000 \
           --mem-limit-mb 15000 --timeout 5400 --fetch-timeout 7200 \
           --out build/checkrtl_regression --md "$GITHUB_STEP_SUMMARY"
 
@@ -214,6 +216,7 @@ jobs:
         path: |
           build/checkrtl_regression/results.json
           build/checkrtl_regression/results.md
+          build/checkrtl_regression/*/diff.txt
           build/checkrtl_regression/*/checkrtl.report
           build/checkrtl_regression/*/yosys.log
           build/checkrtl_regression/*/surelog.log

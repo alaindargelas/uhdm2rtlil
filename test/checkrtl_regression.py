@@ -21,18 +21,32 @@ total, waived, and per rule), the size of the design, the wall-clock time and
 the peak memory of the elaboration and of the check.
 
 Output:
-  stdout                     a table, one line per core, then the failures
-  <out>/results.json         the same, complete (per-rule counts, details)
+  stdout                     one line per core, every difference from the
+                             record as readable text, a table, the failures
+                             (--show: also the violations of each core)
+  <out>/results.json         the table, complete (per-rule counts, details)
   <out>/results.md           the table in Markdown (also --md FILE)
-  <out>/<core>/              the logs, the report and checkrtl's JSON
+  <out>/<core>/              the logs, the report, checkrtl's JSON, diff.txt
 
-The results of a full local run are recorded in
-test/checkrtl_regression/results.json (and results.md, the readable form).
-Every run is compared with them:
+The run checks itself against the record, test/checkrtl_regression/:
 
-  - a core that was checked there and now fails is a regression: exit code 1
-  - a change in the number of violations is shown, and fails only with --strict
-  - --update records this run's rows (the other cores keep theirs)
+  expected/<core>.json   the violations of the core: for each one the rule,
+                         the kind, the module, the signal and the source
+                         location (and the status of a core that fails)
+  results.json, .md      the table of the recording run, with its times and
+                         peak memory (they order the nightly rotation; a run
+                         is not compared with them)
+
+Any difference is an error (exit code 1), and each one is printed: the
+violation that appeared ("+") or went away ("-"), a count or a status that
+changed, a core that has no record.  --update records this run instead (the
+cores it did not run keep their record) and prints the size of what it wrote.
+
+--max-violations N keeps the first N violations of each rule (in the order of
+module, signal, location) in the report, in the record and in the comparison;
+the counts are always complete.  Without it every violation is kept.  The
+record is made with --max-violations 1000, which is also what the nightly
+workflow runs with: a record that has them all is six times larger.
 
 Which cores:
   checkrtl_regression.py                    all of them
@@ -69,6 +83,9 @@ DATA = os.path.join(HERE, "checkrtl_regression")
 CORES_JSON = os.path.join(DATA, "cores.json")
 RECORDED_JSON = os.path.join(DATA, "results.json")
 RECORDED_MD = os.path.join(DATA, "results.md")
+EXPECTED = os.path.join(DATA, "expected")
+# --update warns about a recorded file that is larger (bytes).
+EXPECTED_FILE_LIMIT = 2 << 20
 SURELOG = os.path.join(ROOT, "build", "third_party", "Surelog", "bin", "surelog")
 YOSYS = os.path.join(ROOT, "out", "current", "bin", "yosys")
 UHDM_PLUGIN = os.path.join(ROOT, "build", "uhdm2rtlil.so")
@@ -315,6 +332,19 @@ def run_core(core, opts, recorded):
     os.makedirs(work, exist_ok=True)
     row = {"name": name, "title": core["title"], "status": "ok", "detail": ""}
     opts = argparse.Namespace(**vars(opts))   # cwd_for_surelog is per core
+    if opts.reports:
+        # No tool is run: the recorded row, and checkrtl's JSON of the run that made it.
+        result = os.path.join(work, "checkrtl.json")
+        if name not in recorded or (recorded[name]["status"] == "ok" and not os.path.isfile(result)):
+            sys.exit(f"--reports: {name} has no recorded row or no {result}")
+        row = {k: v for k, v in recorded[name].items() if k not in ("date", "commit")}
+        if row["status"] == "ok":
+            with open(result) as f:
+                data = json.load(f)
+            row["violations"], row["waived"] = data["summary"]["violations"], data["summary"]["waived"]
+            opts.found[name], opts.texts[name] = snapshot(row, data, opts.max_violations)
+        finish(row, work, opts)
+        return row
     try:
         elab = ELABORATE[core["kind"]](core, work, opts)
         elab["blackboxes"] = core.get("blackboxes", False)
@@ -333,9 +363,27 @@ def run_core(core, opts, recorded):
     except Failed as e:
         row["status"], row["detail"] = e.status, e.detail
     row["peak_mb"] = max(row.get("elab_mb", 0), row.get("check_mb", 0))
+    finish(row, work, opts)
+    return row
+
+
+def finish(row, work, opts):
+    """Compare the core with its record, and print its lines."""
+    name = row["name"]
+    if row["status"] != "ok":
+        opts.found[name] = {"core": name, "status": row["status"]}
+    found = opts.found[name]
+    texts = opts.texts.pop(name, {})
+    diff = differences(found, load_expected(name), texts)
+    opts.diffs[name] = diff
+    with open(os.path.join(work, "diff.txt"), "w") as f:
+        f.write("".join(line + "\n" for line in diff or []))
     with opts.print_lock:
         print(progress_line(row), flush=True)
-    return row
+        if opts.show and row["status"] == "ok":
+            print("\n".join(show_lines(found, texts)), flush=True)
+        if not opts.update:
+            print_diff(name, diff)
 
 
 def check(row, elab, work, opts):
@@ -344,7 +392,8 @@ def check(row, elab, work, opts):
     for path in (report, result):
         if os.path.exists(path):
             os.remove(path)
-    command = " ".join(["checkrtl", opts.rules, "-mt", str(opts.mt)] + elab.get("options", []) + ["-json", result])
+    command = " ".join(["checkrtl", opts.rules, "-mt", str(opts.mt), "-max-violations", str(opts.max_violations)] +
+                       elab.get("options", []) + ["-json", result])
     # "blackboxes": the design instantiates cells it does not define (a
     # technology clock gate, a macro), and they stay black boxes.
     read, strict = ("read_uhdm -allow-undefined-modules", "") if elab.get("blackboxes") else ("read_uhdm", " -check")
@@ -368,6 +417,7 @@ def check(row, elab, work, opts):
     summary = data["summary"]
     row["violations"], row["waived"] = summary["violations"], summary["waived"]
     row["rules"] = {r["rule"]: r["violations"] for r in summary["rules"] if r["violations"]}
+    opts.found[row["name"]], opts.texts[row["name"]] = snapshot(row, data, opts.max_violations)
     row["modules"] = len(data.get("modules", []))
     row["ff_bits"] = data.get("flip_flop_bits", 0)
     row["clock_domains"] = len(data.get("clocks", []))
@@ -382,23 +432,168 @@ def check(row, elab, work, opts):
 
 
 # --------------------------------------------------------------------------
-# Comparison with the recorded results
+# The violations of a core, and their comparison with the record
 # --------------------------------------------------------------------------
-def verdict(row, old):
-    """(text, is a regression, is a change of the counts)"""
-    if row["status"] == "ok":
-        if not old:
-            return "new", False, False
+def short_module(name):
+    r"""`$paramod\ibex_csr\Width=...` and `$paramod$<hash>\ibex_csr`: ibex_csr."""
+    m = re.match(r"\\?\$paramod(?:\$[0-9a-f]+)?\\([^\\]+)", name)
+    return m.group(1) if m else name.lstrip("\\")
+
+
+def stable(text):
+    """Without the serial number of a generated name (`$auto$...$1234`),
+    which moves with any change of the reader."""
+    return re.sub(r"\$\d+", "$", text)
+
+
+def finding_key(f):
+    """The core of a violation: (module, signal, location, kind, waived)."""
+    return (short_module(f["module"]), stable(f["range"] or f["wire"]), re.sub(r"[^\s|]*/", "", f["src"]),
+            f["kind"], bool(f["waived"]))
+
+
+def snapshot(row, data, cap):
+    """What is recorded for a core that was checked, and the text of each
+    violation that is kept (for the lines of a difference)."""
+    per, texts = {}, {}
+    for f in data["findings"]:
+        key = finding_key(f)
+        per.setdefault(f["rule"], []).append(key)
+        texts[(f["rule"], key)] = f.get("text", "")
+    for keys in per.values():
+        keys.sort()
+    kept = {rule: keys[:cap] if cap else keys for rule, keys in sorted(per.items())}
+    texts = {(rule, key): texts[(rule, key)] for rule, keys in kept.items() for key in keys}
+    return {"core": row["name"], "status": "ok", "top": row["top"], "violations": row["violations"],
+            "waived": row["waived"], "max_violations": cap,
+            "rules": {rule: len(keys) for rule, keys in sorted(per.items())}, "findings": kept}, texts
+
+
+def expected_path(name):
+    return os.path.join(EXPECTED, name + ".json")
+
+
+def write_expected(found):
+    """One violation per line, under its rule and its module."""
+    head = {k: v for k, v in found.items() if k != "findings"}
+    lines = ["{"] + [f" {json.dumps(k)}: {json.dumps(v)}," for k, v in head.items()]
+    if "findings" not in found:
+        lines[-1] = lines[-1][:-1]
+    else:
+        lines.append(' "findings": {')
+        for rule, keys in found["findings"].items():
+            lines.append(f"  {json.dumps(rule)}: {{")
+            modules = {}
+            for module, signal, src, kind, waived in keys:
+                modules.setdefault(module, []).append([kind, signal, src] + (["waived"] if waived else []))
+            for module, entries in modules.items():
+                lines.append(f"   {json.dumps(module)}: [")
+                lines += [f"    {json.dumps(e)}," for e in entries]
+                lines[-1] = lines[-1][:-1]
+                lines.append("   ],")
+            lines[-1] = lines[-1][:-1]
+            lines.append("  },")
+        if found["findings"]:
+            lines[-1] = lines[-1][:-1]
+        lines.append(" }")
+    lines.append("}")
+    os.makedirs(EXPECTED, exist_ok=True)
+    path = expected_path(found["core"])
+    with open(path, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    return os.path.getsize(path)
+
+
+def load_expected(name):
+    path = expected_path(name)
+    if not os.path.isfile(path):
+        return None
+    with open(path) as f:
+        old = json.load(f)
+    if "findings" in old:
+        old["findings"] = {rule: sorted((module, e[1], e[2], e[0], len(e) > 3)
+                                        for module, entries in modules.items() for e in entries)
+                           for rule, modules in old["findings"].items()}
+    return old
+
+
+def readable(rule, key):
+    module, signal, src, kind, waived = key
+    return f"{rule} [{kind}] {module}" + (f".{signal}" if signal else "") + (f"  {src}" if src else "") + \
+        ("  (waived)" if waived else "")
+
+
+def show_lines(found, texts):
+    lines = []
+    for rule, keys in found["findings"].items():
+        total = found["rules"][rule]
+        lines.append(f"     {rule}: {total:,}" + (f", the first {len(keys):,}" if len(keys) < total else ""))
+        for key in keys:
+            lines.append("       " + readable(rule, key)[len(rule) + 1:])
+            if texts.get((rule, key)):
+                lines.append("           " + texts[(rule, key)])
+    return lines
+
+
+def differences(new, old, texts):
+    """The lines that tell this run from the record: [] when they are the
+    same, None when the core has no record."""
+    if old is None:
+        return None
+    if new["status"] != "ok" or old["status"] != "ok":
+        return [] if new["status"] == old["status"] else [f"status: {old['status']} -> {new['status']}"]
+    lines = [f"{what}: {old[what]} -> {new[what]}" for what in ("top", "violations", "waived") if old[what] != new[what]]
+    caps = [c for c in (new["max_violations"], old["max_violations"]) if c]
+    cap = min(caps) if caps else None
+    for rule in sorted(set(new["rules"]) | set(old["rules"])):
+        before, after = old["rules"].get(rule, 0), new["rules"].get(rule, 0)
+        if before != after:
+            lines.append(f"{rule}: {before} -> {after} violations")
+        was, now = old["findings"].get(rule, [])[:cap], new["findings"].get(rule, [])[:cap]
+        if was == now:
+            continue
+        gone, come = count(was), count(now)
+        for key in sorted(set(gone) | set(come)):
+            n = come.get(key, 0) - gone.get(key, 0)
+            text = texts.get((rule, key), "")
+            lines += [f"{'+' if n > 0 else '-'} {readable(rule, key)}" +
+                      (f"\n      {text[:300]}" if n > 0 and text else "")] * abs(n)
+        if cap and max(before, after) > cap:
+            lines.append(f"  ({rule}: the first {cap} of {after} are compared, in the order of module, signal and "
+                         f"location: one that appears pushes the last one out)")
+    return lines
+
+
+def count(keys):
+    n = {}
+    for key in keys:
+        n[key] = n.get(key, 0) + 1
+    return n
+
+
+def print_diff(name, diff, limit=60):
+    rel = os.path.relpath(expected_path(name), ROOT)
+    if diff is None:
+        print(f"     NO RECORD: {rel} does not exist (--update records the core)", flush=True)
+    elif diff:
+        shown = [line for d in diff for line in d.split("\n")]
+        print(f"     DIFFERENT from {rel}:", flush=True)
+        print("\n".join("       " + line for line in shown[:limit]), flush=True)
+        if len(shown) > limit:
+            print(f"       ... {len(shown) - limit} more lines in <out>/{name}/diff.txt", flush=True)
+
+
+def verdict(row, diff, old):
+    """(text, is an error)"""
+    if diff is None:
+        return "NO RECORD", True
+    if diff:
+        if row["status"] != "ok":
+            return "REGRESSION", True
         if old["status"] != "ok":
-            return f"fixed (was: {old['status']})", False, False
-        delta = row["violations"] - old["violations"]
-        if delta or row["waived"] != old["waived"]:
-            return f"{delta:+d} violations" + (f", waived {row['waived'] - old['waived']:+d}"
-                                              if row["waived"] != old["waived"] else ""), False, True
-        return "same", False, False
-    if old and old["status"] != "ok":
-        return "known failure", False, False
-    return "REGRESSION" if old else "FAILS (no record)", True, False
+            return f"DIFFERENT: checked (was: {old['status']})", True
+        return f"DIFFERENT: {sum(1 for d in diff if d[:1] in '+-')} violations", True
+    return ("same" if row["status"] == "ok" else "known failure"), False
 
 
 # --------------------------------------------------------------------------
@@ -456,7 +651,7 @@ def failures(rows):
             for r in rows if r["status"] != "ok"]
 
 
-def markdown(rows, verdicts=None, title=None, info=None):
+def markdown(rows, verdicts=None, title=None, info=None, diffs=None, limit=40):
     lines = [f"## {title}", ""] if title else []
     if info:
         lines += [info, ""]
@@ -472,6 +667,13 @@ def markdown(rows, verdicts=None, title=None, info=None):
     failed = failures(rows)
     if failed:
         lines += ["", "Not checked:", ""] + ["- " + f.strip() for f in failed]
+    for name, diff in (diffs or {}).items():
+        if diff is None:
+            lines += ["", f"### {name}: no record", "", f"`test/checkrtl_regression/expected/{name}.json` does not exist."]
+        elif diff:
+            shown = [line for d in diff for line in d.split("\n")]
+            lines += ["", f"### {name}: different from the record", "", "```"] + shown[:limit] + \
+                ([f"... {len(shown) - limit} more lines in {name}/diff.txt of the artifact"] if len(shown) > limit else []) + ["```"]
     return "\n".join(lines) + "\n"
 
 
@@ -568,8 +770,14 @@ def main():
     ap.add_argument("--mem-limit-mb", type=int, default=0,
                     help="address space limit of each tool (ulimit -v): a core that needs more fails alone")
     ap.add_argument("--fresh", action="store_true", help="elaborate again even when the UHDM of an earlier run is there")
-    ap.add_argument("--strict", action="store_true", help="also fail when a number of violations is not the recorded one")
-    ap.add_argument("--update", action="store_true", help="record this run's rows in test/checkrtl_regression/")
+    ap.add_argument("--max-violations", type=int, default=0, metavar="N",
+                    help="keep the first N violations of each rule in the report, the record and the comparison "
+                         "(default 0: all of them; the record is made with 1000)")
+    ap.add_argument("--show", action="store_true", help="print the violations of each core too, one per line")
+    ap.add_argument("--reports", action="store_true",
+                    help="run no tool: compare (or record) the checkrtl.json files that an earlier run left in --out")
+    ap.add_argument("--update", action="store_true",
+                    help="record this run in test/checkrtl_regression/ instead of comparing it")
     ap.add_argument("--md", help="also write the Markdown table to this file (appended)")
     ap.add_argument("--json", action="store_true", help="print results.json on stdout too, after the table")
     args = ap.parse_args()
@@ -620,6 +828,7 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     args.print_lock = threading.Lock()
     args.cwd_for_surelog = None
+    args.found, args.texts, args.diffs = {}, {}, {}
     signal.signal(signal.SIGTERM, stop_tools)
     signal.signal(signal.SIGHUP, stop_tools)
     try:
@@ -629,16 +838,19 @@ def main():
         stop_tools()
         raise
 
-    verdicts = {r["name"]: verdict(r, recorded.get(r["name"])) for r in rows}
+    verdicts = None if args.update else {r["name"]: verdict(r, args.diffs[r["name"]], load_expected(r["name"]))
+                                         for r in rows}
     run = {"date": datetime.date.today().isoformat(), "commit": git_commit(), "machine": machine(),
-           "checkrtl": f"{args.rules} -mt {args.mt}", "cores": rows}
+           "checkrtl": f"{args.rules} -mt {args.mt}", "max_violations": args.max_violations, "cores": rows}
     with open(os.path.join(args.out, "results.json"), "w") as f:
         json.dump(run, f, indent=1)
         f.write("\n")
     table = markdown(rows, verdicts, "checkrtl on the top cores",
                      f"`checkrtl {run['checkrtl']}`, commit {run['commit']}, {run['machine']['threads']} threads, "
                      f"{run['machine']['memory_gb']} GB. Times in seconds of wall clock, memory as the peak "
-                     f"resident size in MB.")
+                     f"resident size in MB." +
+                     (f" The first {args.max_violations:,} violations of each rule are compared."
+                      if args.max_violations else ""), diffs=None if args.update else args.diffs)
     for path, mode in ((os.path.join(args.out, "results.md"), "w"), (args.md, "a")):
         if path:
             with open(path, mode) as f:
@@ -653,30 +865,39 @@ def main():
         print(json.dumps(run, indent=1))
 
     if args.update:
-        update_record(cores, record, run, rows)
-        print(f"recorded in {os.path.relpath(RECORDED_JSON, ROOT)} and {os.path.relpath(RECORDED_MD, ROOT)}")
+        update_record(cores, record, run, rows, args.found)
         return
-    regressions = [n for n, v in verdicts.items() if v[1]]
-    changed = [n for n, v in verdicts.items() if v[2]]
-    if changed:
-        print(f"\n{len(changed)} core(s) with a number of violations that is not the recorded one: {', '.join(changed)}"
-              "\n(look at the difference, then record the run with --update)")
-    if regressions:
-        sys.exit(f"\n{len(regressions)} core(s) fail that are not recorded as failing: {', '.join(regressions)}")
-    if changed and args.strict:
-        sys.exit(1)
+    wrong = [n for n, v in verdicts.items() if v[1]]
+    if wrong:
+        sys.exit(f"\n{len(wrong)} core(s) are not as recorded: {', '.join(wrong)}\n"
+                 f"(each difference is printed above and in <out>/<core>/diff.txt; when it is the intended one, "
+                 f"record it with --update)")
+    print(f"\nall {len(rows)} core(s) are as recorded")
 
 
-def update_record(cores, record, run, rows):
-    """Put this run's rows in the record, in the order of cores.json, and
-    write the readable form beside it."""
+def update_record(cores, record, run, rows, found):
+    """Put this run's rows in the record, in the order of cores.json, write
+    the readable form beside it and the violations of each core in expected/."""
+    sizes = {name: write_expected(f) for name, f in found.items()}
+    names = {c["name"] for c in cores}
+    for stale in sorted(os.listdir(EXPECTED)):
+        if stale.endswith(".json") and stale[:-5] not in names:
+            os.remove(os.path.join(EXPECTED, stale))
+    total = sum(os.path.getsize(os.path.join(EXPECTED, f)) for f in os.listdir(EXPECTED))
+    print(f"\nrecorded {len(sizes)} core(s) in {os.path.relpath(EXPECTED, ROOT)}/ ({sum(sizes.values()) / 1e6:.1f} MB; "
+          f"the directory: {len(os.listdir(EXPECTED))} files, {total / 1e6:.1f} MB), the table in "
+          f"{os.path.relpath(RECORDED_JSON, ROOT)} and {os.path.relpath(RECORDED_MD, ROOT)}")
+    for name, size in sorted(sizes.items(), key=lambda x: -x[1]):
+        if size > EXPECTED_FILE_LIMIT:
+            print(f"  LARGE: {name}.json is {size / 1e6:.1f} MB" +
+                  ("" if run["max_violations"] else " (--max-violations 1000 is what the record is made with)"))
     merged = {r["name"]: r for r in record["cores"]}
     for r in rows:
         r = dict(r)
         r["date"], r["commit"] = run["date"], run["commit"]
         r.pop("elab_reused", None)
         merged[r["name"]] = r
-    record = {"machine": run["machine"], "checkrtl": run["checkrtl"],
+    record = {"machine": run["machine"], "checkrtl": run["checkrtl"], "max_violations": run["max_violations"],
               "cores": [merged[c["name"]] for c in cores if c["name"] in merged]}
     with open(RECORDED_JSON, "w") as f:
         json.dump(record, f, indent=1)
@@ -694,6 +915,10 @@ def update_record(cores, record, run, rows):
             ". Times in seconds of wall clock (Surelog for the elaboration; `read_uhdm`, `hierarchy` and "
             "`checkrtl` for the check), memory as the peak resident size in MB.")))
         f.write("\n## Violations per rule\n\n" + rules_table(record["cores"]))
+        f.write(f"\n## The recorded violations\n\n`expected/<core>.json`: {len(os.listdir(EXPECTED))} files, "
+                f"{total / 1e6:.1f} MB" + (f", the first {record['max_violations']:,} violations of each rule"
+                                           if record["max_violations"] else "") +
+                ". A run is compared with them, and any difference fails it.\n")
         f.write(f"\n## Nightly rotation\n\nThe cores whose peak is under {CI_MAX_MB:,} MB, over {CI_NIGHTS} nights "
                 f"(`--plan`):\n\n" + plan_text(cores, recorded, CI_MAX_MB, CI_NIGHTS) + "\n")
 
