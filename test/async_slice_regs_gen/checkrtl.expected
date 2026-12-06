@@ -4,7 +4,7 @@ Clocks: 1 domain, 8 flip-flop bits
   clk                          8 flip-flop bits (8 on the clock itself)
 
 Resets: 1 asynchronous, 0 synchronous
-  in [8]                       8 flip-flop bits (asynchronous, active low)
+  arst_n                       8 flip-flop bits (asynchronous, active low)
 
 Violations: 0
 
