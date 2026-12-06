@@ -1174,6 +1174,14 @@ struct UhdmImporter {
     };
     std::vector<AsyncSliceTemp> async_slice_temps_;
     void narrow_async_slice_temps();
+    // `(* uhdm_port_resized = "<port>:<actual width> ..." *)` on an instance
+    // cell whose port actual differs in width from the port (implicit
+    // extension or truncation, done by `hierarchy` or by the reader's
+    // narrow-output widening).  An explicit pad / cast in the source matches
+    // the port width and is not marked -- checkrtl's portwidth rule reports
+    // only marked ports (#1843).
+    void mark_port_resized(RTLIL::Cell* cell, const std::string& port, int actual_w);
+    void mark_implicit_port_resizes();
     void finalize_unwritten_ff_holds();
     void drop_init_procs_driven_by_instances();
     // Per-module comb signals PROVEN write-before-read on every path of

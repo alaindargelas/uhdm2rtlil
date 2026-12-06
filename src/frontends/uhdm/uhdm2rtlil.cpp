@@ -1101,6 +1101,7 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
 
     tie_unwritten_func_locals();
     narrow_async_slice_temps();
+    mark_implicit_port_resizes();
 
     finalize_unwritten_ff_holds();
 
@@ -3741,6 +3742,7 @@ void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool 
                                         if (!has_other_driver)
                                             module->connect(conn, RTLIL::SigSpec(wide).extract(0, n));
                                         conn = RTLIL::SigSpec(wide);
+                                        mark_port_resized(cell, port_name, n);
                                         uhdm_trace("UHDM: Widened narrow output-port connection on '%s' to %d bits%s\n",
                                             port_name.c_str(), port_wire->width,
                                             has_other_driver ? " (skipping multi-driver back-connect)" : "");
