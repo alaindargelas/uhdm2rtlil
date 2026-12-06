@@ -581,6 +581,11 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
     
     // Store the design for later access
     this->uhdm_design = uhdm_design;
+    // Modules already in the design came from another frontend (or an
+    // earlier read): the port-resize marking below covers only ours.
+    preexisting_modules_.clear();
+    for (auto* m : design->modules())
+        preexisting_modules_.insert(m);
 
     // `case (e) matches` becomes an if/else chain before anything reads it.
     desugar_case_matches();

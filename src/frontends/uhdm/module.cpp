@@ -3442,7 +3442,10 @@ void UhdmImporter::mark_port_resized(RTLIL::Cell* cell, const std::string& port,
 }
 
 void UhdmImporter::mark_implicit_port_resizes() {
-    for (auto* mod : design->modules())
+    RTLIL::IdString marked = uid("\\uhdm_ports_marked");
+    for (auto* mod : design->modules()) {
+        if (preexisting_modules_.count(mod)) continue;
+        mod->set_bool_attribute(marked);
         for (auto* cell : mod->cells()) {
             if (cell->type.str()[0] == '$' && cell->type.str().rfind("$paramod", 0) != 0)
                 continue;   // an internal cell, not an instance
@@ -3455,6 +3458,7 @@ void UhdmImporter::mark_implicit_port_resizes() {
                     mark_port_resized(cell, ustr(conn.first), conn.second.size());
             }
         }
+    }
 }
 
 void UhdmImporter::import_instance(const module_inst* uhdm_inst) {

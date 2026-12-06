@@ -9,9 +9,11 @@ module sub #(parameter W = 16) (input logic [W-1:0] offset, input logic [3:0] s,
   assign z = s;
 endmodule
 module dut (input logic [4:0] x, input logic signed [2:0] sx,
-            output logic [15:0] y1, y2, output logic [7:0] w,
-            output logic [3:0] z1, z2, output logic [1:0] z3);
+            output logic [15:0] y1, y2, y4, output logic [7:0] w,
+            output logic [3:0] z1, z2, z4, output logic [1:0] z3);
   sub u_explicit (.offset({11'b0, x}), .s(4'(sx)), .y(y1), .z(z1));
   sub u_implicit (.offset(x), .s(sx), .y(y2), .z(z2));
   sub #(.W(8)) u_out (.offset(8'h34), .s(4'h3), .y(w), .z(z3));
+  // Both kinds on ONE cell: `offset` padded explicitly, `s` implicitly.
+  sub u_mixed (.offset({11'b0, x}), .s(sx), .y(y4), .z(z4));
 endmodule

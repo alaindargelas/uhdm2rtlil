@@ -1179,9 +1179,13 @@ struct UhdmImporter {
     // extension or truncation, done by `hierarchy` or by the reader's
     // narrow-output widening).  An explicit pad / cast in the source matches
     // the port width and is not marked -- checkrtl's portwidth rule reports
-    // only marked ports (#1843).
+    // only marked ports (#1843).  Every module this read creates also gets
+    // `(* uhdm_ports_marked = 1 *)`, so the checker can tell "imported here,
+    // nothing resized" from "read by another frontend".
     void mark_port_resized(RTLIL::Cell* cell, const std::string& port, int actual_w);
     void mark_implicit_port_resizes();
+    // Modules present before this read_uhdm started (set by import_design).
+    pool<RTLIL::Module*> preexisting_modules_;
     void finalize_unwritten_ff_holds();
     void drop_init_procs_driven_by_instances();
     // Per-module comb signals PROVEN write-before-read on every path of
