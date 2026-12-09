@@ -11152,6 +11152,24 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 : import_expression(any_cast<const expr*>(operand), input_mapping);
             if (ctx_det_shift_lhs)
                 expression_context_width = cond_saved_ctx;
+            // A concatenation / replication operand is self-determined, and a
+            // left shift's self-determined width is its LEFT operand's (LRM
+            // 11.6.1).  A constant shift reaches here as ExprEval's fold, which
+            // keeps every bit (`1'b1 << 8` is 9 bits, 256), so `{a, 1'b1 << 8}`
+            // read 256 where the LRM has 0 (issue #1958).  Only here is the cut
+            // safe: anywhere else an absent context means "unknown", not
+            // "self-determined".
+            if ((op_type == vpiConcatOp ||
+                 (op_type == vpiMultiConcatOp && !operands.empty())) &&
+                op_sig.is_fully_const() && operand->UhdmType() == uhdmoperation) {
+                auto sh = any_cast<const UHDM::operation*>(operand);
+                if ((sh->VpiOpType() == vpiLShiftOp || sh->VpiOpType() == vpiArithLShiftOp) &&
+                    sh->Operands() && !sh->Operands()->empty()) {
+                    int w0 = self_determined_width((*sh->Operands())[0], input_mapping);
+                    if (w0 > 0 && op_sig.size() > w0)
+                        op_sig = op_sig.extract(0, w0);
+                }
+            }
             if (op_type == vpiConditionOp || op_type == vpiMultiConcatOp || self_det_rhs) {
                 expression_context_width = cond_saved_ctx;
                 force_const_fold = cond_saved_fcf;

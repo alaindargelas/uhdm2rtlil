@@ -1,0 +1,5 @@
+# `e[P:0] | (p ? 1'b1 << P : 1'b0)` is P+1 = 9 bits wide: no port resize.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top shift_fold_port_actual
+select -assert-count 0 a:uhdm_port_resized
+select -assert-count 0 t:$mux r:WIDTH=64 %i

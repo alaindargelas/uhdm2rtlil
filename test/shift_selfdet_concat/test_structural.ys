@@ -1,0 +1,7 @@
+# {1'b1 << 8, 1'b0} etc. are self-determined: the shift is 1 bit, i.e. 0.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top shift_selfdet_concat
+flatten
+proc
+opt
+sat -verify -prove port 0 -prove cat 0 -prove rep 0 -prove fit 9 -set b 1 -prove sig 2
