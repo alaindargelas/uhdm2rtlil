@@ -1,0 +1,19 @@
+# Issue #1964: a BUFGMUX_CTRL selects one of two outputs of one PLL.  The
+# mux output, both outputs and the PLL input are one family of clocks, timed
+# as synchronous: c0 -> mux and c0 -> c1 are not crossings.
+#   mux   : generated clocks cm0 / cm1 on the mux output (-add, physically
+#           exclusive), the usual pattern: 0 sdc, 0 cdc, and c0 / c1 keep
+#           their own derived names.
+#   plain : only the input clock: 0 cdc, 1 clock_mux (no generated clock on
+#           the output, which is right for that file).
+read_verilog -sv sdc_pll_mux.sv
+checkrtl_models
+hierarchy -check -top sdc_pll_mux
+proc
+flatten
+opt_expr
+opt_clean
+opt_dff
+opt_clean
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_pll_mux.sdc -expect sdc 0 -expect cdc 0
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_pll_mux_plain.sdc -expect sdc 1 -expect cdc 0

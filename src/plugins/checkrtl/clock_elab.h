@@ -1575,6 +1575,7 @@ struct DesignCdc::Elab {
 	// ---- the constraints (checks/sdc_check.cc) ---------------------------
 	bool sdc_bound = false;              // the clocks of the file were found in the design
 	std::vector<int> sdc_domain_clock;   // per clock domain: index into sdc->clocks, or -1
+	std::vector<int> sdc_domain_family;  // per clock domain: the first clock all its clocks derive from, or -1
 	struct SdcPair {
 		size_t crossings = 0, unsynchronized = 0;
 		uint32_t ci = 0;
@@ -1597,6 +1598,11 @@ struct DesignCdc::Elab {
 	{
 		if (from == kNoDomain || to == kNoDomain || from >= sdc_domain_clock.size() || to >= sdc_domain_clock.size())
 			return false;
+		// Clocks of one family (a clock, what a generator derives from it,
+		// and a multiplexer of those) are timed as synchronous.
+		if (from < sdc_domain_family.size() && to < sdc_domain_family.size() && sdc_domain_family[from] >= 0 &&
+		    sdc_domain_family[from] == sdc_domain_family[to])
+			return true;
 		int cf = sdc_domain_clock[from], ct = sdc_domain_clock[to];
 		if (cf < 0 || ct < 0 || cf == ct)
 			return false;

@@ -151,6 +151,7 @@ void sdc_bind(Elab &e)
 	std::map<uint32_t, int> feeder_clock; // such a root -> clock of the file
 
 	std::vector<int> unsourced; // generated clocks of the file with no -source
+	std::set<int> on_mux;       // generated clocks of the file on the output of a clock mux
 	std::map<uint32_t, int> root_clock; // root -> clock of the file (a master clock wins)
 	std::set<std::set<uint32_t>> generated_on; // the roots under each generated clock of the file
 	for (size_t c = 0; c < sdc->clocks.size(); c++) {
@@ -183,6 +184,11 @@ void sdc_bind(Elab &e)
 			std::set<uint32_t> roots = roots_of(target);
 			if (clock.generated)
 				generated_on.insert(roots);
+			// On the output of a clock multiplexer: it is that output's
+			// clock, not the clock of each input (an input that is a
+			// derived clock keeps its own, below).
+			if (clock.generated && roots.size() > 1)
+				on_mux.insert(int(c));
 			if (roots.empty()) {
 				bool feeds = false;
 				for (BitId bit : target.bits)
@@ -243,7 +249,7 @@ void sdc_bind(Elab &e)
 		for (uint32_t root : candidates) {
 			auto here = root_clock.find(root);
 			bool renamed = here != root_clock.end() && unresolved(here->second);
-			if (here != root_clock.end() && !renamed)
+			if (here != root_clock.end() && !renamed && !on_mux.count(here->second))
 				continue;
 			auto site = e.dc.root_sites_[root];
 			const ModuleSeq *seq = e.dc.instances_[site.first].seq;
@@ -269,6 +275,8 @@ void sdc_bind(Elab &e)
 				e.dc.sdc->clocks[here->second].derived_from = family(from);
 				continue;
 			}
+			if (here != root_clock.end())
+				root_clock.erase(here); // the mux output's clock: the input has its own
 			checkrtl_sdc::Clock clock;
 			clock.name = e.dc.root_names_[root];
 			clock.generated = true;
@@ -427,6 +435,23 @@ void sdc_bind(Elab &e)
 			continue;
 		e.sdc_domain_clock[d] = clock->second;
 		e.dc.sdc_domain_names[d] = sdc->clocks[clock->second].name;
+	}
+	// The family of a domain: the first clock of the file its clocks are
+	// all derived from.  A multiplexer of two outputs of one PLL is in the
+	// family of the PLL's input, synchronous to both outputs (#1964).
+	e.sdc_domain_family.assign(e.dc.num_domains(), -1);
+	for (DomainId d = 0; d < e.dc.num_domains(); d++) {
+		int common = -1;
+		for (uint32_t root : e.dc.domain(d).roots) {
+			auto clock = root_clock.find(root);
+			int f = clock == root_clock.end() ? -1 : family(clock->second);
+			if (f < 0 || (common >= 0 && f != common)) {
+				common = -1;
+				break;
+			}
+			common = f;
+		}
+		e.sdc_domain_family[d] = common;
 	}
 	e.sdc_bound = !root_clock.empty();
 
