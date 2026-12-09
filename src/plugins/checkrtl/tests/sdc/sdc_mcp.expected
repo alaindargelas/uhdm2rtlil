@@ -1,0 +1,119 @@
+==== checkrtl report ====
+
+Clocks: 1 domain, 33 flip-flop bits
+  clk                          33 flip-flop bits (33 on the clock itself)
+
+Resets: 1 asynchronous, 0 synchronous
+  rst_n                        1 flip-flop bit (asynchronous, active low)
+  (no reset)                   32 flip-flop bits
+
+Constraints: sdc_mcp_good.sdc
+  1 clock, 0 case-analysis bits (0 nets constant)
+
+Violations: 0
+
+Summary
+  rule           violations   waived
+  total                   0        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 1 domain, 33 flip-flop bits
+  clk                          33 flip-flop bits (33 on the clock itself)
+
+Resets: 1 asynchronous, 0 synchronous
+  rst_n                        1 flip-flop bit (asynchronous, active low)
+  (no reset)                   32 flip-flop bits
+
+Constraints: sdc_mcp_nohold.sdc
+  1 clock, 0 case-analysis bits (0 nets constant)
+
+Violations: 1
+
+  sdc: the design does not match its constraint file (-sdc), which is the reference
+    1. sdc_mcp.set_multicycle_path -setup 2 (sdc_mcp_nohold.sdc:2)  [mcp_hold]
+        set_multicycle_path -setup 2 (sdc_mcp_nohold.sdc:2) has no -hold 1 on the same ends: the
+        hold check moves with the setup edge, to edge 1, and requires the data to stay stable 1
+        clock after it is launched (a hold the tool meets only with needless delay)
+
+Summary
+  rule           violations   waived
+  sdc                     1        0
+  total                   1        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 1 domain, 33 flip-flop bits
+  clk                          33 flip-flop bits (33 on the clock itself)
+
+Resets: 1 asynchronous, 0 synchronous
+  rst_n                        1 flip-flop bit (asynchronous, active low)
+  (no reset)                   32 flip-flop bits
+
+Constraints: sdc_mcp_badhold.sdc
+  1 clock, 0 case-analysis bits (0 nets constant)
+
+Violations: 1
+
+  sdc: the design does not match its constraint file (-sdc), which is the reference
+    1. sdc_mcp.set_multicycle_path -setup 3 (sdc_mcp_badhold.sdc:2)  [mcp_hold]
+        set_multicycle_path -setup 3 (sdc_mcp_badhold.sdc:2) goes with -hold 1
+        (sdc_mcp_badhold.sdc:3), not -hold 2: the hold check is not on the launch edge
+
+Summary
+  rule           violations   waived
+  sdc                     1        0
+  total                   1        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 1 domain, 33 flip-flop bits
+  clk                          33 flip-flop bits (33 on the clock itself)
+
+Resets: 1 asynchronous, 0 synchronous
+  rst_n                        1 flip-flop bit (asynchronous, active low)
+  (no reset)                   32 flip-flop bits
+
+Constraints: sdc_mcp_noenable.sdc
+  1 clock, 0 case-analysis bits (0 nets constant)
+
+Violations: 1
+
+  sdc: the design does not match its constraint file (-sdc), which is the reference
+    1. sdc_mcp.e_q [0]  [mcp_no_enable]  sdc_mcp.sv:4.99-4.102
+        set_multicycle_path -setup 2 (sdc_mcp_noenable.sdc:2) gives these paths 2 clock periods, but
+        no register at its ends has a load enable: the launching registers change every clock and
+        the capturing ones load every clock, so a new value arrives each cycle
+
+Summary
+  rule           violations   waived
+  sdc                     1        0
+  total                   1        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 1 domain, 33 flip-flop bits
+  clk                          33 flip-flop bits (33 on the clock itself)
+
+Resets: 1 asynchronous, 0 synchronous
+  rst_n                        1 flip-flop bit (asynchronous, active low)
+  (no reset)                   32 flip-flop bits
+
+Constraints: sdc_mcp_missing.sdc
+  1 clock, 0 case-analysis bits (0 nets constant)
+
+Violations: 2
+
+  sdc: the design does not match its constraint file (-sdc), which is the reference
+    1. sdc_mcp.x_q_reg*  [no_object]
+        the end `x_q_reg*` of a multicycle path (sdc_mcp_missing.sdc:2) is not a register of the
+        design
+    2. sdc_mcp.x_q_reg*  [no_object]
+        the end `x_q_reg*` of a multicycle path (sdc_mcp_missing.sdc:3) is not a register of the
+        design
+
+Summary
+  rule           violations   waived
+  sdc                     2        0
+  total                   2        0
+==== end of checkrtl report ====

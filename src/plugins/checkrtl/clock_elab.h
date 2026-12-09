@@ -1632,6 +1632,8 @@ struct DesignCdc::Elab {
 		int from = -1, to = -1;
 	};
 	std::map<std::string, SdcUnsafe> sdc_unsafe;
+	// Per multicycle path of the file: the registers of its -from and -to.
+	std::map<int, std::pair<std::vector<std::pair<uint32_t, uint32_t>>, std::vector<std::pair<uint32_t, uint32_t>>>> sdc_mcp_regs;
 	// The registers a `set_bus_skew` or a `set_max_delay -datapath_only`
 	// names: the skew between their bits stays bounded.
 	std::set<std::pair<uint32_t, uint32_t>> sdc_bounded;

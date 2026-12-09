@@ -1,0 +1,19 @@
+# Issue #1952, check 4: set_multicycle_path against the design.
+#   good     : -setup 2 / -hold 1 over a_q -> b_q, both loaded by the phase
+#              counter: 0.
+#   nohold   : -setup 2 with no -hold 1: the hold check moves to edge 1
+#              (mcp_hold, 1).
+#   badhold  : -setup 3 with -hold 1, not 2 (mcp_hold, 1).
+#   noenable : -setup 2 / -hold 1 over c_q -> e_q, which load every clock
+#              (mcp_no_enable, 1).
+#   missing  : an end that is no register of the design, in the -setup and
+#              the -hold (no_object, 2).
+read_verilog -sv sdc_mcp.sv
+hierarchy -check -top sdc_mcp
+proc
+opt_dff
+checkrtl -rule sdc -sdc sdc_mcp_good.sdc -expect sdc 0
+checkrtl -rule sdc -sdc sdc_mcp_nohold.sdc -expect sdc 1
+checkrtl -rule sdc -sdc sdc_mcp_badhold.sdc -expect sdc 1
+checkrtl -rule sdc -sdc sdc_mcp_noenable.sdc -expect sdc 1
+checkrtl -rule sdc -sdc sdc_mcp_missing.sdc -expect sdc 2

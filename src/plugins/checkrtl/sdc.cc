@@ -331,6 +331,37 @@ std::string load_sdc(const std::string &path, Sdc &sdc)
 			sdc.bus_skews.push_back(std::move(skew));
 			return;
 		}
+		if (name == "set_multicycle_path") {
+			Multicycle mcp;
+			mcp.line = command_line;
+			for (size_t a = 1; a < words.size(); a++) {
+				const Word &w = words[a];
+				if (!is_option(w)) {
+					if (w.kind == Word::Text && !w.text.empty() && isdigit((unsigned char)w.text[0]))
+						mcp.n = atoi(w.text.c_str());
+					continue;
+				}
+				if (w.text == "-hold")
+					mcp.hold = true;
+				else if (w.text == "-setup" || w.text == "-start" || w.text == "-end")
+					;
+				else if ((w.text == "-from" || w.text == "-rise_from" || w.text == "-fall_from") && a + 1 < words.size())
+					objects_of(words[++a], Object::Unknown, mcp.from);
+				else if ((w.text == "-to" || w.text == "-rise_to" || w.text == "-fall_to") && a + 1 < words.size())
+					objects_of(words[++a], Object::Unknown, mcp.to);
+				else if (w.text == "-through" || w.text == "-rise_through" || w.text == "-fall_through") {
+					mcp.through = true;
+					a++;
+				} else if (w.text == "-comment")
+					a++;
+			}
+			if (mcp.n <= 0) {
+				problem(name + ": no path multiplier");
+				return;
+			}
+			sdc.multicycles.push_back(std::move(mcp));
+			return;
+		}
 		if (name == "set_false_path" || name == "set_max_delay") {
 			// Only what ends on named registers is used: `-to <cells or
 			// pins>`.  A maximum delay is a cut when it replaces the
