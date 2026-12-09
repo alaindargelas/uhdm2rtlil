@@ -1632,6 +1632,10 @@ struct DesignCdc::Elab {
 		int from = -1, to = -1;
 	};
 	std::map<std::string, SdcUnsafe> sdc_unsafe;
+	// Per register-end exception (`set_false_path -to <registers>`): the
+	// registers it names, and the registers some crossing ends on.
+	std::map<std::string, std::vector<std::pair<uint32_t, uint32_t>>> sdc_cut_ends; // -> (instance, register)
+	std::set<std::pair<uint32_t, uint32_t>> sdc_crossing_ends;                       // (instance, net of the register)
 	// Per multicycle path of the file: the registers of its -from and -to.
 	std::map<int, std::pair<std::vector<std::pair<uint32_t, uint32_t>>, std::vector<std::pair<uint32_t, uint32_t>>>> sdc_mcp_regs;
 	// The registers a `set_bus_skew` or a `set_max_delay -datapath_only`
@@ -1750,6 +1754,9 @@ struct DesignCdc::Elab {
 		if (from < sdc_domain_family.size() && to < sdc_domain_family.size() && sdc_domain_family[from] >= 0 &&
 		    sdc_domain_family[from] == sdc_domain_family[to])
 			return true;
+		// A crossing ends here (whatever times it): a path cut to this
+		// register is about a crossing.
+		sdc_crossing_ends.insert({ci, uint32_t(dc.instances_[ci].seq->graph().net(bit))});
 		int cf = sdc_domain_clock[from], ct = sdc_domain_clock[to];
 		if (cf < 0 || ct < 0 || cf == ct)
 			return false;

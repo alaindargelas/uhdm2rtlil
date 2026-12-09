@@ -3,10 +3,12 @@
 # written only by its reset, and cfg_q, marked (* checkrtl_static *) -- and
 # those exceptions are right; the one to l_b is an unsynchronized_cut (1 sdc).
 #   after proc   : 3 cdc, 1 sdc.
-#   after opt_dff: mode_q is a constant, no longer a crossing: 2 cdc, 1 sdc.
+#   after opt_dff: mode_q is a constant, no longer a crossing: 2 cdc, and the
+#                  cut to m_b now ends on a register that captures nothing
+#                  from another clock (broad_cut): 2 sdc.
 read_verilog -sv sdc_static_cut.sv
 hierarchy -check -top sdc_static_cut
 proc
 checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_static_cut.sdc -expect sdc 1 -expect cdc 3
 opt_dff
-checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_static_cut.sdc -expect sdc 1 -expect cdc 2
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_static_cut.sdc -expect sdc 2 -expect cdc 2

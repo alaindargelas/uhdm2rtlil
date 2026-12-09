@@ -6,6 +6,9 @@
 #   to       : set_false_path -to b_q_reg (and -to s1_reg)  -> 1
 #   clocks   : set_false_path between the clocks            -> 1
 #   maxdelay : set_max_delay -datapath_only between them    -> 1
+#   wide     : set_false_path -to *_q_reg: b_q (unsynchronized_cut, 1), and
+#              a_q and c_q, which capture only their own clock: the cut
+#              leaves their synchronous paths untimed (broad_cut, 1) -> 2
 read_verilog -sv sdc_unsync_cut.sv
 hierarchy -check -top sdc_unsync_cut
 proc
@@ -13,3 +16,4 @@ checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_unsync_cut_groups.sdc -expe
 checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_unsync_cut_to.sdc -expect sdc 1 -expect cdc 1
 checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_unsync_cut_clocks.sdc -expect sdc 1 -expect cdc 1
 checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_unsync_cut_maxdelay.sdc -expect sdc 1 -expect cdc 1
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_unsync_cut_wide.sdc -expect sdc 2 -expect cdc 1
