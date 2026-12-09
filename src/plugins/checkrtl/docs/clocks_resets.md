@@ -155,6 +155,13 @@ clock are synchronous to each other (no `undeclared_crossing`, no `cdc`
 between them). A generator whose input has no clock of the file keeps its
 `unconstrained` outputs.
 
+The derivation goes on through a cascade: a second generator whose input is
+an output of the first (through a `BUFG`) derives its outputs from that
+derived clock, and they are synchronous to all the clocks of the first. A
+`create_generated_clock -name n [get_pins u_pll/CLKOUT0]` with no `-source`
+renames the clock derived on that output (UG903, "Renaming Auto-derived
+Clocks"); on a signal that is not such an output, it is a `no_object`.
+
 ### Marking an intended crossing
 
 A register that captures one register of another clock, with no logic in

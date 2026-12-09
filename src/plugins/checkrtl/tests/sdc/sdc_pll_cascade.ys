@@ -1,0 +1,13 @@
+# Issues #1966, #1967: clocks derived through a cascade of two PLLs.
+#   cascade : the file declares only the input clock; the outputs of the
+#             second PLL are derived from the first one's (0 sdc, 0 cdc).
+#   rename  : create_generated_clock with no -source on the second PLL's
+#             outputs renames the derived clocks (0 sdc, 0 cdc).
+#   bad     : with no -source on a signal that is no generator output:
+#             1 no_object, and 1 not_a_clock (d clocks nothing).
+read_verilog -sv sdc_pll_cascade.sv
+hierarchy -check -top sdc_pll_cascade
+proc
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_pll_cascade.sdc -expect sdc 0 -expect cdc 0
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_pll_cascade_rename.sdc -expect sdc 0 -expect cdc 0
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_pll_cascade_bad.sdc -expect sdc 2 -expect cdc 0

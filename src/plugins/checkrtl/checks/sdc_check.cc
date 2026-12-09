@@ -150,6 +150,7 @@ void sdc_bind(Elab &e)
 					generator_roots.insert(root);
 	std::map<uint32_t, int> feeder_clock; // such a root -> clock of the file
 
+	std::vector<int> unsourced; // generated clocks of the file with no -source
 	std::map<uint32_t, int> root_clock; // root -> clock of the file (a master clock wins)
 	std::set<std::set<uint32_t>> generated_on; // the roots under each generated clock of the file
 	for (size_t c = 0; c < sdc->clocks.size(); c++) {
@@ -157,8 +158,11 @@ void sdc_bind(Elab &e)
 		std::string where = stringf("%s:%d", sdc->file, clock.line);
 		std::set<uint32_t> source_roots;
 		if (clock.generated) {
+			// With no -source, it names a clock a clock generator derives
+			// by itself (UG903, "Renaming Auto-derived Clocks"): checked
+			// once the derived clocks are known.
 			if (clock.source.name.empty()) {
-				error("no_object", clock.name, stringf("generated clock %s (%s) has no -source", clock.name, where));
+				unsourced.push_back(int(c));
 			} else {
 				Bound source = bind(e, clock.source.name);
 				if (source.graph == nullptr)
@@ -219,39 +223,67 @@ void sdc_bind(Elab &e)
 	// A clock output of a clock generator whose input has a clock of the
 	// file: a clock the timing tool derives by itself, which no constraint
 	// file declares.  It is a clock of the constraints, under its own name.
-	std::vector<std::pair<uint32_t, int>> derived; // (root, the clock at the input)
-	for (auto &it : root_bits) {
-		if (root_clock.count(it.first))
-			continue;
-		auto site = e.dc.root_sites_[it.first];
-		const ModuleSeq *seq = e.dc.instances_[site.first].seq;
-		const std::vector<CombNode> *inputs = seq->generator_inputs(CombNode(seq->graph().net(site.second)));
-		if (inputs == nullptr)
-			continue;
-		int from = -1;
-		for (CombNode input : *inputs)
-			for (uint32_t root : e.gtrace(site.first, input, ModuleSeq::Trace::Clock).roots) {
-				auto declared = root_clock.find(root);
-				if (declared == root_clock.end()) {
-					declared = feeder_clock.find(root);
-					if (declared == feeder_clock.end())
-						continue;
+	// A generator fed by such a clock (a PLL after a PLL, the usual
+	// cascade) derives its own outputs in turn, so this goes on until
+	// nothing changes.  A generated clock of the file with no -source on
+	// such an output is that derived clock, renamed: it takes the place in
+	// the family of the clock at the generator's input.
+	auto family = [&](int c) { return e.dc.sdc->clocks[c].derived_from >= 0 ? e.dc.sdc->clocks[c].derived_from : c; };
+	auto unresolved = [&](int c) {
+		const checkrtl_sdc::Clock &clock = e.dc.sdc->clocks[c];
+		return clock.generated && clock.source.name.empty() && clock.derived_from < 0;
+	};
+	std::set<uint32_t> candidates;
+	for (auto &it : root_bits)
+		candidates.insert(it.first);
+	for (uint32_t root : generator_roots)
+		candidates.insert(root);
+	for (bool changed = true; changed;) {
+		changed = false;
+		for (uint32_t root : candidates) {
+			auto here = root_clock.find(root);
+			bool renamed = here != root_clock.end() && unresolved(here->second);
+			if (here != root_clock.end() && !renamed)
+				continue;
+			auto site = e.dc.root_sites_[root];
+			const ModuleSeq *seq = e.dc.instances_[site.first].seq;
+			const std::vector<CombNode> *inputs = seq->generator_inputs(CombNode(seq->graph().net(site.second)));
+			if (inputs == nullptr)
+				continue;
+			int from = -1;
+			for (CombNode input : *inputs)
+				for (uint32_t r : e.gtrace(site.first, input, ModuleSeq::Trace::Clock).roots) {
+					auto declared = root_clock.find(r);
+					if (declared == root_clock.end()) {
+						declared = feeder_clock.find(r);
+						if (declared == feeder_clock.end())
+							continue;
+					}
+					if (from < 0 && !unresolved(declared->second))
+						from = declared->second;
 				}
-				if (from < 0)
-					from = declared->second;
+			if (from < 0)
+				continue;
+			changed = true;
+			if (renamed) {
+				e.dc.sdc->clocks[here->second].derived_from = family(from);
+				continue;
 			}
-		if (from >= 0)
-			derived.push_back({it.first, from});
+			checkrtl_sdc::Clock clock;
+			clock.name = e.dc.root_names_[root];
+			clock.generated = true;
+			clock.source.name = e.dc.sdc->clocks[from].name;
+			clock.derived_from = family(from);
+			root_clock[root] = int(e.dc.sdc->clocks.size());
+			e.dc.sdc->clocks.push_back(clock);
+		}
 	}
-	for (auto &it : derived) {
-		checkrtl_sdc::Clock clock;
-		clock.name = e.dc.root_names_[it.first];
-		clock.generated = true;
-		clock.source.name = sdc->clocks[it.second].name;
-		clock.derived_from = sdc->clocks[it.second].derived_from >= 0 ? sdc->clocks[it.second].derived_from : it.second;
-		root_clock[it.first] = int(sdc->clocks.size());
-		e.dc.sdc->clocks.push_back(clock);
-	}
+	for (int c : unsourced)
+		if (unresolved(c))
+			error("no_object", e.dc.sdc->clocks[c].name,
+			      stringf("generated clock %s (%s:%d) has no -source, and is not on an output of a clock generator whose input "
+				      "has a clock of the constraints",
+				      e.dc.sdc->clocks[c].name, sdc->file, e.dc.sdc->clocks[c].line));
 	// `get_clocks -of_objects x`: the clocks the file defines on `x`, or
 	// the clock of the design signal behind it (a derived clock has no
 	// definition to look at).
