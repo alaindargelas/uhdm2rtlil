@@ -718,7 +718,10 @@ void sdc_bind(Elab &e)
 //   unsynchronized_cut  a set_clock_groups, a set_false_path or a set_max_delay
 //                       -datapath_only leaves a crossing with no synchronizer
 //                       untimed (rule cdc reports the crossing itself).  One
-//                       per exception, on the first crossing it covers.
+//                       per exception, on the first crossing it covers.  Not
+//                       for a crossing from static registers only (reset-only,
+//                       or marked (* checkrtl_static *)): the exception is
+//                       right there.
 //   mcp_hold            a set_multicycle_path -setup N with no -hold N-1 on the
 //                       same ends, or another -hold value.
 //   mcp_no_enable       a set_multicycle_path -setup N over registers none of

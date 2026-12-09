@@ -1641,6 +1641,104 @@ struct DesignCdc::Elab {
 	// between: a clock cut with no such pair, either way, matches nothing.
 	std::set<std::pair<int, int>> sdc_crossed;
 	bool sdc_crossings_seen = false; // the clock crossings were looked for
+	size_t sdc_static_cut = 0; // unsynchronized crossings left untimed, rightly, from static registers
+
+	// A register that never changes once the design runs: its next value is
+	// a constant or itself (only its reset writes it), or its signal carries
+	// (* checkrtl_static *), the designer's word for a quasi-static
+	// configuration register (written while the clocks it feeds are idle).
+	bool static_register(uint32_t ci, uint32_t r) const
+	{
+		const ModuleSeq *seq = dc.instances_[ci].seq;
+		const ModuleGraph &g = seq->graph();
+		const ModuleSeq::Reg &reg = seq->regs()[r];
+		for (BitId bit : g.net_bits(g.net(reg.q))) {
+			const RTLIL::Wire *wire = g.sigbit(bit).wire;
+			if (wire != nullptr)
+				for (auto &attr : wire->attributes)
+					if (wire->module->twines().unescaped_str(attr.first) == "checkrtl_static" && attr.second.as_bool())
+						return true;
+		}
+		if (reg.d == none)
+			return true;
+		const CombGraph &cg = seq->comb();
+		CombNode own = CombNode(g.net(reg.q));
+		std::vector<CombNode> todo = {reg.d};
+		std::set<CombNode> seen = {reg.d};
+		while (!todo.empty()) {
+			if (seen.size() > 4096)
+				return false;
+			CombNode n = todo.back();
+			todo.pop_back();
+			if (n == own)
+				continue;
+			if (seq->regs_driving(n) != nullptr && !seq->regs_driving(n)->empty())
+				return false; // another register: it changes with it
+			bool driven = false;
+			for (auto &arc : cg.in(n)) {
+				if (arc.async)
+					continue;
+				driven = true;
+				if (seen.insert(arc.to).second)
+					todo.push_back(arc.to);
+			}
+			if (!driven && cg.is_net(n) && is_port_net(g, n))
+				return false; // an input of the module
+		}
+		return true;
+	}
+
+	// The crossing into register `dest` of instance `ci` comes only from
+	// static registers of clock `from` in that instance.  False when part
+	// of it comes through a port, or from a register that is not static.
+	bool from_static_registers(uint32_t ci, BitId dest, DomainId from) const
+	{
+		const ModuleSeq *seq = dc.instances_[ci].seq;
+		const ModuleGraph &g = seq->graph();
+		const std::vector<uint32_t> *captures = seq->regs_driving(CombNode(g.net(dest)));
+		if (captures == nullptr || captures->size() != 1)
+			return false;
+		const ModuleSeq::Reg &reg = seq->regs()[(*captures)[0]];
+		const CombGraph &cg = seq->comb();
+		std::vector<CombNode> todo;
+		std::set<CombNode> seen;
+		auto visit = [&](CombNode n) {
+			if (n != none && seen.insert(n).second)
+				todo.push_back(n);
+		};
+		visit(reg.d);
+		for (CombNode control : reg.controls)
+			visit(control);
+		size_t launching = 0;
+		while (!todo.empty()) {
+			if (seen.size() > 4096)
+				return false;
+			CombNode n = todo.back();
+			todo.pop_back();
+			if (const std::vector<uint32_t> *regs = seq->regs_driving(n)) {
+				if (!regs->empty()) {
+					for (uint32_t r : *regs)
+						if (ctx[ci].reg_domain[CLOCK][r] == from) {
+							if (!static_register(ci, r))
+								return false;
+							launching++;
+						}
+					continue;
+				}
+			}
+			bool driven = false;
+			for (auto &arc : cg.in(n)) {
+				if (arc.async)
+					continue;
+				driven = true;
+				visit(arc.to);
+			}
+			if (!driven && cg.is_net(n) && is_port_net(g, n))
+				return false; // from outside the instance: not known here
+		}
+		return launching > 0;
+	}
+
 	// True when both domains are clocks of the constraints and nothing
 	// declares them asynchronous; the crossing is then counted for `sdc`.
 	bool sdc_related(DomainId from, DomainId to, uint32_t ci, BitId bit, bool unsynchronized)
@@ -1678,6 +1776,13 @@ struct DesignCdc::Elab {
 		if (exception.empty())
 			exception = sdc_clock_cut_command(*dc.sdc, dc.sdc->clocks[cf].name, dc.sdc->clocks[ct].name);
 		if (!exception.empty()) {
+			// From static registers only (written under reset alone, or
+			// declared quasi-static), the crossing never carries a change
+			// once the design runs: the exception is right.
+			if (unsynchronized && from_static_registers(ci, bit, from)) {
+				sdc_static_cut++;
+				return false;
+			}
 			if (unsynchronized) {
 				SdcUnsafe &unsafe = sdc_unsafe[exception];
 				if (unsafe.crossings++ == 0) {
