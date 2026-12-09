@@ -1,0 +1,24 @@
+# Issue #1960: an asynchronous FIFO model (Gray pointers, 2-flop
+# synchronizers, a 512 x 80 memory) crashed rule cdc in load_conditions on a
+# register with no data input.  The FIFO is clean: 0 findings.
+# through the UHDM frontend (run_tests.sh replaces @UHDM@)
+read_uhdm @UHDM@
+hierarchy -check -top cdc_fifo_const_d
+proc
+flatten
+opt_expr
+opt_clean
+opt_dff
+opt_clean
+checkrtl -rule cdc -expect cdc 0
+design -reset
+# and through read_verilog
+read_verilog -sv cdc_fifo_const_d.sv
+hierarchy -check -top cdc_fifo_const_d
+proc
+flatten
+opt_expr
+opt_clean
+opt_dff
+opt_clean
+checkrtl -rule cdc -expect cdc 0
