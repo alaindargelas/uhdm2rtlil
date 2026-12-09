@@ -1,0 +1,24 @@
+# Issue #1961: c_q captures d_q (clk) in pclk with one flop, then the
+# synchronizer module x_sync (kept as an instance) takes it into rclk.  x_sync
+# is not c_q's second stage, so c_q is a single_flop crossing: 1 finding.
+# through the UHDM frontend (run_tests.sh replaces @UHDM@)
+read_uhdm @UHDM@
+hierarchy -top cdc_sync_other_clock
+proc
+flatten
+opt_expr
+opt_clean
+opt_dff
+opt_clean
+checkrtl -rule cdc -cdc-attr none -expect cdc 1
+design -reset
+# and through read_verilog
+read_verilog -sv cdc_sync_other_clock.sv
+hierarchy -top cdc_sync_other_clock
+proc
+flatten
+opt_expr
+opt_clean
+opt_dff
+opt_clean
+checkrtl -rule cdc -cdc-attr none -expect cdc 1

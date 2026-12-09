@@ -1194,6 +1194,23 @@ struct DesignCdc::Elab {
 	// A register of the design: the instance, and its index there.
 	using RegRef = std::pair<uint32_t, uint32_t>;
 
+	// The clocks of the registers in instance `top` and below it.
+	std::set<DomainId> trusted_clocks(uint32_t top) const
+	{
+		std::set<DomainId> clocks;
+		for (uint32_t ci = top; ci < ctx.size(); ci++) {
+			bool below = false;
+			for (int32_t up = int32_t(ci); up >= 0 && !below; up = dc.instances_[up].parent)
+				below = uint32_t(up) == top;
+			if (!below)
+				continue;
+			for (DomainId d : ctx[ci].reg_domain[CLOCK])
+				if (d != kNoDomain)
+					clocks.insert(d);
+		}
+		return clocks;
+	}
+
 	// The output of a first synchronizer stage must feed a second flop of the
 	// same domain and nothing else.  The second flop may be anywhere the
 	// wire goes: up through an output port, down into an instance (a
@@ -1272,6 +1289,18 @@ struct DesignCdc::Elab {
 							return false;
 						}
 						if (dc.instances_[child].trusted) {
+							// ... when it is in the clock of this flop.  A
+							// synchronizer clocked by another clock takes
+							// this flop's output into that clock: the flop
+							// is a crossing of its own, with no second stage
+							// (issue #1961).  One with no known clock is
+							// taken at its word.
+							std::set<DomainId> clocks = trusted_clocks(uint32_t(child));
+							if (!clocks.empty() && !clocks.count(clock)) {
+								why = "its output is captured in another clock domain (by synchronizer " +
+								      dc.instances_[child].path + ")";
+								return false;
+							}
 							found = true;
 							continue;
 						}

@@ -1,0 +1,46 @@
+==== checkrtl report ====
+
+Clocks: 3 domains, 5 flip-flop bits
+  clk                          1 flip-flop bit (1 on the clock itself)
+  pclk                         1 flip-flop bit (1 on the clock itself)
+  rclk                         3 flip-flop bits (3 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   5 flip-flop bits
+
+Violations: 1
+
+  cdc: a signal that crosses to another clock domain without a synchronizer
+    1. cdc_sync_other_clock.c_q  [single_flop]  cdc_sync_other_clock.sv:15.20-15.23
+        register in clock pclk captures d_q, from clock clk, with no synchronizer: its output is
+        captured in another clock domain (by synchronizer u_s)
+        from d_q  cdc_sync_other_clock.sv:15.15-15.18
+
+Summary
+  rule           violations   waived
+  cdc                     1        0
+  total                   1        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 3 domains, 5 flip-flop bits
+  clk                          1 flip-flop bit (1 on the clock itself)
+  pclk                         1 flip-flop bit (1 on the clock itself)
+  rclk                         3 flip-flop bits (3 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   5 flip-flop bits
+
+Violations: 1
+
+  cdc: a signal that crosses to another clock domain without a synchronizer
+    1. cdc_sync_other_clock.c_q  [single_flop]  cdc_sync_other_clock.sv:15.20-15.23
+        register in clock pclk captures d_q, from clock clk, with no synchronizer: its output is
+        captured in another clock domain (by synchronizer u_s)
+        from d_q  cdc_sync_other_clock.sv:15.15-15.18
+
+Summary
+  rule           violations   waived
+  cdc                     1        0
+  total                   1        0
+==== end of checkrtl report ====
