@@ -36,6 +36,10 @@
 #include <functional>
 #include "../clock_elab.h"
 #include "../constants.h"
+#include "kernel/celltypes.h"
+#include "kernel/consteval.h"
+#include "kernel/ff.h"
+#include "kernel/sigtools.h"
 
 YOSYS_NAMESPACE_BEGIN
 namespace checkrtl {
@@ -731,10 +735,158 @@ void sdc_bind(Elab &e)
 //                       same ends, or another -hold value.
 //   mcp_no_enable       a set_multicycle_path -setup N over registers none of
 //                       which has a load enable: a new value every clock.
+//   mcp_period          the enables are there, and the one that can be
+//                       simulated from reset (a phase counter of its own)
+//                       comes more often than every N clocks.
 //   no_path             a set_false_path / set_max_delay between clocks that
 //                       exchange no signal, either way: it matches nothing
 //                       (a renamed clock, a stale constraint).
 namespace {
+
+// How often the load enable of the flip-flop that drives `q` comes, from
+// reset: the fewest clocks between two cycles it is on.  The enable must be
+// computed by a small machine of its own (a phase counter): every
+// flip-flop in its cone, through logic, is followed, and the cone must
+// reach no input, no instance and no flip-flop with no known start value
+// (reset, or init).  The machine is then simulated from that value.  0 when
+// this cannot be told (no enable, an open cone, the enable on less than
+// twice), with `why`.
+int enable_period(RTLIL::Module *module, RTLIL::SigBit q, int limit, std::string &enable, std::string &why)
+{
+	SigMap sigmap(module);
+	CellTypes comb;
+	comb.setup_internals();
+	comb.setup_stdcells();
+	dict<RTLIL::SigBit, RTLIL::Cell *> driver;
+	for (auto cell : module->cells())
+		for (auto &conn : cell->connections())
+			if (cell->output(conn.first))
+				for (auto bit : sigmap(conn.second))
+					if (bit.wire != nullptr)
+						driver[bit] = cell;
+	auto ff_of = [&](RTLIL::SigBit bit) -> RTLIL::Cell * {
+		auto it = driver.find(sigmap(bit));
+		return it != driver.end() && it->second->is_builtin_ff() ? it->second : nullptr;
+	};
+	RTLIL::Cell *end = ff_of(q);
+	if (end == nullptr) {
+		why = "its register is no flip-flop cell";
+		return 0;
+	}
+	FfData end_ff(nullptr, end);
+	if (!end_ff.has_ce || !end_ff.has_clk) {
+		why = "its register has no enable pin (run opt_dff)";
+		return 0;
+	}
+	RTLIL::SigBit en = sigmap(end_ff.sig_ce[0]);
+	enable = log_signal(end_ff.sig_ce);
+	// The cone of the enable.
+	std::vector<RTLIL::Cell *> ffs;
+	pool<RTLIL::Cell *> seen_cells;
+	pool<RTLIL::SigBit> seen_bits;
+	std::vector<RTLIL::SigBit> todo;
+	auto visit = [&](const RTLIL::SigSpec &sig) {
+		for (auto bit : sigmap(sig))
+			if (bit.wire != nullptr && seen_bits.insert(bit).second)
+				todo.push_back(bit);
+	};
+	visit(en);
+	while (!todo.empty()) {
+		if (seen_cells.size() > 4096 || ffs.size() > 64) {
+			why = "its cone is too large";
+			return 0;
+		}
+		RTLIL::SigBit bit = todo.back();
+		todo.pop_back();
+		auto it = driver.find(bit);
+		if (it == driver.end()) {
+			why = stringf("it depends on %s, which no logic of the module drives", log_signal(bit));
+			return 0;
+		}
+		RTLIL::Cell *cell = it->second;
+		if (!seen_cells.insert(cell).second)
+			continue;
+		if (cell->is_builtin_ff()) {
+			FfData ff(nullptr, cell);
+			if (!ff.has_clk || ff.has_aload || ff.has_sr) {
+				why = stringf("it depends on %s, which is no plain flip-flop", module->twines().unescaped_str(cell->name));
+				return 0;
+			}
+			ffs.push_back(cell);
+			visit(ff.sig_d);
+			if (ff.has_ce)
+				visit(ff.sig_ce);
+			continue;
+		}
+		if (!comb.cell_known(cell->type)) {
+			why = stringf("it depends on %s, a cell that is not simple logic", module->twines().unescaped_str(cell->name));
+			return 0;
+		}
+		for (auto &conn : cell->connections())
+			if (cell->input(conn.first))
+				visit(conn.second);
+	}
+	// The start: the reset value, else the initial value.
+	std::vector<FfData> data;
+	std::vector<RTLIL::Const> state;
+	for (RTLIL::Cell *cell : ffs) {
+		FfData ff(nullptr, cell);
+		RTLIL::Const start = ff.has_arst ? ff.val_arst : ff.has_srst ? ff.val_srst : ff.val_init;
+		if (!start.is_fully_def()) {
+			why = stringf("%s has no known start value", log_signal(ff.sig_q));
+			return 0;
+		}
+		data.push_back(ff);
+		state.push_back(start);
+	}
+	ConstEval ce(module);
+	int last = -1, period = 0, on = 0;
+	for (int cycle = 0; cycle < limit; cycle++) {
+		ce.clear();
+		for (size_t i = 0; i < data.size(); i++)
+			ce.set(data[i].sig_q, state[i]);
+		auto value = [&](RTLIL::SigSpec sig, RTLIL::Const &out) {
+			if (!ce.eval(sig) || !sig.is_fully_def())
+				return false;
+			out = sig.as_const();
+			return true;
+		};
+		RTLIL::Const enabled;
+		if (!value(end_ff.sig_ce, enabled)) {
+			why = "it does not evaluate to a constant from reset";
+			return 0;
+		}
+		if (enabled.as_bool() == end_ff.pol_ce) {
+			if (last >= 0 && (period == 0 || cycle - last < period))
+				period = cycle - last;
+			last = cycle;
+			on++;
+		}
+		std::vector<RTLIL::Const> next = state;
+		for (size_t i = 0; i < data.size(); i++) {
+			RTLIL::Const d, ce_value;
+			if (data[i].has_ce) {
+				if (!value(data[i].sig_ce, ce_value)) {
+					why = "it does not evaluate to a constant from reset";
+					return 0;
+				}
+				if (ce_value.as_bool() != data[i].pol_ce)
+					continue;
+			}
+			if (!value(data[i].sig_d, d)) {
+				why = "it does not evaluate to a constant from reset";
+				return 0;
+			}
+			next[i] = d;
+		}
+		state = next;
+	}
+	if (on < 2) {
+		why = "it is on less than twice from reset";
+		return 0;
+	}
+	return period;
+}
 
 void sdc_exceptions(Elab &e)
 {
@@ -950,8 +1102,39 @@ void sdc_exceptions(Elab &e)
 			}
 			return false;
 		};
-		if (enabled(from) || enabled(to))
+		if (enabled(from) || enabled(to)) {
+			// The enable is there: how often it comes, when that can be
+			// computed.  One end whose enable comes at least every N
+			// clocks makes the path right.
+			int shortest = 0;
+			std::string shortest_enable;
+			std::pair<uint32_t, uint32_t> at;
+			bool proven = false;
+			for (auto *side : {&to, &from})
+				for (auto &it : *side) {
+					const ModuleSeq *seq = e.dc.instances_[it.first].seq;
+					std::string enable, why;
+					int period = enable_period(seq->graph().module(), seq->graph().sigbit(seq->regs()[it.second].q),
+								   std::max(64, 16 * mcp.n), enable, why);
+					if (period >= mcp.n)
+						proven = true;
+					else if (period > 0 && (shortest == 0 || period < shortest)) {
+						shortest = period;
+						shortest_enable = enable;
+						at = it;
+					}
+				}
+			if (!proven && shortest > 0) {
+				const ModuleSeq *seq = e.dc.instances_[at.first].seq;
+				e.add_finding("sdc", "mcp_period", at.first, seq->regs()[at.second].q,
+					      stringf("set_multicycle_path -setup %d (%s) gives these paths %d clock periods, but the enable of "
+						      "this register (%s), simulated from reset, comes every %d clock%s: the data changes before "
+						      "the %d periods are over",
+						      mcp.n, where(mcp.line), mcp.n, shortest_enable, shortest, shortest == 1 ? "" : "s", mcp.n),
+					      {});
+			}
 			continue;
+		}
 		const auto &first = !to.empty() ? to.front() : from.front();
 		const ModuleSeq *seq = e.dc.instances_[first.first].seq;
 		e.add_finding("sdc", "mcp_no_enable", first.first, seq->regs()[first.second].q,

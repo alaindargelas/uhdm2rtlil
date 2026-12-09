@@ -3,9 +3,12 @@
 #              counter: 0.
 #   nohold   : -setup 2 with no -hold 1: the hold check moves to edge 1
 #              (mcp_hold, 1).
-#   badhold  : -setup 3 with -hold 1, not 2 (mcp_hold, 1).
+#   badhold  : -setup 2 with -hold 2, not 1 (mcp_hold, 1).
 #   noenable : -setup 2 / -hold 1 over c_q -> e_q, which load every clock
 #              (mcp_no_enable, 1).
+#   period   : -setup 3 / -hold 2 over a_q -> b_q, whose enable `ph`
+#              toggles: simulated from reset it comes every 2 clocks, not 3
+#              (mcp_period, 1).  In `good` it comes every 2: proven right.
 #   missing  : an end that is no register of the design, in the -setup and
 #              the -hold (no_object, 2).
 read_verilog -sv sdc_mcp.sv
@@ -17,3 +20,4 @@ checkrtl -rule sdc -sdc sdc_mcp_nohold.sdc -expect sdc 1
 checkrtl -rule sdc -sdc sdc_mcp_badhold.sdc -expect sdc 1
 checkrtl -rule sdc -sdc sdc_mcp_noenable.sdc -expect sdc 1
 checkrtl -rule sdc -sdc sdc_mcp_missing.sdc -expect sdc 2
+checkrtl -rule sdc -sdc sdc_mcp_period.sdc -expect sdc 1
