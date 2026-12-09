@@ -1383,9 +1383,15 @@ struct DesignCdc::Elab {
 	{
 		const CombGraph &cg = seq->comb();
 		CombNode own = CombNode(seq->graph().net(reg.q));
-		std::vector<CombNode> conditions, todo = {reg.d};
-		std::set<CombNode> seen = {reg.d};
+		std::vector<CombNode> conditions, todo;
+		std::set<CombNode> seen;
 		holds = false;
+		// A register with no data input (its next value is a constant)
+		// has no conditions in the graph, only its control pins.
+		if (reg.d != none) {
+			todo.push_back(reg.d);
+			seen.insert(reg.d);
+		}
 		while (!todo.empty() && seen.size() < 4096) {
 			CombNode n = todo.back();
 			todo.pop_back();
