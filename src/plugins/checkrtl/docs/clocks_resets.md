@@ -162,6 +162,13 @@ derived clock, and they are synchronous to all the clocks of the first. A
 renames the clock derived on that output (UG903, "Renaming Auto-derived
 Clocks"); on a signal that is not such an output, it is a `no_object`.
 
+A clock multiplexer of clocks of one family (two outputs of one PLL, a
+`BUFGMUX_CTRL` of its 125 and 250 MHz clocks) is in that family too: a path
+between it and either input is timed as synchronous, not a `cdc` crossing.
+Generated clocks on the multiplexer output (`-source u_mux/I0`, `-source
+u_mux/I1 -add`) are the clocks of that output; the inputs keep their own
+derived clocks.
+
 ### Marking an intended crossing
 
 A register that captures one register of another clock, with no logic in
