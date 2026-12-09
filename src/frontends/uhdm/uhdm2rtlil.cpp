@@ -3215,9 +3215,15 @@ void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool 
                         std::string port_name = std::string(port->VpiName());
                         positional_port_idx++;
                         bool positional = port_name.empty();
+                        // A NAMED connection whose port and signal share a
+                        // name (`.i(i)`) looks the same by name alone; its port
+                        // object spans the whole `.i(i)`, while a positional
+                        // arg's port starts where the signal does.
                         if (!positional && undefined_cell && port->High_conn() &&
                             port->High_conn()->UhdmType() == uhdmref_obj &&
-                            std::string(port->High_conn()->VpiName()) == port_name)
+                            std::string(port->High_conn()->VpiName()) == port_name &&
+                            port->VpiLineNo() == port->High_conn()->VpiLineNo() &&
+                            port->VpiColumnNo() == port->High_conn()->VpiColumnNo())
                             positional = true;
                         if (positional) {
                             port_name = "$" + std::to_string(positional_port_idx);
