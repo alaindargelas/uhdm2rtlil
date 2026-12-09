@@ -31,6 +31,10 @@
 //                                          false path, it still BOUNDS the
 //                                          delay (and so the skew between
 //                                          the bits of a bus).
+//   set_multicycle_path [-setup|-hold] N -from <objects> -to <objects>
+//                                          checked against the design: an
+//                                          enable on its ends, and a -hold
+//                                          that goes with the -setup.
 //   set_bus_skew -from <objects> -to <objects> <d>
 //                                          bounds the skew between the bits
 //                                          of a bus that crosses clocks (the
@@ -105,6 +109,17 @@ struct BusSkew {
 	int line = 0;
 };
 
+// `set_multicycle_path [-setup|-hold] N -from <objects> -to <objects>`: the
+// paths between those ends get N clock periods (setup) or move their hold
+// check by N edges (hold).
+struct Multicycle {
+	int n = 0;
+	bool hold = false; // -hold, else -setup (the default)
+	std::vector<Object> from, to;
+	bool through = false; // a -through narrows it: the ends alone do not say which paths
+	int line = 0;
+};
+
 struct Sdc {
 	std::string file;
 	std::vector<CaseAnalysis> cases;
@@ -113,6 +128,7 @@ struct Sdc {
 	std::vector<PathCut> cuts;
 	std::vector<ClockCut> clock_cuts;
 	std::vector<BusSkew> bus_skews;
+	std::vector<Multicycle> multicycles;
 	int skipped_commands = 0; // commands the checker has no use for
 	std::vector<std::string> problems; // what could not be read, with its line
 	bool loaded = false;

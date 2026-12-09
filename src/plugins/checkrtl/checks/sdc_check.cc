@@ -485,7 +485,7 @@ void sdc_bind(Elab &e)
 	// The registers a set_bus_skew names are matched the same way: the skew
 	// between their bits stays bounded (so does a set_max_delay
 	// -datapath_only), which a clock group or a false path takes away.
-	if (!sdc->cuts.empty() || !sdc->bus_skews.empty()) {
+	if (!sdc->cuts.empty() || !sdc->bus_skews.empty() || !sdc->multicycles.empty()) {
 		std::function<bool(const char *, const char *)> glob = [&](const char *pattern, const char *text) {
 			for (; *pattern != 0; pattern++, text++) {
 				if (*pattern == '*') {
@@ -514,6 +514,8 @@ void sdc_bind(Elab &e)
 			bool cut = false;     // a path cut ends there
 			bool bounded = false; // the skew there stays bounded
 			bool found = false;
+			int mcp = -1;        // an end of this multicycle path
+			bool mcp_to = false; // its -to end, else its -from
 			std::string command(const std::string &file) const
 			{
 				return stringf("%s -to %s (%s:%d)", bounded ? "set_max_delay -datapath_only" : "set_false_path", name, file, line);
@@ -539,11 +541,25 @@ void sdc_bind(Elab &e)
 				for (auto &object : *side)
 					if (object.kind != checkrtl_sdc::Object::Clock && object.kind != checkrtl_sdc::Object::Port)
 						add_pattern(object, skew.line, false, true);
+		for (size_t m = 0; m < sdc->multicycles.size(); m++)
+			for (bool to : {false, true})
+				for (auto &object : to ? sdc->multicycles[m].to : sdc->multicycles[m].from)
+					if (object.kind != checkrtl_sdc::Object::Clock && object.kind != checkrtl_sdc::Object::Port) {
+						add_pattern(object, sdc->multicycles[m].line, false, false);
+						patterns.back().mcp = int(m);
+						patterns.back().mcp_to = to;
+					}
+		// The registers each end of a multicycle path names.
+		auto mcp_end = [&](const Pattern &pattern, uint32_t ci, uint32_t r) {
+			if (pattern.mcp >= 0)
+				(pattern.mcp_to ? e.sdc_mcp_regs[pattern.mcp].second : e.sdc_mcp_regs[pattern.mcp].first).push_back({ci, r});
+		};
 		for (uint32_t ci = 0; ci < e.ctx.size(); ci++) {
 			const ModuleSeq *seq = e.dc.instances_[ci].seq;
 			const ModuleGraph &g = seq->graph();
 			std::string path = slashes(e.dc.instances_[ci].path);
-			for (auto &reg : seq->regs())
+			for (uint32_t r = 0; r < seq->regs().size(); r++) {
+				const ModuleSeq::Reg &reg = seq->regs()[r];
 				for (BitId bit : g.net_bits(g.net(reg.q))) {
 					RTLIL::SigBit sigbit = g.sigbit(bit);
 					if (sigbit.wire == nullptr || !sigbit.wire->name.isPublic())
@@ -559,8 +575,10 @@ void sdc_bind(Elab &e)
 									e.sdc_cut.emplace(std::make_pair(ci, uint32_t(g.net(reg.q))), pattern.command(sdc->file));
 								if (pattern.bounded)
 									e.sdc_bounded.insert({ci, uint32_t(g.net(reg.q))});
+								mcp_end(pattern, ci, r);
 							}
 				}
+			}
 		}
 		// A cut that ends on the pin of an instance whose net is no
 		// register output (after flatten, `u_mux/S` driven by an inverter):
@@ -597,6 +615,7 @@ void sdc_bind(Elab &e)
 										e.sdc_cut.emplace(std::make_pair(ci, q), pattern.command(sdc->file));
 									if (pattern.bounded)
 										e.sdc_bounded.insert({ci, q});
+									mcp_end(pattern, ci, r);
 								}
 							for (auto &arc : cg.out(n))
 								if (!arc.async && seen.insert(arc.to).second)
@@ -609,7 +628,9 @@ void sdc_bind(Elab &e)
 		for (auto &pattern : patterns)
 			if (!pattern.found)
 				error("no_object", pattern.name,
-				      pattern.cut ? stringf("the end `%s` of a path the constraints cut (%s:%d) is not a register of the design",
+				      pattern.mcp >= 0 ? stringf("the end `%s` of a multicycle path (%s:%d) is not a register of the design",
+								 pattern.name, sdc->file, pattern.line)
+				      : pattern.cut ? stringf("the end `%s` of a path the constraints cut (%s:%d) is not a register of the design",
 							    pattern.name, sdc->file, pattern.line)
 						  : stringf("`%s`, named by set_bus_skew (%s:%d), is not a register of the design", pattern.name,
 							    sdc->file, pattern.line));
@@ -698,6 +719,10 @@ void sdc_bind(Elab &e)
 //                       -datapath_only leaves a crossing with no synchronizer
 //                       untimed (rule cdc reports the crossing itself).  One
 //                       per exception, on the first crossing it covers.
+//   mcp_hold            a set_multicycle_path -setup N with no -hold N-1 on the
+//                       same ends, or another -hold value.
+//   mcp_no_enable       a set_multicycle_path -setup N over registers none of
+//                       which has a load enable: a new value every clock.
 //   no_path             a set_false_path / set_max_delay between clocks that
 //                       exchange no signal, either way: it matches nothing
 //                       (a renamed clock, a stale constraint).
@@ -826,6 +851,75 @@ void sdc_exceptions(Elab &e)
 				      "or an asynchronous clock group is valid only over synchronized crossings; this is the first of them",
 				      it.first, int(u.crossings), u.crossings == 1 ? "" : "s", a, b, u.crossings == 1 ? "it has" : "they have"),
 			      {"from clock " + a, "to clock " + b});
+	}
+
+	// --- multicycle paths.  `-setup N` lets a path take N clock periods:
+	// valid only if its launching register changes at most every N clocks or
+	// its capturing register loads only every N clocks.  What the checker
+	// can see is the load enable that makes either possible; with none on
+	// any end, every cycle is a new value and the exception is wrong
+	// (mcp_no_enable).  Whether the enable really comes every N clocks is
+	// not proven here.  And `-setup N` moves the hold check to edge N-1
+	// unless a `-hold N-1` on the same ends brings it back (mcp_hold).
+	auto ends = [](const checkrtl_sdc::Multicycle &m) {
+		std::string key;
+		for (auto *side : {&m.from, &m.to}) {
+			std::vector<std::string> names;
+			for (auto &object : *side)
+				names.push_back(object.name);
+			std::sort(names.begin(), names.end());
+			for (auto &name : names)
+				key += name + " ";
+			key += "|";
+		}
+		return key;
+	};
+	for (size_t m = 0; m < sdc->multicycles.size(); m++) {
+		const checkrtl_sdc::Multicycle &mcp = sdc->multicycles[m];
+		if (mcp.hold || mcp.n < 2)
+			continue;
+		std::string key = ends(mcp);
+		int hold = -1, hold_line = 0;
+		for (auto &other : sdc->multicycles)
+			if (other.hold && ends(other) == key) {
+				hold = other.n;
+				hold_line = other.line;
+			}
+		if (hold != mcp.n - 1)
+			e.dc.sdc_errors.push_back(
+			  {"mcp_hold", stringf("set_multicycle_path -setup %d (%s)", mcp.n, where(mcp.line)),
+			   hold < 0 ? stringf("set_multicycle_path -setup %d (%s) has no -hold %d on the same ends: the hold check moves "
+					      "with the setup edge, to edge %d, and requires the data to stay stable %d clock%s after it "
+					      "is launched (a hold the tool meets only with needless delay)",
+					      mcp.n, where(mcp.line), mcp.n - 1, mcp.n - 1, mcp.n - 1, mcp.n - 1 == 1 ? "" : "s")
+				    : stringf("set_multicycle_path -setup %d (%s) goes with -hold %d (%s), not -hold %d: the hold check is "
+					      "not on the launch edge",
+					      mcp.n, where(mcp.line), hold, where(hold_line), mcp.n - 1)});
+		auto found = e.sdc_mcp_regs.find(int(m));
+		if (found == e.sdc_mcp_regs.end() || mcp.through)
+			continue;
+		const auto &from = found->second.first, &to = found->second.second;
+		if (from.empty() && to.empty())
+			continue;
+		auto enabled = [&](const std::vector<std::pair<uint32_t, uint32_t>> &regs) {
+			for (auto &it : regs) {
+				const ModuleSeq *seq = e.dc.instances_[it.first].seq;
+				bool holds = false;
+				if (!e.load_conditions(seq, seq->regs()[it.second], {}, holds).empty() && holds)
+					return true;
+			}
+			return false;
+		};
+		if (enabled(from) || enabled(to))
+			continue;
+		const auto &first = !to.empty() ? to.front() : from.front();
+		const ModuleSeq *seq = e.dc.instances_[first.first].seq;
+		e.add_finding("sdc", "mcp_no_enable", first.first, seq->regs()[first.second].q,
+			      stringf("set_multicycle_path -setup %d (%s) gives these paths %d clock periods, but no register at its ends has "
+				      "a load enable: the launching registers change every clock and the capturing ones load every clock, so a "
+				      "new value arrives each cycle",
+				      mcp.n, where(mcp.line), mcp.n),
+			      {});
 	}
 
 	// --- coexisting_clocks: physically exclusive clocks that both run.
