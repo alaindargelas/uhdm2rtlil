@@ -1136,6 +1136,33 @@ struct DesignCdc::Elab {
 		return result;
 	}
 
+	// The input of the one inverter or buffer ($not, $pos, $_NOT_, $_BUF_)
+	// that drives net `n`, bit for bit; `none` when `n` has any other driver.
+	CombNode inverter_input(const ModuleSeq *seq, CombNode n) const
+	{
+		const ModuleGraph &g = seq->graph();
+		if (!seq->comb().is_net(n))
+			return none;
+		RTLIL::SigBit input;
+		int drivers = 0;
+		for (BitId bit : g.net_bits(NetId(n)))
+			for (auto &pin : g.drivers(bit)) {
+				drivers++;
+				if (pin.role != PinRole::CellOutput || drivers > 1)
+					return none;
+				const RTLIL::Cell *cell = g.node(pin.node).cell;
+				if (!cell->type.in(ID($not), ID($pos), ID($_NOT_), ID($_BUF_)))
+					return none;
+				const RTLIL::SigSpec &a = cell->getPort(ID::A);
+				if (pin.offset >= a.size())
+					return none;
+				input = a[pin.offset];
+			}
+		if (drivers != 1 || input.wire == nullptr)
+			return none;
+		return seq->net_of(input);
+	}
+
 	// Walk back from what a register captures, as long as the value arrives
 	// unchanged from exactly one place.  True when the walk ends on a
 	// launching register's output with nothing but wires in between.
@@ -1148,6 +1175,13 @@ struct DesignCdc::Elab {
 			if (l.point[cur] && carries_foreign(l, which, cur, to)) {
 				source = cur;
 				return true;
+			}
+			// An inverter or a buffer of one bit cannot glitch: it is a
+			// wire here (`.S (~sel_q)` of a clock mux, issue #1965).
+			CombNode through = inverter_input(seq, cur);
+			if (through != none) {
+				cur = through;
+				continue;
 			}
 			CombNode next = none;
 			int copies = 0;

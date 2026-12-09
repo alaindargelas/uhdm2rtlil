@@ -13,9 +13,9 @@ Resets: 0 asynchronous, 0 synchronous
 Violations: 1
 
   cdc: a signal that crosses to another clock domain without a synchronizer
-    1. t.y  [logic]  bufgmux_ctrl_data.sv:14.18-14.19
-        register in clock {clk_m, clk_a} captures a_q, from clock clk_a, with no synchronizer: it
-        goes through combinational logic first
+    1. t.y  [single_flop]  bufgmux_ctrl_data.sv:14.18-14.19
+        register in clock {clk_m, clk_a} captures a_q, from clock clk_a, with no synchronizer: its
+        output leaves the module
         from a_q  bufgmux_ctrl_data.sv:16.16-16.19
 
 Summary
@@ -63,9 +63,9 @@ Resets: 0 asynchronous, 0 synchronous
 Violations: 1
 
   cdc: a signal that crosses to another clock domain without a synchronizer
-    1. t.y  [logic]  bufgmux_data.sv:14.18-14.19
-        register in clock {clk_m, clk_a} captures a_q, from clock clk_a, with no synchronizer: it
-        goes through combinational logic first
+    1. t.y  [single_flop]  bufgmux_data.sv:14.18-14.19
+        register in clock {clk_m, clk_a} captures a_q, from clock clk_a, with no synchronizer: its
+        output leaves the module
         from a_q  bufgmux_data.sv:16.16-16.19
 
 Summary

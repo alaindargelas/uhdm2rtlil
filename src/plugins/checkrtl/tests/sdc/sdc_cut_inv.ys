@@ -1,0 +1,17 @@
+# Issue #1965: BUFGMUX_CTRL u_inv has .S (~sel_q), sel_q of a third clock.
+#   async : the inverter is a wire for the select's synchronizer in the
+#           model, as for u_flop's .S (sel_q): 0 cdc, 0 sdc.
+#   pin   : set_false_path -to [get_pins u_inv/S]: after flatten the pin's net
+#           is the inverter output, not a register; the cut ends at the
+#           model's first flops and is found: 0 sdc (no no_object).
+read_verilog -sv sdc_cut_inv.sv
+checkrtl_models
+hierarchy -check -top sdc_cut_inv
+proc
+flatten
+opt_expr
+opt_clean
+opt_dff
+opt_clean
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_cut_inv.sdc -expect sdc 0 -expect cdc 0
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_cut_inv_pin.sdc -expect sdc 0 -expect cdc 0
