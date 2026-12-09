@@ -1,0 +1,66 @@
+==== checkrtl report ====
+
+Clocks: 3 domains, 3 flip-flop bits
+  c1_u                         1 flip-flop bit (1 on the clock itself)
+  c2a                          1 flip-flop bit (1 on the clock itself)
+  c2b                          1 flip-flop bit (1 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   3 flip-flop bits
+
+Constraints: sdc_pll_cascade.sdc
+  1 clock, 0 case-analysis bits (0 nets constant)
+
+Violations: 0
+
+Summary
+  rule           violations   waived
+  total                   0        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 3 domains, 3 flip-flop bits
+  c1_u                         1 flip-flop bit (1 on the clock itself)
+  c2a_clk (c2a)                1 flip-flop bit (1 on the clock itself)
+  c2b_clk (c2b)                1 flip-flop bit (1 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   3 flip-flop bits
+
+Constraints: sdc_pll_cascade_rename.sdc
+  3 clocks, 0 case-analysis bits (0 nets constant)
+
+Violations: 0
+
+Summary
+  rule           violations   waived
+  total                   0        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 3 domains, 3 flip-flop bits
+  c1_u                         1 flip-flop bit (1 on the clock itself)
+  c2a                          1 flip-flop bit (1 on the clock itself)
+  c2b                          1 flip-flop bit (1 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   3 flip-flop bits
+
+Constraints: sdc_pll_cascade_bad.sdc
+  2 clocks, 0 case-analysis bits (0 nets constant)
+
+Violations: 2
+
+  sdc: the design does not match its constraint file (-sdc), which is the reference
+    1. sdc_pll_cascade.d  [not_a_clock]  sdc_pll_cascade.sv:17.18-17.19
+        clock d_clk of the constraints (sdc_pll_cascade_bad.sdc:3) is on this signal, which clocks
+        no flip-flop of the design
+    2. sdc_pll_cascade.d_clk  [no_object]
+        generated clock d_clk (sdc_pll_cascade_bad.sdc:3) has no -source, and is not on an output of
+        a clock generator whose input has a clock of the constraints
+
+Summary
+  rule           violations   waived
+  sdc                     2        0
+  total                   2        0
+==== end of checkrtl report ====
