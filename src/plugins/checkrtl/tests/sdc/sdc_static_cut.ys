@@ -1,0 +1,12 @@
+# Issue #1952, check 1: one set_false_path -to per capturing register covers
+# one-flop crossings from three registers of clk_a.  Two are static -- mode_q,
+# written only by its reset, and cfg_q, marked (* checkrtl_static *) -- and
+# those exceptions are right; the one to l_b is an unsynchronized_cut (1 sdc).
+#   after proc   : 3 cdc, 1 sdc.
+#   after opt_dff: mode_q is a constant, no longer a crossing: 2 cdc, 1 sdc.
+read_verilog -sv sdc_static_cut.sv
+hierarchy -check -top sdc_static_cut
+proc
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_static_cut.sdc -expect sdc 1 -expect cdc 3
+opt_dff
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_static_cut.sdc -expect sdc 1 -expect cdc 2
