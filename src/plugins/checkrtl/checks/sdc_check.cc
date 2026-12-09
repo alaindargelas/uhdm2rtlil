@@ -535,6 +535,50 @@ void sdc_bind(Elab &e)
 							}
 				}
 		}
+		// A cut that ends on the pin of an instance whose net is no
+		// register output (after flatten, `u_mux/S` driven by an inverter):
+		// the paths through the pin end at the registers it reaches
+		// through logic, the first flops of the instance (issue #1965).
+		bool pins_left = false;
+		for (auto &pattern : patterns)
+			pins_left = pins_left || (!pattern.found && !pattern.cell.empty());
+		for (uint32_t ci = 0; pins_left && ci < e.ctx.size(); ci++) {
+			const ModuleSeq *seq = e.dc.instances_[ci].seq;
+			const ModuleGraph &g = seq->graph();
+			const CombGraph &cg = seq->comb();
+			std::string path = slashes(e.dc.instances_[ci].path);
+			for (RTLIL::Wire *wire : g.wires()) {
+				if (!wire->name.isPublic())
+					continue;
+				std::string base = (path.empty() ? "" : path + "/") + slashes(g.module()->twines().unescaped_str(wire->name));
+				for (int k = 0; k < wire->width; k++) {
+					std::string name = base + (wire->width == 1 ? "" : stringf("[%d]", wire->start_offset + k));
+					for (auto &pattern : patterns) {
+						if (pattern.found || pattern.cell.empty() || !glob(pattern.whole.c_str(), name.c_str()))
+							continue;
+						CombNode start = CombNode(g.net(g.wire_base(wire) + k));
+						std::vector<CombNode> todo = {start};
+						std::set<CombNode> seen = {start};
+						while (!todo.empty() && seen.size() < 4096) {
+							CombNode n = todo.back();
+							todo.pop_back();
+							if (const std::vector<uint32_t> *regs = seq->regs_capturing(n))
+								for (uint32_t r : *regs) {
+									uint32_t q = uint32_t(g.net(seq->regs()[r].q));
+									pattern.found = true;
+									if (pattern.cut)
+										e.sdc_cut.insert({ci, q});
+									if (pattern.bounded)
+										e.sdc_bounded.insert({ci, q});
+								}
+							for (auto &arc : cg.out(n))
+								if (!arc.async && seen.insert(arc.to).second)
+									todo.push_back(arc.to);
+						}
+					}
+				}
+			}
+		}
 		for (auto &pattern : patterns)
 			if (!pattern.found)
 				error("no_object", pattern.name,

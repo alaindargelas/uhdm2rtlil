@@ -1,0 +1,48 @@
+==== checkrtl report ====
+
+Clocks: 4 domains, 11 flip-flop bits
+  clk_a                        4 flip-flop bits (4 on the clock itself)
+  clk_b                        4 flip-flop bits (4 on the clock itself)
+  clk_c                        1 flip-flop bit (1 on the clock itself)
+  {clk_a, clk_b}               2 flip-flop bits (0 on the clock itself, 2 on a gated clock)
+      clock gate enable computed from register u_flop.s0
+      clock gate enable computed from register u_flop.s1
+      clock gate enable computed from register u_inv.s0
+      clock gate enable computed from register u_inv.s1
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   11 flip-flop bits
+
+Constraints: sdc_cut_inv.sdc
+  3 clocks, 0 case-analysis bits (0 nets constant)
+
+Violations: 0
+
+Summary
+  rule           violations   waived
+  total                   0        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 4 domains, 11 flip-flop bits
+  clk_a                        4 flip-flop bits (4 on the clock itself)
+  clk_b                        4 flip-flop bits (4 on the clock itself)
+  clk_c                        1 flip-flop bit (1 on the clock itself)
+  {clk_a, clk_b}               2 flip-flop bits (0 on the clock itself, 2 on a gated clock)
+      clock gate enable computed from register u_flop.s0
+      clock gate enable computed from register u_flop.s1
+      clock gate enable computed from register u_inv.s0
+      clock gate enable computed from register u_inv.s1
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   11 flip-flop bits
+
+Constraints: sdc_cut_inv_pin.sdc
+  3 clocks, 0 case-analysis bits (0 nets constant)
+
+Violations: 0
+
+Summary
+  rule           violations   waived
+  total                   0        0
+==== end of checkrtl report ====

@@ -4,7 +4,7 @@
 //
 // a register of one clock of a mux, into its output clock with no synchronizer
 // without: cdc/logic
-// with:    cdc/logic
+// with:    cdc/single_flop (an inverter of one register is a wire, #1965)
 
 module t (
     input  logic clk_a,
