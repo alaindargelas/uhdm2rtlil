@@ -63,17 +63,40 @@ bool sdc_asynchronous(const checkrtl_sdc::Sdc &sdc, const std::string &a, const 
 	return false;
 }
 
+std::string sdc_asynchronous_command(const checkrtl_sdc::Sdc &sdc, const std::string &a, const std::string &b)
+{
+	for (auto &command : sdc.groups) {
+		int ga = -1, gb = -1;
+		for (size_t g = 0; g < command.groups.size(); g++)
+			for (auto &name : command.groups[g]) {
+				if (name == a)
+					ga = int(g);
+				if (name == b)
+					gb = int(g);
+			}
+		if ((ga >= 0 && gb >= 0 && ga != gb) || (command.groups.size() == 1 && (ga >= 0) != (gb >= 0)))
+			return stringf("set_clock_groups -%s (%s:%d)", command.relation.empty() ? "asynchronous" : command.relation, sdc.file,
+				       command.line);
+	}
+	return "";
+}
+
 // The constraints cut every path from clock `from` to clock `to`
 // (set_false_path, or set_max_delay -datapath_only, between clocks).
-bool sdc_clock_cut(const checkrtl_sdc::Sdc &sdc, const std::string &from, const std::string &to)
+std::string sdc_clock_cut_command(const checkrtl_sdc::Sdc &sdc, const std::string &from, const std::string &to)
 {
 	auto in = [](const std::vector<std::string> &names, const std::string &name) {
 		return names.empty() || std::find(names.begin(), names.end(), name) != names.end();
 	};
 	for (auto &cut : sdc.clock_cuts)
 		if (in(cut.from, from) && in(cut.to, to))
-			return true;
-	return false;
+			return stringf("%s (%s:%d)", cut.bounded ? "set_max_delay -datapath_only" : "set_false_path", sdc.file, cut.line);
+	return "";
+}
+
+bool sdc_clock_cut(const checkrtl_sdc::Sdc &sdc, const std::string &from, const std::string &to)
+{
+	return !sdc_clock_cut_command(sdc, from, to).empty();
 }
 
 namespace {
@@ -491,6 +514,10 @@ void sdc_bind(Elab &e)
 			bool cut = false;     // a path cut ends there
 			bool bounded = false; // the skew there stays bounded
 			bool found = false;
+			std::string command(const std::string &file) const
+			{
+				return stringf("%s -to %s (%s:%d)", bounded ? "set_max_delay -datapath_only" : "set_false_path", name, file, line);
+			}
 		};
 		std::vector<Pattern> patterns;
 		auto add_pattern = [&](const checkrtl_sdc::Object &object, int line, bool cut, bool bounded) {
@@ -529,7 +556,7 @@ void sdc_bind(Elab &e)
 							if (glob(pattern.whole.c_str(), name.c_str()) || (!pattern.cell.empty() && glob(pattern.cell.c_str(), name.c_str()))) {
 								pattern.found = true;
 								if (pattern.cut)
-									e.sdc_cut.insert({ci, uint32_t(g.net(reg.q))});
+									e.sdc_cut.emplace(std::make_pair(ci, uint32_t(g.net(reg.q))), pattern.command(sdc->file));
 								if (pattern.bounded)
 									e.sdc_bounded.insert({ci, uint32_t(g.net(reg.q))});
 							}
@@ -567,7 +594,7 @@ void sdc_bind(Elab &e)
 									uint32_t q = uint32_t(g.net(seq->regs()[r].q));
 									pattern.found = true;
 									if (pattern.cut)
-										e.sdc_cut.insert({ci, q});
+										e.sdc_cut.emplace(std::make_pair(ci, q), pattern.command(sdc->file));
 									if (pattern.bounded)
 										e.sdc_bounded.insert({ci, q});
 								}
@@ -667,6 +694,10 @@ void sdc_bind(Elab &e)
 //                       their own: they run at the same time, so the paths
 //                       between them are left untimed by mistake (they are
 //                       at most -asynchronous).
+//   unsynchronized_cut  a set_clock_groups, a set_false_path or a set_max_delay
+//                       -datapath_only leaves a crossing with no synchronizer
+//                       untimed (rule cdc reports the crossing itself).  One
+//                       per exception, on the first crossing it covers.
 //   no_path             a set_false_path / set_max_delay between clocks that
 //                       exchange no signal, either way: it matches nothing
 //                       (a renamed clock, a stale constraint).
@@ -782,6 +813,19 @@ void sdc_exceptions(Elab &e)
 					      pointer.first.first->width, e.qualified(ci, g.module()->twines().unescaped_str(pointer.first.first->name)), a, b, cut),
 				      {"from clock " + a, "to clock " + b});
 		}
+	}
+
+	// --- unsynchronized_cut: an exception over a crossing with no
+	// synchronizer.  Rule cdc reports the crossing; this names the
+	// constraint that keeps timing from seeing it.  One per exception.
+	for (auto &it : e.sdc_unsafe) {
+		const Elab::SdcUnsafe &u = it.second;
+		const std::string &a = sdc->clocks[u.from].name, &b = sdc->clocks[u.to].name;
+		e.add_finding("sdc", "unsynchronized_cut", u.ci, u.bit,
+			      stringf("%s leaves %d signal%s from clock %s into clock %s untimed, and %s no synchronizer: a false path "
+				      "or an asynchronous clock group is valid only over synchronized crossings; this is the first of them",
+				      it.first, int(u.crossings), u.crossings == 1 ? "" : "s", a, b, u.crossings == 1 ? "it has" : "they have"),
+			      {"from clock " + a, "to clock " + b});
 	}
 
 	// --- coexisting_clocks: physically exclusive clocks that both run.

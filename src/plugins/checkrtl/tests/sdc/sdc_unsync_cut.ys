@@ -1,0 +1,15 @@
+# Issue #1952, check 1: a false path or an asynchronous clock group is valid
+# only over synchronized crossings.  b_q is an unsynchronized crossing (cdc
+# reports it, 1 cdc each time); the exception that leaves it untimed is an
+# sdc/unsynchronized_cut, one per exception.  s1/s2, a synchronizer, is fine.
+#   groups   : set_clock_groups -asynchronous               -> 1
+#   to       : set_false_path -to b_q_reg (and -to s1_reg)  -> 1
+#   clocks   : set_false_path between the clocks            -> 1
+#   maxdelay : set_max_delay -datapath_only between them    -> 1
+read_verilog -sv sdc_unsync_cut.sv
+hierarchy -check -top sdc_unsync_cut
+proc
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_unsync_cut_groups.sdc -expect sdc 1 -expect cdc 1
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_unsync_cut_to.sdc -expect sdc 1 -expect cdc 1
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_unsync_cut_clocks.sdc -expect sdc 1 -expect cdc 1
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_unsync_cut_maxdelay.sdc -expect sdc 1 -expect cdc 1

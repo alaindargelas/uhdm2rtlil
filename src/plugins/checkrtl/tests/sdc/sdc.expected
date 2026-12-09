@@ -108,7 +108,7 @@ Resets: 1 asynchronous, 0 synchronous
 Constraints: sdc_async.sdc
   4 clocks, 1 case-analysis bit (3 nets constant)
 
-Violations: 6
+Violations: 7
 
   cdc: a signal that crosses to another clock domain without a synchronizer
     1. sdc.u  [single_flop]  sdc.sv:28.24-28.25
@@ -131,12 +131,16 @@ Violations: 6
     5. sdc.scan_en  [case_analysis]
         sdc_async.sdc:12: set_case_analysis 0 scan_en: not applied, no signal `scan_en` in the top
         module
+    6. sdc.u  [unsynchronized_cut]  sdc.sv:28.24-28.25
+        set_clock_groups -asynchronous (sdc_async.sdc:10) leaves 1 signal from clock clk_b into
+        clock clk untimed, and it has no synchronizer: a false path or an asynchronous clock group
+        is valid only over synchronized crossings; this is the first of them
 
 Summary
   rule           violations   waived
   cdc                     1        0
-  sdc                     5        0
-  total                   6        0
+  sdc                     6        0
+  total                   7        0
 ==== end of checkrtl report ====
 ==== checkrtl report ====
 
@@ -248,7 +252,7 @@ Resets: 1 asynchronous, 0 synchronous
 Constraints: sdc_async.sdc
   4 clocks, 1 case-analysis bit (3 nets constant)
 
-Violations: 6
+Violations: 7
 
   cdc: a signal that crosses to another clock domain without a synchronizer
     1. sdc.u  [single_flop]  sdc.sv:28.24-28.25
@@ -271,10 +275,14 @@ Violations: 6
     5. sdc.scan_en  [case_analysis]
         sdc_async.sdc:12: set_case_analysis 0 scan_en: not applied, no signal `scan_en` in the top
         module
+    6. sdc.u  [unsynchronized_cut]  sdc.sv:28.24-28.25
+        set_clock_groups -asynchronous (sdc_async.sdc:10) leaves 1 signal from clock clk_b into
+        clock clk untimed, and it has no synchronizer: a false path or an asynchronous clock group
+        is valid only over synchronized crossings; this is the first of them
 
 Summary
   rule           violations   waived
   cdc                     1        0
-  sdc                     5        0
-  total                   6        0
+  sdc                     6        0
+  total                   7        0
 ==== end of checkrtl report ====

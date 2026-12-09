@@ -64,6 +64,10 @@ void sdc_bind(DesignCdc::Elab &e);
 void sdc_finish(DesignCdc::Elab &e);
 bool sdc_asynchronous(const checkrtl_sdc::Sdc &sdc, const std::string &a, const std::string &b);
 bool sdc_clock_cut(const checkrtl_sdc::Sdc &sdc, const std::string &from, const std::string &to);
+// The command that declares or cuts it, as `set_clock_groups -asynchronous
+// (file:line)`; empty when there is none.
+std::string sdc_asynchronous_command(const checkrtl_sdc::Sdc &sdc, const std::string &a, const std::string &b);
+std::string sdc_clock_cut_command(const checkrtl_sdc::Sdc &sdc, const std::string &from, const std::string &to);
 
 // checks/power.cc
 void power_run(DesignCdc::Elab &e);
@@ -1618,7 +1622,16 @@ struct DesignCdc::Elab {
 	std::map<std::pair<int, int>, SdcPair> sdc_pairs; // (from clock, to clock), not declared asynchronous
 	// The registers a `set_false_path -to` or `set_max_delay -datapath_only
 	// -to` of the file ends on: (instance, net of the register).
-	std::set<std::pair<uint32_t, uint32_t>> sdc_cut;
+	std::map<std::pair<uint32_t, uint32_t>, std::string> sdc_cut; // -> the command, `set_false_path -to (file:line)`
+	// An unsynchronized crossing that an exception leaves untimed: per
+	// exception, how many, the first, and the two clocks.
+	struct SdcUnsafe {
+		size_t crossings = 0;
+		uint32_t ci = 0;
+		BitId bit = 0;
+		int from = -1, to = -1;
+	};
+	std::map<std::string, SdcUnsafe> sdc_unsafe;
 	// The registers a `set_bus_skew` or a `set_max_delay -datapath_only`
 	// names: the skew between their bits stays bounded.
 	std::set<std::pair<uint32_t, uint32_t>> sdc_bounded;
@@ -1649,13 +1662,31 @@ struct DesignCdc::Elab {
 		// Signals cross from cf to ct (whatever covers it): a clock cut
 		// between clocks that exchange nothing matches nothing.
 		sdc_crossed.insert({cf, ct});
-		// A path the constraints cut at this register is not timed.
-		if (!sdc_cut.empty() && sdc_cut.count({ci, uint32_t(dc.instances_[ci].seq->graph().net(bit))}))
+		// A path the constraints cut at this register, or between the two
+		// clocks, is not timed.  When nothing synchronizes it, the
+		// exception hides a real crossing from timing (issue #1952).
+		std::string exception;
+		if (!sdc_cut.empty()) {
+			auto cut = sdc_cut.find({ci, uint32_t(dc.instances_[ci].seq->graph().net(bit))});
+			if (cut != sdc_cut.end())
+				exception = cut->second;
+		}
+		if (exception.empty())
+			exception = sdc_asynchronous_command(*dc.sdc, dc.sdc->clocks[cf].name, dc.sdc->clocks[ct].name);
+		if (exception.empty())
+			exception = sdc_clock_cut_command(*dc.sdc, dc.sdc->clocks[cf].name, dc.sdc->clocks[ct].name);
+		if (!exception.empty()) {
+			if (unsynchronized) {
+				SdcUnsafe &unsafe = sdc_unsafe[exception];
+				if (unsafe.crossings++ == 0) {
+					unsafe.ci = ci;
+					unsafe.bit = bit;
+					unsafe.from = cf;
+					unsafe.to = ct;
+				}
+			}
 			return false;
-		if (sdc_asynchronous(*dc.sdc, dc.sdc->clocks[cf].name, dc.sdc->clocks[ct].name))
-			return false;
-		if (sdc_clock_cut(*dc.sdc, dc.sdc->clocks[cf].name, dc.sdc->clocks[ct].name))
-			return false;
+		}
 		SdcPair &pair = sdc_pairs[{cf, ct}];
 		if (pair.crossings++ == 0) {
 			pair.ci = ci;
