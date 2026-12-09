@@ -76,6 +76,7 @@ error of rule `sdc` (`checks/sdc_check.cc`):
 | `clock_mux` | Two clocks of the file are combined in logic (a clock multiplexer) and clock flip-flops, and the file has neither a `create_generated_clock` on the output nor a `set_clock_groups` that declares the two exclusive (or asynchronous). The finding is on the select. |
 | `unknown_clock` | `set_clock_groups` names a clock the file does not define. |
 | `unbounded_skew` | A multi-bit Gray pointer of an asynchronous FIFO crosses between two clocks that a `set_clock_groups` or a `set_false_path` cuts, and nothing bounds the skew between its bits: no `set_bus_skew` on its registers or on the two clocks, no `set_max_delay -datapath_only` between the clocks or to a register of the capturing clock in that instance. The cut removed the bound the Gray code relies on. |
+| `unsynchronized_cut` | A `set_clock_groups`, a `set_false_path` or a `set_max_delay -datapath_only` (between the clocks, or `-to` the register) covers a crossing that has no synchronizer: the exception is valid only over synchronized crossings, and here it hides a real one from timing. Rule `cdc` reports the crossing itself; this names the exception. One per exception, on the first crossing it covers, with how many it covers. |
 | `coexisting_clocks` | `set_clock_groups -physically_exclusive` between two clocks on different signals that each clock flip-flops of their own: they run at the same time, so the paths between them are left untimed by mistake (at most they are `-asynchronous`). Physically exclusive clocks share one net (the `-add` generated clocks on the output of a clock multiplexer). |
 | `no_path` | A `set_false_path` or `set_max_delay` between clocks of the design that exchange no signal, either way: the exception matches nothing (a renamed clock, a stale constraint). Not reported for a virtual clock (the ports are not crossings), a cut within one clock, or when `cdc` is off and the crossings were not looked for. |
 
@@ -114,7 +115,9 @@ text, or through `get_pins -of_objects [get_cells -hier -filter {NAME =~ ...}]`.
 With a pin filter, `get_pins -filter {REF_PIN_NAME =~ S*} -of_objects <cells>`
 is the pins of those cells with that name (`u_mux/S*`).
 A crossing that ends on such a register is not an `undeclared_crossing`, and
-rule `cdc` checks it like any other. An end that matches no register of the
+rule `cdc` checks it like any other. A pin of an instance whose net is no
+register output after `flatten` (`u_mux/S` driven by an inverter) ends at the
+registers it reaches through logic. An end that matches no register of the
 design is a `no_object`.
 
 #### The exceptions themselves
@@ -122,7 +125,8 @@ design is a `no_object`.
 A wrong timing exception is the most dangerous constraint bug: it switches the
 timing check off exactly where a real failure hides, and no tool complains.
 Rule `sdc` therefore also checks the exceptions against what the design does
-(issue #1952): `unbounded_skew`, `coexisting_clocks` and `no_path` above.
+(issue #1952): `unbounded_skew`, `unsynchronized_cut`, `coexisting_clocks`
+and `no_path` above.
 `set_bus_skew -from <objects> -to <objects> <d>` is read for this: its
 registers are named like the ends of a path cut, a name that matches no
 register is a `no_object`, and `[get_clocks ...]` ends bound the skew between

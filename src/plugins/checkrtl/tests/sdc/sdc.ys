@@ -15,14 +15,16 @@
 # sdc_async.sdc (declared asynchronous): u is a cdc again; `sdc` reports the
 # mismatches the file lists: same_clock (clk and clk_alias), not_generated
 # (div_clk), same_clock again (div_clk is clk_b in the design, and the file
-# puts them in different groups), unknown_clock, case_analysis (5).
+# puts them in different groups), unknown_clock, case_analysis, and
+# unsynchronized_cut: the asynchronous groups leave u, which has no
+# synchronizer, untimed (6).
 # through the UHDM frontend (run_tests.sh replaces @UHDM@)
 read_uhdm @UHDM@
 hierarchy -check -top sdc
 checkrtl -rule cdc -rule rdc -rule sdc -expect cdc 2 -expect sdc 0
 checkrtl -rule cdc -rule rdc -rule sdc -sdc sdc.sdc -expect cdc 1 -expect sdc 4
 checkrtl -rule cdc -rule rdc -rule sdc -sdc sdc_sync.sdc -expect cdc 0 -expect sdc 1
-checkrtl -rule cdc -rule rdc -rule sdc -sdc sdc_async.sdc -expect cdc 1 -expect sdc 5
+checkrtl -rule cdc -rule rdc -rule sdc -sdc sdc_async.sdc -expect cdc 1 -expect sdc 6
 design -reset
 # and through read_verilog
 read_verilog -sv sdc.sv
@@ -30,4 +32,4 @@ hierarchy -check -top sdc
 checkrtl -rule cdc -rule rdc -rule sdc -expect cdc 2 -expect sdc 0
 checkrtl -rule cdc -rule rdc -rule sdc -sdc sdc.sdc -expect cdc 1 -expect sdc 4
 checkrtl -rule cdc -rule rdc -rule sdc -sdc sdc_sync.sdc -expect cdc 0 -expect sdc 1
-checkrtl -rule cdc -rule rdc -rule sdc -sdc sdc_async.sdc -expect cdc 1 -expect sdc 5
+checkrtl -rule cdc -rule rdc -rule sdc -sdc sdc_async.sdc -expect cdc 1 -expect sdc 6

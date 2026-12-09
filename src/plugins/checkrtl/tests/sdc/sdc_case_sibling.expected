@@ -10,7 +10,7 @@ Resets: 0 asynchronous, 0 synchronous
 Constraints: sdc_case_sibling.sdc
   3 clocks, 4 case-analysis bits (16 nets constant)
 
-Violations: 2
+Violations: 3
 
   cdc: a signal that crosses to another clock domain without a synchronizer
     1. sdc_case_sibling.q2  [single_flop]  sdc_case_sibling.sv:14.64-14.66
@@ -22,12 +22,16 @@ Violations: 2
     1. sdc_case_sibling.clk_io  [not_a_clock]  sdc_case_sibling.sv:13.42-13.48
         clock clk_io of the constraints (sdc_case_sibling.sdc:2) is on this signal, which clocks no
         flip-flop of the design
+    2. sdc_case_sibling.q2  [unsynchronized_cut]  sdc_case_sibling.sv:14.64-14.66
+        set_clock_groups -asynchronous (sdc_case_sibling.sdc:4) leaves 1 signal from clock spi_sck
+        into clock clk_main untimed, and it has no synchronizer: a false path or an asynchronous
+        clock group is valid only over synchronized crossings; this is the first of them
 
 Summary
   rule           violations   waived
   cdc                     1        0
-  sdc                     1        0
-  total                   2        0
+  sdc                     2        0
+  total                   3        0
 ==== end of checkrtl report ====
 ==== checkrtl report ====
 
@@ -41,7 +45,7 @@ Resets: 0 asynchronous, 0 synchronous
 Constraints: sdc_case_sibling.sdc
   3 clocks, 4 case-analysis bits (16 nets constant)
 
-Violations: 2
+Violations: 3
 
   cdc: a signal that crosses to another clock domain without a synchronizer
     1. sdc_case_sibling.q2  [single_flop]  sdc_case_sibling.sv:14.64-14.66
@@ -53,10 +57,14 @@ Violations: 2
     1. sdc_case_sibling.clk_io  [not_a_clock]  sdc_case_sibling.sv:13.42-13.48
         clock clk_io of the constraints (sdc_case_sibling.sdc:2) is on this signal, which clocks no
         flip-flop of the design
+    2. sdc_case_sibling.q2  [unsynchronized_cut]  sdc_case_sibling.sv:14.64-14.66
+        set_clock_groups -asynchronous (sdc_case_sibling.sdc:4) leaves 1 signal from clock spi_sck
+        into clock clk_main untimed, and it has no synchronizer: a false path or an asynchronous
+        clock group is valid only over synchronized crossings; this is the first of them
 
 Summary
   rule           violations   waived
   cdc                     1        0
-  sdc                     1        0
-  total                   2        0
+  sdc                     2        0
+  total                   3        0
 ==== end of checkrtl report ====

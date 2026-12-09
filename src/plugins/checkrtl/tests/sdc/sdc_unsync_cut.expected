@@ -1,0 +1,128 @@
+==== checkrtl report ====
+
+Clocks: 2 domains, 5 flip-flop bits
+  clk_a                        2 flip-flop bits (2 on the clock itself)
+  clk_b                        3 flip-flop bits (3 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   5 flip-flop bits
+
+Constraints: sdc_unsync_cut_groups.sdc
+  2 clocks, 0 case-analysis bits (0 nets constant)
+
+Violations: 2
+
+  cdc: a signal that crosses to another clock domain without a synchronizer
+    1. sdc_unsync_cut.b_q  [single_flop]  sdc_unsync_cut.sv:4.72-4.75
+        register in clock clk_b captures a_q, from clock clk_a, with no synchronizer: its output
+        leaves the module
+        from a_q  sdc_unsync_cut.sv:5.9-5.12
+
+  sdc: the design does not match its constraint file (-sdc), which is the reference
+    1. sdc_unsync_cut.b_q  [unsynchronized_cut]  sdc_unsync_cut.sv:4.72-4.75
+        set_clock_groups -asynchronous (sdc_unsync_cut_groups.sdc:3) leaves 1 signal from clock
+        clk_a into clock clk_b untimed, and it has no synchronizer: a false path or an asynchronous
+        clock group is valid only over synchronized crossings; this is the first of them
+
+Summary
+  rule           violations   waived
+  cdc                     1        0
+  sdc                     1        0
+  total                   2        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 2 domains, 5 flip-flop bits
+  clk_a                        2 flip-flop bits (2 on the clock itself)
+  clk_b                        3 flip-flop bits (3 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   5 flip-flop bits
+
+Constraints: sdc_unsync_cut_to.sdc
+  2 clocks, 0 case-analysis bits (0 nets constant)
+
+Violations: 2
+
+  cdc: a signal that crosses to another clock domain without a synchronizer
+    1. sdc_unsync_cut.b_q  [single_flop]  sdc_unsync_cut.sv:4.72-4.75
+        register in clock clk_b captures a_q, from clock clk_a, with no synchronizer: its output
+        leaves the module
+        from a_q  sdc_unsync_cut.sv:5.9-5.12
+
+  sdc: the design does not match its constraint file (-sdc), which is the reference
+    1. sdc_unsync_cut.b_q  [unsynchronized_cut]  sdc_unsync_cut.sv:4.72-4.75
+        set_false_path -to b_q_reg (sdc_unsync_cut_to.sdc:3) leaves 1 signal from clock clk_a into
+        clock clk_b untimed, and it has no synchronizer: a false path or an asynchronous clock group
+        is valid only over synchronized crossings; this is the first of them
+
+Summary
+  rule           violations   waived
+  cdc                     1        0
+  sdc                     1        0
+  total                   2        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 2 domains, 5 flip-flop bits
+  clk_a                        2 flip-flop bits (2 on the clock itself)
+  clk_b                        3 flip-flop bits (3 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   5 flip-flop bits
+
+Constraints: sdc_unsync_cut_clocks.sdc
+  2 clocks, 0 case-analysis bits (0 nets constant)
+
+Violations: 2
+
+  cdc: a signal that crosses to another clock domain without a synchronizer
+    1. sdc_unsync_cut.b_q  [single_flop]  sdc_unsync_cut.sv:4.72-4.75
+        register in clock clk_b captures a_q, from clock clk_a, with no synchronizer: its output
+        leaves the module
+        from a_q  sdc_unsync_cut.sv:5.9-5.12
+
+  sdc: the design does not match its constraint file (-sdc), which is the reference
+    1. sdc_unsync_cut.b_q  [unsynchronized_cut]  sdc_unsync_cut.sv:4.72-4.75
+        set_false_path (sdc_unsync_cut_clocks.sdc:3) leaves 1 signal from clock clk_a into clock
+        clk_b untimed, and it has no synchronizer: a false path or an asynchronous clock group is
+        valid only over synchronized crossings; this is the first of them
+
+Summary
+  rule           violations   waived
+  cdc                     1        0
+  sdc                     1        0
+  total                   2        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 2 domains, 5 flip-flop bits
+  clk_a                        2 flip-flop bits (2 on the clock itself)
+  clk_b                        3 flip-flop bits (3 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   5 flip-flop bits
+
+Constraints: sdc_unsync_cut_maxdelay.sdc
+  2 clocks, 0 case-analysis bits (0 nets constant)
+
+Violations: 2
+
+  cdc: a signal that crosses to another clock domain without a synchronizer
+    1. sdc_unsync_cut.b_q  [single_flop]  sdc_unsync_cut.sv:4.72-4.75
+        register in clock clk_b captures a_q, from clock clk_a, with no synchronizer: its output
+        leaves the module
+        from a_q  sdc_unsync_cut.sv:5.9-5.12
+
+  sdc: the design does not match its constraint file (-sdc), which is the reference
+    1. sdc_unsync_cut.b_q  [unsynchronized_cut]  sdc_unsync_cut.sv:4.72-4.75
+        set_max_delay -datapath_only (sdc_unsync_cut_maxdelay.sdc:3) leaves 1 signal from clock
+        clk_a into clock clk_b untimed, and it has no synchronizer: a false path or an asynchronous
+        clock group is valid only over synchronized crossings; this is the first of them
+
+Summary
+  rule           violations   waived
+  cdc                     1        0
+  sdc                     1        0
+  total                   2        0
+==== end of checkrtl report ====
