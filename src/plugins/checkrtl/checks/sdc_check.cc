@@ -551,6 +551,8 @@ void sdc_bind(Elab &e)
 					}
 		// The registers each end of a multicycle path names.
 		auto mcp_end = [&](const Pattern &pattern, uint32_t ci, uint32_t r) {
+			if (pattern.cut)
+				e.sdc_cut_ends[pattern.command(sdc->file)].push_back({ci, r});
 			if (pattern.mcp >= 0)
 				(pattern.mcp_to ? e.sdc_mcp_regs[pattern.mcp].second : e.sdc_mcp_regs[pattern.mcp].first).push_back({ci, r});
 		};
@@ -722,6 +724,9 @@ void sdc_bind(Elab &e)
 //                       for a crossing from static registers only (reset-only,
 //                       or marked (* checkrtl_static *)): the exception is
 //                       right there.
+//   broad_cut           a set_false_path / set_max_delay -datapath_only -to
+//                       registers ends on registers that capture nothing from
+//                       another clock: synchronous paths left untimed.
 //   mcp_hold            a set_multicycle_path -setup N with no -hold N-1 on the
 //                       same ends, or another -hold value.
 //   mcp_no_enable       a set_multicycle_path -setup N over registers none of
@@ -855,6 +860,38 @@ void sdc_exceptions(Elab &e)
 				      it.first, int(u.crossings), u.crossings == 1 ? "" : "s", a, b, u.crossings == 1 ? "it has" : "they have"),
 			      {"from clock " + a, "to clock " + b});
 	}
+
+	// --- broad_cut: a path cut to registers that capture nothing from
+	// another clock.  `set_false_path -to <registers>` is for the first
+	// flops of synchronizers; on a register that only captures its own
+	// clock it leaves synchronous paths untimed -- the exception matches
+	// more than it is meant to (a `*` too wide, a stale name).  A register
+	// with an asynchronous reset or set is left alone: the cut may be for
+	// that (a reset synchronizer), which is not data.
+	if (e.sdc_crossings_seen)
+		for (auto &it : e.sdc_cut_ends) {
+			std::set<std::pair<uint32_t, uint32_t>> regs(it.second.begin(), it.second.end());
+			size_t synchronous = 0;
+			const std::pair<uint32_t, uint32_t> *first = nullptr;
+			for (auto &reg : regs) {
+				const ModuleSeq *seq = e.dc.instances_[reg.first].seq;
+				const ModuleSeq::Reg &r = seq->regs()[reg.second];
+				if (!r.async.empty() || e.ctx[reg.first].reg_domain[Elab::CLOCK][reg.second] == kNoDomain)
+					continue;
+				if (e.sdc_crossing_ends.count({reg.first, uint32_t(seq->graph().net(r.q))}))
+					continue;
+				if (synchronous++ == 0)
+					first = &reg;
+			}
+			if (first == nullptr)
+				continue;
+			const ModuleSeq *seq = e.dc.instances_[first->first].seq;
+			e.add_finding("sdc", "broad_cut", first->first, seq->regs()[first->second].q,
+				      stringf("%s ends on %d register%s of %d that capture%s nothing from another clock: their synchronous "
+					      "paths are left untimed (a pattern wider than meant, or a stale name); this is the first of them",
+					      it.first, int(synchronous), synchronous == 1 ? "" : "s", int(regs.size()), synchronous == 1 ? "s" : ""),
+				      {});
+		}
 
 	// --- multicycle paths.  `-setup N` lets a path take N clock periods:
 	// valid only if its launching register changes at most every N clocks or
