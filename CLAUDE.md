@@ -1387,7 +1387,7 @@ Surelog submodule through its `.sl` command file (one case per line of a
 11,688 cases), runs Surelog and then `read_uhdm; proc; check`.  A case Surelog
 rejects never reaches the reader and is only counted (3,588); a case that
 reaches it and fails is listed in `test/VHDL/expected.txt`, a ratchet in both
-directions like the other lists (211 at Surelog 9c895afc; the commonest
+directions like the other lists (228 at Surelog 9c895afc; the commonest
 defect by far is `Could not find wire '<name>' for bit select`).  It is NOT part of
 run_all_tests.sh or the PR gate: the full run takes about 40 minutes on 8
 jobs.  `sweep-vhdl.yml` runs it every other day in four shards (`--shard

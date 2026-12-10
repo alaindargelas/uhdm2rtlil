@@ -1,7 +1,11 @@
 # The dynamic write must drive every bit of the element from the matching
 # data bit: with the defect only ram[0] (bit 0 of the array) had a data path
-# and the other 31 bits of the array were fed back from themselves.
+# and the other 31 bits of the array were fed back from themselves.  Proved
+# on the VALUE (one write of 8'ha5 to element 2 from an all-zero array): the
+# body may be lowered through muxes or through a shift-and-mask write, and an
+# assertion on the cell shape broke when a `for` inside an `if` stopped
+# forcing the old sync path.
 read_uhdm slpp_all/surelog.uhdm
 hierarchy -check -top dut
 proc; opt -fast; opt_clean
-select -assert-min 8 w:wdata %co* t:$mux %i
+sat -seq 2 -set-at 1 reg_o 0 -set-at 1 zeroize 0 -set-at 1 we 1 -set-at 1 waddr 2 -set-at 1 wdata 8'ha5 -prove reg_o 32'h00a50000 -prove-skip 1 -verify

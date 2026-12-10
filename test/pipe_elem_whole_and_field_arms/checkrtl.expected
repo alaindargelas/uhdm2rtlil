@@ -3,15 +3,19 @@
 Clocks: 1 domain, 78 flip-flop bits
   clk                          78 flip-flop bits (78 on the clock itself)
 
-Resets: 0 asynchronous, 0 synchronous
-  (no reset)                   78 flip-flop bits
+Resets: 0 asynchronous, 1 synchronous
+  rst                          54 flip-flop bits (synchronous, active high)
+  (no reset)                   24 flip-flop bits
 
-Violations: 0
+Violations: 1
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. pipe_elem_whole_and_field_arms.pipeReg [51:39]  [unused]  dut.sv:30.7-30.14
+        wire is driven but never used (13 bits) [same net as \pipeReg[1] [0]]; driven by: process
+        assignment target in clocked process $proc$dut.sv:35$N
 
 Summary
   rule           violations   waived
-  total                   0        0
-  no violation of: cdc, cdcbus, clkdata, clkgate, combloop, connspec, dead, depth, fsm, initonly,
-  latch, looppath, multidriven, portwidth, power, rdc, reconv, rstsync, stuck, tristate, undriven,
-  unused, xsource
+  unused                  1        0
+  total                   1        0
 ==== end of checkrtl report ====

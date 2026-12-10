@@ -2117,6 +2117,29 @@ static void drop_block_local_assigned(const any* stmt, std::vector<UhdmImporter:
                                       const std::map<std::string, RTLIL::Wire*>& name_map,
                                       RTLIL::Module* module);
 
+// A block-local VECTOR declared with an ascending range (VHDL `variable u :
+// std_logic_vector(0 to 3)`, SV `logic [0:3] u`) keeps that order on its wire,
+// as a port or a module net does: bit selects mirror through `upto` /
+// `start_offset`.  Created plain, `u(3) := d` landed on the MSB.
+void UhdmImporter::apply_block_local_range(RTLIL::Wire* w, const UHDM::any* var) {
+    auto ve = dynamic_cast<const UHDM::expr*>(var);
+    if (!w || !ve || !ve->Typespec() || !ve->Typespec()->Actual_typespec()) return;
+    auto lt = dynamic_cast<const UHDM::logic_typespec*>(ve->Typespec()->Actual_typespec());
+    if (!lt || !lt->Ranges() || lt->Ranges()->size() != 1 || lt->Elem_typespec()) return;
+    auto rg = (*lt->Ranges())[0];
+    if (!rg->Left_expr() || !rg->Right_expr()) return;
+    bool sf = force_const_fold;
+    force_const_fold = true;
+    RTLIL::SigSpec l = import_expression(rg->Left_expr());
+    RTLIL::SigSpec r = import_expression(rg->Right_expr());
+    force_const_fold = sf;
+    if (!l.is_fully_const() || !r.is_fully_const() || !l.size() || !r.size()) return;
+    int li = l.as_const().as_int(true), ri = r.as_const().as_int(true);
+    if (std::abs(li - ri) + 1 != w->width) return;
+    w->upto = li < ri;
+    w->start_offset = std::min(li, ri);
+}
+
 std::string UhdmImporter::fresh_temp_name(const std::string& key) {
     int& next = temp_name_hint_[{module, key}];
     auto name_of = [&](int k) {
@@ -6933,6 +6956,7 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
             }
             add_src_attribute(wire->attributes, v);
             block_local_var_wire_[v] = wire;
+            apply_block_local_range(wire, v);
             // A same-process sibling (wire_name != base_key) keeps the bare
             // name pointing at the FIRST local; its own block finds its wire
             // through block_local_var_wire_.
@@ -9471,6 +9495,8 @@ void UhdmImporter::import_statement_sync(const any* uhdm_stmt, RTLIL::SyncRule* 
             // Get initialization statements (usually just one)
             if (for_loop->VpiForInitStmts() && !for_loop->VpiForInitStmts()->empty()) {
                 init_stmt = for_loop->VpiForInitStmts()->at(0);
+            } else if (for_loop->VpiForInitStmt()) {
+                init_stmt = for_loop->VpiForInitStmt();   // VHDL: the single form
             }
             
             // Get condition
@@ -9479,6 +9505,8 @@ void UhdmImporter::import_statement_sync(const any* uhdm_stmt, RTLIL::SyncRule* 
             // Get increment statements (usually just one)
             if (for_loop->VpiForIncStmts() && !for_loop->VpiForIncStmts()->empty()) {
                 inc_stmt = for_loop->VpiForIncStmts()->at(0);
+            } else if (for_loop->VpiForIncStmt()) {
+                inc_stmt = for_loop->VpiForIncStmt();
             }
             
             // Get body
@@ -11769,9 +11797,13 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
 
             if (for_loop->VpiForInitStmts() && !for_loop->VpiForInitStmts()->empty())
                 fl_init = for_loop->VpiForInitStmts()->at(0);
+            else
+                fl_init = for_loop->VpiForInitStmt();   // VHDL: the single form
             fl_cond = for_loop->VpiCondition();
             if (for_loop->VpiForIncStmts() && !for_loop->VpiForIncStmts()->empty())
                 fl_inc = for_loop->VpiForIncStmts()->at(0);
+            else
+                fl_inc = for_loop->VpiForIncStmt();
             fl_body = for_loop->VpiStmt();
 
             if (!fl_init || !fl_cond || !fl_body) {
@@ -12049,6 +12081,58 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
                     flat(co);
                     const operation* rel = nullptr;
                     std::vector<const UHDM::expr*> extras;
+                    // A RANGE CHECK `lo <= i && i <= hi` (Surelog's lowering of
+                    // VHDL `for i in x'range loop`): the term that bounds the
+                    // loop is the one limiting the step's direction; the other
+                    // only guards a null range.  Taking the first was right for
+                    // a descending range only -- an ascending one unrolled to
+                    // the cap.  The step (`i + (x'ascending ? 1 : -1)`) is
+                    // folded once at the start value to read its direction.
+                    auto upper_bound_rel = [&](const operation* o) {
+                        int ot = o->VpiOpType();
+                        const any* l = (*o->Operands())[0];
+                        bool var_left = (l->VpiType() == vpiRefObj || l->VpiType() == vpiRefVar) &&
+                                        std::string(l->VpiName()) == fl_var;
+                        bool le = ot == vpiLtOp || ot == vpiLeOp;
+                        return var_left ? le : !le;
+                    };
+                    int step_dir = 0;
+                    if (fl_inc && fl_inc->VpiType() == vpiAssignment) {
+                        auto ia = any_cast<const assignment*>(fl_inc);
+                        if (ia->VpiOpType() == vpiAssignmentOp && ia->Rhs())
+                            if (auto re = dynamic_cast<const expr*>(ia->Rhs())) {
+                                bool had = loop_values.count(fl_var) > 0;
+                                int saved = had ? loop_values[fl_var] : 0;
+                                loop_values[fl_var] = (int)fl_start;
+                                bool sf = force_const_fold;
+                                force_const_fold = true;
+                                RTLIL::SigSpec nv = import_expression(re);
+                                force_const_fold = sf;
+                                if (had) loop_values[fl_var] = saved;
+                                else loop_values.erase(fl_var);
+                                if (nv.is_fully_const() && nv.size()) {
+                                    int64_t d = (int64_t)nv.as_const().as_int(true) - fl_start;
+                                    step_dir = d > 0 ? 1 : d < 0 ? -1 : 0;
+                                }
+                            }
+                    }
+                    if (step_dir != 0) {
+                        // move the relation bounding the travel direction first
+                        std::stable_partition(terms.begin(), terms.end(), [&](const any* t) {
+                            if (t->VpiType() != vpiOperation) return false;
+                            auto o = any_cast<const operation*>(t);
+                            int ot = o->VpiOpType();
+                            if (!(ot == vpiLtOp || ot == vpiLeOp || ot == vpiGtOp || ot == vpiGeOp) ||
+                                !o->Operands() || o->Operands()->size() != 2)
+                                return false;
+                            bool on_var = false;
+                            for (auto side : *o->Operands())
+                                if ((side->VpiType() == vpiRefObj || side->VpiType() == vpiRefVar) &&
+                                    std::string(side->VpiName()) == fl_var)
+                                    on_var = true;
+                            return on_var && upper_bound_rel(o) == (step_dir > 0);
+                        });
+                    }
                     for (auto t : terms) {
                         bool is_rel = false;
                         if (!rel && t->VpiType() == vpiOperation) {
@@ -12686,6 +12770,7 @@ void UhdmImporter::import_begin_block_comb(const UHDM::scope* uhdm_begin, RTLIL:
             }
             RTLIL::Wire* block_wire = module->addWire(RTLIL::escape_id(hier_name), width);
             if (var) add_src_attribute(block_wire->attributes, var);
+            apply_block_local_range(block_wire, var);
 
             // Create temp wire: $0\blockname.varname
             std::string temp_name = "$0\\" + hier_name;
@@ -12721,9 +12806,21 @@ void UhdmImporter::import_begin_block_comb(const UHDM::scope* uhdm_begin, RTLIL:
             // Register alias: hier_name -> short var_name
             comb_value_aliases[hier_name] = var_name;
 
-            // Add temp wire init and sync update
+            // Add temp wire init and sync update.  In an always_ff body a
+            // local that reaches here was NOT promoted to a static register
+            // (create_block_local_wires found it written before any read), so
+            // it has no update and nothing drives its wire: its value on entry
+            // is never observed.  Seed it as x -- the hold default and the
+            // in-flight value an arm merge falls back to -- instead of the
+            // undriven wire (asym_ram_sdp_read_wider's `lsbaddr` once a `for`
+            // inside an `if` stopped routing the body to the sync path).
+            RTLIL::SigSpec entry_val(block_wire);
+            if (in_always_ff_body_mode && !sync_always) {
+                entry_val = RTLIL::SigSpec(RTLIL::State::Sx, width);
+                ff_blocking_temps[hier_name] = entry_val;
+            }
             proc->root_case.actions.push_back(
-                RTLIL::SigSig(RTLIL::SigSpec(temp_wire), RTLIL::SigSpec(block_wire))
+                RTLIL::SigSig(RTLIL::SigSpec(temp_wire), entry_val)
             );
             if (sync_always) {
                 sync_always->actions.push_back(
@@ -21401,6 +21498,7 @@ void UhdmImporter::import_assignment_comb(const assignment* uhdm_assign, RTLIL::
                     }
                 }
                 int elem_w = 1, arr_low = 0;
+                bool arr_asc = false;   // `[0:3]` / VHDL `0 to 3`: index 0 is the MSB end
                 if (w->attributes.count(uid(RTLIL::escape_id("packed_elem_width")))) {
                     elem_w = w->attributes.at(uid(
                         RTLIL::escape_id("packed_elem_width"))).as_int();
@@ -21409,6 +21507,7 @@ void UhdmImporter::import_assignment_comb(const assignment* uhdm_assign, RTLIL::
                     int pr = w->attributes.at(uid(
                         RTLIL::escape_id("packed_outer_right"))).as_int();
                     arr_low = std::min(pl, pr);
+                    arr_asc = pl < pr;
                 }
                 if (elem_w <= 1) if (auto a = bs->Actual_group()) {
                     const UHDM::ref_typespec* rts = nullptr;
@@ -21426,6 +21525,7 @@ void UhdmImporter::import_assignment_comb(const assignment* uhdm_assign, RTLIL::
                             if (l.is_fully_const() && r.is_fully_const()) {
                                 int lv = l.as_const().as_int(), rv = r.as_const().as_int();
                                 arr_low = std::min(lv, rv);
+                                arr_asc = lv < rv;
                                 int outer = std::abs(lv - rv) + 1;
                                 if (elem_w == 1 && outer > 0 && w->width % outer == 0)
                                     elem_w = w->width / outer;
@@ -21441,6 +21541,15 @@ void UhdmImporter::import_assignment_comb(const assignment* uhdm_assign, RTLIL::
                 if (idx_sig.size() > 0 && idx_sig.is_fully_const()) {
                     int idx = idx_sig.as_const().as_int();
                     int off = (idx - arr_low) * elem_w;
+                    // An ASCENDING range numbers its elements from the MSB
+                    // end: `u(i) := ...` on VHDL `u(0 to 3)` (or SV
+                    // `logic [0:3] u`) is element i from the left.  Taken as
+                    // `idx - low` the loop's writes landed mirrored.
+                    if (arr_asc && elem_w > 0 && w->width % elem_w == 0) {
+                        int outer = w->width / elem_w;
+                        if (idx >= arr_low && idx < arr_low + outer)
+                            off = (arr_low + outer - 1 - idx) * elem_w;
+                    }
                     if (off >= 0 && off + elem_w <= w->width) {
                         RTLIL::SigSpec lhs_bit(w, off, elem_w);
                         RTLIL::SigSpec rhs_bit;
@@ -22733,6 +22842,14 @@ void UhdmImporter::record_ff_blocking_write(const RTLIL::SigSpec& lhs,
         }
         uhdm_trace("        ff blocking temp %s := %s\n", bn.c_str(),
                    log_signal(ff_blocking_temps[bn]));
+        // A block-local is read by its SHORT name (`u`), recorded here by its
+        // wire's (`$unnamed_block$1.u`).  The whole-wire assignment path
+        // copied the value across, a slice or bit write did not: after
+        // `u := "0000"; u(3) := d;` a read of `u` saw the stale "0000"
+        // (every VHDL process variable written element by element).
+        auto alias_it = comb_value_aliases.find(bn);
+        if (alias_it != comb_value_aliases.end())
+            ff_blocking_temps[alias_it->second] = ff_blocking_temps[bn];
         off += ch.width;
     }
 }
@@ -24976,6 +25093,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
                     std::string hier_name = block_name + "." + var_name;
                     RTLIL::Wire* block_wire = module->addWire(RTLIL::escape_id(hier_name), width);
                     if (var) add_src_attribute(block_wire->attributes, var);
+                    apply_block_local_range(block_wire, var);
 
                     std::string temp_name = "$0\\" + hier_name;
                     RTLIL::Wire* temp_wire = module->addWire(temp_name, width);
@@ -25067,10 +25185,12 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
             // accumulate onto one byte-enabled write port.
             const for_stmt* for_loop = any_cast<const for_stmt*>(uhdm_stmt);
             const any* fl_init = (for_loop->VpiForInitStmts() && !for_loop->VpiForInitStmts()->empty())
-                                 ? for_loop->VpiForInitStmts()->at(0) : nullptr;
+                                 ? for_loop->VpiForInitStmts()->at(0)
+                                 : for_loop->VpiForInitStmt();   // VHDL: the single form
             const expr* fl_cond = for_loop->VpiCondition();
             const any* fl_inc = (for_loop->VpiForIncStmts() && !for_loop->VpiForIncStmts()->empty())
-                                ? for_loop->VpiForIncStmts()->at(0) : nullptr;
+                                ? for_loop->VpiForIncStmts()->at(0)
+                                : for_loop->VpiForIncStmt();
             const any* fl_body = for_loop->VpiStmt();
             std::string fl_var;
             int64_t fl_start = 0, fl_end = 0, fl_inc_val = 1;

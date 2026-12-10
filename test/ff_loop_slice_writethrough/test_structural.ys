@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc; opt_clean
+check -assert
+flatten
+# the bytes written in clock 1 are read in clock 1
+sat -verify -seq 2 -set-init-zero -set-at 1 en 1 -set-at 1 ben 4'b0101 -set-at 1 d 16'h1234 -prove-skip 1 -prove q_top 16'h0204 -prove q_cond 16'h0204
