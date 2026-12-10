@@ -5548,7 +5548,10 @@ static const UHDM::func_call* vhdl_edge_call(const any* cond, bool& posedge) {
     auto fc = any_cast<const UHDM::func_call*>(cond);
     std::string nm(fc->VpiName());
     if (nm != "rising_edge" && nm != "falling_edge") return nullptr;
-    if (fc->Function() || !fc->Tf_call_args() || fc->Tf_call_args()->size() != 1) return nullptr;
+    // A user-defined rising_edge keeps its own body; the IEEE one (bound by
+    // Surelog when it restores std_logic_1164 from its cache) is the edge.
+    if ((fc->Function() && !is_ieee_subprogram(fc->Function())) ||
+        !fc->Tf_call_args() || fc->Tf_call_args()->size() != 1) return nullptr;
     posedge = (nm == "rising_edge");
     return fc;
 }
