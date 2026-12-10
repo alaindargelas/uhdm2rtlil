@@ -9,7 +9,6 @@ GhdlGna/gna/bug040/outdata_comp_buf.vhd timeout yosys
 GhdlGna/gna/bug079/repro2.vhdl read-fail Could not find wire 'bv' for bit select
 GhdlGna/gna/bug16695/lfsr_updown.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/bug17309/polyamplib.vhdl read-fail Could not find wire 'fifo' for bit select
-GhdlGna/gna/bug18361/cnt.vhdl read-fail Signal idx not found in module
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1361/repro2.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1361/repro3.vhdl timeout yosys: memory limit
@@ -20,9 +19,7 @@ GhdlGna/gna/issue1914/delayline1d.vhdl read-fail Could not find wire 'cvt_to_x01
 GhdlGna/gna/issue1935/bwc.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2/sortnet_BitonicSort.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2/sortnet_OddEvenSort.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue2101/ent.vhdl read-fail Signal counter not found in module
 GhdlGna/gna/issue2175/tb2.vhdl read-fail Could not find wire 'c' for bit select
-GhdlGna/gna/issue2185/avm_memory.vhd read-fail Could not find wire 'mem' for bit select
 GhdlGna/gna/issue2407/shift_register.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2452/foo.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -83,8 +80,6 @@ GhdlSynth/synth/issue1069/tdp_ram2.vhdl read-fail Could not find wire 'cvt_to_x0
 GhdlSynth/synth/issue1074/blinky.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1079/test.vhdl timeout yosys
 GhdlSynth/synth/issue1155/ent.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue1163/bug2.vhdl read-fail Signal index not found in module
-GhdlSynth/synth/issue1165/bug.vhdl read-fail Signal aligned_start_addr not found in module
 GhdlSynth/synth/issue1176/issue.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1211/delay_ul.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1211/repro1.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -100,14 +95,8 @@ GhdlSynth/synth/issue1536/ent2.vhdl read-fail Could not find wire 'bv' for bit s
 GhdlSynth/synth/issue1563/bug.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1563/bug2.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1563/bug4.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue1780/imem.vhdl read-fail Could not find wire 'memory' for bit select
-GhdlSynth/synth/issue1780/imem2.vhdl read-fail Could not find wire 'memory' for bit select
-GhdlSynth/synth/issue1781/imem.vhdl read-fail Could not find wire 'memory' for bit select
-GhdlSynth/synth/issue1781/imem2.vhdl read-fail Could not find wire 'memory' for bit select
 GhdlSynth/synth/issue1781/imem2a.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue1781/simple2.vhdl read-fail Could not find wire 'memory' for bit select
 GhdlSynth/synth/issue1781/simple2_dc.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue1781/simple3.vhdl read-fail Could not find wire 'memory' for bit select
 GhdlSynth/synth/issue1946/circuit.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2042/ent.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2042/ent1.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -117,10 +106,6 @@ GhdlSynth/synth/issue2043/ent1.vhdl read-fail Could not find wire 'cvt_to_x01' f
 GhdlSynth/synth/issue2049/engine.vhdl timeout surelog
 GhdlSynth/synth/issue2054/flip_flop.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2062/repro.vhdl read-fail Could not find wire 'sv' for bit select
-GhdlSynth/synth/issue2077/ent1.vhdl read-fail Could not find wire 'memories' for bit select
-GhdlSynth/synth/issue2077/ent2.vhdl read-fail Could not find wire 'memories' for bit select
-GhdlSynth/synth/issue2077/ent5.vhdl read-fail Could not find wire 'memories' for bit select
-GhdlSynth/synth/issue2077/ent6.vhdl read-fail Could not find wire 'memories' for bit select
 GhdlSynth/synth/issue2079/ent.vhdl timeout yosys
 GhdlSynth/synth/issue2234/neorv32_icache.vhd read-fail Found control character or space (0x20) in string '\ctrl.addr_reg_nxt((2+cache_offset_size_c)-1 downto 2)' which is not allowed in RTLIL identifiers
 GhdlSynth/synth/issue2285/test_to_x01z.vhdl read-fail Could not find wire 'cvt_to_x01z' for bit select
@@ -151,12 +136,7 @@ GhdlSynth/synth/issue2746/repro1b.vhdl read-fail Could not find wire 'cvt_to_x01
 GhdlSynth/synth/issue2750/top.vhdl read-fail Could not find wire 'xarg' for bit select
 GhdlSynth/synth/issue2865/memac_rmii_rx.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2930/top.vhdl timeout yosys
-GhdlSynth/synth/issue2954/fir_fxp.vhdl read-fail Signal acc not found in module
 GhdlSynth/synth/issue3029/sequencer.vhd timeout yosys
-GhdlSynth/synth/issue3063/crc.vhdl read-fail Signal p_hold not found in module
-GhdlSynth/synth/issue3063/repro1.vhdl read-fail Signal p_hold not found in module
-GhdlSynth/synth/issue3063/repro2.vhdl read-fail Signal p_hold not found in module
-GhdlSynth/synth/issue3063/repro3.vhdl read-fail Signal p_hold not found in module
 GhdlSynth/synth/issue3129/unstatic_loop.vhdl read-fail Could not find wire 'xs' for bit select
 GhdlSynth/synth/issue3166/board.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue3184/lru_reproducer.vhd read-crash SIGSEGV
@@ -167,11 +147,6 @@ GhdlSynth/synth/issue951/ent.vhdl read-fail Could not find wire 'cvt_to_x01' for
 GhdlSynth/synth/issue963/ent.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue963/ent2.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue964/ent.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/mem01/dpram2.vhdl read-fail Could not find wire 'mem' for bit select
-GhdlSynth/synth/mem01/dpram3.vhdl read-fail Could not find wire 'mem' for bit select
-GhdlSynth/synth/mem01/sram01.vhdl read-fail Could not find wire 'mem' for bit select
-GhdlSynth/synth/mem01/sram02.vhdl read-fail Could not find wire 'mem' for bit select
-GhdlSynth/synth/mem01/sram05.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynth/synth/mem01/srom01.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynth/synth/mem01/srom02.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynth/synth/mem02/dpram3.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -180,15 +155,9 @@ GhdlSynth/synth/mem02/dpram5.vhdl read-fail Could not find wire 'cvt_to_x01' for
 GhdlSynth/synth/mem02/dpram6.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/mem02/dpram7.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/mem02/dpram8.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/mem02/ram9.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynth/synth/mem03/ram02.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/memdp01/memmux04.vhdl read-fail Could not find wire 'mem' for bit select
-GhdlSynth/synth/memmux01/memmux02.vhdl read-fail Could not find wire 'mem' for bit select
-GhdlSynth/synth/memmux01/memmux02b.vhdl read-fail Could not find wire 'mem' for bit select
-GhdlSynth/synth/memmux01/memmux03.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynth/synth/oper03/tox01.vhdl read-fail Could not find wire 'cvt_to_x01z' for bit select
 GhdlSynth/synth/outvlg/oper01.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/outvlg/rom01.vhdl read-fail Could not find wire 'myram' for bit select
 GhdlSynth/synth/subprg01/subprg02.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/synth110/top.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/synth179/repro1.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select

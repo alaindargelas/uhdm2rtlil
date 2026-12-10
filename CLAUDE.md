@@ -1370,7 +1370,7 @@ Surelog submodule through its `.sl` command file (one case per line of a
 11,688 cases), runs Surelog and then `read_uhdm; proc; check`.  A case Surelog
 rejects never reaches the reader and is only counted (3,772); a case that
 reaches it and fails is listed in `test/VHDL/expected.txt`, a ratchet in both
-directions like the other lists (235 at Surelog f741cc06; the commonest
+directions like the other lists (204 at Surelog f741cc06; the commonest
 defect by far is `Could not find wire '<name>' for bit select`).  It is NOT part of
 run_all_tests.sh or the PR gate: the full run takes about 40 minutes on 8
 jobs.  `sweep-vhdl.yml` runs it every other day in four shards (`--shard
@@ -1382,3 +1382,33 @@ GhdlSynth`, `-k <substring>`).  The rejections are Surelog's:
 on the reported source line and opens ONE Surelog issue per construct,
 skipping titles already open.  The timeouts in expected.txt were recorded on
 a loaded machine and may pass alone.
+
+## A static block-local in a clocked block keeps its value
+
+`always @(posedge clk) begin logic [7:0] acc; acc = acc + d; ... end` and
+every VHDL process `variable` have STATIC lifetime: the value survives to the
+next clock.  import_always_ff promotes them to module wires first thing
+(`create_block_local_wires(stmt, /*static_only=*/true)`), before any of its
+paths builds a register set.  Three rules keep that from overreaching:
+
+* a scalar is promoted only if one pass through the body can READ it before
+  WRITING it (`read_before_write`); a loop index or `fh = handle; ...` stays a
+  per-clock temp, otherwise it becomes a dead flop or an unconnected wire
+  (asym_ram_sdp_*, block_local_inarm_nb_read).  A for loop's init / step
+  assignments count as writes whatever their blocking flag (Surelog leaves it
+  unset there);
+* an unpacked array is a MEMORY, as at module level
+  (`static_local_array_memory`), with its declaration initializer as a
+  $meminit_v2.  A SystemVerilog `logic [3:0] rom [0:3] = '{...}` inside the
+  block arrives as an assignment STATEMENT, not an `Expr()`, and is not
+  supported yet (whole-array assignment);
+* the memory-write path promotes the remaining locals in the SAME epoch
+  (`early_promoted_stmt_`), or every static local got a second, undriven
+  `<name>$2` wire (sincos).
+
+`lower_vhdl_edge_process` must keep the process's declarations: it used to
+replace the body with the clocked statement alone.  Check VHDL results against
+GHDL (`ghdl --synth --out=verilog` + a bounded SAT miter), and when they
+disagree, run GHDL's simulator: its Verilog output drops the write-through of
+a variable written then read in one edge (GhdlSynth mem01/sram02).
+Test: test/static_block_local_reg.
