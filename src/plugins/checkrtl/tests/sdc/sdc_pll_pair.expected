@@ -1,0 +1,68 @@
+==== checkrtl report ====
+
+Clocks: 2 domains, 3 flip-flop bits
+  clk_a                        1 flip-flop bit (1 on the clock itself)
+  clk_b                        2 flip-flop bits (2 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   3 flip-flop bits
+
+Constraints: sdc_pll_pair_none.sdc
+  1 clock, 0 case-analysis bits (0 nets constant)
+
+Violations: 0
+
+Summary
+  rule           violations   waived
+  total                   0        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 2 domains, 3 flip-flop bits
+  clk_a                        1 flip-flop bit (1 on the clock itself)
+  clk_b                        2 flip-flop bits (2 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   3 flip-flop bits
+
+Constraints: sdc_pll_pair.sdc
+  1 clock, 0 case-analysis bits (0 nets constant)
+
+Violations: 0
+
+Summary
+  rule           violations   waived
+  total                   0        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 2 domains, 3 flip-flop bits
+  clk_a                        1 flip-flop bit (1 on the clock itself)
+  clk_b                        2 flip-flop bits (2 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   3 flip-flop bits
+
+Constraints: sdc_pll_pair.sdc
+  1 clock, 0 case-analysis bits (0 nets constant)
+
+Violations: 2
+
+  cdc: a signal that crosses to another clock domain without a synchronizer
+    1. sdc_pll_pair_logic.s1  [logic]  sdc_pll_pair.sv:28.14-28.16
+        register in clock clk_b captures a_q, from clock clk_a, with no synchronizer: it goes
+        through combinational logic first
+        from a_q  sdc_pll_pair.sv:28.9-28.12
+
+  sdc: the design does not match its constraint file (-sdc), which is the reference
+    1. sdc_pll_pair_logic.s1  [unsynchronized_cut]  sdc_pll_pair.sv:28.14-28.16
+        set_false_path (sdc_pll_pair.sdc:4) leaves 1 signal from clock clk_a into clock clk_b
+        untimed, and it has no synchronizer: a false path or an asynchronous clock group is valid
+        only over synchronized crossings; this is the first of them
+
+Summary
+  rule           violations   waived
+  cdc                     1        0
+  sdc                     1        0
+  total                   2        0
+==== end of checkrtl report ====

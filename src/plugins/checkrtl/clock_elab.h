@@ -1749,39 +1749,53 @@ struct DesignCdc::Elab {
 	{
 		if (from == kNoDomain || to == kNoDomain || from >= sdc_domain_clock.size() || to >= sdc_domain_clock.size())
 			return false;
-		// Clocks of one family (a clock, what a generator derives from it,
-		// and a multiplexer of those) are timed as synchronous.
-		if (from < sdc_domain_family.size() && to < sdc_domain_family.size() && sdc_domain_family[from] >= 0 &&
-		    sdc_domain_family[from] == sdc_domain_family[to])
-			return true;
-		// A crossing ends here (whatever times it): a path cut to this
-		// register is about a crossing.
-		sdc_crossing_ends.insert({ci, uint32_t(dc.instances_[ci].seq->graph().net(bit))});
 		int cf = sdc_domain_clock[from], ct = sdc_domain_clock[to];
-		if (cf < 0 || ct < 0 || cf == ct)
-			return false;
-		// The outputs of a clock generator and the clock at its input are
-		// synchronous to each other, and timed so: nothing to declare and
-		// nothing to synchronize.
-		auto family = [&](int c) { return dc.sdc->clocks[c].derived_from >= 0 ? dc.sdc->clocks[c].derived_from : c; };
-		if (family(cf) == family(ct))
-			return true;
-		// Signals cross from cf to ct (whatever covers it): a clock cut
-		// between clocks that exchange nothing matches nothing.
-		sdc_crossed.insert({cf, ct});
+		uint32_t end_net = uint32_t(dc.instances_[ci].seq->graph().net(bit));
 		// A path the constraints cut at this register, or between the two
 		// clocks, is not timed.  When nothing synchronizes it, the
 		// exception hides a real crossing from timing (issue #1952).
-		std::string exception;
-		if (!sdc_cut.empty()) {
-			auto cut = sdc_cut.find({ci, uint32_t(dc.instances_[ci].seq->graph().net(bit))});
-			if (cut != sdc_cut.end())
-				exception = cut->second;
-		}
+		auto find_exception = [&]() {
+			std::string exception;
+			if (!sdc_cut.empty()) {
+				auto cut = sdc_cut.find({ci, end_net});
+				if (cut != sdc_cut.end())
+					exception = cut->second;
+			}
+			if (cf < 0 || ct < 0 || cf == ct)
+				return exception;
+			if (exception.empty())
+				exception = sdc_asynchronous_command(*dc.sdc, dc.sdc->clocks[cf].name, dc.sdc->clocks[ct].name);
+			if (exception.empty())
+				exception = sdc_clock_cut_command(*dc.sdc, dc.sdc->clocks[cf].name, dc.sdc->clocks[ct].name);
+			return exception;
+		};
+		// Clocks of one family (a clock, what a generator derives from it,
+		// and a multiplexer of those) are timed as synchronous -- unless
+		// an exception cuts the path: then it is a crossing like one
+		// between asynchronous clocks (two PLL outputs of one input, cut
+		// by a false path each way, issue #1988).
+		auto family = [&](int c) { return dc.sdc->clocks[c].derived_from >= 0 ? dc.sdc->clocks[c].derived_from : c; };
+		bool domain_family = from < sdc_domain_family.size() && to < sdc_domain_family.size() && sdc_domain_family[from] >= 0 &&
+				     sdc_domain_family[from] == sdc_domain_family[to];
+		// The outputs of a clock generator and the clock at its input are
+		// synchronous to each other, and timed so: nothing to declare and
+		// nothing to synchronize.
+		bool generated_family = cf >= 0 && ct >= 0 && cf != ct && family(cf) == family(ct);
+		std::string exception = domain_family || generated_family ? find_exception() : std::string();
+		if (domain_family && exception.empty())
+			return true;
+		// A crossing ends here (whatever times it): a path cut to this
+		// register is about a crossing.
+		sdc_crossing_ends.insert({ci, end_net});
+		if (generated_family && exception.empty())
+			return true;
+		if (cf < 0 || ct < 0 || cf == ct)
+			return false;
+		// Signals cross from cf to ct (whatever covers it): a clock cut
+		// between clocks that exchange nothing matches nothing.
+		sdc_crossed.insert({cf, ct});
 		if (exception.empty())
-			exception = sdc_asynchronous_command(*dc.sdc, dc.sdc->clocks[cf].name, dc.sdc->clocks[ct].name);
-		if (exception.empty())
-			exception = sdc_clock_cut_command(*dc.sdc, dc.sdc->clocks[cf].name, dc.sdc->clocks[ct].name);
+			exception = find_exception();
 		if (!exception.empty()) {
 			// From static registers only (written under reset alone, or
 			// declared quasi-static), the crossing never carries a change

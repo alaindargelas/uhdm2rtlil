@@ -162,6 +162,14 @@ derived clock, and they are synchronous to all the clocks of the first. A
 renames the clock derived on that output (UG903, "Renaming Auto-derived
 Clocks"); on a signal that is not such an output, it is a `no_object`.
 
+Clocks of one family are synchronous only while the constraints time them so.
+Two PLL outputs of one input (80 and 125 MHz from 200 MHz) are timed over
+their closest edge pair, so a design often cuts them (`set_false_path` each
+way, or a clock group) and synchronizes every crossing.  A path between
+clocks of one family that such an exception cuts is a crossing like one
+between asynchronous clocks: it counts against `no_path`, and when nothing
+synchronizes it, it is a `cdc` finding and an `unsynchronized_cut`.
+
 A clock multiplexer of clocks of one family (two outputs of one PLL, a
 `BUFGMUX_CTRL` of its 125 and 250 MHz clocks) is in that family too: a path
 between it and either input is timed as synchronous, not a `cdc` crossing.

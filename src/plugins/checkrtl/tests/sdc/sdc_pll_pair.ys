@@ -1,0 +1,18 @@
+# Two PLL outputs of one input clock (#1988).  With only the input clock
+# declared they are one family, timed as synchronous: no crossing (0).  A
+# false path each way cuts them, and the crossing is then one: counted, so
+# neither false path is a `no_path`, and synchronized, so it is right (0).  The
+# same cut over a crossing into logic hides it from timing: the crossing is
+# a cdc `logic` finding and an `unsynchronized_cut` (sdc 1, cdc 1).
+read_verilog -sv sdc_pll_pair.sv
+hierarchy -check -top sdc_pll_pair
+proc
+opt_dff
+checkrtl -rule sdc -rule cdc -sdc sdc_pll_pair_none.sdc -expect sdc 0 -expect cdc 0
+checkrtl -rule sdc -rule cdc -sdc sdc_pll_pair.sdc -expect sdc 0 -expect cdc 0
+design -reset
+read_verilog -sv sdc_pll_pair.sv
+hierarchy -check -top sdc_pll_pair_logic
+proc
+opt_dff
+checkrtl -rule sdc -rule cdc -sdc sdc_pll_pair.sdc -expect sdc 1 -expect cdc 1
