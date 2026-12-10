@@ -1,6 +1,7 @@
 // checkrtl: SDC reader.  See sdc.h.
 #include "sdc.h"
 
+#include <cctype>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
@@ -73,6 +74,14 @@ struct Lexer {
 				// A bus index is part of the name: `data[3]`, `u/q[0]`.
 				size_t start = i;
 				while (i < s.size() && s[i] != ' ' && s[i] != '\t' && s[i] != ']' && s[i] != '}' && s[i] != '{') {
+					// `${f}_x`: a variable name in braces is part of the word.
+					if (s[i] == '$' && i + 1 < s.size() && s[i + 1] == '{') {
+						size_t end = s.find('}', i + 2);
+						if (end == std::string::npos)
+							break;
+						i = end + 1;
+						continue;
+					}
 					if (s[i] == '[') {
 						size_t end = s.find(']', i);
 						bool index = end != std::string::npos && end > i + 1 &&
@@ -188,17 +197,60 @@ std::string load_sdc(const std::string &path, Sdc &sdc)
 	int line_no = 0, command_line = 0;
 	std::map<std::string, Word> variables;
 	// `$a` is what `set a ...` gave it; an unknown variable stays as written.
+	// As in Tcl, `$a` and `${a}` are substituted inside a word too
+	// (`$f/rgray_reg*`, `${f}_x`) when `a` holds one word.
+	auto one_word = [](const Word &w) -> const Word * {
+		if (w.kind == Word::Text)
+			return &w;
+		if (w.kind == Word::List && w.words.size() == 1 && w.words[0].kind == Word::Text)
+			return &w.words[0];
+		return nullptr;
+	};
+	// The variable `$name` / `${name}` at `p` names: its name and length.
+	auto reference_at = [](const std::string &t, size_t p, std::string &name) -> size_t {
+		if (p + 1 >= t.size())
+			return 0;
+		if (t[p + 1] == '{') {
+			size_t end = t.find('}', p + 2);
+			if (end == std::string::npos)
+				return 0;
+			name = t.substr(p + 2, end - p - 2);
+			return end + 1 - p;
+		}
+		size_t q = p + 1;
+		while (q < t.size() && (isalnum((unsigned char)t[q]) || t[q] == '_' || t[q] == ':'))
+			q++;
+		name = t.substr(p + 1, q - p - 1);
+		return name.empty() ? 0 : q - p;
+	};
 	std::function<void(std::vector<Word> &)> substitute = [&](std::vector<Word> &words) {
 		for (auto &w : words) {
 			if (w.kind != Word::Text) {
 				substitute(w.words);
 				continue;
 			}
-			if (w.text.size() < 2 || w.text[0] != '$')
+			if (w.text.find('$') == std::string::npos)
 				continue;
-			auto variable = variables.find(w.text.substr(1));
-			if (variable != variables.end())
-				w = variable->second;
+			std::string name;
+			if (w.text[0] == '$' && reference_at(w.text, 0, name) == w.text.size()) {
+				auto variable = variables.find(name);
+				if (variable != variables.end())
+					w = variable->second;
+				continue;
+			}
+			std::string out;
+			for (size_t p = 0; p < w.text.size();) {
+				size_t n = w.text[p] == '$' ? reference_at(w.text, p, name) : 0;
+				auto variable = n ? variables.find(name) : variables.end();
+				const Word *value = variable != variables.end() ? one_word(variable->second) : nullptr;
+				if (value) {
+					out += value->text;
+					p += n;
+				} else {
+					out += w.text[p++];
+				}
+			}
+			w.text = out;
 		}
 	};
 	auto problem = [&](const std::string &what) { sdc.problems.push_back(path + ":" + std::to_string(command_line) + ": " + what); };

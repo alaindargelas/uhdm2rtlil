@@ -1,0 +1,8 @@
+# A Tcl variable inside a word (#1991): `$f/rgray_reg*` and `${f}/wgray_reg*`
+# name the FIFO's Gray pointers once `set f u_fifo` ran.  Every pattern
+# names a register and both pointer buses are bounded (0).
+read_verilog -sv ../cdc/cdc_fifo.sv sdc_var_word.sv
+hierarchy -check -top sdc_var_word
+proc
+opt_dff
+checkrtl -rule sdc -rule cdc -sdc sdc_var_word.sdc -expect sdc 0 -expect cdc 0
