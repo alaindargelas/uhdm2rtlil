@@ -172,9 +172,13 @@ derived clocks.
 For rule `cdc`, an inverter or a buffer of one register (`.S (~sel_q)`) is a
 wire: it cannot glitch, so what it feeds into another clock is a single-flop
 crossing (or the first stage of a synchronizer), not logic.  A cut to the pin
-of an instance (`set_false_path -to [get_pins u_mux/S]`) whose net is no
-register output after `flatten` ends at the registers that pin reaches, the
-first flops of the instance.
+of an instance (`set_false_path -to [get_pins u_mux/S]`) ends at the registers
+that pin reaches, the first flops of the instance -- also when, after
+`flatten`, its net is the output of the register that drives it: the cut
+never ends on that driver.  When those flops are the synchronizers of a
+checkrtl model (the select of `BUFGMUX_CTRL`, which may change at any time,
+UG472), they stand for the primitive's own guarantee and the cut is right: no
+`broad_cut`.
 
 ### Marking an intended crossing
 
