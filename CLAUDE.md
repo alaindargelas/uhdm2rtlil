@@ -1329,6 +1329,16 @@ process an `always`.  Two VHDL shapes need the reader's help:
   `param_assign`.  (The same pattern in SystemVerilog with a NON-constant
   value is folded to 0 by Surelog itself -- a Surelog bug, not ours.)
 
+* **The HEAD of a VHDL path carries a full name.**  `q.keep(0)` is
+  `hier_path[ref_obj q, bit_select keep]`, the SystemVerilog shape (Surelog
+  #4453), but its head has `VpiFullName` `work@top.q` where a SystemVerilog
+  head has none (`ref_obj::VpiFullName()` is recomputed from the actual, so
+  Surelog cannot clear it).  `import_hier_path`'s resolve-by-own-full-name
+  fallback returned the head's wire with elements still to go: every write to
+  a bit of a field drove the whole record.  It is skipped for the head of a
+  longer path (#1976, test/vhdl_record_field_bit -- gated on `check -assert`,
+  a doubly-driven wire being invisible to a miter).
+
 **The oracle is GHDL.**  read_verilog, read_slang and Verilator cannot read
 VHDL, so a VHDL test names its reference in project.f:
 `# ghdl: <module> <ghdl --synth args>` lines make `test/ghdl_ref.sh` (run by
@@ -1358,9 +1368,9 @@ source copied: `test/VHDL/run_vhdl_tests.py` finds every VHDL test of the
 Surelog submodule through its `.sl` command file (one case per line of a
 `-batch` test: GhdlGna, GhdlSynth, GhdlVests, NvcRegress, NvcUnit, ... --
 11,688 cases), runs Surelog and then `read_uhdm; proc; check`.  A case Surelog
-rejects never reaches the reader and is only counted (3,887); a case that
+rejects never reaches the reader and is only counted (3,772); a case that
 reaches it and fails is listed in `test/VHDL/expected.txt`, a ratchet in both
-directions like the other lists (244 at Surelog 847785c3; the commonest
+directions like the other lists (235 at Surelog f741cc06; the commonest
 defect by far is `Could not find wire '<name>' for bit select`).  It is NOT part of
 run_all_tests.sh or the PR gate: the full run takes about 40 minutes on 8
 jobs.  `sweep-vhdl.yml` runs it every other day in four shards (`--shard
