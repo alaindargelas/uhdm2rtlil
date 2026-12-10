@@ -1362,8 +1362,11 @@ rejects never reaches the reader and is only counted (3,887); a case that
 reaches it and fails is listed in `test/VHDL/expected.txt`, a ratchet in both
 directions like the other lists (244 at Surelog 847785c3; the commonest
 defect by far is `Could not find wire '<name>' for bit select`).  It is NOT part of
-run_all_tests.sh or CI: the full run takes about 40 minutes on 8 jobs; run
-it after a Surelog bump or a VHDL reader change (`./run_vhdl_tests.py
+run_all_tests.sh or the PR gate: the full run takes about 40 minutes on 8
+jobs.  `sweep-vhdl.yml` runs it every other day in four shards (`--shard
+K/N --json`, then `--report ... --markdown`) and fails on either direction
+of the ratchet; a change to or from `timeout` is only reported.  Run it by
+hand after a Surelog bump or a VHDL reader change (`./run_vhdl_tests.py
 GhdlSynth`, `-k <substring>`).  The rejections are Surelog's:
 `--file-surelog-issues` (surelog_issues.py) classifies them by the construct
 on the reported source line and opens ONE Surelog issue per construct,

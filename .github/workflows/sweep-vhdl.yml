@@ -1,0 +1,206 @@
+# Sweep Surelog's own VHDL tests through read_uhdm.
+#
+# test/VHDL/run_vhdl_tests.py finds every VHDL test of the Surelog submodule
+# through its `.sl` command file (GhdlGna, GhdlSynth, GhdlVests, NvcRegress,
+# NvcUnit, ... -- about 11,700 cases, no source copied), runs Surelog with
+# the test's own arguments and then `read_uhdm; proc; check`.  Each case is
+#
+#   read clean          read_uhdm read the design
+#   rejected by Surelog an error, or no database: never reaches the reader
+#   reader fail / crash read_uhdm, proc or check stopped
+#   timeout
+#
+# and test/VHDL/expected.txt lists the cases that reach the reader and do not
+# pass.  It is a ratchet in both directions: a case that starts failing and a
+# listed case that starts passing both fail the sweep, so an entry leaves the
+# file in the commit that fixes it.  A change to or from `timeout` is reported
+# and does not fail the run -- it measures the runner as much as the reader.
+#
+# There is no formal or co-sim column: read_verilog, read_slang and Verilator
+# cannot read VHDL, and these are parser/elaborator tests with no reference
+# netlist.  What the sweep answers is "does the reader accept what Surelog
+# lowers".  test/vhdl_counter and test/vhdl_mixed, in the regression, are the
+# tests proven against GHDL.
+#
+# The regression does NOT run this (the full run is about 40 minutes on 8
+# jobs); rerun it by hand after a Surelog bump or a VHDL change in the reader.
+name: Sweep vhdl
+
+on:
+  workflow_dispatch:
+    inputs:
+      suites:
+        description: "Surelog test names to run (empty = all); a partial run reports but cannot fail on listed cases it did not run"
+        required: false
+        default: ""
+  schedule:
+    - cron: "53 5 2-30/2 * *"   # even days, 05:53 UTC, after the 05:17 sweep
+
+concurrency:
+  group: sweep-vhdl-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        submodules: recursive
+
+    - name: Cache packaged runtime
+      id: cache-runtime
+      uses: actions/cache@v4
+      with:
+        path: vhdl-runtime.tar.gz
+        key: sweep-vhdl-runtime-${{ github.sha }}
+
+    - name: Install dependencies
+      if: steps.cache-runtime.outputs.cache-hit != 'true'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          build-essential cmake git python3 python3-pip pkg-config \
+          libssl-dev zlib1g-dev libtcmalloc-minimal4 uuid-dev tcl-dev \
+          libffi-dev libreadline-dev bison flex libfl-dev libunwind-dev \
+          libgoogle-perftools-dev ccache help2man
+
+    - name: Setup GCC-13
+      if: steps.cache-runtime.outputs.cache-hit != 'true'
+      run: |
+        sudo apt install -y g++-13
+        sudo ln -sf /usr/bin/g++-13 /usr/bin/g++
+        sudo ln -sf /usr/bin/gcc-13 /usr/bin/gcc
+        sudo ln -sf /usr/bin/gcov-13 /usr/bin/gcov
+
+    - name: Setup ccache
+      if: steps.cache-runtime.outputs.cache-hit != 'true'
+      uses: hendrikmuhs/ccache-action@v1.2
+      with:
+        key: uhdm2rtlil-build-${{ runner.os }}
+        restore-keys: |
+          uhdm2rtlil-build-
+        max-size: 2G
+
+    - name: Build project
+      if: steps.cache-runtime.outputs.cache-hit != 'true'
+      run: |
+        pip3 install orderedmultidict
+        echo "CC=ccache gcc" >> $GITHUB_ENV
+        echo "CXX=ccache g++" >> $GITHUB_ENV
+        ccache --set-config=max_size=2G
+        ccache --set-config=compression=true
+        rm -rf build/CMakeCache.txt build/CMakeFiles/
+        make -j4 CC="ccache gcc" CXX="ccache g++" CPU_CORES=4
+
+    # Surelog's bin/ carries pkg/ieee/ieee.uhdm, the precompiled IEEE library
+    # every `use ieee.*` design is bound against: the whole directory goes.
+    - name: Package runtime
+      if: steps.cache-runtime.outputs.cache-hit != 'true'
+      run: |
+        test -f build/third_party/Surelog/bin/pkg/ieee/ieee.uhdm
+        tar -czhf vhdl-runtime.tar.gz \
+          out/current \
+          build/uhdm2rtlil.so \
+          build/third_party/Surelog/bin
+
+    - name: Upload runtime
+      uses: actions/upload-artifact@v4
+      with:
+        name: sweep-vhdl-runtime
+        path: vhdl-runtime.tar.gz
+        retention-days: 1
+
+  sweep:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    # The cases ARE the Surelog submodule's test files: it alone, without its
+    # own submodules (UHDM, antlr, ...), which only the build needs.
+    - name: Checkout the Surelog submodule
+      run: git submodule update --init --depth 1 third_party/Surelog
+
+    - name: Install runtime dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y python3 libtcmalloc-minimal4 tcl libreadline8t64 \
+          libunwind8 libgoogle-perftools4t64 zlib1g-dev || \
+        sudo apt-get install -y python3 libtcmalloc-minimal4 tcl zlib1g-dev
+
+    - name: Download runtime
+      uses: actions/download-artifact@v4
+      with:
+        name: sweep-vhdl-runtime
+
+    - name: Unpack runtime
+      run: |
+        tar -xzf vhdl-runtime.tar.gz
+        ./out/current/bin/yosys -m build/uhdm2rtlil.so -p "help read_uhdm" >/dev/null
+        ./build/third_party/Surelog/bin/surelog --version
+
+    - name: Run the VHDL cases (shard ${{ matrix.shard }}/4)
+      run: |
+        cd test/VHDL
+        ./run_vhdl_tests.py ${{ github.event.inputs.suites }} -j 4 \
+          --shard ${{ matrix.shard }}/4 \
+          --json "$GITHUB_WORKSPACE/vhdl-shard-${{ matrix.shard }}.json"
+
+    - name: Upload shard results
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: vhdl-shard-${{ matrix.shard }}
+        path: vhdl-shard-${{ matrix.shard }}.json
+        retention-days: 7
+        if-no-files-found: warn
+
+  merge:
+    needs: sweep
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Download shard results
+      uses: actions/download-artifact@v4
+      with:
+        pattern: vhdl-shard-*
+        path: shards
+        merge-multiple: true
+
+    # A shard that died uploaded nothing: its cases would read as "listed but
+    # no longer exist", so say what is really wrong.
+    - name: Table and ratchet
+      run: |
+        n=$(ls shards/vhdl-shard-*.json 2>/dev/null | wc -l)
+        if [ "$n" != 4 ]; then
+          echo "only $n of 4 shards reported" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1
+        fi
+        cd test/VHDL
+        rc=0
+        ./run_vhdl_tests.py --report "$GITHUB_WORKSPACE"/shards/vhdl-shard-*.json \
+          ${{ github.event.inputs.suites && '--partial' || '' }} \
+          --markdown "$GITHUB_WORKSPACE/vhdl-sweep.md" || rc=$?
+        cat "$GITHUB_WORKSPACE/vhdl-sweep.md" >> "$GITHUB_STEP_SUMMARY"
+        exit $rc
+
+    - name: Upload sweep report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: vhdl-sweep-report
+        path: vhdl-sweep.md
+        retention-days: 30
+        if-no-files-found: warn

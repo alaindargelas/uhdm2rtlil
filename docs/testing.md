@@ -180,6 +180,13 @@ build cached by commit):
 - **`sweep-*.yml`** (one per family, the badges at the top) — the nightly per-IP sweeps
   (formal vs `read_slang`, opt-check, Verilator co-sim; sharded, memory-capped)
   whose tables feed the *Supported Core IP* rows and `pavona_sweep.md`.
+- **`sweep-vhdl.yml`** — Surelog's own VHDL tests through the reader
+  (`test/VHDL/run_vhdl_tests.py`, four shards): per suite, how many cases
+  read clean, how many Surelog rejects before the reader, and how many fail
+  in the reader.  `test/VHDL/expected.txt` lists the reader failures and is a
+  ratchet in both directions; the table is in the run's summary.  Locally:
+  `cd test/VHDL && ./run_vhdl_tests.py` (about 40 minutes on 8 jobs;
+  `GhdlSynth` or `-k <substring>` for a part, `--update` to rewrite the list).
 
 ## Project structure
 
