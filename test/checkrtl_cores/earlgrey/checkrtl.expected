@@ -94,7 +94,7 @@ Resets: 36 asynchronous, 481 synchronous
       earlgrey_pd_main.u_kmac.u_msgfifo.u_packer.flush_done_o  256 flip-flop bits
   (no reset)                   52716 flip-flop bits
 
-Constraints: test/checkrtl_cores/earlgrey/earlgrey.sdc
+Constraints: earlgrey.sdc
   9 clocks, 6 case-analysis bits (277601 nets constant)
 
 Violations: 4285, 73 waived
@@ -6139,11 +6139,10 @@ Violations: 4285, 73 waived
 
   sdc: the design does not match its constraint file (-sdc), which is the reference
     1. prim_flop#(Width=1,ResetValue=0).q_o  [unsynchronized_cut]  prim_flop.sv:14.28-14.31
-        set_clock_groups -asynchronous
-        (test/checkrtl_cores/earlgrey/earlgrey.sdc:21) leaves 17401 signals
-        from clock clk_io into clock clk_aon untimed, and they have no synchronizer: a false path or
-        an asynchronous clock group is valid only over synchronized crossings; this is the first of
-        them (in instance earlgrey_pd_aon.u_sensor_ctrl.u_wake_sync.u_sync_1)
+        set_clock_groups -asynchronous (earlgrey.sdc:21) leaves 17401 signals from clock clk_io into
+        clock clk_aon untimed, and they have no synchronizer: a false path or an asynchronous clock
+        group is valid only over synchronized crossings; this is the first of them (in instance
+        earlgrey_pd_aon.u_sensor_ctrl.u_wake_sync.u_sync_1)
 
   unused: a signal that is driven but never read, or not connected at all
     1. aes#(AES192Enable=1,AESGCMEnable=0,SecMasking=1,SecSBoxImpl=4,+182 more).input_ready_o  [unused]  aes.sv:51.53-51.66
