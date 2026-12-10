@@ -14,7 +14,6 @@ GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1361/repro2.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1361/repro3.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1361/repro3err.vhdl timeout yosys: memory limit
-GhdlGna/gna/issue1677/ent.vhdl read-crash SIGSEGV
 GhdlGna/gna/issue1820/etapa.vhdl read-fail Could not find wire 'xarg' for bit select
 GhdlGna/gna/issue1914/delayline.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue1914/delayline1d.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -52,7 +51,6 @@ GhdlGna/gna/issue818/tc8.vhdl read-fail Could not find wire 'cvt_to_x01' for bit
 GhdlGna/gna/issue818/tc9.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/sr2903/boundcheck.vhdl read-fail Could not find wire 'xarg' for bit select
 GhdlGna/gna/ticket31/top_phystest_simple.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/ticket89/project/tb/partial_test_tb.vhd read-crash SIGSEGV
 GhdlSanity/vpi/vpi012/mydesign.vhdl read-fail Could not find wire 'vals' for bit select
 GhdlSynth/synth/asgn01/asgn08.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/dff01/dff04.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -213,8 +211,6 @@ GhdlVests/vhdl-93/billowitch/compliant/tc2374.vhd read-fail Could not find wire 
 GhdlVests/vhdl-93/billowitch/compliant/tc2378.vhd read-fail Could not find wire 'v1' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc2404.vhd read-fail Could not find wire 'y' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc2446.vhd read-fail Could not find wire 'c' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc2880.vhd read-crash SIGSEGV
-GhdlVests/vhdl-93/billowitch/compliant/tc2932.vhd read-crash SIGSEGV
 GhdlVests/vhdl-93/billowitch/compliant/tc31.vhd read-fail Could not find wire 'string_con_1' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc3101.vhd read-crash SIGSEGV
 GhdlVests/vhdl-93/billowitch/compliant/tc54.vhd read-fail Could not find wire 'dc' for bit select
@@ -229,13 +225,9 @@ NvcRegress/regress/ieee11.vhd read-fail Could not find wire 'xs' for bit select
 NvcRegress/regress/integer1.vhd read-fail Could not find wire 'c' for bit select
 NvcRegress/regress/integer2.vhd read-fail Could not find wire 'c' for bit select
 NvcRegress/regress/issue1285.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
-NvcRegress/regress/issue169.vhd read-crash SIGSEGV
 NvcRegress/regress/issue338.vhd read-fail Could not find wire 's' for bit select
-NvcRegress/regress/issue412.vhd read-crash SIGSEGV
-NvcRegress/regress/issue414.vhd read-crash SIGSEGV
 NvcRegress/regress/issue571.vhd read-fail Could not find wire 'ram_init' for bit select
 NvcRegress/regress/issue932.vhd read-fail Could not find wire 'slv_array_normalized' for bit select
-NvcRegress/regress/link2.vhd read-crash SIGSEGV
 NvcRegress/regress/null3.vhd timeout yosys
 NvcRegress/regress/record20.vhd read-fail Found control character or space (0x20) in string '\s.x(7 downto 4)' which is not allowed in RTLIL identifiers
 NvcRegress/regress/vests35.vhd read-fail Could not find wire 'string_con_1' for bit select
