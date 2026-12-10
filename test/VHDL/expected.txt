@@ -20,6 +20,7 @@ GhdlGna/gna/issue1935/bwc.vhdl read-fail Could not find wire 'cvt_to_x01' for bi
 GhdlGna/gna/issue2/sortnet_BitonicSort.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2/sortnet_OddEvenSort.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2175/tb2.vhdl read-fail Could not find wire 'c' for bit select
+GhdlGna/gna/issue2175/tb3.vhdl read-fail Could not find wire 'c' for bit select
 GhdlGna/gna/issue2407/shift_register.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2452/foo.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -173,6 +174,10 @@ GhdlVests/vhdl-93/ashenden/compliant/ch_08_fg_08_04.vhd read-fail Could not find
 GhdlVests/vhdl-93/ashenden/compliant/ch_13_fg_13_21.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc1075.vhd read-fail Could not find wire 'c1' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc1309.vhd read-fail Could not find wire 'bvc' for bit select
+GhdlVests/vhdl-93/billowitch/compliant/tc1360.vhd read-fail Could not find wire 'c_st_arr1_2' for bit select
+GhdlVests/vhdl-93/billowitch/compliant/tc1364.vhd read-fail Could not find wire 'c_st_arr1_2' for bit select
+GhdlVests/vhdl-93/billowitch/compliant/tc1368.vhd read-fail Could not find wire 'c_st_arr1_2' for bit select
+GhdlVests/vhdl-93/billowitch/compliant/tc1372.vhd read-fail Could not find wire 'c_st_arr1_2' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc1375.vhd read-fail Could not find wire 'bvc' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc1599.vhd timeout yosys: memory limit
 GhdlVests/vhdl-93/billowitch/compliant/tc167.vhd read-fail Could not find wire 'c2' for bit select
@@ -182,6 +187,8 @@ GhdlVests/vhdl-93/billowitch/compliant/tc2404.vhd read-fail Could not find wire 
 GhdlVests/vhdl-93/billowitch/compliant/tc2446.vhd read-fail Could not find wire 'c' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc31.vhd read-fail Could not find wire 'string_con_1' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc54.vhd read-fail Could not find wire 'dc' for bit select
+GhdlVests/vhdl-93/billowitch/compliant/tc750.vhd timeout yosys
+GhdlVests/vhdl-93/billowitch/compliant/tc752.vhd timeout yosys
 GhdlVests/vhdl-93/billowitch/non_compliant/simulator_failure/tc1074.vhd read-fail Could not find wire 'c1' for bit select
 GhdlVests/vhdl-93/billowitch/non_compliant/simulator_failure/tc1951.vhd read-fail Could not find wire 'c1' for bit select
 GhdlVests/vhdl-93/clifton-labs/compliant/functional/constants/simple-string-constant.vhdl read-fail Could not find wire 'string_constant' for bit select
