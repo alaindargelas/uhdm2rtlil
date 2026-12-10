@@ -1,0 +1,20 @@
+# Each of these imported as an EMPTY value.  Expected values: ghdl -r.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_mod_shift_rotate
+proc; flatten; opt_clean
+check -assert
+# mod takes the sign of the divisor (GHDL's synthesis: -60 mod -1 = -60,
+# -128 mod 71 = 57, and wrong on most negative operands)
+sat -verify -set a 8'hc4 -set b 8'hff -prove o_mod 8'h00
+sat -verify -set a 8'hc4 -set b 8'h07 -prove o_mod 8'h03
+sat -verify -set a 8'h3c -set b 8'hf9 -prove o_mod 8'hfd
+sat -verify -set a 8'h80 -set b 8'h47 -prove o_mod 8'h0e
+sat -verify -set a 77 -set b 102 -prove o_mod 77
+sat -verify -set a 24 -set b 19 -prove o_mod 5
+sat -verify -set a 165 -set b 243 -prove o_mod 0
+# sla / sra / rol / ror
+sat -verify -set x 8'ha5 -set n 3 -prove o_sla 8'h2f -prove o_sra 8'hf4
+sat -verify -set x 8'h5a -set n 3 -prove o_sla 8'hd0 -prove o_sra 8'h0b
+sat -verify -set x 8'ha5 -set n 11 -prove o_rol 8'h2d -prove o_ror 8'hb4
+sat -verify -set x 8'ha5 -set n 0 -prove o_sla 8'ha5 -prove o_sra 8'ha5 -prove o_rol 8'ha5 -prove o_ror 8'ha5
+sat -verify -set x 8'ha5 -set n 8 -prove o_rol 8'ha5 -prove o_ror 8'ha5
