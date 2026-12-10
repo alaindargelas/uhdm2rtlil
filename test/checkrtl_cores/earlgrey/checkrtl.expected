@@ -95,9 +95,9 @@ Resets: 36 asynchronous, 481 synchronous
   (no reset)                   52716 flip-flop bits
 
 Constraints: test/checkrtl_cores/earlgrey/earlgrey.sdc
-  9 clocks, 6 case-analysis bits (277622 nets constant)
+  9 clocks, 6 case-analysis bits (277601 nets constant)
 
-Violations: 4284, 73 waived
+Violations: 4285, 73 waived
 
   cdc: a signal that crosses to another clock domain without a synchronizer
     1. dmi_jtag#(IdcodeValue=268573919,NumDmiWordAbits=7).dr_q [40]  [logic]  dmi_jtag.sv:125.34-125.38
@@ -211,7 +211,7 @@ Violations: 4284, 73 waived
    15. keccak_round#(Width=1600,DInWidth=64,EnMasking=1,ForceRandExt=0,+25 more).dom_out_low_q  [logic]  keccak_round.sv:128.24-128.37
         register in clock clk_main (ast_base_clks_i [3]) captures
         earlgrey_pd_main.u_lc_ctrl.transition_token_q, from clock clk_io (ast_base_clks_i [2]), with
-        no synchronizer: it goes through combinational logic first (in instance
+        no synchronizer: it is used as a condition (in instance
         earlgrey_pd_main.u_kmac.u_sha3.u_keccak)
         from earlgrey_pd_main.u_lc_ctrl.transition_token_q  lc_ctrl.sv:336.38-336.56
    16. keccak_round#(Width=1600,DInWidth=64,EnMasking=1,ForceRandExt=0,+25 more).storage [3199:0]  [logic]  keccak_round.sv:465.21-465.28
@@ -1263,21 +1263,21 @@ Violations: 4284, 73 waived
         prim_reg_cdc.sv:44.32-44.40
         waiver: pin multiplexer and wakeup detector configuration: written while the pins it selects
         are not in use; the value that crosses is the pad, which is asynchronous by nature
-     - spi_readcmd#(ReadBaseAddr=0,ReadBufferDepth=512,MailboxBaseAddr=512,MailboxDepth=256,+57 more).addr_q [7:0]  [logic]  WAIVED  spi_readcmd.sv:288.16-288.22
+     - spi_readcmd#(ReadBaseAddr=0,ReadBufferDepth=512,MailboxBaseAddr=512,MailboxDepth=256,+49 more).addr_q [7:0]  [logic]  WAIVED  spi_readcmd.sv:288.16-288.22
         register in clock spi_sck (dio_in_i [12]) captures
         earlgrey_pd_main.u_spi_device.u_reg.u_cfg_rx_order.q, from clock clk_io (ast_base_clks_i
         [2]), with no synchronizer: it is used as a condition (in instance
         earlgrey_pd_main.u_spi_device.u_readcmd)
         from earlgrey_pd_main.u_spi_device.u_reg.u_cfg_rx_order.q  prim_subreg.sv:29.25-29.26
         waiver: SPI mode configuration (bit order): static, written while the SPI clock is idle
-     - spi_s2p#(SramMailboxDepth=256,SramMailboxDepth=256,SramSfdpDepth=64,SramSfdpDepth=64,+51 more).data_q [7:0]  [logic]  WAIVED  spi_s2p.sv:42.22-42.28
+     - spi_s2p#(SramMailboxDepth=256,SramSfdpDepth=64,SramPayloadDepth=64,SramCmdFifoDepth=16,+43 more).data_q [7:0]  [logic]  WAIVED  spi_s2p.sv:42.22-42.28
         register in clock spi_sck (dio_in_i [12]) captures
         earlgrey_pd_main.u_spi_device.u_reg.u_cfg_rx_order.q, from clock clk_io (ast_base_clks_i
         [2]), with no synchronizer: it is selected among several sources (in instance
         earlgrey_pd_main.u_spi_device.u_s2p)
         from earlgrey_pd_main.u_spi_device.u_reg.u_cfg_rx_order.q  prim_subreg.sv:29.25-29.26
         waiver: SPI mode configuration (bit order): static, written while the SPI clock is idle
-     - spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramMailboxDepth=256,+54 more).cmdaddr_bitcnt [4:0]  [logic]  WAIVED  spi_tpm.sv:406.15-406.29
+     - spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramSfdpDepth=64,+46 more).cmdaddr_bitcnt [4:0]  [logic]  WAIVED  spi_tpm.sv:406.15-406.29
         register in clock spi_sck (dio_in_i [12]) captures
         earlgrey_pd_main.u_pinmux.u_reg.u_mio_periph_insel_46.q, from clock clk_io (ast_base_clks_i
         [2]), with no synchronizer: it is used as a condition (in instance
@@ -1285,7 +1285,7 @@ Violations: 4284, 73 waived
         from earlgrey_pd_main.u_pinmux.u_reg.u_mio_periph_insel_46.q  prim_subreg.sv:29.25-29.26
         waiver: pin multiplexer and wakeup detector configuration: written while the pins it selects
         are not in use; the value that crosses is the pad, which is asynchronous by nature
-     - spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramMailboxDepth=256,+54 more).sck_cmdaddr_wdata_q [31:0]  [logic]  WAIVED  spi_tpm.sv:365.27-365.46
+     - spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramSfdpDepth=64,+46 more).sck_cmdaddr_wdata_q [31:0]  [logic]  WAIVED  spi_tpm.sv:365.27-365.46
         register in clock spi_sck (dio_in_i [12]) captures
         earlgrey_pd_main.u_pinmux.u_reg.u_mio_periph_insel_46.q, from clock clk_io (ast_base_clks_i
         [2]), with no synchronizer: it is used as a condition (in instance
@@ -1293,7 +1293,7 @@ Violations: 4284, 73 waived
         from earlgrey_pd_main.u_pinmux.u_reg.u_mio_periph_insel_46.q  prim_subreg.sv:29.25-29.26
         waiver: pin multiplexer and wakeup detector configuration: written while the pins it selects
         are not in use; the value that crosses is the pad, which is asynchronous by nature
-     - spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramMailboxDepth=256,+54 more).sck_rdfifo_idx [1:0]  [logic]  WAIVED  spi_tpm.sv:392.33-392.47
+     - spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramSfdpDepth=64,+46 more).sck_rdfifo_idx [1:0]  [logic]  WAIVED  spi_tpm.sv:392.33-392.47
         register in clock spi_sck (dio_in_i [12]) captures
         earlgrey_pd_main.u_pinmux.u_reg.u_mio_periph_insel_46.q, from clock clk_io (ast_base_clks_i
         [2]), with no synchronizer: it is used as a condition (in instance
@@ -1301,7 +1301,7 @@ Violations: 4284, 73 waived
         from earlgrey_pd_main.u_pinmux.u_reg.u_mio_periph_insel_46.q  prim_subreg.sv:29.25-29.26
         waiver: pin multiplexer and wakeup detector configuration: written while the pins it selects
         are not in use; the value that crosses is the pad, which is asynchronous by nature
-     - spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramMailboxDepth=256,+54 more).sck_rdfifo_offset [3:0]  [logic]  WAIVED  spi_tpm.sv:388.29-388.46
+     - spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramSfdpDepth=64,+46 more).sck_rdfifo_offset [3:0]  [logic]  WAIVED  spi_tpm.sv:388.29-388.46
         register in clock spi_sck (dio_in_i [12]) captures
         earlgrey_pd_main.u_pinmux.u_reg.u_mio_periph_insel_46.q, from clock clk_io (ast_base_clks_i
         [2]), with no synchronizer: it is used as a condition (in instance
@@ -1309,7 +1309,7 @@ Violations: 4284, 73 waived
         from earlgrey_pd_main.u_pinmux.u_reg.u_mio_periph_insel_46.q  prim_subreg.sv:29.25-29.26
         waiver: pin multiplexer and wakeup detector configuration: written while the pins it selects
         are not in use; the value that crosses is the pad, which is asynchronous by nature
-     - spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramMailboxDepth=256,+54 more).wrdata_bitcnt [2:0]  [logic]  WAIVED  spi_tpm.sv:412.15-412.28
+     - spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramSfdpDepth=64,+46 more).wrdata_bitcnt [2:0]  [logic]  WAIVED  spi_tpm.sv:412.15-412.28
         register in clock spi_sck (dio_in_i [12]) captures
         earlgrey_pd_main.u_pinmux.u_reg.u_mio_periph_insel_46.q, from clock clk_io (ast_base_clks_i
         [2]), with no synchronizer: it is used as a condition (in instance
@@ -1317,7 +1317,7 @@ Violations: 4284, 73 waived
         from earlgrey_pd_main.u_pinmux.u_reg.u_mio_periph_insel_46.q  prim_subreg.sv:29.25-29.26
         waiver: pin multiplexer and wakeup detector configuration: written while the pins it selects
         are not in use; the value that crosses is the pad, which is asynchronous by nature
-     - spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramMailboxDepth=256,+54 more).wrdata_q [7:0]  [logic]  WAIVED  spi_tpm.sv:414.15-414.23
+     - spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramSfdpDepth=64,+46 more).wrdata_q [7:0]  [logic]  WAIVED  spi_tpm.sv:414.15-414.23
         register in clock spi_sck (dio_in_i [12]) captures
         earlgrey_pd_main.u_pinmux.u_reg.u_mio_periph_insel_46.q, from clock clk_io (ast_base_clks_i
         [2]), with no synchronizer: it is used as a condition (in instance
@@ -1325,7 +1325,7 @@ Violations: 4284, 73 waived
         from earlgrey_pd_main.u_pinmux.u_reg.u_mio_periph_insel_46.q  prim_subreg.sv:29.25-29.26
         waiver: pin multiplexer and wakeup detector configuration: written while the pins it selects
         are not in use; the value that crosses is the pad, which is asynchronous by nature
-     - spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramMailboxDepth=256,+54 more).xfer_bytes_q [5:0]  [logic]  WAIVED  spi_tpm.sv:468.15-468.27
+     - spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramSfdpDepth=64,+46 more).xfer_bytes_q [5:0]  [logic]  WAIVED  spi_tpm.sv:468.15-468.27
         register in clock spi_sck (dio_in_i [12]) captures
         earlgrey_pd_main.u_pinmux.u_reg.u_mio_periph_insel_46.q, from clock clk_io (ast_base_clks_i
         [2]), with no synchronizer: it is used as a condition (in instance
@@ -1341,14 +1341,14 @@ Violations: 4284, 73 waived
         from earlgrey_pd_main.u_pinmux.u_reg.u_mio_periph_insel_46.q  prim_subreg.sv:29.25-29.26
         waiver: pin multiplexer and wakeup detector configuration: written while the pins it selects
         are not in use; the value that crosses is the pad, which is asynchronous by nature
-     - spid_readsram#(ReadBaseAddr=0,ReadBufferDepth=512,MailboxBaseAddr=512,MailboxDepth=256,+57 more).strb [1:0]  [logic]  WAIVED  spid_readsram.sv:170.15-170.19
+     - spid_readsram#(ReadBaseAddr=0,ReadBufferDepth=512,MailboxBaseAddr=512,MailboxDepth=256,+49 more).strb [1:0]  [logic]  WAIVED  spid_readsram.sv:170.15-170.19
         register in clock spi_sck (dio_in_i [12]) captures
         earlgrey_pd_main.u_spi_device.u_reg.u_cfg_rx_order.q, from clock clk_io (ast_base_clks_i
         [2]), with no synchronizer: it is used as a condition (in instance
         earlgrey_pd_main.u_spi_device.u_readcmd.u_readsram)
         from earlgrey_pd_main.u_spi_device.u_reg.u_cfg_rx_order.q  prim_subreg.sv:29.25-29.26
         waiver: SPI mode configuration (bit order): static, written while the SPI clock is idle
-     - spid_upload#(CmdFifoBaseAddr=960,CmdFifoDepth=16,AddrFifoBaseAddr=976,AddrFifoDepth=16,+58 more).address_q [7:0]  [logic]  WAIVED  spid_upload.sv:229.16-229.25
+     - spid_upload#(CmdFifoBaseAddr=960,CmdFifoDepth=16,AddrFifoBaseAddr=976,AddrFifoDepth=16,+50 more).address_q [7:0]  [logic]  WAIVED  spid_upload.sv:229.16-229.25
         register in clock spi_sck (dio_in_i [12]) captures
         earlgrey_pd_main.u_spi_device.u_reg.u_cfg_rx_order.q, from clock clk_io (ast_base_clks_i
         [2]), with no synchronizer: it is used as a condition (in instance
@@ -2767,19 +2767,19 @@ Violations: 4284, 73 waived
        ... and 828 more (-max-violations 100; the JSON file has them all)
 
   fsm: a state that is unreachable, unhandled or never left; a state machine with no reset
-    1. spi_cmdparse#(SramMailboxDepth=256,SramMailboxDepth=256,SramSfdpDepth=64,SramSfdpDepth=64,+51 more).st [3:0]  [deadlock]  spi_cmdparse.sv:132.8-132.10
+    1. spi_cmdparse#(SramMailboxDepth=256,SramSfdpDepth=64,SramPayloadDepth=64,SramCmdFifoDepth=16,+43 more).st [3:0]  [deadlock]  spi_cmdparse.sv:132.8-132.10
         state machine with 9 states: 4'b0001, 4'b0010, 4'b0011, 4'b0100, 4'b0101, 4'b0110 and 2 more
         have no way out: once entered, only a reset leaves them
-    2. spi_passthrough#(SramMailboxDepth=256,SramMailboxDepth=256,SramSfdpDepth=64,SramSfdpDepth=64,+51 more).st [2:0]  [deadlock]  spi_passthrough.sv:185.20-185.22
+    2. spi_passthrough#(SramMailboxDepth=256,SramSfdpDepth=64,SramPayloadDepth=64,SramCmdFifoDepth=16,+43 more).st [2:0]  [deadlock]  spi_passthrough.sv:185.20-185.22
         state machine with 7 states: 3'b001, 3'b010, 3'b011 have no way out: once entered, only a
         reset leaves them
-    3. spi_readcmd#(ReadBaseAddr=0,ReadBufferDepth=512,MailboxBaseAddr=512,MailboxDepth=256,+57 more).main_st [3:0]  [deadlock]  spi_readcmd.sv:262.13-262.20
+    3. spi_readcmd#(ReadBaseAddr=0,ReadBufferDepth=512,MailboxBaseAddr=512,MailboxDepth=256,+49 more).main_st [3:0]  [deadlock]  spi_readcmd.sv:262.13-262.20
         state machine with 6 states: 4'b0100, 4'b0101 have no way out: once entered, only a reset
         leaves them
-    4. spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramMailboxDepth=256,+54 more).sck_st_q [3:0]  [deadlock]  spi_tpm.sv:291.8-291.16
+    4. spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramSfdpDepth=64,+46 more).sck_st_q [3:0]  [deadlock]  spi_tpm.sv:291.8-291.16
         state machine with 9 states: 4'b0111, 4'b1000 have no way out: once entered, only a reset
         leaves them
-    5. spid_upload#(CmdFifoBaseAddr=960,CmdFifoDepth=16,AddrFifoBaseAddr=976,AddrFifoDepth=16,+58 more).st_q [1:0]  [deadlock]  spid_upload.sv:160.8-160.12
+    5. spid_upload#(CmdFifoBaseAddr=960,CmdFifoDepth=16,AddrFifoBaseAddr=976,AddrFifoDepth=16,+50 more).st_q [1:0]  [deadlock]  spid_upload.sv:160.8-160.12
         state machine with 3 states: 2'b10 has no way out: once entered, only a reset leaves it
 
   portwidth: a signal connected to a wider port
@@ -5914,7 +5914,7 @@ Violations: 4284, 73 waived
         mio_in_i [0] is an asynchronous set or reset of 603 flip-flop bits and a clock of 540 (the
         first is earlgrey_pd_main.u_rv_dm.gen_jtag_gating.dap.address_q [0]); this is the first flop
         it resets (in instance earlgrey_pd_main.u_rv_dm.gen_jtag_gating.dap)
-    2. spi_device#(AlertAsyncOn=1,AlertSkewCycles=1,SramType=1,EnableRacl=0,+187 more).intercept_en  [domain]  spi_device.sv:277.9-277.21
+    2. spi_device#(AlertAsyncOn=1,AlertSkewCycles=1,SramType=1,EnableRacl=0,+179 more).intercept_en  [domain]  spi_device.sv:277.9-277.21
         dio_in_i [13] is an asynchronous set or reset of 560 flip-flop bits and a clock of 24 (the
         first is earlgrey_pd_main.u_spi_device.u_spid_status.u_sck2csb_status.q_o [0]); this is the
         first flop it resets (in instance earlgrey_pd_main.u_spi_device)
@@ -6062,7 +6062,7 @@ Violations: 4284, 73 waived
         is generated in clock clk_io (ast_base_clks_i [2]) and resets 20 flip-flop bits of clock
         clk_main (ast_base_clks_i [3]) without a reset synchronizer in that clock; this is the first
         of them (in instance earlgrey_pd_aon.u_clkmgr.u_reg.u_main_meas_ctrl_shadowed_lo)
-   12. spi_passthrough#(SramMailboxDepth=256,SramMailboxDepth=256,SramSfdpDepth=64,SramSfdpDepth=64,+51 more).st [0]  [unsynchronized]  spi_passthrough.sv:185.20-185.22
+   12. spi_passthrough#(SramMailboxDepth=256,SramSfdpDepth=64,SramPayloadDepth=64,SramCmdFifoDepth=16,+43 more).st [0]  [unsynchronized]  spi_passthrough.sv:185.20-185.22
         asynchronous reset {dio_in_i [13], por_n_i [0],
         earlgrey_pd_aon.u_rstmgr.$N\mubi4_test_true_strict$func$rstmgr.sv:98$N.val$N [3],
         earlgrey_pd_aon.u_rstmgr.$N\mubi4_test_true_strict$func$rstmgr.sv:98$N.val$N [2],
@@ -6076,7 +6076,7 @@ Violations: 4284, 73 waived
         is generated in clock clk_io (ast_base_clks_i [2]) and resets 332 flip-flop bits of clock
         spi_sck (dio_in_i [12]) without a reset synchronizer in that clock; this is the first of
         them (in instance earlgrey_pd_main.u_spi_device.u_passthrough)
-   13. spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramMailboxDepth=256,+54 more).sck_rdfifo_offset [0]  [unsynchronized]  spi_tpm.sv:388.29-388.46
+   13. spi_tpm#(CmdAddrFifoDepth=2,EnLocality=1,SramMailboxDepth=256,SramSfdpDepth=64,+46 more).sck_rdfifo_offset [0]  [unsynchronized]  spi_tpm.sv:388.29-388.46
         asynchronous reset {mio_in_i [0], por_n_i [0],
         earlgrey_pd_aon.u_rstmgr.$N\mubi4_test_true_strict$func$rstmgr.sv:98$N.val$N [3],
         earlgrey_pd_aon.u_rstmgr.$N\mubi4_test_true_strict$func$rstmgr.sv:98$N.val$N [2],
@@ -6106,7 +6106,7 @@ Violations: 4284, 73 waived
         generated in clock clk_io (ast_base_clks_i [2]) and resets 99 flip-flop bits of clock
         spi_sck (dio_in_i [12]) without a reset synchronizer in that clock; this is the first of
         them (in instance earlgrey_pd_main.u_spi_device.u_spi_tpm)
-   14. spid_dpram#(SramType=1,EnableECC=0,EnableParity=1,EnableInputPipeline=0,+60 more).initialized_words_q [0]  [unsynchronized]  spid_dpram.sv:107.49-107.68
+   14. spid_dpram#(SramType=1,EnableECC=0,EnableParity=1,EnableInputPipeline=0,+52 more).initialized_words_q [0]  [unsynchronized]  spid_dpram.sv:107.49-107.68
         asynchronous reset {mio_in_i [0], dio_in_i [13], por_n_i [0],
         earlgrey_pd_aon.u_rstmgr.$N\mubi4_test_true_strict$func$rstmgr.sv:98$N.val$N [3],
         earlgrey_pd_aon.u_rstmgr.$N\mubi4_test_true_strict$func$rstmgr.sv:98$N.val$N [2],
@@ -6136,6 +6136,14 @@ Violations: 4284, 73 waived
         generated in clock clk_io (ast_base_clks_i [2]) and resets 129 flip-flop bits of clock
         spi_sck (dio_in_i [12]) without a reset synchronizer in that clock; this is the first of
         them (in instance earlgrey_pd_main.u_spi_device.u_spid_dpram)
+
+  sdc: the design does not match its constraint file (-sdc), which is the reference
+    1. prim_flop#(Width=1,ResetValue=0).q_o  [unsynchronized_cut]  prim_flop.sv:14.28-14.31
+        set_clock_groups -asynchronous
+        (test/checkrtl_cores/earlgrey/earlgrey.sdc:21) leaves 17401 signals
+        from clock clk_io into clock clk_aon untimed, and they have no synchronizer: a false path or
+        an asynchronous clock group is valid only over synchronized crossings; this is the first of
+        them (in instance earlgrey_pd_aon.u_sensor_ctrl.u_wake_sync.u_sync_1)
 
   unused: a signal that is driven but never read, or not connected at all
     1. aes#(AES192Enable=1,AESGCMEnable=0,SecMasking=1,SecSBoxImpl=4,+182 more).input_ready_o  [unused]  aes.sv:51.53-51.66
@@ -6532,7 +6540,8 @@ Summary
   reconv               1133        0
   rstclk                  2        0
   rstsync                14        0
+  sdc                     1        0
   unused               1026        0
   xsource                 2        0
-  total                4284       73
+  total                4285       73
 ==== end of checkrtl report ====
