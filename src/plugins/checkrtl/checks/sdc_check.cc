@@ -1086,13 +1086,30 @@ void sdc_exceptions(Elab &e)
 	// --- unsynchronized_cut: an exception over a crossing with no
 	// synchronizer.  Rule cdc reports the crossing; this names the
 	// constraint that keeps timing from seeing it.  One per exception.
+	// A crossing whose cdc finding was taken back (rule cleared) or, with
+	// -all, kept as `qualified` is one rule cdc accepts: not counted.
+	auto accepted = [&](const Elab::SdcUnsafeCrossing &c) {
+		if (c.finding >= e.dc.findings_.size())
+			return false;
+		const DesignFinding &f = e.dc.findings_[c.finding];
+		if (f.instance != c.ci || f.dest != c.bit)
+			return false;
+		return f.rule.empty() || (f.rule == "cdc" && f.kind == "qualified");
+	};
 	for (auto &it : e.sdc_unsafe) {
-		const Elab::SdcUnsafe &u = it.second;
+		std::vector<const Elab::SdcUnsafeCrossing *> left;
+		for (auto &c : it.second.crossings)
+			if (!accepted(c))
+				left.push_back(&c);
+		if (left.empty())
+			continue;
+		const Elab::SdcUnsafeCrossing &u = *left.front();
+		size_t n = left.size();
 		const std::string &a = sdc->clocks[u.from].name, &b = sdc->clocks[u.to].name;
 		e.add_finding("sdc", "unsynchronized_cut", u.ci, u.bit,
 			      stringf("%s leaves %d signal%s from clock %s into clock %s untimed, and %s no synchronizer: a false path "
 				      "or an asynchronous clock group is valid only over synchronized crossings; this is the first of them",
-				      it.first, int(u.crossings), u.crossings == 1 ? "" : "s", a, b, u.crossings == 1 ? "it has" : "they have"),
+				      it.first, int(n), n == 1 ? "" : "s", a, b, n == 1 ? "it has" : "they have"),
 			      {"from clock " + a, "to clock " + b});
 	}
 

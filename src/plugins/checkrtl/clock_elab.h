@@ -1624,12 +1624,18 @@ struct DesignCdc::Elab {
 	// -to` of the file ends on: (instance, net of the register).
 	std::map<std::pair<uint32_t, uint32_t>, std::string> sdc_cut; // -> the command, `set_false_path -to (file:line)`
 	// An unsynchronized crossing that an exception leaves untimed: per
-	// exception, how many, the first, and the two clocks.
-	struct SdcUnsafe {
-		size_t crossings = 0;
+	// exception, each crossing, with the cdc finding add_crossing makes of
+	// it.  A crossing that rule cdc accepts in the end (the read of a FIFO's
+	// storage, a bus a handshake holds: qualified, reconv.cc) is no
+	// unsynchronized_cut either (issue #1989).
+	struct SdcUnsafeCrossing {
 		uint32_t ci = 0;
 		BitId bit = 0;
 		int from = -1, to = -1;
+		size_t finding = SIZE_MAX; // index into dc.findings_, when rule cdc runs
+	};
+	struct SdcUnsafe {
+		std::vector<SdcUnsafeCrossing> crossings;
 	};
 	std::map<std::string, SdcUnsafe> sdc_unsafe;
 	// Per register-end exception (`set_false_path -to <registers>`): the
@@ -1804,15 +1810,10 @@ struct DesignCdc::Elab {
 				sdc_static_cut++;
 				return false;
 			}
-			if (unsynchronized) {
-				SdcUnsafe &unsafe = sdc_unsafe[exception];
-				if (unsafe.crossings++ == 0) {
-					unsafe.ci = ci;
-					unsafe.bit = bit;
-					unsafe.from = cf;
-					unsafe.to = ct;
-				}
-			}
+			// (add_crossing adds the finding right after this.)
+			if (unsynchronized)
+				sdc_unsafe[exception].crossings.push_back(
+				  SdcUnsafeCrossing{ci, bit, cf, ct, wants("cdc") ? dc.findings_.size() : SIZE_MAX});
 			return false;
 		}
 		SdcPair &pair = sdc_pairs[{cf, ct}];
