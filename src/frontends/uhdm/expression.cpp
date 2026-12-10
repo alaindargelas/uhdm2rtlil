@@ -13018,6 +13018,117 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             }
             log_warning("Unsupported cast operation\n");
             return RTLIL::SigSpec();
+        // VHDL-only operators (uhdm_vpi_user.h 6200-6214).  Each fell to the
+        // default below and imported as an EMPTY value -- a silent 0 / X
+        // where VHDL had `mod`, `rol`, `nand`, `abs`, `?=`, ...
+        case vpiMatchEqOp: case vpiMatchNeqOp: case vpiMatchLtOp:
+        case vpiMatchLeOp: case vpiMatchGtOp: case vpiMatchGeOp:
+            // VHDL-2008 matching relations: a std_ulogic result, '1' when the
+            // relation holds.  For synthesis ('-' is a don't-care that only a
+            // constant can carry) they are the ordinary relations.
+            if (operands.size() == 2) {
+                RTLIL::SigSpec a = operands[0], b = operands[1];
+                bool sg = operands_all_signed(uhdm_op);
+                int n = std::max(a.size(), b.size());
+                a.extend_u0(n, sg); b.extend_u0(n, sg);
+                switch (op_type) {
+                    case vpiMatchEqOp:  return module->Eq(NEW_ID, a, b, sg);
+                    case vpiMatchNeqOp: return module->Ne(NEW_ID, a, b, sg);
+                    case vpiMatchLtOp:  return module->Lt(NEW_ID, a, b, sg);
+                    case vpiMatchLeOp:  return module->Le(NEW_ID, a, b, sg);
+                    case vpiMatchGtOp:  return module->Gt(NEW_ID, a, b, sg);
+                    default:            return module->Ge(NEW_ID, a, b, sg);
+                }
+            }
+            break;
+        case vpiConditionOperatorOp:
+            // `?? x`: a std_ulogic / bit converted to boolean.
+            if (operands.size() == 1)
+                return module->ReduceBool(NEW_ID, operands[0]);
+            break;
+        case vpiBitNandOp:
+        case vpiBitNorOp:
+            if (operands.size() == 2) {
+                RTLIL::SigSpec a = operands[0], b = operands[1];
+                int n = std::max(a.size(), b.size());
+                a.extend_u0(n); b.extend_u0(n);
+                RTLIL::SigSpec r = op_type == vpiBitNandOp ? module->And(NEW_ID, a, b)
+                                                          : module->Or(NEW_ID, a, b);
+                return module->Not(NEW_ID, r);
+            }
+            if (operands.size() == 1)   // VHDL-2008 unary reduction
+                return module->Not(NEW_ID, op_type == vpiBitNandOp
+                    ? module->ReduceAnd(NEW_ID, operands[0])
+                    : module->ReduceOr(NEW_ID, operands[0]));
+            break;
+        case vpiAbsOp:
+            if (operands.size() == 1) {
+                RTLIL::SigSpec a = operands[0];
+                if (!operands_all_signed(uhdm_op) || a.size() == 0) return a;
+                RTLIL::SigSpec neg = module->Neg(NEW_ID, a, true);
+                neg.extend_u0(a.size());
+                neg = neg.extract(0, a.size());
+                RTLIL::Wire* w = module->addWire(NEW_ID, a.size());
+                w->is_signed = true;
+                module->addMux(NEW_ID, a, neg, a[a.size() - 1], w);
+                return w;
+            }
+            break;
+        case vpiVhdlModOp:
+            // VHDL `mod` takes the sign of the DIVISOR (`rem` is vpiModOp):
+            // flooring modulo, $modfloor.
+            if (operands.size() == 2) {
+                bool sg = operands_all_signed(uhdm_op);
+                int w = expression_context_width > 0
+                    ? std::max(operands[0].size(), expression_context_width) : operands[0].size();
+                RTLIL::Wire* r = module->addWire(NEW_ID, w);
+                r->is_signed = sg;
+                if (sg) module->addModFloor(NEW_ID, operands[0], operands[1], r, true);
+                else    module->addMod(NEW_ID, operands[0], operands[1], r, false);
+                return r;
+            }
+            break;
+        case vpiRolOp:
+        case vpiRorOp:
+        case vpiVhdlSlaOp:
+        case vpiVhdlSraOp:
+            if (operands.size() == 2 && operands[0].size() > 0) {
+                RTLIL::SigSpec x = operands[0], n = operands[1];
+                int W = x.size();
+                if (op_type == vpiVhdlSraOp) {
+                    // fills with the leftmost bit
+                    RTLIL::Wire* r = module->addWire(NEW_ID, W);
+                    module->addSshr(NEW_ID, x, n, r, true);
+                    return r;
+                }
+                if (op_type == vpiVhdlSlaOp) {
+                    // fills with the rightmost bit
+                    RTLIL::SigSpec sh = module->addWire(NEW_ID, W);
+                    module->addShl(NEW_ID, x, n, sh, false);
+                    RTLIL::SigSpec low = module->addWire(NEW_ID, W);
+                    module->addShl(NEW_ID, RTLIL::SigSpec(RTLIL::State::S1, W), n, low, false);
+                    RTLIL::SigSpec fill = module->And(NEW_ID, module->Not(NEW_ID, low),
+                                                      RTLIL::SigSpec(x[0]).repeat(W));
+                    return module->Or(NEW_ID, sh, fill);
+                }
+                // Rotate by n mod W.
+                RTLIL::SigSpec nn = n;
+                int nb = std::max(nn.size(), 32);
+                nn.extend_u0(nb);
+                RTLIL::SigSpec k = module->addWire(NEW_ID, nb);
+                module->addMod(NEW_ID, nn, RTLIL::SigSpec(RTLIL::Const(W, nb)), k, false);
+                RTLIL::SigSpec kc = module->Sub(NEW_ID, RTLIL::SigSpec(RTLIL::Const(W, nb)), k);
+                RTLIL::SigSpec a = module->addWire(NEW_ID, W), b = module->addWire(NEW_ID, W);
+                if (op_type == vpiRolOp) {
+                    module->addShl(NEW_ID, x, k, a, false);
+                    module->addShr(NEW_ID, x, kc, b, false);
+                } else {
+                    module->addShr(NEW_ID, x, k, a, false);
+                    module->addShl(NEW_ID, x, kc, b, false);
+                }
+                return module->Or(NEW_ID, a, b);
+            }
+            break;
         default:
             log_warning("Unsupported operation type: %d\n", op_type);
             return RTLIL::SigSpec();

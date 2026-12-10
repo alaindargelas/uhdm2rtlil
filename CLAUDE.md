@@ -1346,6 +1346,15 @@ process an `always`.  Two VHDL shapes need the reader's help:
   are the same expression a constant apart (`split_const_addend` +
   `same_uhdm_expr`) the slice is a `$shiftx` window of that width
   (test/vhdl_variable_slice, GhdlSynth memdp01/memmux04).
+* **The VHDL-only operators** (uhdm_vpi_user.h 6200-6214: `mod`, `rol` /
+  `ror`, `sla` / `sra`, `nand` / `nor`, `abs`, `??`, `?=` `?/=` `?<` `?<=`
+  `?>` `?>=`) fell to import_operation's default and imported as EMPTY
+  values -- 194 sweep cases "passed" with a constant where the operator
+  was.  `mod` is `$modfloor` (the sign of the divisor; `rem` is
+  vpiModOp).  GHDL's SYNTHESIS of `mod` is wrong for many negative
+  operands and rejects a variable `sla` / `sra`, so those are proved
+  against `ghdl -r` values (test/vhdl_mod_shift_rotate); the rest against
+  GHDL's synthesis (test/vhdl_only_ops).
 
 **The oracle is GHDL.**  read_verilog, read_slang and Verilator cannot read
 VHDL, so a VHDL test names its reference in project.f:
