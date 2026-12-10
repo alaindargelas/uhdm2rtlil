@@ -1556,6 +1556,8 @@ struct UhdmImporter {
     // static_only: promote only STATIC locals (not `automatic` ones).
     void create_block_local_wires(const UHDM::any* stmt, bool static_only = false);
     RTLIL::Memory* static_local_array_memory(const UHDM::any* v);
+    bool split_const_addend(const UHDM::expr* e, const UHDM::expr*& core, long long& c);
+    bool same_uhdm_expr(const UHDM::any* a, const UHDM::any* b);
     void rename_memory(RTLIL::IdString from, RTLIL::IdString to);
     // Static block-local memory -> the block_local_epoch (process) that made it.
     std::map<std::pair<const RTLIL::Module*, std::string>, int> static_local_mem_epoch_;

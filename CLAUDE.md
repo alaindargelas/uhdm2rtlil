@@ -1339,6 +1339,14 @@ process an `always`.  Two VHDL shapes need the reader's help:
   longer path (#1976, test/vhdl_record_field_bit -- gated on `check -assert`,
   a doubly-driven wire being invisible to a miter).
 
+* **A slice with VARIABLE bounds** (`w(sd*8 + 7 downto sd*8)`) is legal
+  VHDL but never SystemVerilog, where a non-constant select must be `+:`.
+  import_part_select folds bounds under force_const_fold, which read `sd`
+  as 0 and returned `w(7 downto 0)` for every `sd`.  When the two bounds
+  are the same expression a constant apart (`split_const_addend` +
+  `same_uhdm_expr`) the slice is a `$shiftx` window of that width
+  (test/vhdl_variable_slice, GhdlSynth memdp01/memmux04).
+
 **The oracle is GHDL.**  read_verilog, read_slang and Verilator cannot read
 VHDL, so a VHDL test names its reference in project.f:
 `# ghdl: <module> <ghdl --synth args>` lines make `test/ghdl_ref.sh` (run by

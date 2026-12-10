@@ -1,0 +1,11 @@
+# w(sd*8+7 downto sd*8) is the byte at a runtime offset.  The reader folded
+# the bounds as constants, read sd as 0 and always returned w(7 downto 0).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_variable_slice
+proc; opt_clean
+check -assert
+flatten; opt -purge
+sat -verify -set w 32'h44332211 -set rsel 0 -prove b 8'h11
+sat -verify -set w 32'h44332211 -set rsel 1 -prove b 8'h22
+sat -verify -set w 32'h44332211 -set rsel 2 -prove b 8'h33
+sat -verify -set w 32'h44332211 -set rsel 3 -prove b 8'h44
