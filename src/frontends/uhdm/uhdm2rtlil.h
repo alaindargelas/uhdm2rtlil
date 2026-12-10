@@ -1558,6 +1558,9 @@ struct UhdmImporter {
     RTLIL::Memory* static_local_array_memory(const UHDM::any* v);
     bool split_const_addend(const UHDM::expr* e, const UHDM::expr*& core, long long& c);
     bool same_uhdm_expr(const UHDM::any* a, const UHDM::any* b);
+    void rename_memory(RTLIL::IdString from, RTLIL::IdString to);
+    // Static block-local memory -> the block_local_epoch (process) that made it.
+    std::map<std::pair<const RTLIL::Module*, std::string>, int> static_local_mem_epoch_;
     // The process body whose static locals import_always_ff promoted first.
     const UHDM::any* early_promoted_stmt_ = nullptr;
     const UHDM::any* early_body_ = nullptr;   // the body read_before_write() scans

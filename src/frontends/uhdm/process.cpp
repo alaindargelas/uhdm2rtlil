@@ -6705,6 +6705,23 @@ static bool read_before_write(const any* st, const std::string& name, bool& writ
 // The memory for a STATIC block-local unpacked array of one dimension, named
 // after it (in the current generate scope).  nullptr when its geometry cannot
 // be read: the caller then promotes it to a wire as before.
+// Rename memory `from` to `to`: the memory object, every cell naming it in
+// MEMID, and every process memory-write action.
+void UhdmImporter::rename_memory(RTLIL::IdString from, RTLIL::IdString to) {
+    RTLIL::Memory* m = module->memories.at(from);
+    module->memories.erase(from);
+    m->name = to;
+    module->memories[to] = m;
+    RTLIL::Const from_c(ustr(from)), to_c(ustr(to));
+    for (auto cell : module->cells())
+        if (cell->hasParam(ID::MEMID) && cell->getParam(ID::MEMID) == from_c)
+            cell->setParam(ID::MEMID, to_c);
+    for (auto& pr : module->processes)
+        for (auto sync : pr.second->syncs)
+            for (auto& mwa : sync->mem_write_actions)
+                if (mwa.memid == from) mwa.memid = to;
+}
+
 RTLIL::Memory* UhdmImporter::static_local_array_memory(const UHDM::any* v) {
     auto av = dynamic_cast<const UHDM::array_var*>(v);
     if (!av || !av->Typespec()) return nullptr;
@@ -6723,7 +6740,26 @@ RTLIL::Memory* UhdmImporter::static_local_array_memory(const UHDM::any* v) {
     std::string sc = get_current_gen_scope();
     std::string vname(av->VpiName());
     RTLIL::IdString id = uid(RTLIL::escape_id(sc.empty() ? vname : sc + "." + vname));
-    if (module->wire(id) || module->memories.count(id)) return nullptr;
+    if (module->wire(id)) return nullptr;
+    if (module->memories.count(id)) {
+        // Another process's static local of the same name (two VHDL processes
+        // each declaring `variable memory : ram_t`): a different variable, so
+        // a different memory.  That process is fully imported, so move ITS
+        // memory aside and let this one take the bare name every lookup here
+        // resolves.  A module-level memory, or this process's own, is left
+        // alone.
+        auto ep = static_local_mem_epoch_.find({module, ustr(id)});
+        if (ep == static_local_mem_epoch_.end() || ep->second == block_local_epoch)
+            return nullptr;
+        std::string base = sc.empty() ? vname : sc + "." + vname;
+        RTLIL::IdString nid;
+        int n = 1;
+        do nid = uid(RTLIL::escape_id(base + "$" + std::to_string(++n)));
+        while (module->wire(nid) || module->memories.count(nid));
+        rename_memory(id, nid);
+        static_local_mem_epoch_.erase(ep);
+    }
+    static_local_mem_epoch_[{module, ustr(id)}] = block_local_epoch;
     RTLIL::Memory* m = new RTLIL::Memory(module);
     m->name = id;
     m->width = width;
@@ -6815,7 +6851,11 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
             {
                 std::string sc0 = get_current_gen_scope();
                 std::string key0 = sc0.empty() ? vname : sc0 + "." + vname;
-                if (module->memories.count(uid(RTLIL::escape_id(key0)))) {
+                RTLIL::IdString mid0 = uid(RTLIL::escape_id(key0));
+                auto ep0 = static_local_mem_epoch_.find({module, ustr(mid0)});
+                bool other_proc = static_only && v->UhdmType() == uhdmarray_var &&
+                    ep0 != static_local_mem_epoch_.end() && ep0->second != block_local_epoch;
+                if (module->memories.count(mid0) && !other_proc) {
                     block_local_promoted.insert(vname);
                     continue;
                 }
