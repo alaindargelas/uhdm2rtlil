@@ -33,6 +33,17 @@ fi
 sbt --version 2>&1 | tail -1
 
 cd "$ROOT/hardware/chisel"
+# The same Makefile refuses to run at all without a `verilator` on PATH
+# ("No Verilator in $(PATH)", line 19), although `make verilog` never calls
+# it.  A runner that only generates the Verilog (the checkrtl regression) has
+# none installed, so give make a stand-in that is never executed.
+if ! command -v verilator >/dev/null 2>&1; then
+  mkdir -p "$TOOLS/vta-stub"
+  printf '#!/bin/sh\necho "vta_setup: stand-in verilator, not a simulator" >&2\nexit 1\n' \
+    > "$TOOLS/vta-stub/verilator"
+  chmod +x "$TOOLS/vta-stub/verilator"
+  export PATH="$PATH:$TOOLS/vta-stub"
+fi
 # hardware/chisel/Makefile probes for Verilator's include directory with
 # TAB-indented `ifeq` lines, which GNU make reads as a recipe when the probe
 # runs: "Makefile:26: *** recipe commences before first target" on every CI
