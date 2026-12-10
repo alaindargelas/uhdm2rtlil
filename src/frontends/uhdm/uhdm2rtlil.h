@@ -1553,7 +1553,12 @@ struct UhdmImporter {
     RTLIL::SigSpec import_indexed_part_select_with_substitution(const UHDM::indexed_part_select* ips,
                                                                 const std::map<std::string, int64_t>& var_substitutions);
     
-    void create_block_local_wires(const UHDM::any* stmt);
+    // static_only: promote only STATIC locals (not `automatic` ones).
+    void create_block_local_wires(const UHDM::any* stmt, bool static_only = false);
+    RTLIL::Memory* static_local_array_memory(const UHDM::any* v);
+    // The process body whose static locals import_always_ff promoted first.
+    const UHDM::any* early_promoted_stmt_ = nullptr;
+    const UHDM::any* early_body_ = nullptr;   // the body read_before_write() scans
 
     // Process-specific import functions
     void import_always_ff(const UHDM::process_stmt* uhdm_process, RTLIL::Process* yosys_proc);

@@ -1,0 +1,16 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc
+opt_clean
+check -assert
+# the accumulator is a register (8 bits), not a per-clock temp
+select -assert-count 1 t:$dff r:WIDTH=8 %i o:acc_o %ci1 %i
+select -assert-min 1 t:$dff r:WIDTH=8 %i w:acc %ci1 %i
+# mem is a memory, as at module level
+memory_collect
+select -assert-count 1 t:$mem_v2
+# the memory reads back what this clock writes (a blocking write before the
+# read)
+memory_map
+opt_clean
+sat -seq 2 -set-init-zero -set-at 1 a 1 -set-at 1 we 1 -set-at 1 d 8'h5a -prove-skip 1 -prove q 8'h5a -verify
