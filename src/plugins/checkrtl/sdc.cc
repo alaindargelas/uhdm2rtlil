@@ -155,6 +155,10 @@ void objects_of(const Word &w, Object::Kind kind, std::vector<Object> &out)
 						out[o].kind = Object::Clock;
 						out[o].clocks_of = true;
 					}
+				// The pins of the cells are pins (#1990).
+				if (query == "get_pins")
+					for (size_t o = first; o < out.size(); o++)
+						out[o].kind = Object::Pin;
 				if (!pin.empty())
 					for (size_t o = first; o < out.size(); o++)
 						out[o].name += "/" + pin;

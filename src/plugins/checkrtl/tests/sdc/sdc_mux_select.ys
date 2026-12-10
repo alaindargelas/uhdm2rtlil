@@ -1,0 +1,28 @@
+# A false path to the select of a clock multiplexer, whose net after
+# flatten is the output of the register that drives it (#1990).  The cut
+# ends on the flops that capture the pin, not on that register.  On the
+# BUFGMUX_CTRL model those are the synchronizers that stand for the
+# primitive's guarantee (the select may change at any time, UG472): the cut
+# is right (0).  On the same multiplexer written in the design, the flop of
+# the select's own clock is a synchronous path the cut leaves untimed: one
+# broad_cut, on u_mux.s0_m, not on sel_reg (1).
+read_verilog -sv sdc_mux_select.sv
+checkrtl_models
+hierarchy -check -top sdc_mux_select
+proc
+flatten
+opt_expr
+opt_clean
+opt_dff
+opt_clean
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_mux_select.sdc -expect sdc 0 -expect cdc 0
+design -reset
+read_verilog -sv sdc_mux_select.sv
+hierarchy -check -top sdc_mux_select_rtl
+proc
+flatten
+opt_expr
+opt_clean
+opt_dff
+opt_clean
+checkrtl -rule sdc -rule cdc -cdc-attr none -sdc sdc_mux_select.sdc -expect sdc 1 -expect cdc 0

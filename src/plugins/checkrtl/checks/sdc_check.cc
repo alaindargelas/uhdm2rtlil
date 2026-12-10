@@ -130,6 +130,59 @@ Bound bind(Elab &e, const std::string &name)
 	return b;
 }
 
+// The names of register r of instance ci (its output signal, with the
+// instance path), with `/` between the levels: `u_mux/s0_m`.
+std::vector<std::string> register_names(const Elab &e, uint32_t ci, uint32_t r)
+{
+	const ModuleSeq *seq = e.dc.instances_[ci].seq;
+	const ModuleGraph &g = seq->graph();
+	std::string path = e.dc.instances_[ci].path;
+	std::vector<std::string> names;
+	for (BitId bit : g.net_bits(g.net(seq->regs()[r].q))) {
+		RTLIL::SigBit sigbit = g.sigbit(bit);
+		if (sigbit.wire == nullptr || !sigbit.wire->name.isPublic())
+			continue;
+		std::string name = (path.empty() ? "" : path + "/") + g.module()->twines().unescaped_str(sigbit.wire->name);
+		for (auto &c : name)
+			if (c == '.')
+				c = '/';
+		names.push_back(name);
+	}
+	return names;
+}
+
+bool has_true_attribute(const RTLIL::AttrObject *object, RTLIL::Module *module, const std::string &name)
+{
+	for (auto &attr : object->attributes)
+		if (module->twines().unescaped_str(attr.first) == name && attr.second.as_bool())
+			return true;
+	return false;
+}
+
+// Register r of instance ci is a flop of a checkrtl model (checkrtl_models):
+// the instance is one, or, after flatten, the register is inside the scope
+// of one (its $scopeinfo cell carries the model's attribute).
+bool in_checkrtl_model(const Elab &e, uint32_t ci, uint32_t r)
+{
+	RTLIL::Module *module = const_cast<RTLIL::Module *>(e.dc.instances_[ci].seq->graph().module());
+	if (has_true_attribute(module, module, "checkrtl_model"))
+		return true;
+	std::vector<std::string> names = register_names(e, ci, r);
+	std::string path = e.dc.instances_[ci].path;
+	for (auto *cell : module->cells()) {
+		if (cell->type.str() != "$scopeinfo" || !has_true_attribute(cell, module, "module_checkrtl_model"))
+			continue;
+		std::string scope = (path.empty() ? "" : path + "/") + module->twines().unescaped_str(cell->name) + "/";
+		for (auto &c : scope)
+			if (c == '.')
+				c = '/';
+		for (auto &name : names)
+			if (name.compare(0, scope.size(), scope) == 0)
+				return true;
+	}
+	return false;
+}
+
 } // namespace
 
 // Finds the clocks of the file in the design, names the clock domains after
@@ -511,6 +564,14 @@ void sdc_bind(Elab &e)
 					c = '/';
 			return name;
 		};
+		// Register r of instance ci is inside the instance a pin pattern names.
+		auto reg_in_scope = [&](uint32_t ci, uint32_t r, const std::string &cell) {
+			std::string scope = cell + "/*";
+			for (auto &name : register_names(e, ci, r))
+				if (glob(scope.c_str(), name.c_str()))
+					return true;
+			return false;
+		};
 		struct Pattern {
 			std::string whole, cell; // as written, and without a last `/PIN`
 			std::string name;        // as the file names it
@@ -518,6 +579,7 @@ void sdc_bind(Elab &e)
 			bool cut = false;     // a path cut ends there
 			bool bounded = false; // the skew there stays bounded
 			bool found = false;
+			bool pin = false;    // `get_pins`: an input pin, whose net may be its driver's output
 			int mcp = -1;        // an end of this multicycle path
 			bool mcp_to = false; // its -to end, else its -from
 			std::string command(const std::string &file) const
@@ -533,6 +595,7 @@ void sdc_bind(Elab &e)
 			size_t pin = pattern.whole.rfind('/');
 			pattern.cell = pin == std::string::npos ? "" : pattern.whole.substr(0, pin);
 			pattern.line = line;
+			pattern.pin = object.kind == checkrtl_sdc::Object::Pin;
 			pattern.cut = cut;
 			pattern.bounded = bounded;
 			patterns.push_back(pattern);
@@ -574,8 +637,17 @@ void sdc_bind(Elab &e)
 					std::string index = sigbit.wire->width == 1 ? "" : stringf("[%d]", sigbit.wire->start_offset + sigbit.offset);
 					std::string names[2] = {wire + index, wire + "_reg" + index};
 					for (auto &pattern : patterns)
-						for (auto &name : names)
-							if (glob(pattern.whole.c_str(), name.c_str()) || (!pattern.cell.empty() && glob(pattern.cell.c_str(), name.c_str()))) {
+						for (auto &name : names) {
+							bool whole = glob(pattern.whole.c_str(), name.c_str());
+							// The pin of an instance (`u_mux/S`) whose net, after
+							// flatten, is the output of the register that drives
+							// it: the path through the pin ends at the flops that
+							// capture it, not at its driver (issue #1990).  Left
+							// to the pin search below.  (A pin is no register:
+							// neither spelling of the net names it.)
+							if (whole && pattern.pin && !pattern.cell.empty())
+								continue;
+							if (whole || (!pattern.cell.empty() && glob(pattern.cell.c_str(), name.c_str()))) {
 								pattern.found = true;
 								if (pattern.cut)
 									e.sdc_cut.emplace(std::make_pair(ci, uint32_t(g.net(reg.q))), pattern.command(sdc->file));
@@ -583,11 +655,13 @@ void sdc_bind(Elab &e)
 									e.sdc_bounded.insert({ci, uint32_t(g.net(reg.q))});
 								mcp_end(pattern, ci, r);
 							}
+						}
 				}
 			}
 		}
 		// A cut that ends on the pin of an instance whose net is no
-		// register output (after flatten, `u_mux/S` driven by an inverter):
+		// register output (after flatten, `u_mux/S` driven by an inverter,
+		// or the register that drives it, issue #1990):
 		// the paths through the pin end at the registers it reaches
 		// through logic, the first flops of the instance (issue #1965).
 		bool pins_left = false;
@@ -610,22 +684,31 @@ void sdc_bind(Elab &e)
 						CombNode start = CombNode(g.net(g.wire_base(wire) + k));
 						std::vector<CombNode> todo = {start};
 						std::set<CombNode> seen = {start};
+						std::vector<uint32_t> reached, inside;
 						while (!todo.empty() && seen.size() < 4096) {
 							CombNode n = todo.back();
 							todo.pop_back();
 							if (const std::vector<uint32_t> *regs = seq->regs_capturing(n))
 								for (uint32_t r : *regs) {
-									uint32_t q = uint32_t(g.net(seq->regs()[r].q));
-									pattern.found = true;
-									if (pattern.cut)
-										e.sdc_cut.emplace(std::make_pair(ci, q), pattern.command(sdc->file));
-									if (pattern.bounded)
-										e.sdc_bounded.insert({ci, q});
-									mcp_end(pattern, ci, r);
+									reached.push_back(r);
+									if (reg_in_scope(ci, r, pattern.cell))
+										inside.push_back(r);
 								}
 							for (auto &arc : cg.out(n))
 								if (!arc.async && seen.insert(arc.to).second)
 									todo.push_back(arc.to);
+						}
+						// The net of the pin may go on to other loads (the
+						// register that drives it, read elsewhere): the pin
+						// is that of the instance, so its flops are the ends.
+						for (uint32_t r : inside.empty() ? reached : inside) {
+							uint32_t q = uint32_t(g.net(seq->regs()[r].q));
+							pattern.found = true;
+							if (pattern.cut)
+								e.sdc_cut.emplace(std::make_pair(ci, q), pattern.command(sdc->file));
+							if (pattern.bounded)
+								e.sdc_bounded.insert({ci, q});
+							mcp_end(pattern, ci, r);
 						}
 					}
 				}
@@ -1031,6 +1114,13 @@ void sdc_exceptions(Elab &e)
 				if (!r.async.empty() || e.ctx[reg.first].reg_domain[Elab::CLOCK][reg.second] == kNoDomain)
 					continue;
 				if (e.sdc_crossing_ends.count({reg.first, uint32_t(seq->graph().net(r.q))}))
+					continue;
+				// The first flop of a synchronizer in a model of a
+				// primitive (the select of BUFGMUX_CTRL): it stands for the
+				// primitive's own guarantee, which takes the pin at any
+				// time.  A cut to that pin is right (UG472), issue #1990.
+				std::string why;
+				if (in_checkrtl_model(e, reg.first, reg.second) && e.has_second_stage(reg.first, Elab::CLOCK, reg.second, why))
 					continue;
 				if (synchronous++ == 0)
 					first = &reg;
