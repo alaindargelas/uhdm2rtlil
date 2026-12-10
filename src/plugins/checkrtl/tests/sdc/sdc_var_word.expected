@@ -1,0 +1,20 @@
+==== checkrtl report ====
+
+Clocks: 2 domains, 44 flip-flop bits
+  rclk                         21 flip-flop bits (21 on the clock itself)
+  wclk                         23 flip-flop bits (23 on the clock itself; 1 memory write port)
+
+Resets: 2 asynchronous, 0 synchronous
+  rrst_n                       13 flip-flop bits (asynchronous, active low)
+  wrst_n                       13 flip-flop bits (asynchronous, active low)
+  (no reset)                   18 flip-flop bits
+
+Constraints: sdc_var_word.sdc
+  2 clocks, 0 case-analysis bits (2 nets constant)
+
+Violations: 0
+
+Summary
+  rule           violations   waived
+  total                   0        0
+==== end of checkrtl report ====

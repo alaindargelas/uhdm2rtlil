@@ -15,6 +15,9 @@ are usually written, one per line with `\` to continue, `[get_ports x]`,
 `[get_pins u_a/x]`, `[get_nets ...]` and `{a b}` lists. It does not run Tcl:
 no loops, procedures or expressions. A variable is read when it is set to a
 word, a list or a query (`set a [get_clocks clk_a]`) and used as `$a`.
+A variable set to one word is also substituted inside a word, as Tcl does:
+`set f u_fifo` makes `$f/rgray_reg*` and `${f}_q` the names `u_fifo/rgray_reg*`
+and `u_fifo_q`.
 Commands it has no use for are counted and skipped.
 
 ### The mode: `set_case_analysis`
