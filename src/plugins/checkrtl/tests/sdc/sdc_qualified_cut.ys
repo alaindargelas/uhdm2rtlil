@@ -1,0 +1,16 @@
+# A clock group over crossings that rule cdc accepts (#1989).  A bus held
+# by a handshake and loaded on its synchronized toggle is qualified, not
+# synchronized: the group is right (sdc 0, cdc 0).  In cdc_qualified two
+# of its four buses are real crossings: one unsynchronized_cut, over their
+# 16 signals only, not the 32 of all four (sdc 1, cdc 2).
+read_verilog -sv sdc_qualified_cut.sv
+hierarchy -check -top sdc_qualified_cut
+proc
+opt_dff
+checkrtl -rule sdc -rule cdc -sdc sdc_qualified_cut.sdc -expect sdc 0 -expect cdc 0
+design -reset
+read_verilog -sv ../cdc/cdc_qualified.sv
+hierarchy -check -top cdc_qualified
+proc
+opt_dff
+checkrtl -rule sdc -rule cdc -sdc sdc_qualified_cut.sdc -expect sdc 1 -expect cdc 2

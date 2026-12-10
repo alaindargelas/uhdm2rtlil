@@ -1,0 +1,55 @@
+==== checkrtl report ====
+
+Clocks: 2 domains, 20 flip-flop bits
+  clk_a                        9 flip-flop bits (9 on the clock itself)
+  clk_b                        11 flip-flop bits (11 on the clock itself)
+
+Resets: 1 asynchronous, 0 synchronous
+  rst_n                        20 flip-flop bits (asynchronous, active low)
+
+Constraints: sdc_qualified_cut.sdc
+  2 clocks, 0 case-analysis bits (0 nets constant)
+
+Violations: 0
+
+Summary
+  rule           violations   waived
+  total                   0        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 2 domains, 45 flip-flop bits
+  clk_a                        9 flip-flop bits (9 on the clock itself)
+  clk_b                        36 flip-flop bits (36 on the clock itself)
+
+Resets: 1 asynchronous, 0 synchronous
+  rst_n                        37 flip-flop bits (asynchronous, active low)
+  (no reset)                   8 flip-flop bits
+
+Constraints: sdc_qualified_cut.sdc
+  2 clocks, 0 case-analysis bits (0 nets constant)
+
+Violations: 3
+
+  cdc: a signal that crosses to another clock domain without a synchronizer
+    1. cdc_qualified.y_bad [7:0]  [single_flop]  ../cdc/cdc_qualified.sv:13.24-13.29
+        register in clock clk_b captures a_data, from clock clk_a, with no synchronizer: its output
+        leaves the module
+        from a_data  ../cdc/cdc_qualified.sv:16.17-16.23
+    2. cdc_qualified.y_free [7:0]  [single_flop]  ../cdc/cdc_qualified.sv:14.24-14.30
+        register in clock clk_b captures a_data, from clock clk_a, with no synchronizer: its output
+        leaves the module
+        from a_data  ../cdc/cdc_qualified.sv:16.17-16.23
+
+  sdc: the design does not match its constraint file (-sdc), which is the reference
+    1. cdc_qualified.y_bad [0]  [unsynchronized_cut]  ../cdc/cdc_qualified.sv:13.24-13.29
+        set_clock_groups -asynchronous (sdc_qualified_cut.sdc:3) leaves 16 signals from clock clk_a
+        into clock clk_b untimed, and they have no synchronizer: a false path or an asynchronous
+        clock group is valid only over synchronized crossings; this is the first of them
+
+Summary
+  rule           violations   waived
+  cdc                     2        0
+  sdc                     1        0
+  total                   3        0
+==== end of checkrtl report ====
