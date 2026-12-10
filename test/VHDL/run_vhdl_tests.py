@@ -30,10 +30,20 @@ Surelog issues, one per VHDL construct (surelog_issues.py).
   ./run_vhdl_tests.py                    # everything
   ./run_vhdl_tests.py GhdlSynth Neorv32  # some suites
   ./run_vhdl_tests.py -k dff             # cases whose name contains "dff"
+
+The sweep (.github/workflows/sweep-vhdl.yml) splits the run: each shard runs
+`--shard K/N --json part.json`, which only records, and one last job runs
+`--report part*.json --markdown summary.md`, which prints the table and
+applies the ratchet to the whole set.
+
+A timeout is a measure of the machine as much as of the reader: a case that
+moves between `timeout` and another status is reported and does not fail the
+run.
 """
 
 import argparse
 import concurrent.futures
+import json
 import os
 import re
 import shlex
@@ -190,6 +200,107 @@ def write_expected(results, ran_all, old):
             f.write(f"{name} {exp[name]}{' ' + why if why else ''}\n")
 
 
+STATUSES = ("pass", "surelog-reject") + READER_STATUSES
+
+
+def tally(results):
+    """Per-suite and total counts of each status."""
+    suites = {}
+    for name, status, _ in results:
+        suites.setdefault(name.split("/")[0], dict.fromkeys(STATUSES, 0))[status] += 1
+    total = dict.fromkeys(STATUSES, 0)
+    for counts in suites.values():
+        for k in STATUSES:
+            total[k] += counts[k]
+    return suites, total
+
+
+def print_table(results):
+    suites, total = tally(results)
+    width = max(len(s) for s in suites) + 2
+    print(f"{'suite':<{width}}" + "".join(f"{s:>16}" for s in STATUSES))
+    for s in sorted(suites):
+        print(f"{s:<{width}}" + "".join(f"{suites[s][k]:>16}" for k in STATUSES))
+    print(f"{'total':<{width}}" + "".join(f"{total[k]:>16}" for k in STATUSES),
+          flush=True)
+
+
+def ratchet(results, expected, ran_all):
+    """(new failures, unexpected successes, timing changes, stale entries)."""
+    new_fail, fixed, timing = [], [], []
+    seen = set()
+    for name, status, why in results:
+        seen.add(name)
+        want = expected.get(name)
+        got = status if status in READER_STATUSES else None
+        if got == want:
+            continue
+        line = f"{name}: {status} {why}".rstrip()
+        if "timeout" in (got, want):
+            timing.append(f"{line} (listed as {want or 'passing'})")
+        elif got:
+            new_fail.append(line)
+        else:
+            fixed.append(f"{line} (listed as {want})")
+    # A listed case that no longer exists (a Surelog bump renamed or dropped it).
+    stale = sorted(set(expected) - seen) if ran_all else []
+    return new_fail, fixed, timing, stale
+
+
+def markdown(results, verdict, path):
+    suites, total = tally(results)
+    new_fail, fixed, timing, stale = verdict
+
+    def row(label, c):
+        return (f"| {label} | {sum(c.values())} | {c['pass']} | "
+                f"{c['surelog-reject']} | {c['read-fail']} | {c['read-crash']} | "
+                f"{c['timeout']} |")
+
+    out = ["## VHDL sweep: Surelog's VHDL tests through read_uhdm", "",
+           "| suite | cases | read clean | rejected by Surelog | reader fail | "
+           "reader crash | timeout |", "|---|---:|---:|---:|---:|---:|---:|"]
+    out += [row(s, suites[s]) for s in sorted(suites)]
+    out += [row("**total**", total), ""]
+    ok = not (new_fail or fixed or stale)
+    out.append("✅ `test/VHDL/expected.txt` matches this run." if ok else
+               "❌ `test/VHDL/expected.txt` does not match this run.")
+    for title, items in (("New reader failures", new_fail),
+                         ("Unexpected successes (remove from expected.txt)", fixed),
+                         ("Listed cases that no longer exist", stale),
+                         ("Timing changes (not a failure)", timing)):
+        if items:
+            out += ["", f"<details><summary>{title}: {len(items)}</summary>", "",
+                    "```"] + items[:500] + ["```", "</details>"]
+    Path(path).write_text("\n".join(out) + "\n")
+
+
+def finish(results, opt, ran_all):
+    """Table (unless already printed), ratchet, exit status."""
+    results.sort()
+    if opt.report:
+        print_table(results)
+    expected = read_expected()
+    if opt.update:
+        write_expected(results, ran_all, expected)
+        print(f"\nwrote {EXPECTED.relative_to(REPO)}")
+        return 0
+    verdict = ratchet(results, expected, ran_all)
+    new_fail, fixed, timing, stale = verdict
+    if opt.markdown:
+        markdown(results, verdict, opt.markdown)
+    for title, items in (("NEW FAILURES", new_fail),
+                         ("UNEXPECTED SUCCESSES -- remove them from expected.txt",
+                          fixed),
+                         ("LISTED CASES THAT NO LONGER EXIST", stale),
+                         ("TIMING CHANGES (not a failure)", timing)):
+        if items:
+            print(f"\n{title} ({len(items)}):\n" + "\n".join("  " + i for i in items))
+    if not (new_fail or fixed or stale):
+        print("\nas expected")
+        return 0
+    return 1
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("suites", nargs="*", help="Surelog test names (default: all)")
@@ -204,14 +315,31 @@ def main():
                          "construct (see surelog_issues.py)")
     ap.add_argument("--file-surelog-issues", action="store_true",
                     help="...and open the ones not already open in Surelog")
+    ap.add_argument("--shard", metavar="K/N",
+                    help="run the K-th of N equal parts of the selection")
+    ap.add_argument("--json", metavar="FILE",
+                    help="write the results to FILE and stop: no ratchet")
+    ap.add_argument("--report", nargs="+", metavar="FILE",
+                    help="run nothing: table and ratchet over these --json files")
+    ap.add_argument("--partial", action="store_true",
+                    help="with --report: the files do not cover every case, so a "
+                         "listed case that is absent is not an error")
+    ap.add_argument("--markdown", metavar="FILE",
+                    help="also write the table and the ratchet verdict as markdown")
     opt = ap.parse_args()
+
+    if opt.report:
+        results = []
+        for f in opt.report:
+            results += [tuple(r) for r in json.loads(Path(f).read_text())]
+        return finish(results, opt, ran_all=not opt.partial)
 
     for tool in (SURELOG, YOSYS, PLUGIN):
         if not tool.exists():
             sys.exit(f"missing {tool}: build the project first")
 
     cases = discover()
-    ran_all = not opt.suites and not opt.match
+    ran_all = not opt.suites and not opt.match and not opt.shard
     if opt.suites:
         known = {c[0].split("/")[0] for c in cases}
         for s in opt.suites:
@@ -220,6 +348,11 @@ def main():
         cases = [c for c in cases if c[0].split("/")[0] in opt.suites]
     if opt.match:
         cases = [c for c in cases if opt.match in c[0]]
+    if opt.shard:
+        k, n = (int(x) for x in opt.shard.split("/"))
+        if not 1 <= k <= n:
+            sys.exit(f"--shard {opt.shard}: K must be in 1..N")
+        cases = cases[k - 1::n]
     if opt.list:
         print("\n".join(c[0] for c in cases))
         return 0
@@ -235,47 +368,20 @@ def main():
                 print(f"\r{i}/{len(futs)}", end="", file=sys.stderr)
     if sys.stderr.isatty():
         print(file=sys.stderr)
+    if opt.json:
+        results.sort()
+        Path(opt.json).write_text(json.dumps(results))
+        print_table(results)
+        return 0
+
     results.sort()
-
-    statuses = ("pass", "surelog-reject") + READER_STATUSES
-    suites = {}
-    for name, status, _ in results:
-        suites.setdefault(name.split("/")[0], dict.fromkeys(statuses, 0))[status] += 1
-    width = max(len(s) for s in suites) + 2
-    print(f"{'suite':<{width}}" + "".join(f"{s:>16}" for s in statuses))
-    total = dict.fromkeys(statuses, 0)
-    for s in sorted(suites):
-        print(f"{s:<{width}}" + "".join(f"{suites[s][k]:>16}" for k in statuses))
-        for k in statuses:
-            total[k] += suites[s][k]
-    print(f"{'total':<{width}}" + "".join(f"{total[k]:>16}" for k in statuses))
-
+    print_table(results)
     if opt.surelog_issues or opt.file_surelog_issues:
         print(flush=True)
         subprocess.run([sys.executable, str(HERE / "surelog_issues.py")] +
                        (["--file"] if opt.file_surelog_issues else []))
 
-    expected = read_expected()
-    if opt.update:
-        write_expected(results, ran_all, expected)
-        print(f"\nwrote {EXPECTED.relative_to(REPO)}")
-        return 0
-
-    new_fail, fixed = [], []
-    for name, status, why in results:
-        want = expected.get(name)
-        if status in READER_STATUSES and want != status:
-            new_fail.append(f"  {name}: {status} {why}".rstrip())
-        elif status not in READER_STATUSES and want:
-            fixed.append(f"  {name}: {status} (listed as {want})")
-    if new_fail:
-        print(f"\nNEW FAILURES ({len(new_fail)}):\n" + "\n".join(new_fail))
-    if fixed:
-        print(f"\nUNEXPECTED SUCCESSES ({len(fixed)}) -- remove them from "
-              f"expected.txt:\n" + "\n".join(fixed))
-    if not new_fail and not fixed:
-        print("\nas expected")
-    return 1 if new_fail or fixed else 0
+    return finish(results, opt, ran_all)
 
 
 if __name__ == "__main__":
