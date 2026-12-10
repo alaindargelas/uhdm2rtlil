@@ -880,6 +880,9 @@ struct UhdmImporter {
     // that same name.  One walk of the module answers loop_var_dead() for
     // every name (a walk per name was 38% of read_uhdm on Earlgrey).
     std::map<const UHDM::any*, std::set<std::string>> loop_var_live_;
+    // The tasks extract_assigned_signals() is walking into: a recursive call
+    // is not entered again.
+    std::set<const UHDM::any*> extract_tasks_open_;
     // Every elaborated scope, for confine_listener_to_scope().
     std::vector<const UHDM::any*> elab_scopes_;
     bool elab_scopes_built_ = false;

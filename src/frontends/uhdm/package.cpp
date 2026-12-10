@@ -19,6 +19,27 @@ using namespace UHDM;
 // Import a SystemVerilog package
 void UhdmImporter::import_package(const package* uhdm_package) {
     if (!uhdm_package) return;
+    // Packages are imported before any module: with no module, every
+    // expression this function folds (a range bound, a constant) runs in a
+    // throwaway one, deleted with its caches on the way out.  A null module
+    // crashed each path that looks a name up in it (NVC link2: a package
+    // constant `v(3 downto 0)`).
+    struct PackageEvalModule {
+        UhdmImporter& imp;
+        bool owned = false;
+        explicit PackageEvalModule(UhdmImporter& i) : imp(i) {
+            if (!imp.module) {
+                imp.module = imp.design->addModule(NEW_ID);
+                owned = true;
+            }
+        }
+        ~PackageEvalModule() {
+            if (owned) {
+                imp.discard_eval_module(imp.module);
+                imp.module = nullptr;
+            }
+        }
+    } package_eval_module(*this);
     
     std::string package_name = std::string(uhdm_package->VpiDefName());
     
@@ -73,12 +94,16 @@ void UhdmImporter::import_package(const package* uhdm_package) {
 
                 // Get parameter value
                 if (auto expr = param_obj->Expr()) {
-                    // Temporarily set module to nullptr since we're in package context
+                    // Package context: no module of the design.  The value is
+                    // folded in a throwaway module (a null one crashed every
+                    // path that looks a name up in it -- a package constant
+                    // `v(3 downto 0)`, NVC link2), deleted with its caches.
                     RTLIL::Module* saved_module = module;
-                    module = nullptr;
-                    
+                    module = design->addModule(NEW_ID);
+
                     RTLIL::SigSpec value_spec = import_expression(expr);
-                    
+
+                    discard_eval_module(module);
                     module = saved_module;
                     
                     if (value_spec.is_fully_const()) {
@@ -126,7 +151,7 @@ void UhdmImporter::import_package(const package* uhdm_package) {
                     if (pa->Rhs()) {
                         if (auto re = dynamic_cast<const UHDM::expr*>(pa->Rhs())) {
                             RTLIL::Module* saved_module = module;
-                            module = nullptr;
+                            module = design->addModule(NEW_ID);   // throwaway, see above
                             RTLIL::SigSpec value_spec;
                             // A CONSTANT FUNCTION as the value -- PULP obi_pkg's
                             //   localparam obi_cfg_t ObiDefaultConfig =
@@ -158,6 +183,7 @@ void UhdmImporter::import_package(const package* uhdm_package) {
                             }
                             if (value_spec.empty())
                                 value_spec = import_expression(re);
+                            discard_eval_module(module);
                             module = saved_module;
                             if (value_spec.is_fully_const()) {
                                 int width = 32;

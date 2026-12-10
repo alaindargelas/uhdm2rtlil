@@ -14773,7 +14773,9 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
             // as import_ref_obj.  Only fall back to VpiValue for a gen-scope
             // genvar (not a module parameter, so absent from the map).
             RTLIL::IdString p_id = uid(RTLIL::escape_id(std::string(p->VpiName())));
-            if (module->parameter_default_values.count(p_id)) {
+            // No module while a PACKAGE is imported (a package constant
+            // `v(3 downto 0)`): nothing to look up.
+            if (module && module->parameter_default_values.count(p_id)) {
                 base = RTLIL::SigSpec(module->parameter_default_values.at(p_id));
                 uhdm_trace("      PartSelect: base '%s' from module parameter (width=%d)\n",
                     base_signal_name.c_str(), base.size());
@@ -14869,7 +14871,9 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
         } else {
             // Try as a parameter (e.g., OUTPUT[15:8] where OUTPUT is a parameter)
             RTLIL::IdString param_id = uid(RTLIL::escape_id(base_signal_name));
-            if (module->parameter_default_values.count(param_id)) {
+            // No module while a PACKAGE is imported (a package constant
+            // `v(3 downto 0)`): nothing to look up.
+            if (module && module->parameter_default_values.count(param_id)) {
                 base = RTLIL::SigSpec(module->parameter_default_values.at(param_id));
                 uhdm_trace("      Resolved '%s' as parameter for part select (width=%d)\n",
                     base_signal_name.c_str(), base.size());
