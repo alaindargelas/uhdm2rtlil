@@ -2111,6 +2111,7 @@ void UhdmImporter::ff_simple_eval(const UHDM::any* stmt,
 }
 
 // Import always_ff block
+static bool block_has_local_variables(const any* stmt);
 static void collect_block_local_decl_names(const any* stmt, std::set<std::string>& out);
 static void drop_block_local_assigned(const any* stmt, std::vector<UhdmImporter::AssignedSignal>& sigs,
                                       const std::map<std::string, RTLIL::Wire*>& name_map,
@@ -2457,6 +2458,25 @@ void UhdmImporter::import_always_ff(const process_stmt* uhdm_process, RTLIL::Pro
             log_flush();
             stmt = event_ctrl->Stmt();
         }
+
+        // A STATIC block local (`always @(posedge clk) begin logic [7:0] acc;
+        // ... end`, and every VHDL process variable) keeps its value from one
+        // clock to the next: promote it to a module wire before any path below
+        // builds its register set, as read_verilog does.  Only the memory-write
+        // path did; the others left `acc` an unknown 1-bit signal whose flop
+        // the block body (writing a scoped temp) never reached.  Automatic
+        // locals (`automatic logic _GEN`) stay per-activation temps.
+        if (stmt && block_has_local_variables(stmt)) {
+            block_local_promoted.clear();
+            block_local_var_wire_.clear();
+            block_local_epoch++;
+            early_body_ = stmt;
+            create_block_local_wires(stmt, /*static_only=*/true);
+            early_body_ = nullptr;
+            early_promoted_stmt_ = stmt;
+        } else {
+            early_promoted_stmt_ = nullptr;
+        }
         
         // Check if we have async reset pattern
         if (yosys_proc->attributes.count(uid("\\has_async_reset"))) {
@@ -2513,9 +2533,14 @@ void UhdmImporter::import_always_ff(const process_stmt* uhdm_process, RTLIL::Pro
             // assigned-signal scan tries to resolve them (Verilog frontend
             // does the same — block-locals in always_ff retain their value).
             if (stmt) {
-                block_local_promoted.clear();
-        block_local_var_wire_.clear();
-                block_local_epoch++;   // one promotion scope per process
+                // The static locals were promoted at the top of this process
+                // (same epoch): promote the rest in that scope, or every
+                // static local got a second, undriven `<name>$2` wire.
+                if (stmt != early_promoted_stmt_) {
+                    block_local_promoted.clear();
+                    block_local_var_wire_.clear();
+                    block_local_epoch++;   // one promotion scope per process
+                }
                 create_block_local_wires(stmt);
             }
 
@@ -5571,6 +5596,18 @@ static const process_stmt* lower_vhdl_edge_process(const process_stmt* p, UHDM::
     auto ec = any_cast<const event_control*>(p->Stmt());
     const any* body = single_stmt(ec->Stmt());
     if (!body) return nullptr;
+    // The process's own declarations (`variable mem : mem_type;`) live on the
+    // blocks single_stmt() unwraps; the lowered body must keep them, or every
+    // process variable is an unknown signal (GHDL mem01 sram01: "Could not
+    // find wire 'mem' for bit select").
+    std::vector<UHDM::variables*> decls;
+    for (const any* st = ec->Stmt(); st && st != body && st->VpiType() == vpiBegin;) {
+        auto b = any_cast<const UHDM::begin*>(st);
+        if (b->Variables())
+            for (auto v : *b->Variables()) decls.push_back(v);
+        if (!b->Stmts() || b->Stmts()->size() != 1) break;
+        st = (*b->Stmts())[0];
+    }
     auto make_edge = [&](const any* sig, bool pos, const any* loc) {
         UHDM::operation* e = ser->MakeOperation();
         e->VpiOpType(pos ? vpiPosedgeOp : vpiNegedgeOp);
@@ -5625,9 +5662,24 @@ static const process_stmt* lower_vhdl_edge_process(const process_stmt* p, UHDM::
     nec->VpiFile(ec->VpiFile()); nec->VpiLineNo(ec->VpiLineNo()); nec->VpiColumnNo(ec->VpiColumnNo());
     nec->VpiEndLineNo(ec->VpiEndLineNo()); nec->VpiEndColumnNo(ec->VpiEndColumnNo());
     UHDM::operation* clk_edge = make_edge(clk, clk_pos, ec);
+    // The lowered body, wrapped in a block that keeps the declarations.
+    auto keep_decls = [&](any* st) -> any* {
+        if (decls.empty()) return st;
+        UHDM::begin* blk = ser->MakeBegin();
+        UHDM::VectorOfvariables* vars = ser->MakeVariablesVec();
+        for (auto v : decls) vars->push_back(v);
+        blk->Variables(vars);
+        UHDM::VectorOfany* stmts = ser->MakeAnyVec();
+        stmts->push_back(st);
+        blk->Stmts(stmts);
+        blk->VpiParent(nec);
+        blk->VpiFile(ec->VpiFile()); blk->VpiLineNo(ec->VpiLineNo()); blk->VpiColumnNo(ec->VpiColumnNo());
+        blk->VpiEndLineNo(ec->VpiEndLineNo()); blk->VpiEndColumnNo(ec->VpiEndColumnNo());
+        return blk;
+    };
     if (!rst) {
         nec->VpiCondition(clk_edge);
-        nec->Stmt(const_cast<any*>(clocked));
+        nec->Stmt(keep_decls(const_cast<any*>(clocked)));
     } else {
         UHDM::operation* ev = ser->MakeOperation();
         ev->VpiOpType(vpiEventOrOp);
@@ -5644,7 +5696,7 @@ static const process_stmt* lower_vhdl_edge_process(const process_stmt* p, UHDM::
         ie->VpiParent(nec);
         ie->VpiFile(reset_if->VpiFile()); ie->VpiLineNo(reset_if->VpiLineNo()); ie->VpiColumnNo(reset_if->VpiColumnNo());
         ie->VpiEndLineNo(reset_if->VpiEndLineNo()); ie->VpiEndColumnNo(reset_if->VpiEndColumnNo());
-        nec->Stmt(ie);
+        nec->Stmt(keep_decls(ie));
     }
     UHDM::always* np = ser->MakeAlways();
     np->VpiAlwaysType(vpiAlways);
@@ -6518,7 +6570,200 @@ static bool block_has_local_variables(const any* stmt) {
 // block-scoped in the source but persist across invocations in
 // always_ff/always_comb, so Yosys's verilog frontend promotes them to
 // module wires.  We do the same.
-void UhdmImporter::create_block_local_wires(const UHDM::any* stmt) {
+// Does an expression read `name`?  Unknown shapes answer yes (the caller then
+// keeps the variable's state, which is never wrong).
+static bool local_reads_name(const any* e, const std::string& name, int depth = 0) {
+    if (!e || depth > 64) return false;
+    switch (e->UhdmType()) {
+        case uhdmconstant: return false;
+        case uhdmref_obj:
+        case uhdmref_var:
+            return std::string(e->VpiName()) == name;
+        case uhdmoperation: {
+            auto op = any_cast<const operation*>(e);
+            if (op->Operands())
+                for (auto o : *op->Operands())
+                    if (local_reads_name(o, name, depth + 1)) return true;
+            return false;
+        }
+        case uhdmbit_select: {
+            auto b = any_cast<const bit_select*>(e);
+            return std::string(b->VpiName()) == name || local_reads_name(b->VpiIndex(), name, depth + 1);
+        }
+        case uhdmpart_select: {
+            auto ps = any_cast<const part_select*>(e);
+            return std::string(ps->VpiName()) == name ||
+                   local_reads_name(ps->Left_range(), name, depth + 1) ||
+                   local_reads_name(ps->Right_range(), name, depth + 1);
+        }
+        case uhdmindexed_part_select: {
+            auto ps = any_cast<const indexed_part_select*>(e);
+            return std::string(ps->VpiName()) == name ||
+                   local_reads_name(ps->Base_expr(), name, depth + 1) ||
+                   local_reads_name(ps->Width_expr(), name, depth + 1);
+        }
+        case uhdmfunc_call:
+        case uhdmsys_func_call: {
+            auto tf = dynamic_cast<const tf_call*>(e);
+            if (tf && tf->Tf_call_args())
+                for (auto a : *tf->Tf_call_args())
+                    if (local_reads_name(a, name, depth + 1)) return true;
+            return false;
+        }
+        default:
+            return std::string(e->VpiName()) == name || e->UhdmType() == uhdmhier_path ||
+                   e->UhdmType() == uhdmvar_select;
+    }
+}
+
+// Can `name`, a block-local scalar, be READ before it is WRITTEN in one pass
+// through `st`?  `written` is whether it is definitely written on entry and
+// is updated to the state on exit.  A local that cannot is a per-activation
+// temp and needs no register (`for (i = 0; ...)`, `fh = handle; ...`).
+static bool read_before_write(const any* st, const std::string& name, bool& written, int depth = 0,
+                              bool immediate = false) {
+    if (!st || written || depth > 64) return false;
+    switch (st->UhdmType()) {
+        case uhdmassignment: {
+            auto a = any_cast<const assignment*>(st);
+            if (local_reads_name(a->Rhs(), name)) return true;
+            const any* lhs = a->Lhs();
+            if (lhs && lhs->UhdmType() != uhdmref_obj && lhs->UhdmType() != uhdmref_var &&
+                local_reads_name(lhs, name))
+                return true;   // a select of it, or an index that reads it
+            // `<=` lands after the block.  A for loop's init / step is always
+            // immediate, whatever its blocking flag says (Surelog leaves it
+            // unset there).
+            if (lhs && !a->VpiBlocking() && !immediate) return false;
+            if (lhs && (lhs->UhdmType() == uhdmref_obj || lhs->UhdmType() == uhdmref_var) &&
+                std::string(lhs->VpiName()) == name)
+                written = true;
+            return false;
+        }
+        case uhdmbegin:
+        case uhdmnamed_begin: {
+            const VectorOfany* stmts = st->UhdmType() == uhdmbegin ? any_cast<const begin*>(st)->Stmts()
+                                                                   : any_cast<const named_begin*>(st)->Stmts();
+            if (stmts)
+                for (auto s : *stmts)
+                    if (read_before_write(s, name, written, depth + 1)) return true;
+            return false;
+        }
+        case uhdmif_stmt: {
+            auto i = any_cast<const if_stmt*>(st);
+            if (local_reads_name(i->VpiCondition(), name)) return true;
+            bool w = written;
+            return read_before_write(i->VpiStmt(), name, w, depth + 1);
+        }
+        case uhdmif_else: {
+            auto i = any_cast<const if_else*>(st);
+            if (local_reads_name(i->VpiCondition(), name)) return true;
+            bool wt = written, we = written;
+            if (read_before_write(i->VpiStmt(), name, wt, depth + 1)) return true;
+            if (read_before_write(i->VpiElseStmt(), name, we, depth + 1)) return true;
+            written = wt && we;
+            return false;
+        }
+        case uhdmcase_stmt: {
+            auto c = any_cast<const case_stmt*>(st);
+            if (local_reads_name(c->VpiCondition(), name)) return true;
+            bool all = c->Case_items() && !c->Case_items()->empty(), has_default = false;
+            if (c->Case_items())
+                for (auto it : *c->Case_items()) {
+                    if (it->VpiExprs())
+                        for (auto x : *it->VpiExprs())
+                            if (local_reads_name(x, name)) return true;
+                    if (!it->VpiExprs() || it->VpiExprs()->empty()) has_default = true;
+                    bool w = written;
+                    if (read_before_write(it->Stmt(), name, w, depth + 1)) return true;
+                    all = all && w;
+                }
+            written = written || (all && has_default);
+            return false;
+        }
+        case uhdmfor_stmt: {
+            auto f = any_cast<const for_stmt*>(st);
+            if (f->VpiForInitStmts())
+                for (auto s : *f->VpiForInitStmts())
+                    if (read_before_write(s, name, written, depth + 1, true)) return true;
+            if (written) return false;   // the init wrote it: every later read sees that
+            if (local_reads_name(f->VpiCondition(), name)) return true;
+            bool w = written;
+            if (read_before_write(f->VpiStmt(), name, w, depth + 1)) return true;
+            if (f->VpiForIncStmts())
+                for (auto s : *f->VpiForIncStmts())
+                    if (read_before_write(s, name, w, depth + 1, true)) return true;
+            return false;
+        }
+        case uhdmevent_control:
+            return read_before_write(any_cast<const event_control*>(st)->Stmt(), name, written, depth + 1);
+        default:
+            return true;   // unknown: keep the state
+    }
+}
+
+// The memory for a STATIC block-local unpacked array of one dimension, named
+// after it (in the current generate scope).  nullptr when its geometry cannot
+// be read: the caller then promotes it to a wire as before.
+RTLIL::Memory* UhdmImporter::static_local_array_memory(const UHDM::any* v) {
+    auto av = dynamic_cast<const UHDM::array_var*>(v);
+    if (!av || !av->Typespec()) return nullptr;
+    auto ats = dynamic_cast<const UHDM::array_typespec*>(av->Typespec()->Actual_typespec());
+    if (!ats || !ats->Ranges() || ats->Ranges()->size() != 1 || !ats->Elem_typespec() ||
+        !ats->Elem_typespec()->Actual_typespec())
+        return nullptr;
+    auto r = (*ats->Ranges())[0];
+    if (!r->Left_expr() || !r->Right_expr()) return nullptr;
+    RTLIL::SigSpec l = import_expression(r->Left_expr());
+    RTLIL::SigSpec h = import_expression(r->Right_expr());
+    if (!l.is_fully_const() || !h.is_fully_const()) return nullptr;
+    int lo = std::min(l.as_int(), h.as_int()), size = std::abs(l.as_int() - h.as_int()) + 1;
+    int width = get_width_from_typespec(ats->Elem_typespec()->Actual_typespec(), current_instance);
+    if (width <= 0 || size <= 0) return nullptr;
+    std::string sc = get_current_gen_scope();
+    std::string vname(av->VpiName());
+    RTLIL::IdString id = uid(RTLIL::escape_id(sc.empty() ? vname : sc + "." + vname));
+    if (module->wire(id) || module->memories.count(id)) return nullptr;
+    RTLIL::Memory* m = new RTLIL::Memory(module);
+    m->name = id;
+    m->width = width;
+    m->size = size;
+    m->start_offset = lo;
+    add_src_attribute(m->attributes, av);
+    module->memories[id] = m;
+    // The declaration's initial value (`variable myram : t_myram := (x"0",
+    // ...)`, a ROM; `logic [3:0] rom [0:7] = '{...}`): a $meminit_v2.  The
+    // aggregate's FIRST element is at the range's LEFT bound and at the MSB
+    // end of the folded constant.
+    if (auto ie = dynamic_cast<const UHDM::expr*>(av->Expr())) {
+        int saved_ctx = expression_context_width;
+        expression_context_width = width * size;
+        RTLIL::SigSpec iv = import_expression(ie);
+        expression_context_width = saved_ctx;
+        if (iv.is_fully_const() && iv.size() == width * size) {
+            std::vector<RTLIL::State> bits = iv.as_const().to_bits();   // LSB first
+            int left = l.as_int(), dir = l.as_int() <= h.as_int() ? 1 : -1;
+            std::vector<RTLIL::State> data((size_t)width * size, RTLIL::State::Sx);
+            for (int k = 0; k < size; k++) {
+                int word = left + k * dir - lo;   // memory word of element k
+                for (int b = 0; b < width; b++)
+                    data[(size_t)word * width + b] = bits[(size_t)(size - 1 - k) * width + b];
+            }
+            RTLIL::Cell* cell = module->addCell(NEW_ID, ID($meminit_v2));
+            cell->setParam(ID::MEMID, RTLIL::Const(ustr(id)));
+            cell->setParam(ID::ABITS, RTLIL::Const(32));
+            cell->setParam(ID::WIDTH, RTLIL::Const(width));
+            cell->setParam(ID::WORDS, RTLIL::Const(size));
+            cell->setParam(ID::PRIORITY, RTLIL::Const(0));
+            cell->setPort(ID::ADDR, RTLIL::Const(lo, 32));
+            cell->setPort(ID::DATA, RTLIL::Const(data));
+            cell->setPort(ID::EN, RTLIL::Const(RTLIL::State::S1, width));
+        }
+    }
+    return m;
+}
+
+void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_only) {
     if (!stmt) return;
     int type = stmt->VpiType();
     const UHDM::VectorOfvariables* vars = nullptr;
@@ -6535,25 +6780,60 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt) {
         // Recurse into control-flow branches too — a block-local variable can
         // live in the begin block of an if/else/case/loop body, not only at the
         // always-block top level (issue #325: `else begin logic [W-1:0] dec; …`).
-        create_block_local_wires(any_cast<const UHDM::if_stmt*>(stmt)->VpiStmt());
+        create_block_local_wires(any_cast<const UHDM::if_stmt*>(stmt)->VpiStmt(), static_only);
     } else if (type == vpiIfElse) {
         auto s = any_cast<const UHDM::if_else*>(stmt);
-        create_block_local_wires(s->VpiStmt());
-        create_block_local_wires(s->VpiElseStmt());
+        create_block_local_wires(s->VpiStmt(), static_only);
+        create_block_local_wires(s->VpiElseStmt(), static_only);
     } else if (type == vpiCase) {
         auto s = any_cast<const UHDM::case_stmt*>(stmt);
         if (s->Case_items())
             for (auto ci : *s->Case_items())
-                create_block_local_wires(ci->Stmt());
+                create_block_local_wires(ci->Stmt(), static_only);
     } else if (type == vpiFor) {
-        create_block_local_wires(any_cast<const UHDM::for_stmt*>(stmt)->VpiStmt());
+        create_block_local_wires(any_cast<const UHDM::for_stmt*>(stmt)->VpiStmt(), static_only);
     } else if (type == vpiWhile) {
-        create_block_local_wires(any_cast<const UHDM::while_stmt*>(stmt)->VpiStmt());
+        create_block_local_wires(any_cast<const UHDM::while_stmt*>(stmt)->VpiStmt(), static_only);
     }
     if (vars) {
         for (auto v : *vars) {
             std::string vname = std::string(v->VpiName());
             if (vname.empty()) continue;
+            if (static_only && v->VpiAutomatic()) continue;
+            // A static SCALAR that every activation writes before reading is
+            // a per-clock temp (a loop index, `fh = handle; ...`): no state to
+            // keep, and promoting it left a dead flop or an unconnected wire.
+            if (static_only && v->UhdmType() != uhdmarray_var && early_body_) {
+                bool written = false;
+                bool needs = read_before_write(early_body_, vname, written);
+                if (mode_debug)
+                    uhdm_trace("UHDM: static block-local %s: %s\n", vname.c_str(),
+                        needs ? "read before written, a register" : "written first, a temp");
+                if (!needs) continue;
+            }
+            // Already a memory (a static array local, below): no wire.
+            {
+                std::string sc0 = get_current_gen_scope();
+                std::string key0 = sc0.empty() ? vname : sc0 + "." + vname;
+                if (module->memories.count(uid(RTLIL::escape_id(key0)))) {
+                    block_local_promoted.insert(vname);
+                    continue;
+                }
+            }
+            // A STATIC unpacked array (`logic [7:0] mem [0:15]` in a clocked
+            // block, a VHDL process `variable mem : mem_type`) is a memory, as
+            // the same declaration at module level is: its dynamic-index reads
+            // and writes then take the memory path.  As a flat wire, a write
+            // `mem[addr] = d` inside an `if` arm had no lowering and was lost.
+            if (static_only && v->UhdmType() == uhdmarray_var) {
+                if (RTLIL::Memory* m = static_local_array_memory(v)) {
+                    block_local_promoted.insert(vname);
+                    if (mode_debug)
+                        uhdm_trace("UHDM: Block-local array %s is a memory (width=%d, size=%d)\n",
+                            vname.c_str(), m->width, m->size);
+                    continue;
+                }
+            }
             // Inside a GENERATE scope the promoted wire carries the scope
             // prefix (`gen_f[1].next_c`): every iteration's always block has
             // its own `automatic logic next_c`, and the ref_obj importer
@@ -6634,7 +6914,7 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt) {
     }
     if (stmts) {
         for (auto s : *stmts)
-            create_block_local_wires(s);
+            create_block_local_wires(s, static_only);
     }
 }
 
@@ -12295,6 +12575,11 @@ void UhdmImporter::import_begin_block_comb(const UHDM::scope* uhdm_begin, RTLIL:
 
         for (auto var : *uhdm_begin->Variables()) {
             std::string var_name = std::string(var->VpiName());
+            if (var_name.empty()) continue;   // an array's element variable
+            // A static array local turned into a memory: no wire of its own.
+            if (block_local_promoted.count(var_name) &&
+                module->memories.count(uid(RTLIL::escape_id(var_name))))
+                continue;
             int width = get_width(var, current_instance);
             if (width <= 0) width = 16;
 
@@ -24602,6 +24887,13 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
 
                 for (auto var : *begin_scope->Variables()) {
                     std::string var_name = std::string(var->VpiName());
+                    // A nameless entry (Surelog lists an unpacked array's
+                    // element variable too) and a static array local turned
+                    // into a memory get no wire: both were left undriven.
+                    if (var_name.empty()) continue;
+                    if (block_local_promoted.count(var_name) &&
+                        module->memories.count(uid(RTLIL::escape_id(var_name))))
+                        continue;
                     int width = get_width(var, current_instance);
                     if (width <= 0) width = 16;
 
