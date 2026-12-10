@@ -94,7 +94,11 @@ def run_core(name, out, mt, timeout, update):
     check = f"checkrtl -mt {mt}"
     for key, option in (("sdc", "-sdc"), ("waivers", "-waivers")):
         if key in core:
-            check += f" {option} {os.path.join(src, core[key])}"
+            # Relative to the core's directory, where yosys runs: checkrtl
+            # quotes the file in its findings and wraps the text, so an
+            # absolute path made the line breaks depend on where the
+            # repository is checked out.
+            check += f" {option} {core[key]}"
     check += f" -json {os.path.join(work, 'checkrtl.json')}"
     script = os.path.join(work, "run.ys")
     with open(script, "w") as f:
