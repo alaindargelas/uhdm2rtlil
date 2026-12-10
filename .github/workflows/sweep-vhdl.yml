@@ -151,7 +151,11 @@ jobs:
     - name: Run the VHDL cases (shard ${{ matrix.shard }}/4)
       run: |
         cd test/VHDL
+        # 3 GB of address space per tool run: four at a time fit the 16 GB
+        # runner.  Unbounded, one runaway case took every shard's runner down
+        # within three minutes (run 48446496587).
         ./run_vhdl_tests.py ${{ github.event.inputs.suites }} -j 4 \
+          --mem-limit-kb 3000000 \
           --shard ${{ matrix.shard }}/4 \
           --json "$GITHUB_WORKSPACE/vhdl-shard-${{ matrix.shard }}.json"
 
