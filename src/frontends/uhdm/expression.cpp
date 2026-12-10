@@ -3626,6 +3626,15 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
         log("  import_expression: Processing vpiHierPath\n");
     }
     
+    if (uhdm_expr->UhdmType() == uhdmattribute_name) {
+        RTLIL::SigSpec v = import_attribute_name(any_cast<const attribute_name*>(uhdm_expr));
+        if (v.size()) return v;
+        log_warning("Unsupported expression type: %s ('%s)\n",
+                    UhdmName(uhdm_expr->UhdmType()).c_str(),
+                    std::string(any_cast<const attribute_name*>(uhdm_expr)->VpiName()).c_str());
+        return RTLIL::SigSpec();
+    }
+
     switch (obj_type) {
         case vpiTaggedPattern: {
             // `tagged m e` used as a value of a tagged union (tagged.cpp)
@@ -13369,6 +13378,12 @@ void UhdmImporter::build_block_localparam_map() {
         case uhdmwhile_stmt:
             if (auto w = any_cast<const UHDM::while_stmt*>(st)) walk(w->VpiStmt());
             break;
+        case uhdmevent_control:
+            // `always @(...) begin ... end`, and every VHDL process with a
+            // sensitivity list: the declarative part's constants live on the
+            // begin UNDER the event control.
+            if (auto ec = any_cast<const UHDM::event_control*>(st)) walk(ec->Stmt());
+            break;
         default: break;
         }
     };
@@ -15519,6 +15534,77 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
 // and the constant 14 clipped to 1'0 — the read landed on bit op_mod
 // instead of 14+op_mod and every int-to-int cast spuriously took the
 // overflow-special path (result forced to all-ones).
+// The declared index range of a VHDL attribute prefix (`av` in `av'range`):
+// one range on its typespec, folded to constants.  An unconstrained VECTOR
+// constant (`constant av : std_logic_vector := b"1101";`, a rangeless vector
+// typespec, which SystemVerilog never produces) takes the index subtype's
+// range from 0 ascending, its length that of its value.  False when the
+// range is not known here.
+bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& right) {
+    const any* pre = prefix;
+    if (auto r = dynamic_cast<const ref_obj*>(pre))
+        if (r->Actual_group()) pre = r->Actual_group();
+    auto pe = dynamic_cast<const expr*>(pre);
+    if (!pe || !pe->Typespec() || !pe->Typespec()->Actual_typespec()) return false;
+    const typespec* ts = pe->Typespec()->Actual_typespec();
+    const VectorOfrange* rs = nullptr;
+    bool unconstrained_vector = false;
+    if (auto lt = dynamic_cast<const logic_typespec*>(ts)) {
+        rs = lt->Ranges();
+        unconstrained_vector = lt->VpiVector() && (!rs || rs->empty()) && !lt->Elem_typespec();
+    } else if (auto bt = dynamic_cast<const bit_typespec*>(ts)) {
+        rs = bt->Ranges();
+    } else if (auto at = dynamic_cast<const array_typespec*>(ts)) {
+        rs = at->Ranges();
+    }
+    if (rs && !rs->empty()) {
+        const range* r0 = (*rs)[0];
+        if (!r0->Left_expr() || !r0->Right_expr()) return false;
+        bool sf = force_const_fold;
+        force_const_fold = true;
+        RTLIL::SigSpec l = import_expression(r0->Left_expr());
+        RTLIL::SigSpec r = import_expression(r0->Right_expr());
+        force_const_fold = sf;
+        if (!l.is_fully_const() || !r.is_fully_const() || !l.size() || !r.size()) return false;
+        left = l.as_const().as_int(true);
+        right = r.as_const().as_int(true);
+        return true;
+    }
+    if (unconstrained_vector && dynamic_cast<const parameter*>(pre)) {
+        auto pexpr = dynamic_cast<const expr*>(prefix);
+        if (!pexpr) return false;
+        bool sf = force_const_fold;
+        force_const_fold = true;
+        RTLIL::SigSpec v = import_expression(pexpr);
+        force_const_fold = sf;
+        if (!v.is_fully_const() || v.size() == 0) return false;
+        left = 0;
+        right = v.size() - 1;
+        return true;
+    }
+    return false;
+}
+
+// A scalar VHDL range attribute of a prefix whose range is known: `'left`,
+// `'right`, `'low`, `'high`, `'length` (integers) and `'ascending` (a
+// boolean).  Surelog lowers `for i in av'range loop` into exactly these
+// (`i := av'left; while av'low <= i <= av'high; i := i + (av'ascending ? 1 :
+// -1)`), so without them every such loop imported with EMPTY bounds and ran
+// once at i = 0.  An empty SigSpec when the attribute or range is unknown.
+RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an) {
+    if (!an || !an->Prefix()) return RTLIL::SigSpec();
+    std::string attr(an->VpiName());
+    int l = 0, r = 0;
+    if (attr != "left" && attr != "right" && attr != "low" && attr != "high" &&
+        attr != "length" && attr != "ascending")
+        return RTLIL::SigSpec();
+    if (!attribute_prefix_range(an->Prefix(), l, r)) return RTLIL::SigSpec();
+    if (attr == "ascending") return RTLIL::SigSpec(l < r ? RTLIL::State::S1 : RTLIL::State::S0);
+    int v = attr == "left" ? l : attr == "right" ? r : attr == "low" ? std::min(l, r)
+          : attr == "high" ? std::max(l, r) : std::abs(l - r) + 1;
+    return RTLIL::SigSpec(RTLIL::Const(v, 32));
+}
+
 RTLIL::SigSpec UhdmImporter::import_bit_select(const bit_select* uhdm_bit, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     // A module-level dynamic array / queue that nothing ever populates holds
     // no element: every read returns the element default (see
@@ -16512,6 +16598,76 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                         uhdm_trace("    Dynamic bit-select on function formal %s: $shiftx elem_w=%d\n",
                             signal_name.c_str(), elem_w);
                     return RTLIL::SigSpec(out);
+                }
+            }
+        }
+        // A select of a BLOCK-LOCAL constant: VHDL's `constant av :
+        // std_logic_vector := b"1101";` in a process declarative part (a
+        // `parameter` + `param_assign` on the process `begin`).  A plain
+        // reference already resolves through block_localparam_values_; the
+        // select did not, and once a process `for` loop was unrolled
+        // (`for i in av'range loop a <= av(i);`) every such read aborted.
+        // The index follows the constant's declared range; an unconstrained
+        // VHDL vector (a rangeless VECTOR typespec, which SystemVerilog never
+        // produces) is indexed from 0 ascending, `av(0)` being the leftmost
+        // (most significant) bit.
+        if (auto bp = dynamic_cast<const UHDM::parameter*>(uhdm_bit->Actual_group())) {
+            build_block_localparam_map();
+            auto blp = block_localparam_values_.find(signal_name);
+            if (blp != block_localparam_values_.end() &&
+                !block_localparam_ambiguous_.count(signal_name) && uhdm_bit->VpiIndex()) {
+                const RTLIL::Const& cv = blp->second;
+                int n = cv.size();
+                int lo = 0, hi = n - 1;
+                bool ascending = false, known = false;
+                const UHDM::typespec* pts = nullptr;
+                if (bp->Typespec()) pts = bp->Typespec()->Actual_typespec();
+                if (auto lts = dynamic_cast<const UHDM::logic_typespec*>(pts)) {
+                    if (lts->Ranges() && lts->Ranges()->size() == 1) {
+                        auto rg = (*lts->Ranges())[0];
+                        bool sf = force_const_fold;
+                        force_const_fold = true;
+                        RTLIL::SigSpec l = import_expression(rg->Left_expr());
+                        RTLIL::SigSpec r = import_expression(rg->Right_expr());
+                        force_const_fold = sf;
+                        if (l.is_fully_const() && r.is_fully_const() && l.size() && r.size()) {
+                            int li = l.as_const().as_int(true), ri = r.as_const().as_int(true);
+                            if (std::abs(li - ri) + 1 == n) {
+                                ascending = li < ri;
+                                lo = std::min(li, ri);
+                                hi = std::max(li, ri);
+                                known = true;
+                            }
+                        }
+                    } else if (lts->VpiVector() && (!lts->Ranges() || lts->Ranges()->empty()) &&
+                               !lts->Elem_typespec()) {
+                        ascending = true;
+                        known = true;
+                    }
+                } else if (!pts) {
+                    known = true;   // untyped localparam: [n-1:0]
+                }
+                if (known) {
+                    RTLIL::SigSpec idx = import_expression(
+                        any_cast<const UHDM::expr*>(uhdm_bit->VpiIndex()));
+                    if (idx.is_fully_const() && idx.size()) {
+                        int iv = idx.as_const().as_int(true);
+                        if (iv < lo || iv > hi)
+                            return RTLIL::SigSpec(RTLIL::State::Sx, 1);
+                        int pos = ascending ? hi - iv : iv - lo;
+                        return RTLIL::SigSpec(cv).extract(pos, 1);
+                    }
+                    if (idx.size()) {
+                        int iw = std::max(idx.size(), 32);
+                        RTLIL::SigSpec ix = idx;
+                        ix.extend_u0(iw, false);
+                        RTLIL::SigSpec off = ascending
+                            ? module->Sub(NEW_ID, RTLIL::SigSpec(RTLIL::Const(hi, iw)), ix)
+                            : module->Sub(NEW_ID, ix, RTLIL::SigSpec(RTLIL::Const(lo, iw)));
+                        RTLIL::Wire* out = module->addWire(NEW_ID, 1);
+                        module->addShiftx(NEW_ID, RTLIL::SigSpec(cv), off, out);
+                        return RTLIL::SigSpec(out);
+                    }
                 }
             }
         }

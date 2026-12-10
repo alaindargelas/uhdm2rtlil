@@ -2897,6 +2897,30 @@ bool UhdmImporter::has_for_loop(const any* stmt) {
 //  2. vpiFor loops nested inside a conditional (CaseRule* version lacks vpiFor)
 // In either case, fall back to import_statement_sync which handles these via
 // import_statement_with_loop_vars / the vpiRepeat handler.
+// Is `e` built only from constants, parameters and the given loop
+// variables (a constant once the loop is unrolled)?
+bool UhdmImporter::expr_only_loop_vars(const any* e, const std::vector<std::string>& lvs) {
+    if (!e) return false;
+    switch (e->UhdmType()) {
+        case uhdmconstant: return true;
+        case uhdmref_obj: {
+            auto r = any_cast<const ref_obj*>(e);
+            std::string n(r->VpiName());
+            for (const auto& v : lvs) if (v == n) return true;
+            auto ag = r->Actual_group();
+            return ag && (ag->UhdmType() == uhdmparameter);
+        }
+        case uhdmoperation: {
+            auto op = any_cast<const operation*>(e);
+            if (!op->Operands()) return false;
+            for (auto o : *op->Operands())
+                if (!expr_only_loop_vars(o, lvs)) return false;
+            return true;
+        }
+        default: return false;
+    }
+}
+
 bool UhdmImporter::needs_sync_path(const any* stmt, bool inside_conditional) {
     if (!stmt) return false;
     int type = stmt->VpiType();
@@ -2914,21 +2938,31 @@ bool UhdmImporter::needs_sync_path(const any* stmt, bool inside_conditional) {
         auto a = any_cast<const assignment*>(stmt);
         if (a && a->Lhs() && a->Lhs()->VpiType() == vpiIndexedPartSelect) {
             auto ips = any_cast<const indexed_part_select*>(a->Lhs());
+            // A base built only from enclosing LOOP variables (`s[x*4 +: 4]`
+            // in `for (int x ...)`) is a constant in every unrolled copy.
             if (ips && ips->Base_expr() &&
-                ips->Base_expr()->VpiType() != vpiConstant)
+                ips->Base_expr()->VpiType() != vpiConstant &&
+                !expr_only_loop_vars(ips->Base_expr(), nsp_loop_vars_))
                 return true;
         }
     }
 
-    // A for loop inside a conditional (CaseRule* context) is not handled.
-    if (type == vpiFor && inside_conditional) return true;
-
-    // For a for loop at the top level, just recurse into its body with the
-    // inside_conditional flag unchanged (still false at the process level).
+    // A for loop: both comb importers unroll it (the CaseRule one inside a
+    // conditional too), so only its body decides.  The sync path this used
+    // to force for a loop inside a conditional threads no blocking value
+    // through the unrolled writes: `if (ben[x]) s[x*4 +: 4] = d[x*4 +: 4];
+    // q <= s;` read s a clock late.
     if (type == vpiFor) {
         const for_stmt* fs = any_cast<const for_stmt*>(stmt);
-        if (fs->VpiStmt()) return needs_sync_path(fs->VpiStmt(), false);
-        return false;
+        const any* init = (fs->VpiForInitStmts() && !fs->VpiForInitStmts()->empty())
+                              ? fs->VpiForInitStmts()->at(0) : fs->VpiForInitStmt();
+        std::string lv;
+        if (auto a = dynamic_cast<const assignment*>(init))
+            if (a->Lhs()) lv = std::string(a->Lhs()->VpiName());
+        if (!lv.empty()) nsp_loop_vars_.push_back(lv);
+        bool r = fs->VpiStmt() && needs_sync_path(fs->VpiStmt(), inside_conditional);
+        if (!lv.empty()) nsp_loop_vars_.pop_back();
+        return r;
     }
 
     // Conditionals flip the flag for their bodies.

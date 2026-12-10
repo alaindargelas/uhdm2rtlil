@@ -1,0 +1,24 @@
+# The loops were skipped: no byte write, parity constant.  The read_uhdm
+# netlist must be equivalent to GHDL's synthesis (ghdl_ref.v).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_process_for_loop
+proc; flatten; opt_clean
+check -assert
+rename vhdl_process_for_loop gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_process_for_loop
+proc; flatten; opt_clean
+rename vhdl_process_for_loop gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+# Match on PORTS only: register names are each tool's own.
+rename -hide gold/w:* gold/i:* gold/o:* %u %d
+rename -hide gate/w:* gate/i:* gate/o:* %u %d
+async2sync
+equiv_make gold gate equiv
+hierarchy -top equiv
+equiv_simple -seq 5
+equiv_induct -seq 5
+equiv_status -assert

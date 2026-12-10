@@ -1857,6 +1857,9 @@ struct UhdmImporter {
     
     // Additional expression types
     RTLIL::SigSpec import_part_select(const UHDM::part_select* uhdm_part, const UHDM::scope* inst = nullptr, const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
+    void apply_block_local_range(RTLIL::Wire* w, const UHDM::any* var);
+    bool attribute_prefix_range(const UHDM::any* prefix, int& left, int& right);
+    RTLIL::SigSpec import_attribute_name(const UHDM::attribute_name* an);
     RTLIL::SigSpec import_bit_select(const UHDM::bit_select* uhdm_bit, const UHDM::scope* inst = nullptr, const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
     RTLIL::SigSpec import_bit_select_inner(const UHDM::bit_select* uhdm_bit, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping);
     RTLIL::SigSpec import_indexed_part_select(const UHDM::indexed_part_select* uhdm_indexed, const UHDM::scope* inst = nullptr, const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
@@ -2073,6 +2076,8 @@ struct UhdmImporter {
     void scan_for_memory_writes(const any* stmt, std::set<std::string>& memory_names, RTLIL::Module* module);
     bool has_for_loop(const any* stmt);
     bool needs_sync_path(const any* stmt, bool inside_conditional = false);
+    bool expr_only_loop_vars(const any* e, const std::vector<std::string>& lvs);
+    std::vector<std::string> nsp_loop_vars_;   // loop variables enclosing needs_sync_path's walk
     const assignment* find_assignment_for_lhs(const any* stmt, const expr* lhs_expr);
 
     // Helper to extract RTLIL::Const from UHDM Value string

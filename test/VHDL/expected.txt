@@ -7,12 +7,17 @@ GhdlGna/gna/bug019/PoC/src/io/uart/uart_tx.vhdl read-fail Could not find wire 'c
 GhdlGna/gna/bug021/tb_cosim.vhd timeout yosys
 GhdlGna/gna/bug040/outdata_comp_buf.vhd timeout yosys
 GhdlGna/gna/bug079/repro2.vhdl read-fail Could not find wire 'bv' for bit select
+GhdlGna/gna/bug084/mod5.vhdl read-fail Could not find wire 'sv' for bit select
+GhdlGna/gna/bug084/mod5x.vhdl read-fail Could not find wire 'sv' for bit select
 GhdlGna/gna/bug16695/lfsr_updown.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/bug17309/polyamplib.vhdl read-fail Could not find wire 'fifo' for bit select
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1361/repro2.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1361/repro3.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1361/repro3err.vhdl timeout yosys: memory limit
+GhdlGna/gna/issue1549/ent.vhdl read-fail Could not find wire 'local_tuser' for bit select
+GhdlGna/gna/issue1549/ent2.vhdl read-fail Could not find wire 'local_tuser' for bit select
+GhdlGna/gna/issue1549/ent3.vhdl read-fail Could not find wire 'local_tuser' for bit select
 GhdlGna/gna/issue1820/etapa.vhdl read-fail Could not find wire 'xarg' for bit select
 GhdlGna/gna/issue1914/delayline.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue1914/delayline1d.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -49,7 +54,6 @@ GhdlGna/gna/issue818/tc8.vhdl read-fail Could not find wire 'cvt_to_x01' for bit
 GhdlGna/gna/issue818/tc9.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/sr2903/boundcheck.vhdl read-fail Could not find wire 'xarg' for bit select
 GhdlGna/gna/ticket31/top_phystest_simple.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSanity/vpi/vpi012/mydesign.vhdl read-fail Could not find wire 'vals' for bit select
 GhdlSynth/synth/asgn01/asgn08.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/dff01/dff04.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/dff01/dff13.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -157,6 +161,7 @@ GhdlSynth/synth/mem02/dpram6.vhdl read-fail Could not find wire 'cvt_to_x01' for
 GhdlSynth/synth/mem02/dpram7.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/mem02/dpram8.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/mem03/ram02.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
+GhdlSynth/synth/mem05/tb_rom02.vhdl read-fail Could not find wire 'ref' for bit select
 GhdlSynth/synth/oper03/tox01.vhdl read-fail Could not find wire 'cvt_to_x01z' for bit select
 GhdlSynth/synth/outvlg/oper01.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/subprg01/subprg02.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -169,6 +174,11 @@ GhdlVests/vhdl-93/ashenden/compliant/ap_a_ap_a_02.vhd read-fail Could not find w
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_ap_a_07.vhd read-fail Could not find wire 'sv' for bit select
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_02.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_09.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
+GhdlVests/vhdl-93/ashenden/compliant/ch_04_fg_04_03.vhd read-fail Could not find wire 'sample_command' for bit select
+GhdlVests/vhdl-93/ashenden/compliant/ch_05_fg_05_04.vhd read-fail Could not find wire 'stim_vector' for bit select
+GhdlVests/vhdl-93/ashenden/compliant/ch_05_tb_05_02.vhd read-fail Could not find wire 'stim_vector' for bit select
+GhdlVests/vhdl-93/ashenden/compliant/ch_05_tb_05_04.vhd read-fail Could not find wire 'stim_vector' for bit select
+GhdlVests/vhdl-93/ashenden/compliant/ch_07_fg_07_11.vhd read-fail Could not find wire 'by' for bit select
 GhdlVests/vhdl-93/ashenden/compliant/ch_07_fg_07_22.vhd read-fail Could not find wire 'store' for bit select
 GhdlVests/vhdl-93/ashenden/compliant/ch_08_fg_08_04.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlVests/vhdl-93/ashenden/compliant/ch_13_fg_13_21.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -181,18 +191,25 @@ GhdlVests/vhdl-93/billowitch/compliant/tc1372.vhd read-fail Could not find wire 
 GhdlVests/vhdl-93/billowitch/compliant/tc1375.vhd read-fail Could not find wire 'bvc' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc1599.vhd timeout yosys: memory limit
 GhdlVests/vhdl-93/billowitch/compliant/tc167.vhd read-fail Could not find wire 'c2' for bit select
+GhdlVests/vhdl-93/billowitch/compliant/tc1974.vhd read-fail Could not find wire 'n' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc2374.vhd read-fail Could not find wire 'v1' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc2378.vhd read-fail Could not find wire 'v1' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc2404.vhd read-fail Could not find wire 'y' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc2446.vhd read-fail Could not find wire 'c' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc31.vhd read-fail Could not find wire 'string_con_1' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc54.vhd read-fail Could not find wire 'dc' for bit select
+GhdlVests/vhdl-93/billowitch/compliant/tc747.vhd read-fail Could not find wire 'inp' for bit select
+GhdlVests/vhdl-93/billowitch/compliant/tc748.vhd read-fail Could not find wire 'inp' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc750.vhd timeout yosys
 GhdlVests/vhdl-93/billowitch/compliant/tc752.vhd timeout yosys
 GhdlVests/vhdl-93/billowitch/non_compliant/simulator_failure/tc1074.vhd read-fail Could not find wire 'c1' for bit select
 GhdlVests/vhdl-93/billowitch/non_compliant/simulator_failure/tc1951.vhd read-fail Could not find wire 'c1' for bit select
 GhdlVests/vhdl-93/clifton-labs/compliant/functional/constants/simple-string-constant.vhdl read-fail Could not find wire 'string_constant' for bit select
 GhdlVests/vhdl-93/clifton-labs/compliant/functional/objects/constants/simple-string-constant.vhdl read-fail Could not find wire 'string_constant' for bit select
+IeeeVhdlPackages/testbench/test_logical.vhdl read-fail Could not find wire 'sv' for bit select
+IeeeVhdlPackages/testbench/test_shift.vhdl read-fail Could not find wire 'sv' for bit select
+NvcRegress/regress/assign8.vhd read-fail Could not find wire 'x' for bit select
+NvcRegress/regress/attr10.vhd read-fail Could not find wire 's' for bit select
 NvcRegress/regress/cover23.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 NvcRegress/regress/driver20.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 NvcRegress/regress/elab35.vhd read-fail Could not find wire 'ram_init' for bit select
