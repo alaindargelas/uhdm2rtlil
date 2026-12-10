@@ -1,0 +1,25 @@
+# The write is visible to the read in the same clock (q = 0xa one clock
+# after en with d = 0x5a), and the netlist equals GHDL's synthesis.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_variable_slice_writethrough
+proc; flatten; opt_clean
+check -assert
+sat -verify -seq 2 -set-init-zero -set-at 1 en 1 -set-at 1 d 8'h5a -prove-skip 1 -prove q 4'ha
+rename vhdl_variable_slice_writethrough gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_variable_slice_writethrough
+proc; flatten; opt_clean
+rename vhdl_variable_slice_writethrough gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+# Match on PORTS only: register names are each tool's own.
+rename -hide gold/w:* gold/i:* gold/o:* %u %d
+rename -hide gate/w:* gate/i:* gate/o:* %u %d
+async2sync
+equiv_make gold gate equiv
+hierarchy -top equiv
+equiv_simple -seq 5
+equiv_induct -seq 5
+equiv_status -assert
