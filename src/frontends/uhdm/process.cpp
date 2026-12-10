@@ -22706,12 +22706,18 @@ void UhdmImporter::record_ff_blocking_write(const RTLIL::SigSpec& lhs,
         if (!ch.wire) { off += ch.width; continue; }
         std::string bn = ch.wire->name.str();
         if (!bn.empty() && bn[0] == '\\') bn = bn.substr(1);
+        // The temp may be RANGED (`$0\m[3:0]`, when only that slice is ever
+        // assigned) and is then not found under the bare name: the splice
+        // below needs no temp, only the fallback does.  Requiring a
+        // full-width temp dropped the write, and a later read in the same
+        // clock saw the registered value (`if (en) m[3:0] = d[3:0]; q <= m;`
+        // a clock late).
         RTLIL::Wire* tw = find_own_temp_wire(bn);
-        if (!tw || tw->width != ch.wire->width) { off += ch.width; continue; }
         RTLIL::SigSpec slice = (off + ch.width <= rhs.size())
                                    ? rhs.extract(off, ch.width)
                                    : RTLIL::SigSpec();
         if (slice.size() != ch.width) {
+            if (!tw || tw->width != ch.wire->width) { off += ch.width; continue; }
             ff_blocking_temps[bn] = RTLIL::SigSpec(tw);
         } else if (ch.offset == 0 && ch.width == ch.wire->width) {
             ff_blocking_temps[bn] = slice;
