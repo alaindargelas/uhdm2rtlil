@@ -17,7 +17,9 @@ Each case runs Surelog with the test's own arguments, then
                   constructs Surelog does not lower yet)
   read-fail       read_uhdm / proc / check stopped with an ERROR
   read-crash      Yosys died on a signal
-  timeout         either tool ran out of time
+  timeout         either tool ran out of time -- or, under --mem-limit-kb, of
+                  memory: a few cases grow without bound, and unbounded they
+                  take a 16 GB CI runner down with them
 
 `expected.txt` lists the cases that reach the reader and do NOT pass, with
 their status.  It is a ratchet in both directions: a case that starts failing
@@ -46,6 +48,7 @@ import concurrent.futures
 import json
 import os
 import re
+import resource
 import shlex
 import shutil
 import signal
@@ -124,11 +127,20 @@ def discover():
     return cases
 
 
+MEM_LIMIT_KB = 0  # --mem-limit-kb: address space of each tool run, 0 = none
+OUT_OF_MEMORY = re.compile(r"std::bad_alloc|[Oo]ut of memory|Cannot allocate memory")
+
+
+def limit_memory():
+    if MEM_LIMIT_KB:
+        resource.setrlimit(resource.RLIMIT_AS, (MEM_LIMIT_KB * 1024,) * 2)
+
+
 def run(cmd, cwd, timeout):
     """(returncode or None on timeout, output)."""
     p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True, errors="replace",
-                         start_new_session=True)
+                         start_new_session=True, preexec_fn=limit_memory)
     try:
         out, _ = p.communicate(timeout=timeout)
         return p.returncode, out
@@ -150,6 +162,8 @@ def one_case(case, timeout, keep):
         (out / "surelog.log").write_text(log)
         if rc is None:
             return name, "timeout", "surelog"
+        if rc != 0 and MEM_LIMIT_KB and OUT_OF_MEMORY.search(log):
+            return name, "timeout", "surelog: memory limit"
         uhdm = out / "slpp_all" / "surelog.uhdm"
         if SURELOG_ERR.search(log) or not uhdm.exists():
             return name, "surelog-reject", ""
@@ -159,6 +173,8 @@ def one_case(case, timeout, keep):
         (out / "yosys.log").write_text(log)
         if rc is None:
             return name, "timeout", "yosys"
+        if rc != 0 and MEM_LIMIT_KB and OUT_OF_MEMORY.search(log):
+            return name, "timeout", "yosys: memory limit"
         if rc == 0:
             return name, "pass", ""
         if rc < 0:
@@ -307,6 +323,9 @@ def main():
     ap.add_argument("-k", dest="match", help="only cases whose name contains this")
     ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--timeout", type=int, default=300, help="seconds per tool run")
+    ap.add_argument("--mem-limit-kb", type=int, default=0,
+                    help="address-space limit of each tool run (KB); a run that "
+                         "hits it counts as a timeout")
     ap.add_argument("--update", action="store_true", help="rewrite expected.txt")
     ap.add_argument("--keep", action="store_true", help="keep each case's database")
     ap.add_argument("--list", action="store_true", help="list the cases and stop")
@@ -334,6 +353,8 @@ def main():
             results += [tuple(r) for r in json.loads(Path(f).read_text())]
         return finish(results, opt, ran_all=not opt.partial)
 
+    global MEM_LIMIT_KB
+    MEM_LIMIT_KB = opt.mem_limit_kb
     for tool in (SURELOG, YOSYS, PLUGIN):
         if not tool.exists():
             sys.exit(f"missing {tool}: build the project first")
