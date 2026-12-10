@@ -358,9 +358,13 @@ add_custom_command(
     COMMENT "Recording the yosys version for checkrtl"
 )
 # The optimization level: see UHDM2RTLIL_PLUGIN_OPT_FLAGS at the top.
+# -Wno-maybe-uninitialized: the same GCC 15 false positive as for the reader
+# plugin above, here inside kernel/macc.h's Macc::term_t (a SigSpec member),
+# which checks/sdc_check.cc reaches through kernel/consteval.h.
 add_custom_command(
     OUTPUT ${CHECKRTL_SO}
-    COMMAND ${YOSYS_CONFIG} --build ${CHECKRTL_SO} ${CHECKRTL_SOURCES} -Wall -Werror ${PLUGIN_OPT_FLAGS}
+    COMMAND ${YOSYS_CONFIG} --build ${CHECKRTL_SO} ${CHECKRTL_SOURCES} -Wall -Werror
+            -Wno-maybe-uninitialized ${PLUGIN_OPT_FLAGS}
             -I${CMAKE_CURRENT_BINARY_DIR}/checkrtl_gen
     COMMAND ${CMAKE_COMMAND} -E make_directory ${INSTALL_DIR}/share/yosys/plugins
     COMMAND ${CMAKE_COMMAND} -E copy ${CHECKRTL_SO} ${INSTALL_DIR}/share/yosys/plugins/checkrtl.so
