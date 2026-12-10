@@ -1,0 +1,13 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc
+opt_clean
+check -assert
+# one memory per block
+memory_collect
+select -assert-count 2 t:$mem_v2
+# each block reads back only its OWN writes: both write address 0 in clock 1,
+# then both read it in clock 2
+memory_map
+opt_clean
+sat -seq 3 -set-init-zero -set-at 1 a 0 -set-at 1 we_a 1 -set-at 1 we_b 1 -set-at 1 d 8'h5a -set-at 2 a 0 -set-at 2 we_a 0 -set-at 2 we_b 0 -prove-skip 2 -prove qa 8'h5a -prove qb 8'ha5 -verify
