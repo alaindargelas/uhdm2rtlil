@@ -1694,9 +1694,15 @@ void UhdmImporter::extract_assigned_signals(const any* stmt, std::vector<Assigne
                 // Extract module signals assigned inside the task body
                 // Only include signals that exist as module wires (skip task-internal variables)
                 std::vector<AssignedSignal> task_body_signals;
-                if (auto task_stmt = task_def->Stmt()) {
-                    extract_assigned_signals(task_stmt, task_body_signals);
-                }
+                // A task that calls itself (VHDL `proc1(flag-1, ret)` in its
+                // own body) is already being walked one level up, which
+                // collects the same writes: entering it again recursed
+                // until the stack overflowed.
+                if (auto task_stmt = task_def->Stmt())
+                    if (extract_tasks_open_.insert(task_def).second) {
+                        extract_assigned_signals(task_stmt, task_body_signals);
+                        extract_tasks_open_.erase(task_def);
+                    }
                 for (auto& sig : task_body_signals) {
                     if (!task_local_names.count(sig.name) && name_map.count(sig.name)) {
                         signals.push_back(sig);
