@@ -14657,6 +14657,12 @@ bool UhdmImporter::select_on_expression_base(const UHDM::ref_obj* sel, RTLIL::Si
 RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     if (mode_debug)
         uhdm_trace("    Importing part select\n");
+    // Package-parameter context: no module (import_package folds with
+    // `module` null).  Bail out like import_operation and import_ref_obj do;
+    // the wire lookups below dereferenced it (NVC link2, a package constant
+    // `v(3 downto 0)`).
+    if (!module)
+        return RTLIL::SigSpec();
     {
         RTLIL::SigSpec ebase;
         if (select_on_expression_base(uhdm_part, ebase, input_mapping)) {
