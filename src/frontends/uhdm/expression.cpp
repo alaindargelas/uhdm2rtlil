@@ -22633,8 +22633,14 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                 // frontend fetch datapath came out zero.
                 bool field_ref = ref->Actual_group() &&
                                  ref->Actual_group()->UhdmType() == uhdmtypespec_member;
-                std::string_view ref_full_name = field_ref ? std::string_view()
-                                                           : ref->VpiFullName();
+                // Nor for the HEAD of a longer path: `q.keep(0)` must go on to
+                // the field and the bit.  A SystemVerilog head has no full
+                // name, so this never fired there; a VHDL head carries one
+                // (`work@top.q`) and returned the whole record, so every
+                // write to a bit of a field drove all of `q` (issue #1976).
+                bool path_head = elem == hp_first && uhdm_hier->Path_elems()->size() > 1;
+                std::string_view ref_full_name = (field_ref || path_head) ? std::string_view()
+                                                                          : ref->VpiFullName();
                 if (!ref_full_name.empty()) {
                     std::string full_str = std::string(ref_full_name);
                     // Extract module-relative path

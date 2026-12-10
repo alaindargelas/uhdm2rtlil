@@ -212,7 +212,6 @@ GhdlVests/vhdl-93/billowitch/compliant/tc2378.vhd read-fail Could not find wire 
 GhdlVests/vhdl-93/billowitch/compliant/tc2404.vhd read-fail Could not find wire 'y' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc2446.vhd read-fail Could not find wire 'c' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc31.vhd read-fail Could not find wire 'string_con_1' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc3101.vhd read-crash SIGSEGV
 GhdlVests/vhdl-93/billowitch/compliant/tc54.vhd read-fail Could not find wire 'dc' for bit select
 GhdlVests/vhdl-93/billowitch/non_compliant/simulator_failure/tc1074.vhd read-fail Could not find wire 'c1' for bit select
 GhdlVests/vhdl-93/billowitch/non_compliant/simulator_failure/tc1951.vhd read-fail Could not find wire 'c1' for bit select
@@ -232,8 +231,6 @@ NvcRegress/regress/null3.vhd timeout yosys
 NvcRegress/regress/record20.vhd read-fail Found control character or space (0x20) in string '\s.x(7 downto 4)' which is not allowed in RTLIL identifiers
 NvcRegress/regress/vests35.vhd read-fail Could not find wire 'string_con_1' for bit select
 NvcRegress/regress/vests6.vhd read-fail Could not find wire 'c2' for bit select
-NvcRegress/regress/vhpi14.vhd read-crash SIGSEGV
-NvcRegress/regress/vhpi4.vhd read-crash SIGSEGV
 NvcUnit/elab/signal34.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 NvcUnit/lower/issue324.vhd read-fail Could not find wire 'i_words' for bit select
 NvcUnit/parse/issue1610.vhd read-fail Assert `count_id(id) == 0' failed in /home/alain/uhdm2rtlil/third_party/yosys/kernel/rtlil.cc:2777.

@@ -1,0 +1,12 @@
+# q.keep(0) / q.keep(1) select a bit of the FIELD keep of the record q.
+# The path's head `q` carries a full name in a VHDL design, and the reader
+# took it for the whole reference: every such assignment then drove the
+# whole record (driver-driver conflicts) and every read returned q[0].
+# A miter cannot see a doubly-driven wire, so gate on check -assert, then
+# prove the values.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_record_field_bit
+proc; opt_clean
+check -assert
+flatten; opt -purge
+sat -verify -prove t l -prove u 1 -prove v 0
