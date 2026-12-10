@@ -6745,6 +6745,20 @@ void UhdmImporter::rename_memory(RTLIL::IdString from, RTLIL::IdString to) {
                 if (mwa.memid == from) mwa.memid = to;
 }
 
+// Is block-local `var_name` a static array local that became a memory?
+// Inside a generate scope (a VHDL `block`, `if (1) begin : g`) the memory
+// carries the scope prefix, `\verbose.memory`; checking the bare name alone
+// made a flat <depth*width>-bit wire for it, and the dynamic packed-select
+// writer -- tried before the memory route -- wrote that instead (GhdlSynth
+// issue1780 imem: a one-megabit vector).
+bool UhdmImporter::is_block_local_memory(const std::string& var_name) {
+    if (module->memories.count(uid(RTLIL::escape_id(var_name))))
+        return true;
+    std::string sc = get_current_gen_scope();
+    return !sc.empty() &&
+           module->memories.count(uid(RTLIL::escape_id(sc + "." + var_name)));
+}
+
 RTLIL::Memory* UhdmImporter::static_local_array_memory(const UHDM::any* v) {
     auto av = dynamic_cast<const UHDM::array_var*>(v);
     if (!av || !av->Typespec()) return nullptr;
@@ -12702,7 +12716,7 @@ void UhdmImporter::import_begin_block_comb(const UHDM::scope* uhdm_begin, RTLIL:
             if (var_name.empty()) continue;   // an array's element variable
             // A static array local turned into a memory: no wire of its own.
             if (block_local_promoted.count(var_name) &&
-                module->memories.count(uid(RTLIL::escape_id(var_name))))
+                is_block_local_memory(var_name))
                 continue;
             int width = get_width(var, current_instance);
             if (width <= 0) width = 16;
@@ -25055,7 +25069,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
                     // into a memory get no wire: both were left undriven.
                     if (var_name.empty()) continue;
                     if (block_local_promoted.count(var_name) &&
-                        module->memories.count(uid(RTLIL::escape_id(var_name))))
+                        is_block_local_memory(var_name))
                         continue;
                     int width = get_width(var, current_instance);
                     if (width <= 0) width = 16;
