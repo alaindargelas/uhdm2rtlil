@@ -7573,22 +7573,25 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 }
                 if (!func_def) func_def = fc->Function();
                 uhdm_trace("UHDM: func_def pointer: %p\n", (void*)func_def);
-                // IEEE numeric_std conversions in VHDL.  Surelog does not
-                // compile the IEEE package bodies, so `to_integer(unsigned(i))`
-                // arrives as a call with NO definition and read as nothing --
-                // an array index built from it selected element 0 for every
-                // value.  They are width / sign conversions; do them here.
+                // IEEE numeric_std conversions in VHDL.  `to_integer(unsigned(i))`
+                // arrives either with NO definition (no IEEE cache) or bound to
+                // the real numeric_std body (Surelog restores the IEEE packages
+                // from its precompiled cache), which the reader cannot inline;
+                // unbound it read as nothing -- an array index built from it
+                // selected element 0 for every value.  They are width / sign
+                // conversions; do them here.
                 // A closely related type conversion -- `signed(a)`,
                 // `unsigned(a)`, `std_logic_vector(a)` -- is a CAST where the
                 // grammar sees one, but inside another call's argument list
                 // (`resize(signed(a), 12)`) Surelog hands it over as a call to
                 // a function of that name.  It changes only the type, so the
                 // value is the operand's.
-                if (!func_def && fc->Tf_call_args() && fc->Tf_call_args()->size() == 1 &&
+                const bool ieee_native = !func_def || is_ieee_subprogram(func_def);
+                if (ieee_native && fc->Tf_call_args() && fc->Tf_call_args()->size() == 1 &&
                     (func_name == "signed" || func_name == "unsigned" ||
                      func_name == "std_logic_vector" || func_name == "std_ulogic_vector"))
                     return import_expression(any_cast<const expr*>((*fc->Tf_call_args())[0]), input_mapping);
-                if (!func_def && fc->Tf_call_args() && !fc->Tf_call_args()->empty() &&
+                if (ieee_native && fc->Tf_call_args() && !fc->Tf_call_args()->empty() &&
                     (func_name == "to_integer" || func_name == "to_unsigned" ||
                      func_name == "to_signed" || func_name == "resize")) {
                     auto args = fc->Tf_call_args();

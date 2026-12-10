@@ -109,6 +109,19 @@ static inline const UHDM::assignment* require_assignment(const UHDM::any* s,
     return nullptr;  // unreachable: log_error() aborts
 }
 
+// A subprogram of the IEEE VHDL library (`ieee@numeric_std.resize`,
+// `ieee@std_logic_1164.rising_edge`).  Surelog restores those packages from
+// its precompiled cache and BINDS calls to their real bodies, which the reader
+// does not inline (their std_ulogic lookup tables, attributes and unconstrained
+// locals); the calls it understands are recognised by name instead, exactly as
+// when they were unbound.
+static inline bool is_ieee_subprogram(const UHDM::any* tf) {
+    if (!tf) return false;
+    std::string_view full;
+    if (auto f = dynamic_cast<const UHDM::task_func*>(tf)) full = f->VpiFullName();
+    return full.substr(0, 5) == "ieee@";
+}
+
 // Parse VpiValue format strings ("HEX:BB", "BIN:1010", "UINT:42", etc.) to integer
 static inline int parse_vpi_value_to_int(const std::string& vpi_value) {
     size_t colon_pos = vpi_value.find(':');

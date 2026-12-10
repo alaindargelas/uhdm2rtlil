@@ -1307,12 +1307,20 @@ process an `always`.  Two VHDL shapes need the reader's help:
   (`resize(signed(a), 12)`) Surelog hands the same conversion over as an
   undefined CALL named `signed` / `unsigned` / `std_logic_vector`: a
   pass-through too.
-* **numeric_std has no bodies.**  Surelog does not compile the IEEE
-  packages, so `to_integer`, `to_unsigned`, `to_signed` and `resize` are
-  calls with no definition; expression.cpp does them as width / sign
+* **The IEEE packages are bound, not inlined.**  Surelog restores
+  `std_logic_1164`, `numeric_std` & co. from its precompiled cache
+  (`bin/pkg/ieee/ieee.uhdm`, built by `PrecompileIEEE` next to the surelog
+  binary; `-noprecompiledcache` turns it off) and BINDS calls to their real
+  bodies.  The reader does not inline those bodies (std_ulogic lookup tables,
+  attributes, unconstrained locals): `is_ieee_subprogram()` (uhdm2rtlil.h,
+  a `task_func` whose full name starts with `ieee@`) keeps the by-name paths
+  alive for a bound call exactly as for an unbound one -- `rising_edge` /
+  `falling_edge` in `lower_vhdl_edge_process()`, and `to_integer`,
+  `to_unsigned`, `to_signed` and `resize` in expression.cpp as width / sign
   conversions (a narrowing `resize` of a SIGNED keeps the sign bit, as
   numeric_std specifies).  Without it `arr(to_integer(unsigned(i)))` read
-  element 0 for every `i`.
+  element 0 for every `i`, and with the cache the read aborted inside
+  `to_x01`.  A user-defined function of the same name still uses its own body.
 * **A range-choice aggregate is an index-keyed pattern.**
   `(7 downto 4 => '1', others => '0')` arrives as `'{7: .., 6: .., 5: ..,
   4: .., default: ..}` on a packed vector.  The keyed-pattern branch knew
@@ -1344,3 +1352,20 @@ GHDL netlist disagree, run the expression in a small VHDL testbench under
 `ghdl -a/-e/-r` with `report to_string(...)` before calling it a reader
 bug.
 Tests: test/vhdl_counter, test/vhdl_mixed.
+
+**Surelog's own VHDL tests run through the reader from test/VHDL**, with no
+source copied: `test/VHDL/run_vhdl_tests.py` finds every VHDL test of the
+Surelog submodule through its `.sl` command file (one case per line of a
+`-batch` test: GhdlGna, GhdlSynth, GhdlVests, NvcRegress, NvcUnit, ... --
+11,688 cases), runs Surelog and then `read_uhdm; proc; check`.  A case Surelog
+rejects never reaches the reader and is only counted (3,887); a case that
+reaches it and fails is listed in `test/VHDL/expected.txt`, a ratchet in both
+directions like the other lists (244 at Surelog 847785c3; the commonest
+defect by far is `Could not find wire '<name>' for bit select`).  It is NOT part of
+run_all_tests.sh or CI: the full run takes about 40 minutes on 8 jobs; run
+it after a Surelog bump or a VHDL reader change (`./run_vhdl_tests.py
+GhdlSynth`, `-k <substring>`).  The rejections are Surelog's:
+`--file-surelog-issues` (surelog_issues.py) classifies them by the construct
+on the reported source line and opens ONE Surelog issue per construct,
+skipping titles already open.  The timeouts in expected.txt were recorded on
+a loaded machine and may pass alone.

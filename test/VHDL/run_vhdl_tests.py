@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Read every VHDL test of the Surelog submodule through read_uhdm.
+
+Nothing is copied: the sources are the files of third_party/Surelog
+(tests/*/ and third_party/tests/*/), found through each test's own `.sl`
+command file.  A test is a VHDL test when its command line -- or, for a
+`-batch` test, any line of its batch file -- names a .vhd / .vhdl source.
+A batch test is one CASE per line (GhdlGna, GhdlSynth, GhdlVests, NvcRegress,
+NvcUnit, ...), a plain test is one case.
+
+Each case runs Surelog with the test's own arguments, then
+`read_uhdm; proc; check` in Yosys, and lands in one of:
+
+  pass            read_uhdm read the design
+  surelog-reject  Surelog reported an error or wrote no database: the case
+                  never reaches the reader (testbenches, negative tests,
+                  constructs Surelog does not lower yet)
+  read-fail       read_uhdm / proc / check stopped with an ERROR
+  read-crash      Yosys died on a signal
+  timeout         either tool ran out of time
+
+`expected.txt` lists the cases that reach the reader and do NOT pass, with
+their status.  It is a ratchet in both directions: a case that starts failing
+and a listed case that starts passing both make the run fail, so an entry is
+removed in the commit that fixes it (`--update` rewrites the file).  A
+surelog-reject is not the reader's and is only counted here; it is Surelog's,
+and `--surelog-issues` / `--file-surelog-issues` turn the rejections into
+Surelog issues, one per VHDL construct (surelog_issues.py).
+
+  ./run_vhdl_tests.py                    # everything
+  ./run_vhdl_tests.py GhdlSynth Neorv32  # some suites
+  ./run_vhdl_tests.py -k dff             # cases whose name contains "dff"
+"""
+
+import argparse
+import concurrent.futures
+import os
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+SURELOG_SRC = REPO / "third_party" / "Surelog"
+SURELOG = REPO / "build" / "third_party" / "Surelog" / "bin" / "surelog"
+YOSYS = REPO / "out" / "current" / "bin" / "yosys"
+PLUGIN = REPO / "build" / "uhdm2rtlil.so"
+EXPECTED = HERE / "expected.txt"
+WORK = HERE / "work"
+
+VHDL_SRC = re.compile(r"\.vhdl?\b", re.I)
+SURELOG_ERR = re.compile(r"^\[(ERR|FAT|SNT):", re.M)
+READER_STATUSES = ("read-fail", "read-crash", "timeout")
+
+
+def split_args(line):
+    return shlex.split(line, comments=False)
+
+
+def cases_of(sl):
+    """The (name, cwd, args) cases of one Surelog test, [] if not VHDL."""
+    suite = sl.stem
+    args = split_args(sl.read_text())
+    if "-batch" not in args:
+        if not any(VHDL_SRC.search(a) for a in args):
+            return []
+        return [(suite, sl.parent, args)]
+    batch = sl.parent / args[args.index("-batch") + 1]
+    text = batch.read_text()
+    if not VHDL_SRC.search(text):
+        return []
+    cases = []
+    seen = {}
+    for line in text.splitlines():
+        a = split_args(line)
+        if not a:
+            continue
+        cwd = sl.parent
+        out = []
+        label = None
+        i = 0
+        while i < len(a):
+            if a[i] == "-cd" and i + 1 < len(a):
+                cwd = sl.parent / a[i + 1]
+                i += 2
+            elif a[i] == "-l" and i + 1 < len(a):
+                label = a[i + 1]
+                i += 2
+            else:
+                out.append(a[i])
+                i += 1
+        if label is None:
+            label = next((x for x in out if VHDL_SRC.search(x)), "case")
+        label = re.sub(r"\.log$", "", label)
+        name = f"{suite}/{cwd.relative_to(sl.parent).as_posix()}/{label}"
+        n = seen.get(name, 0)
+        seen[name] = n + 1
+        if n:
+            name = f"{name}#{n}"
+        cases.append((name, cwd, out))
+    return cases
+
+
+def discover():
+    cases = []
+    for root in ("tests", "third_party/tests"):
+        for sl in sorted((SURELOG_SRC / root).glob("*/*.sl")):
+            if sl.stem == sl.parent.name:
+                cases += cases_of(sl)
+    return cases
+
+
+def run(cmd, cwd, timeout):
+    """(returncode or None on timeout, output)."""
+    p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, errors="replace",
+                         start_new_session=True)
+    try:
+        out, _ = p.communicate(timeout=timeout)
+        return p.returncode, out
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
+        return None, ""
+
+
+def one_case(case, timeout, keep):
+    name, cwd, args = case
+    out = WORK / re.sub(r"[^A-Za-z0-9_.\-/#]", "_", name)
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    try:
+        # -nocache: nothing is written beside the sources of the submodule.
+        cmd = [str(SURELOG)] + args + ["-nocache", "-o", str(out)]
+        rc, log = run(cmd, cwd, timeout)
+        (out / "surelog.log").write_text(log)
+        if rc is None:
+            return name, "timeout", "surelog"
+        uhdm = out / "slpp_all" / "surelog.uhdm"
+        if SURELOG_ERR.search(log) or not uhdm.exists():
+            return name, "surelog-reject", ""
+        script = f"read_uhdm {uhdm}; proc; check"
+        rc, log = run([str(YOSYS), "-q", "-m", str(PLUGIN), "-p", script],
+                      out, timeout)
+        (out / "yosys.log").write_text(log)
+        if rc is None:
+            return name, "timeout", "yosys"
+        if rc == 0:
+            return name, "pass", ""
+        if rc < 0:
+            return name, "read-crash", signal.Signals(-rc).name
+        m = re.search(r"^ERROR: (.*)$", log, re.M)
+        return name, "read-fail", (m.group(1) if m else f"exit {rc}")[:160]
+    finally:
+        if not keep:
+            shutil.rmtree(out / "slpp_all", ignore_errors=True)
+
+
+def read_expected():
+    exp = {}
+    if EXPECTED.exists():
+        for line in EXPECTED.read_text().splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split(None, 2)
+            exp[parts[0]] = parts[1]
+    return exp
+
+
+def write_expected(results, ran_all, old):
+    exp = {} if ran_all else dict(old)
+    reasons = {}
+    for name, status, why in results:
+        exp.pop(name, None)
+        if status in READER_STATUSES:
+            exp[name] = status
+            reasons[name] = why
+    with EXPECTED.open("w") as f:
+        f.write("# VHDL cases of the Surelog submodule that reach read_uhdm and do not\n"
+                "# pass.  A ratchet: run_vhdl_tests.py fails on a case missing here\n"
+                "# that fails, and on a case listed here that passes.\n"
+                "# <case> <status> [first error]\n")
+        for name in sorted(exp):
+            why = reasons.get(name, "")
+            f.write(f"{name} {exp[name]}{' ' + why if why else ''}\n")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("suites", nargs="*", help="Surelog test names (default: all)")
+    ap.add_argument("-k", dest="match", help="only cases whose name contains this")
+    ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--timeout", type=int, default=300, help="seconds per tool run")
+    ap.add_argument("--update", action="store_true", help="rewrite expected.txt")
+    ap.add_argument("--keep", action="store_true", help="keep each case's database")
+    ap.add_argument("--list", action="store_true", help="list the cases and stop")
+    ap.add_argument("--surelog-issues", action="store_true",
+                    help="after the run, draft one Surelog issue per rejected "
+                         "construct (see surelog_issues.py)")
+    ap.add_argument("--file-surelog-issues", action="store_true",
+                    help="...and open the ones not already open in Surelog")
+    opt = ap.parse_args()
+
+    for tool in (SURELOG, YOSYS, PLUGIN):
+        if not tool.exists():
+            sys.exit(f"missing {tool}: build the project first")
+
+    cases = discover()
+    ran_all = not opt.suites and not opt.match
+    if opt.suites:
+        known = {c[0].split("/")[0] for c in cases}
+        for s in opt.suites:
+            if s not in known:
+                sys.exit(f"no VHDL test named {s} in the Surelog submodule")
+        cases = [c for c in cases if c[0].split("/")[0] in opt.suites]
+    if opt.match:
+        cases = [c for c in cases if opt.match in c[0]]
+    if opt.list:
+        print("\n".join(c[0] for c in cases))
+        return 0
+    if not cases:
+        sys.exit("no VHDL case selected")
+
+    results = []
+    with concurrent.futures.ThreadPoolExecutor(opt.jobs) as pool:
+        futs = [pool.submit(one_case, c, opt.timeout, opt.keep) for c in cases]
+        for i, f in enumerate(concurrent.futures.as_completed(futs), 1):
+            results.append(f.result())
+            if sys.stderr.isatty() and (i % 50 == 0 or i == len(futs)):
+                print(f"\r{i}/{len(futs)}", end="", file=sys.stderr)
+    if sys.stderr.isatty():
+        print(file=sys.stderr)
+    results.sort()
+
+    statuses = ("pass", "surelog-reject") + READER_STATUSES
+    suites = {}
+    for name, status, _ in results:
+        suites.setdefault(name.split("/")[0], dict.fromkeys(statuses, 0))[status] += 1
+    width = max(len(s) for s in suites) + 2
+    print(f"{'suite':<{width}}" + "".join(f"{s:>16}" for s in statuses))
+    total = dict.fromkeys(statuses, 0)
+    for s in sorted(suites):
+        print(f"{s:<{width}}" + "".join(f"{suites[s][k]:>16}" for k in statuses))
+        for k in statuses:
+            total[k] += suites[s][k]
+    print(f"{'total':<{width}}" + "".join(f"{total[k]:>16}" for k in statuses))
+
+    if opt.surelog_issues or opt.file_surelog_issues:
+        print(flush=True)
+        subprocess.run([sys.executable, str(HERE / "surelog_issues.py")] +
+                       (["--file"] if opt.file_surelog_issues else []))
+
+    expected = read_expected()
+    if opt.update:
+        write_expected(results, ran_all, expected)
+        print(f"\nwrote {EXPECTED.relative_to(REPO)}")
+        return 0
+
+    new_fail, fixed = [], []
+    for name, status, why in results:
+        want = expected.get(name)
+        if status in READER_STATUSES and want != status:
+            new_fail.append(f"  {name}: {status} {why}".rstrip())
+        elif status not in READER_STATUSES and want:
+            fixed.append(f"  {name}: {status} (listed as {want})")
+    if new_fail:
+        print(f"\nNEW FAILURES ({len(new_fail)}):\n" + "\n".join(new_fail))
+    if fixed:
+        print(f"\nUNEXPECTED SUCCESSES ({len(fixed)}) -- remove them from "
+              f"expected.txt:\n" + "\n".join(fixed))
+    if not new_fail and not fixed:
+        print("\nas expected")
+    return 1 if new_fail or fixed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
