@@ -14654,6 +14654,65 @@ bool UhdmImporter::select_on_expression_base(const UHDM::ref_obj* sel, RTLIL::Si
     return true;
 }
 
+// `e` as core + constant: `x + 7`, `7 + x`, `x - 7`, or `x` itself (0).
+// A bare constant has no core.
+bool UhdmImporter::split_const_addend(const expr* e, const expr*& core, long long& c) {
+    core = nullptr; c = 0;
+    if (!e) return false;
+    auto cval = [](const any* a, long long& v) -> bool {
+        auto k = dynamic_cast<const constant*>(a);
+        if (!k) return false;
+        std::string sv(k->VpiValue());
+        if (sv.rfind("UINT:", 0) == 0) { v = std::stoll(sv.substr(5)); return true; }
+        if (sv.rfind("INT:", 0) == 0) { v = std::stoll(sv.substr(4)); return true; }
+        return false;
+    };
+    if (auto op = dynamic_cast<const operation*>(e)) {
+        auto ops = op->Operands();
+        if (ops && ops->size() == 2 && (op->VpiOpType() == vpiAddOp || op->VpiOpType() == vpiSubOp)) {
+            long long v;
+            if (cval((*ops)[1], v)) {
+                core = dynamic_cast<const expr*>((*ops)[0]);
+                c = op->VpiOpType() == vpiAddOp ? v : -v;
+                return core != nullptr;
+            }
+            if (op->VpiOpType() == vpiAddOp && cval((*ops)[0], v)) {
+                core = dynamic_cast<const expr*>((*ops)[1]);
+                c = v;
+                return core != nullptr;
+            }
+        }
+    }
+    long long v;
+    if (cval(e, v)) return false;
+    core = e;
+    return true;
+}
+
+// Structural equality of two expressions (same references, constants and
+// operators), for recognising `f(x) + c` against `f(x)`.
+bool UhdmImporter::same_uhdm_expr(const any* a, const any* b) {
+    if (a == b) return true;
+    if (!a || !b || a->UhdmType() != b->UhdmType()) return false;
+    if (auto ra = dynamic_cast<const ref_obj*>(a)) {
+        auto rb = dynamic_cast<const ref_obj*>(b);
+        return std::string(ra->VpiName()) == std::string(rb->VpiName()) &&
+               ra->Actual_group() == rb->Actual_group();
+    }
+    if (auto ca = dynamic_cast<const constant*>(a))
+        return std::string(ca->VpiValue()) == std::string(dynamic_cast<const constant*>(b)->VpiValue());
+    if (auto oa = dynamic_cast<const operation*>(a)) {
+        auto ob = dynamic_cast<const operation*>(b);
+        if (oa->VpiOpType() != ob->VpiOpType()) return false;
+        auto xa = oa->Operands(), xb = ob->Operands();
+        if (!xa || !xb || xa->size() != xb->size()) return false;
+        for (size_t i = 0; i < xa->size(); i++)
+            if (!same_uhdm_expr((*xa)[i], (*xb)[i])) return false;
+        return true;
+    }
+    return false;
+}
+
 RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     if (mode_debug)
         uhdm_trace("    Importing part select\n");
@@ -15014,6 +15073,41 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
     // below silently returned the WHOLE base — hpdcache_lfsr's shift
     // `{1'b0, lfsr_q[WIDTH-1:1]}` collapsed to identity and the victim-sel
     // LFSR never shifted.
+    // A VHDL slice with VARIABLE bounds a constant apart
+    // (`w(sd*8 + 7 downto sd*8)`, GhdlSynth memdp01/memmux04): a fixed-width
+    // window at a runtime offset, i.e. an indexed part-select.  Folding the
+    // bounds as constants above read `sd` as 0 and always took bits [7:0].
+    {
+        const expr* lo_core = nullptr; long long lo_c = 0;
+        const expr* hi_core = nullptr; long long hi_c = 0;
+        auto le = dynamic_cast<const expr*>(uhdm_part->Left_range());
+        auto re = dynamic_cast<const expr*>(uhdm_part->Right_range());
+        if (le && re && split_const_addend(le, hi_core, hi_c) &&
+            split_const_addend(re, lo_core, lo_c) && hi_core && lo_core &&
+            same_uhdm_expr(hi_core, lo_core) && hi_c >= lo_c) {
+            RTLIL::SigSpec core = import_expression(lo_core, input_mapping);
+            if (core.size() > 0 && !core.is_fully_const()) {
+                int width = (int)(hi_c - lo_c) + 1;
+                int decl_lo = 0;
+                RTLIL::Wire* dw = base_signal_name.empty() ? nullptr
+                                                           : find_wire_in_scope(base_signal_name, "");
+                if (dw && dw->width == base.size()) {
+                    if (dw->upto) dw = nullptr;   // ascending declaration: not handled
+                    else decl_lo = dw->start_offset;
+                }
+                if (dw || base_signal_name.empty() || !find_wire_in_scope(base_signal_name, "")) {
+                    if (core.size() < 32) core.extend_u0(32, false);
+                    RTLIL::SigSpec off = module->Add(NEW_ID, core,
+                        RTLIL::SigSpec(RTLIL::Const((int)(lo_c - decl_lo), 32)), true);
+                    RTLIL::SigSpec out = module->addWire(NEW_ID, width);
+                    module->addShiftx(NEW_ID, base, off, out, true);
+                    uhdm_trace("    part_select: variable bounds %lld apart -> %d-bit $shiftx\n",
+                        hi_c - lo_c, width);
+                    return out;
+                }
+            }
+        }
+    }
     int left = -1, right = -1;
     {
         bool saved_fcf = force_const_fold;
