@@ -40,6 +40,8 @@
 #include "kernel/consteval.h"
 #include "kernel/log.h"
 
+namespace UHDM { class UhdmListener; }
+
 YOSYS_NAMESPACE_BEGIN
 
 using namespace UHDM;
@@ -861,6 +863,14 @@ struct UhdmImporter {
     // over that same variable: its post-loop value is dead, so the process
     // must not write it (issue #1742).  Keyed by (module definition, name).
     std::map<std::pair<const UHDM::any*, std::string>, bool> loop_var_dead_cache_;
+    // Per module definition: the names read somewhere outside a `for` over
+    // that same name.  One walk of the module answers loop_var_dead() for
+    // every name (a walk per name was 38% of read_uhdm on Earlgrey).
+    std::map<const UHDM::any*, std::set<std::string>> loop_var_live_;
+    // Every elaborated scope, for confine_listener_to_scope().
+    std::vector<const UHDM::any*> elab_scopes_;
+    bool elab_scopes_built_ = false;
+    void confine_listener_to_scope(UHDM::UhdmListener& l, const UHDM::any* scope);
     bool loop_var_dead(const UHDM::any* loop, const std::string& name);
     // Names loop_var_dead() found dead, per RTLIL module; their leftover
     // writes and wires are removed by finalize_dead_loop_vars().

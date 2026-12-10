@@ -645,6 +645,76 @@ bool UhdmImporter::offset_is_dynamic(const UHDM::any* e) {
 void confine_listener_to_def(UHDM::UhdmListener& l, const UHDM::design* d,
                              const UHDM::any* def);
 
+// Every elaborated scope of the design -- instances, instance arrays,
+// generate-scope arrays and generate scopes -- collected once.
+static void collect_elab_scopes(const UHDM::any* x, std::vector<const UHDM::any*>& out) {
+    if (!x) return;
+    out.push_back(x);
+    auto all = [&](auto* vec) {
+        if (vec)
+            for (auto y : *vec) collect_elab_scopes(y, out);
+    };
+    if (auto mi = dynamic_cast<const UHDM::module_inst*>(x)) {
+        all(mi->Modules());
+        all(mi->Module_arrays());
+        all(mi->Interfaces());
+        all(mi->Interface_arrays());
+        all(mi->Programs());
+        all(mi->Program_arrays());
+        all(mi->Gen_scope_arrays());
+    } else if (auto ga = dynamic_cast<const UHDM::gen_scope_array*>(x)) {
+        all(ga->Gen_scopes());
+    } else if (auto gs = dynamic_cast<const UHDM::gen_scope*>(x)) {
+        all(gs->Modules());
+        all(gs->Module_arrays());
+        all(gs->Interfaces());
+        all(gs->Interface_arrays());
+        all(gs->Programs());
+        all(gs->Program_arrays());
+        all(gs->Gen_scope_arrays());
+    } else if (auto ma = dynamic_cast<const UHDM::module_array*>(x)) {
+        all(ma->Modules());
+    }
+}
+
+// Marks every elaborated scope of the design that is not `scope` itself or
+// one of its own generate scopes as visited, so a listener started on
+// `scope` stays in its own module.  The listener otherwise climbs into
+// other instances through reference links (a parameter's typespec, the
+// Actual of a ref_obj) and walks them whole: a scan of one instance became
+// a scan of the elaborated design, for every instance (half of read_uhdm's
+// time on Earlgrey).
+void UhdmImporter::confine_listener_to_scope(UHDM::UhdmListener& l, const UHDM::any* scope) {
+    if (!elab_scopes_built_) {
+        elab_scopes_built_ = true;
+        if (uhdm_design && uhdm_design->TopModules())
+            for (auto m : *uhdm_design->TopModules()) collect_elab_scopes(m, elab_scopes_);
+    }
+    std::set<const UHDM::any*> own;
+    std::vector<const UHDM::any*> todo = {scope};
+    while (!todo.empty()) {
+        const UHDM::any* x = todo.back();
+        todo.pop_back();
+        if (!own.insert(x).second) continue;
+        const UHDM::VectorOfgen_scope_array* arrays = nullptr;
+        if (auto mi = dynamic_cast<const UHDM::module_inst*>(x)) {
+            if (x != scope) continue;
+            arrays = mi->Gen_scope_arrays();
+        } else if (auto gs = dynamic_cast<const UHDM::gen_scope*>(x)) {
+            arrays = gs->Gen_scope_arrays();
+        }
+        if (arrays)
+            for (auto ga : *arrays) {
+                own.insert(ga);
+                if (ga->Gen_scopes())
+                    for (auto gs : *ga->Gen_scopes()) todo.push_back(gs);
+            }
+    }
+    auto& v = l.getVisited();
+    for (auto x : elab_scopes_)
+        if (!own.count(x)) v.insert(x);
+}
+
 // Is `name` -- the variable of the `for` loop `loop` -- read only inside `for`
 // loops over that same variable, in the whole module?  Then every read sees a
 // per-iteration constant and its post-loop value is never observed: the
@@ -665,35 +735,44 @@ bool UhdmImporter::loop_var_dead(const UHDM::any* loop, const std::string& name)
         if (it->second && module) dead_loop_vars_[module].insert(name);
         return it->second;
     }
-    struct ReadFinder : public UHDM::UhdmListener {
-        std::string name;
-        std::vector<std::vector<std::string>> loops;   // vars of the enclosing fors
-        bool live = false;
-        bool in_loop_of_name() const {
-            for (auto& l : loops)
-                for (auto& n : l) if (n == name) return true;
-            return false;
-        }
-        void enterFor_stmt(const UHDM::for_stmt* const f) override {
-            std::vector<std::string> v;
-            if (f->VpiForInitStmts())
-                for (auto s0 : *f->VpiForInitStmts())
-                    if (auto a = dynamic_cast<const UHDM::assignment*>(s0))
-                        if (a->Lhs()) v.push_back(std::string(a->Lhs()->VpiName()));
-            loops.push_back(v);
-        }
-        void leaveFor_stmt(const UHDM::for_stmt* const) override { loops.pop_back(); }
-        void see(const UHDM::any* r) {
-            if (!live && std::string(r->VpiName()) == name && !in_loop_of_name()) live = true;
-        }
-        void enterRef_obj(const UHDM::ref_obj* const r) override { see(r); }
-        void enterRef_var(const UHDM::ref_var* const r) override { see(r); }
-    };
-    ReadFinder f;
-    f.name = name;
-    confine_listener_to_def(f, uhdm_design, owner);
-    f.listenAny(owner);
-    bool dead = !f.live;
+    auto live = loop_var_live_.find(owner);
+    if (live == loop_var_live_.end()) {
+        // One walk of the module: every name read outside a `for` over it.
+        struct ReadFinder : public UHDM::UhdmListener {
+            std::vector<std::vector<std::string>> loops;   // vars of the enclosing fors
+            std::set<std::string> live;
+            bool in_loop_of(const std::string& n) const {
+                for (auto& l : loops)
+                    for (auto& v : l) if (v == n) return true;
+                return false;
+            }
+            void enterFor_stmt(const UHDM::for_stmt* const f) override {
+                std::vector<std::string> v;
+                if (f->VpiForInitStmts())
+                    for (auto s0 : *f->VpiForInitStmts())
+                        if (auto a = dynamic_cast<const UHDM::assignment*>(s0))
+                            if (a->Lhs()) v.push_back(std::string(a->Lhs()->VpiName()));
+                loops.push_back(v);
+            }
+            void leaveFor_stmt(const UHDM::for_stmt* const) override { loops.pop_back(); }
+            void see(const UHDM::any* r) {
+                std::string n(r->VpiName());
+                if (!live.count(n) && !in_loop_of(n)) live.insert(n);
+            }
+            void enterRef_obj(const UHDM::ref_obj* const r) override { see(r); }
+            void enterRef_var(const UHDM::ref_var* const r) override { see(r); }
+        };
+        ReadFinder f;
+        confine_listener_to_def(f, uhdm_design, owner);
+        // The instances below the module are modules of their own: a read
+        // there is not a read of this module's variable, and walking them
+        // made every scan of an elaborated instance a scan of its whole
+        // subtree (most of read_uhdm's time on Earlgrey).
+        confine_listener_to_scope(f, owner);
+        f.listenAny(owner);
+        live = loop_var_live_.emplace(owner, std::move(f.live)).first;
+    }
+    bool dead = !live->second.count(name);
     loop_var_dead_cache_[key] = dead;
     if (dead && module) dead_loop_vars_[module].insert(name);
     if (dead && mode_debug)
