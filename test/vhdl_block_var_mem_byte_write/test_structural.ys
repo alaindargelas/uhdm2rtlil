@@ -1,0 +1,20 @@
+# The memory is named `\verbose.memory` inside the block.  Its begin-block
+# wire was skipped only under the bare name, so a flat 512-bit vector shadowed
+# the memory and the byte writes went to it through a combinational loop (at
+# imem's 32K x 32 the read ran out of memory).  One $mem, no loop, and the
+# byte-masked write merges into the word, on read_uhdm AND on GHDL's netlist.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_block_var_mem_byte_write
+proc; flatten; opt_clean
+check -assert
+memory -nomap
+select -assert-count 1 t:$mem_v2
+memory_map; opt_clean
+# step 1: word 3 := 11223344; step 2: bytes 0 and 2 of word 3 := dd, bb;
+# step 3 reads word 3 into data_o, visible at step 4.
+sat -seq 4 -set-at 1 wren_i 1 -set-at 1 ben_i 4'b1111 -set-at 1 addr_i 4'd3 -set-at 1 data_i 32'h11223344 -set-at 2 wren_i 1 -set-at 2 ben_i 4'b0101 -set-at 2 addr_i 4'd3 -set-at 2 data_i 32'haabbccdd -set-at 3 wren_i 0 -set-at 3 addr_i 4'd3 -prove data_o 32'h11bb33dd -prove-skip 3 -verify
+design -reset
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_block_var_mem_byte_write
+proc; flatten; memory -nomap; memory_map; opt_clean
+sat -seq 4 -set-at 1 wren_i 1 -set-at 1 ben_i 4'b1111 -set-at 1 addr_i 4'd3 -set-at 1 data_i 32'h11223344 -set-at 2 wren_i 1 -set-at 2 ben_i 4'b0101 -set-at 2 addr_i 4'd3 -set-at 2 data_i 32'haabbccdd -set-at 3 wren_i 0 -set-at 3 addr_i 4'd3 -prove data_o 32'h11bb33dd -prove-skip 3 -verify

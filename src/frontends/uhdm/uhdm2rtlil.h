@@ -1558,6 +1558,7 @@ struct UhdmImporter {
     RTLIL::Memory* static_local_array_memory(const UHDM::any* v);
     bool split_const_addend(const UHDM::expr* e, const UHDM::expr*& core, long long& c);
     bool same_uhdm_expr(const UHDM::any* a, const UHDM::any* b);
+    bool is_block_local_memory(const std::string& var_name);
     void rename_memory(RTLIL::IdString from, RTLIL::IdString to);
     // Static block-local memory -> the block_local_epoch (process) that made it.
     std::map<std::pair<const RTLIL::Module*, std::string>, int> static_local_mem_epoch_;
