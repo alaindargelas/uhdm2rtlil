@@ -25,7 +25,6 @@ GhdlGna/gna/issue1820/etapa.vhdl read-fail Could not find wire 'xarg' for bit se
 GhdlGna/gna/issue1872/match_operators.vhdl timeout yosys
 GhdlGna/gna/issue1914/delayline.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue1914/delayline1d.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue1935/bwc.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2/sortnet_BitonicSort.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2/sortnet_OddEvenSort.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2175/tb2.vhdl read-fail Could not find wire 'c' for bit select
@@ -48,24 +47,12 @@ GhdlGna/gna/issue44/loopfilter.vhdl read-fail Could not find wire 'cvt_to_x01' f
 GhdlGna/gna/issue525/counter_illegal_attribute.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue563/counter.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue818/tc10.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue818/tc11.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue818/tc12.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue818/tc13.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue818/tc14.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue818/tc15.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue818/tc16.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue818/tc17.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue818/tc3.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue818/tc4.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue818/tc5.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue818/tc6.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue818/tc7.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue818/tc8.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue818/tc9.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/perf02-long/tb.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/sr2903/boundcheck.vhdl read-fail Could not find wire 'xarg' for bit select
 GhdlGna/gna/ticket31/top_phystest_simple.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/asgn01/asgn08.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/dff01/dff04.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/dff01/dff13.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/dff01/dff14.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -74,13 +61,6 @@ GhdlSynth/synth/dff02/dff08.vhdl read-fail Could not find wire 'cvt_to_x01' for 
 GhdlSynth/synth/dff02/dff08a.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/dff02/dff08b.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/dff02/dff08c.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/dff03/dff01.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/dff03/dff02.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/dff03/dff03.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/dff03/dff04.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/dff03/dff05.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/dff03/dff06.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/dff03/dff07.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/dff05/dff01.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/dff05/dff02.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/err01/err_elab01.vhdl read-fail Could not find wire 'mem' for bit select
@@ -95,7 +75,6 @@ GhdlSynth/synth/issue1069/ram5.vhdl read-fail Could not find wire 'cvt_to_x01' f
 GhdlSynth/synth/issue1069/tdp_ram2.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1074/blinky.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1079/test.vhdl timeout yosys
-GhdlSynth/synth/issue1155/ent.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1176/issue.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1190/hdl/ram.vhdl read-fail Could not find wire 'sv' for bit select
 GhdlSynth/synth/issue1211/delay_ul.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -103,16 +82,12 @@ GhdlSynth/synth/issue1211/repro1.vhdl read-fail Could not find wire 'cvt_to_x01'
 GhdlSynth/synth/issue1225/top.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1235/ent.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1243/DSPn.vhdl read-fail Signal flags[4] not found in module
-GhdlSynth/synth/issue1273/assert4.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue1273/assert5.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1273/assert6.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue1273/assert7.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1504/test1.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1536/ent2.vhdl read-fail Could not find wire 'bv' for bit select
 GhdlSynth/synth/issue1563/bug.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1563/bug2.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1563/bug4.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue1781/imem2a.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1781/simple2_dc.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1946/circuit.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2042/ent.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -127,16 +102,12 @@ GhdlSynth/synth/issue2079/ent.vhdl timeout yosys
 GhdlSynth/synth/issue2234/neorv32_icache.vhd read-fail Found control character or space (0x20) in string '\ctrl.addr_reg_nxt((2+cache_offset_size_c)-1 downto 2)' which is not allowed in RTLIL identifiers
 GhdlSynth/synth/issue2285/test_to_x01z.vhdl read-fail Could not find wire 'cvt_to_x01z' for bit select
 GhdlSynth/synth/issue2372/to01.vhdl read-fail Could not find wire 'xs' for bit select
-GhdlSynth/synth/issue2436/dff1.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue2436/dff2.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue2436/dff3.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2438/repro1.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2438/repro2.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2438/repro3.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2438/repro4.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2438/repro5.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2438/test_case.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue2606/ent.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2634/uart_rx.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2667/tb_bin_to_7seg.vhdl read-fail Could not find wire 'res' for bit select
 GhdlSynth/synth/issue2692/repro1.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -160,7 +131,6 @@ GhdlSynth/synth/issue3184/lru_reproducer.vhd read-crash SIGSEGV
 GhdlSynth/synth/issue3281/inout.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue3281/inout2.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue3281/inout3.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue951/ent.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue963/ent.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue963/ent2.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue964/ent.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -175,7 +145,6 @@ GhdlSynth/synth/mem02/dpram8.vhdl read-fail Could not find wire 'cvt_to_x01' for
 GhdlSynth/synth/mem03/ram02.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/mem05/tb_rom02.vhdl read-fail Could not find wire 'ref' for bit select
 GhdlSynth/synth/oper03/tox01.vhdl read-fail Could not find wire 'cvt_to_x01z' for bit select
-GhdlSynth/synth/outvlg/oper01.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/subprg01/subprg02.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/synth110/top.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/synth179/repro1.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select

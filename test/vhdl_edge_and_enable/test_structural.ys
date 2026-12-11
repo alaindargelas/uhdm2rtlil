@@ -1,0 +1,25 @@
+# The three processes are flops (q1: posedge with an enable, q2: posedge
+# with an asynchronous reset and an enable, q3: negedge with an enable),
+# and the netlist is equivalent to GHDL's own synthesis (ghdl_ref.v).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_edge_and_enable
+proc; flatten; opt_clean
+select -assert-count 0 t:$dlatch t:$adlatch
+select -assert-count 1 t:$adff %co:+[Q] w:q2 %i
+rename vhdl_edge_and_enable gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_edge_and_enable
+proc; flatten; opt_clean
+rename vhdl_edge_and_enable gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+rename -hide gold/w:* gold/i:* gold/o:* %u %d
+rename -hide gate/w:* gate/i:* gate/o:* %u %d
+async2sync
+equiv_make gold gate equiv
+hierarchy -top equiv
+equiv_simple -seq 5
+equiv_induct -seq 5
+equiv_status -assert
