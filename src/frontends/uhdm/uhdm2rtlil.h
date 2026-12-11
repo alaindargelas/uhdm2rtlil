@@ -126,6 +126,14 @@ static inline bool is_ieee_subprogram(const UHDM::any* tf) {
 // a constant whose source text is quoted.  It has no type of its own and
 // takes the one its context expects; a SystemVerilog literal (`3'b010`) never
 // is quoted, and an SV string literal is a vpiStringConst.
+// An object read from a VHDL source file (.vhd / .vhdl).
+static inline bool is_vhdl_source(const UHDM::any* o) {
+    if (!o) return false;
+    std::string_view f = o->VpiFile();
+    auto ends = [&](std::string_view x) { return f.size() >= x.size() && f.substr(f.size() - x.size()) == x; };
+    return ends(".vhd") || ends(".vhdl") || ends(".VHD") || ends(".VHDL");
+}
+
 static inline bool is_vhdl_string_literal(const UHDM::any* e) {
     auto c = dynamic_cast<const UHDM::constant*>(e);
     if (!c || c->VpiConstType() == vpiStringConst) return false;
@@ -1572,6 +1580,9 @@ struct UhdmImporter {
     void create_block_local_wires(const UHDM::any* stmt, bool static_only = false);
     RTLIL::Memory* static_local_array_memory(const UHDM::any* v);
     bool split_const_addend(const UHDM::expr* e, const UHDM::expr*& core, long long& c);
+    bool variable_window(const UHDM::expr* le, const UHDM::expr* re, const UHDM::expr*& lo_core, long long& lo_c,
+                         long long& width);
+    void rewrite_vhdl_variable_slice_writes(const UHDM::any* stmt, UHDM::Serializer* ser);
     bool same_uhdm_expr(const UHDM::any* a, const UHDM::any* b);
     bool is_block_local_memory(const std::string& var_name);
     void rename_memory(RTLIL::IdString from, RTLIL::IdString to);
