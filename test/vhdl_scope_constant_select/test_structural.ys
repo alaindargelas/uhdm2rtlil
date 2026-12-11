@@ -1,0 +1,18 @@
+# Equivalent to GHDL's synthesis: y = L(1) = '1' / L(2) = '0' (L is
+# (0 to 2)), z = M(1 downto 0) = "11" / M(2 downto 1) = "01".
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_scope_constant_select
+proc; flatten; opt_clean
+check -assert
+rename vhdl_scope_constant_select gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_scope_constant_select
+proc; flatten; opt_clean
+rename vhdl_scope_constant_select gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+miter -equiv -flatten -make_assert gold gate miter
+hierarchy -top miter
+sat -verify -prove-asserts -show-ports miter

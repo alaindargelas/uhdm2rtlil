@@ -15394,11 +15394,15 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
                         return concat;
                     }
                 }
+                RTLIL::SigSpec sp;
+                if (scope_param_slice(uhdm_part, input_mapping, sp)) return sp;
                 std::string gen_scope = get_current_gen_scope();
                 log_warning("Base signal '%s' not found in module or generate scope %s\n",
                     base_signal_name.c_str(), gen_scope.c_str());
                 return RTLIL::SigSpec();
             } else {
+                RTLIL::SigSpec sp;
+                if (scope_param_slice(uhdm_part, input_mapping, sp)) return sp;
                 std::string gen_scope = get_current_gen_scope();
                 log_warning("Base signal '%s' not found in module or generate scope %s\n",
                     base_signal_name.c_str(), gen_scope.c_str());
@@ -15924,6 +15928,89 @@ const UHDM::parameter* UhdmImporter::find_instance_param_by_name(
         return o->second;
     auto g = it->second.gen.find(name);
     return g != it->second.gen.end() ? g->second : nullptr;
+}
+
+// The value and index range of a constant declared in a SCOPE (a VHDL
+// process's or subprogram's `constant L : bit_vector := "110";`): Surelog
+// makes it a parameter of the scope, with its value in a param_assign of
+// the same scope, and no module wire carries it.  An unconstrained array
+// constant takes its range from the value: ascending from the index type's
+// low bound -- 0, or 1 for a string.
+bool UhdmImporter::scope_param_value(const parameter* p, RTLIL::SigSpec& val, int& left, int& right, int& ew) {
+    if (!p) return false;
+    auto sc = dynamic_cast<const UHDM::scope*>(p->VpiParent());
+    if (!sc || dynamic_cast<const UHDM::module_inst*>(sc)) return false;
+    const expr* rhs = nullptr;
+    if (sc->Param_assigns())
+        for (auto pa : *sc->Param_assigns())
+            if (pa->Lhs() == p) rhs = dynamic_cast<const expr*>(pa->Rhs());
+    if (!rhs) return false;
+    {
+        bool saved = force_const_fold;
+        force_const_fold = true;
+        val = import_expression(rhs);
+        force_const_fold = saved;
+    }
+    if (val.size() == 0 || !val.is_fully_const()) return false;
+    ew = 1;
+    bool have = false, is_string = false;
+    if (auto rts = p->Typespec())
+        if (auto ts = rts->Actual_typespec()) {
+            const VectorOfrange* ranges = nullptr;
+            if (ts->UhdmType() == uhdmlogic_typespec || ts->UhdmType() == uhdmbit_typespec) {
+                ranges = ts->UhdmType() == uhdmlogic_typespec ? any_cast<const logic_typespec*>(ts)->Ranges()
+                                                               : any_cast<const bit_typespec*>(ts)->Ranges();
+            } else if (ts->UhdmType() == uhdmarray_typespec) {
+                auto at = any_cast<const array_typespec*>(ts);
+                ranges = at->Ranges();
+                if (auto et = at->Elem_typespec())
+                    if (auto e = et->Actual_typespec()) {
+                        int w = get_width_from_typespec(e, current_instance);
+                        if (w > 0) ew = w;
+                        is_string = std::string(e->VpiName()) == "character";
+                    }
+            }
+            is_string = is_string || std::string(ts->VpiName()) == "string";
+            if (ranges && ranges->size() == 1) {
+                RTLIL::SigSpec l = import_expression((*ranges)[0]->Left_expr());
+                RTLIL::SigSpec r = import_expression((*ranges)[0]->Right_expr());
+                if (l.is_fully_const() && r.is_fully_const() && l.size() <= 32 && r.size() <= 32) {
+                    left = l.as_const().as_int(true);
+                    right = r.as_const().as_int(true);
+                    have = (std::abs(left - right) + 1) * ew == val.size();
+                }
+            }
+        }
+    if (val.size() % ew != 0) return false;
+    if (!have) {
+        left = is_string ? 1 : 0;
+        right = left + val.size() / ew - 1;
+    }
+    return true;
+}
+
+// A constant slice of a scope constant (`M(1 downto 0)`): see scope_param_value().
+bool UhdmImporter::scope_param_slice(const part_select* ps, const std::map<std::string, RTLIL::SigSpec>* input_mapping,
+                                     RTLIL::SigSpec& out) {
+    auto p = ps ? dynamic_cast<const parameter*>(ps->Actual_group()) : nullptr;
+    RTLIL::SigSpec val;
+    int l = 0, r = 0, ew = 1;
+    if (!p || !scope_param_value(p, val, l, r, ew)) return false;
+    RTLIL::SigSpec a = import_expression(ps->Left_range(), input_mapping);
+    RTLIL::SigSpec b = import_expression(ps->Right_range(), input_mapping);
+    if (!a.is_fully_const() || !b.is_fully_const()) return false;
+    int sl = a.as_const().as_int(true), sr = b.as_const().as_int(true);
+    bool desc = l >= r;
+    auto pos = [&](int i, int& q) {
+        if (desc ? (i > l || i < r) : (i < l || i > r)) return false;
+        q = desc ? i - r : r - i;
+        return true;
+    };
+    int ql, qr;
+    if (!pos(sl, ql) || !pos(sr, qr)) return false;
+    int lo = std::min(ql, qr), n = std::abs(ql - qr) + 1;
+    out = val.extract(lo * ew, n * ew);
+    return true;
 }
 
 RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
@@ -16972,6 +17059,30 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                 log_warning("Interface array '%s' has no wires in module %s: element actual left unconnected\n",
                             signal_name.c_str(), module ? log_id(module->name) : "?");
                 return RTLIL::SigSpec();
+            }
+        }
+        // A constant declared in a process or subprogram scope (#2007's
+        // attr11, `constant L : bit_vector := "110"; ... L(1)`).
+        if (auto p = dynamic_cast<const parameter*>(uhdm_bit->Actual_group())) {
+            RTLIL::SigSpec val;
+            int l = 0, r = 0, ew = 1;
+            if (scope_param_value(p, val, l, r, ew) && uhdm_bit->VpiIndex()) {
+                RTLIL::SigSpec idx = import_expression(uhdm_bit->VpiIndex(), input_mapping);
+                bool desc = l >= r;
+                if (idx.is_fully_const()) {
+                    int i = idx.as_const().as_int(true);
+                    if (desc ? (i > l || i < r) : (i < l || i > r)) return RTLIL::SigSpec(RTLIL::State::Sx, ew);
+                    return val.extract((desc ? i - r : r - i) * ew, ew);
+                }
+                // A runtime index: element position = |i - right|.
+                RTLIL::SigSpec sh = idx;
+                sh.extend_u0(32, false);
+                sh = desc ? module->Sub(NEW_ID, sh, RTLIL::Const(r, 32), false)
+                          : module->Sub(NEW_ID, RTLIL::Const(r, 32), sh, false);
+                if (ew > 1) sh = module->Mul(NEW_ID, sh, RTLIL::Const(ew, 32), false);
+                RTLIL::SigSpec out = module->addWire(NEW_ID, ew);
+                module->addShiftx(NEW_ID, val, sh, out);
+                return out;
             }
         }
         log_error("Could not find wire '%s' for bit select\n", signal_name.c_str());
