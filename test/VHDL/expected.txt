@@ -7,6 +7,7 @@ GhdlGna/gna/bug0141/LFSR_segfault.vhdl timeout yosys: memory limit
 GhdlGna/gna/bug019/PoC/src/io/uart/uart_tx.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/bug021/tb_cosim.vhd timeout yosys
 GhdlGna/gna/bug040/outdata_comp_buf.vhd timeout yosys
+GhdlGna/gna/bug040/tb.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/bug079/repro2.vhdl read-fail Could not find wire 'bv' for bit select
 GhdlGna/gna/bug084/mod5.vhdl read-fail Could not find wire 'sv' for bit select
 GhdlGna/gna/bug084/mod5x.vhdl read-fail Could not find wire 'sv' for bit select
@@ -16,10 +17,12 @@ GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1361/repro2.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1361/repro3.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1361/repro3err.vhdl timeout yosys: memory limit
+GhdlGna/gna/issue1392/file15.vhdl read-fail Could not find wire 'char_to_mvl9plus' for bit select
 GhdlGna/gna/issue1549/ent.vhdl read-fail Could not find wire 'local_tuser' for bit select
 GhdlGna/gna/issue1549/ent2.vhdl read-fail Could not find wire 'local_tuser' for bit select
 GhdlGna/gna/issue1549/ent3.vhdl read-fail Could not find wire 'local_tuser' for bit select
 GhdlGna/gna/issue1820/etapa.vhdl read-fail Could not find wire 'xarg' for bit select
+GhdlGna/gna/issue1872/match_operators.vhdl timeout yosys
 GhdlGna/gna/issue1914/delayline.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue1914/delayline1d.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue1935/bwc.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -27,14 +30,20 @@ GhdlGna/gna/issue2/sortnet_BitonicSort.vhdl read-fail Could not find wire 'cvt_t
 GhdlGna/gna/issue2/sortnet_OddEvenSort.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2175/tb2.vhdl read-fail Could not find wire 'c' for bit select
 GhdlGna/gna/issue2175/tb3.vhdl read-fail Could not find wire 'c' for bit select
+GhdlGna/gna/issue2193/demo.vhdl read-fail Could not find wire 'char_to_mvl9plus' for bit select
+GhdlGna/gna/issue2193/demo2.vhdl read-fail Could not find wire 'char_to_mvl9plus' for bit select
 GhdlGna/gna/issue2407/shift_register.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2452/foo.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2598/test.vhdl read-fail Clock signal is empty when creating sync rule at line 4431
 GhdlGna/gna/issue2626/sim/sdcard_sim.vhd read-fail Could not find wire 'xs' for bit select
 GhdlGna/gna/issue2626/src/SDCard/sdcard_cmd.vhd read-fail Could not find wire 'xs' for bit select
+GhdlGna/gna/issue2645/tb.vhdl read-fail Could not find wire 'char_to_mvl9plus' for bit select
 GhdlGna/gna/issue2928/reproducer.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue3002/top_concat_16k.vhdl timeout surelog: memory limit
+GhdlGna/gna/issue3134/rams_init_file.vhdl read-fail Could not find wire 'sv' for bit select
+GhdlGna/gna/issue3181/sim.vhdl read-fail Could not find wire 'logf_head' for bit select
+GhdlGna/gna/issue376/util.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue44/loopfilter.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue525/counter_illegal_attribute.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue563/counter.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -53,6 +62,7 @@ GhdlGna/gna/issue818/tc6.vhdl read-fail Could not find wire 'cvt_to_x01' for bit
 GhdlGna/gna/issue818/tc7.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue818/tc8.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue818/tc9.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
+GhdlGna/gna/perf02-long/tb.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/sr2903/boundcheck.vhdl read-fail Could not find wire 'xarg' for bit select
 GhdlGna/gna/ticket31/top_phystest_simple.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/asgn01/asgn08.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -87,6 +97,7 @@ GhdlSynth/synth/issue1074/blinky.vhdl read-fail Could not find wire 'cvt_to_x01'
 GhdlSynth/synth/issue1079/test.vhdl timeout yosys
 GhdlSynth/synth/issue1155/ent.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1176/issue.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
+GhdlSynth/synth/issue1190/hdl/ram.vhdl read-fail Could not find wire 'sv' for bit select
 GhdlSynth/synth/issue1211/delay_ul.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1211/repro1.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1225/top.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -200,19 +211,26 @@ GhdlVests/vhdl-93/billowitch/compliant/tc2404.vhd read-fail Could not find wire 
 GhdlVests/vhdl-93/billowitch/compliant/tc2446.vhd read-fail Could not find wire 'c' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc31.vhd read-fail Could not find wire 'string_con_1' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc54.vhd read-fail Could not find wire 'dc' for bit select
+GhdlVests/vhdl-93/billowitch/compliant/tc669.vhd timeout yosys
 GhdlVests/vhdl-93/billowitch/compliant/tc747.vhd read-fail Could not find wire 'inp' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc748.vhd read-fail Could not find wire 'inp' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc750.vhd timeout yosys
 GhdlVests/vhdl-93/billowitch/compliant/tc752.vhd timeout yosys
+GhdlVests/vhdl-93/billowitch/compliant/tc987.vhd timeout yosys: memory limit
 GhdlVests/vhdl-93/billowitch/non_compliant/simulator_failure/tc1074.vhd read-fail Could not find wire 'c1' for bit select
 GhdlVests/vhdl-93/billowitch/non_compliant/simulator_failure/tc1951.vhd read-fail Could not find wire 'c1' for bit select
 GhdlVests/vhdl-93/clifton-labs/compliant/functional/constants/simple-string-constant.vhdl read-fail Could not find wire 'string_constant' for bit select
 GhdlVests/vhdl-93/clifton-labs/compliant/functional/objects/constants/simple-string-constant.vhdl read-fail Could not find wire 'string_constant' for bit select
+IeeeVhdlPackages/testbench/complex_tests.vhdl read-fail Could not find wire 'two_at_minus' for bit select
 IeeeVhdlPackages/testbench/test_logical.vhdl read-fail Could not find wire 'sv' for bit select
 IeeeVhdlPackages/testbench/test_nbuns.vhdl timeout yosys
+IeeeVhdlPackages/testbench/test_new1164.vhdl read-fail Could not find wire 'char_to_mvl9plus' for bit select
 IeeeVhdlPackages/testbench/test_nuns.vhdl timeout yosys
 IeeeVhdlPackages/testbench/test_nuns_su.vhdl timeout yosys
 IeeeVhdlPackages/testbench/test_shift.vhdl read-fail Could not find wire 'sv' for bit select
+IeeeVhdlPackages/testbench/test_string.vhdl read-fail Could not find wire 'char_to_mvl9plus' for bit select
+NvcRegress/regress/access10.vhd timeout yosys
+NvcRegress/regress/access9.vhd timeout yosys
 NvcRegress/regress/assign8.vhd read-fail Could not find wire 'x' for bit select
 NvcRegress/regress/attr10.vhd read-fail Could not find wire 's' for bit select
 NvcRegress/regress/cover23.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -228,6 +246,7 @@ NvcRegress/regress/issue206.vhd timeout yosys: memory limit
 NvcRegress/regress/issue338.vhd read-fail Could not find wire 's' for bit select
 NvcRegress/regress/issue414.vhd timeout yosys: memory limit
 NvcRegress/regress/issue571.vhd read-fail Could not find wire 'ram_init' for bit select
+NvcRegress/regress/issue615.vhd timeout yosys
 NvcRegress/regress/issue932.vhd read-fail Could not find wire 'slv_array_normalized' for bit select
 NvcRegress/regress/null3.vhd timeout yosys
 NvcRegress/regress/record20.vhd read-fail Found control character or space (0x20) in string '\s.x(7 downto 4)' which is not allowed in RTLIL identifiers
