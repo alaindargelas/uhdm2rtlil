@@ -6,7 +6,6 @@ GhdlGna/gna/bug0136/repro2.vhdl read-fail Could not find wire 'fib' for bit sele
 GhdlGna/gna/bug0141/LFSR_segfault.vhdl timeout yosys: memory limit
 GhdlGna/gna/bug019/PoC/src/io/uart/uart_tx.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/bug021/tb_cosim.vhd timeout yosys
-GhdlGna/gna/bug040/outdata_comp_buf.vhd timeout yosys
 GhdlGna/gna/bug040/tb.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/bug079/repro2.vhdl read-fail Could not find wire 'bv' for bit select
 GhdlGna/gna/bug084/mod5.vhdl read-fail Could not find wire 'sv' for bit select
@@ -44,6 +43,7 @@ GhdlGna/gna/issue3134/rams_init_file.vhdl read-fail Could not find wire 'sv' for
 GhdlGna/gna/issue3181/sim.vhdl read-fail Could not find wire 'logf_head' for bit select
 GhdlGna/gna/issue376/util.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue44/loopfilter.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
+GhdlGna/gna/issue520/alias.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue525/counter_illegal_attribute.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue563/counter.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue818/tc10.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -153,6 +153,7 @@ GhdlSynth/synth/synth93/a.vhdl read-fail Could not find wire 'cvt_to_x01' for bi
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_ap_a_01.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_ap_a_02.vhd read-fail Could not find wire 'sv' for bit select
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_ap_a_07.vhd read-fail Could not find wire 'sv' for bit select
+GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_01.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_02.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_09.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlVests/vhdl-93/ashenden/compliant/ch_04_fg_04_03.vhd read-fail Could not find wire 'sample_command' for bit select
