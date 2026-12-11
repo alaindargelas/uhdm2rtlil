@@ -2235,6 +2235,10 @@ struct UhdmImporter {
 
     // Width extraction helpers
     int get_width_from_typespec(const UHDM::any* typespec, const UHDM::scope* inst = nullptr);
+    // A VHDL selection of a value (`f(x)(3 downto 0)`), Surelog #4492.
+    bool import_value_selection(const UHDM::hier_path* uhdm_hier,
+                                const std::map<std::string, RTLIL::SigSpec>* input_mapping,
+                                RTLIL::SigSpec& out);
     void retype_source_blackbox_cell(RTLIL::Cell* cell, const UHDM::module_inst* inst,
                                      std::string base_name);
     dict<RTLIL::IdString, RTLIL::Const> override_cell_params(const UHDM::module_inst* inst);

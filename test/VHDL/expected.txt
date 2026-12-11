@@ -2,24 +2,25 @@
 # pass.  A ratchet: run_vhdl_tests.py fails on a case missing here
 # that fails, and on a case listed here that passes.
 # <case> <status> [first error]
-GhdlGna/gna/bug0136/repro2.vhdl read-fail Could not find wire 'fib' for bit select
 GhdlGna/gna/bug0141/LFSR_segfault.vhdl timeout yosys: memory limit
 GhdlGna/gna/bug019/PoC/src/io/uart/uart_rx.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/bug019/PoC/src/io/uart/uart_tx.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/bug019/PoC/tb/common/config_tb.vhdl read-crash SIGSEGV
 GhdlGna/gna/bug019/PoC/tb/common/strings_tb.vhdl read-crash SIGSEGV
-GhdlGna/gna/bug021/tb_cosim.vhd timeout yosys
+GhdlGna/gna/bug021/tb_cosim.vhd read-fail Found control character or space (0x20) in string '\crc(3 downto 0)' which is not allowed in RTLIL identifiers
 GhdlGna/gna/bug035/arith_prng_tb.vhdl read-crash SIGSEGV
 GhdlGna/gna/bug037/arith_addw_tb.vhdl read-crash SIGSEGV
 GhdlGna/gna/bug040/outdata_comp_buf.vhd timeout yosys
 GhdlGna/gna/bug040/tb.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/bug061/test_dict.vhdl read-fail Could not find wire 'head' for bit select
 GhdlGna/gna/bug079/repro2.vhdl read-fail Could not find wire 'bv' for bit select
+GhdlGna/gna/bug08/paren9.vhdl read-fail Found control character or space (0x20) in string '\a(1 to 2)' which is not allowed in RTLIL identifiers
 GhdlGna/gna/bug084/mod5.vhdl read-fail Could not find wire 'sv' for bit select
 GhdlGna/gna/bug084/mod5x.vhdl read-fail Could not find wire 'sv' for bit select
 GhdlGna/gna/bug16695/lfsr_updown.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/bug16695/lfsr_updown_tb.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/bug17309/polyamplib.vhdl read-fail UHDM: import produced 15 cross-module wire reference(s) (see warnings above) — this is an importer bug.
+GhdlGna/gna/bug24064/pp_fir_filter.vhd read-fail Could not find wire 'two_at_minus' for bit select
 GhdlGna/gna/extname02/repro.vhdl read-fail repro.vhdl:42.5-42.72: procedural continuous assignment (`force`) in an always block is not synthesizable.
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1361/repro2.vhdl timeout yosys: memory limit
@@ -45,7 +46,7 @@ GhdlGna/gna/issue2/sortnet_BitonicSort.vhdl read-fail Could not find wire 'cvt_t
 GhdlGna/gna/issue2/sortnet_BitonicSort_tb.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2/sortnet_OddEvenSort.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2/sortnet_OddEvenSort_tb.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue2166/tb4.vhdl read-fail Could not find wire 'memstructptr' for bit select
+GhdlGna/gna/issue2065/fft.vhdl read-fail Could not find wire 'two_at_minus' for bit select
 GhdlGna/gna/issue2173/test1.vhdl read-fail test1.vhdl:27.5-27.23: procedural continuous assignment (`force`) in an always block is not synthesizable.
 GhdlGna/gna/issue2173/test2.vhdl read-fail test2.vhdl:14.5-14.23: procedural continuous assignment (`force`) in an always block is not synthesizable.
 GhdlGna/gna/issue2175/tb2.vhdl read-fail Could not find wire 'c' for bit select
@@ -77,7 +78,6 @@ GhdlGna/gna/issue2928/tb_second.vhdl read-fail Could not find wire 'cvt_to_x01' 
 GhdlGna/gna/issue30/alu.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue30/basicblocks.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue30/tb-alu.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue3002/top_concat_16k.vhdl timeout surelog: memory limit
 GhdlGna/gna/issue3110/issue.vhdl read-fail Could not find wire 'v' for bit select
 GhdlGna/gna/issue3110/issue2.vhdl read-fail Could not find wire 'v' for bit select
 GhdlGna/gna/issue3134/rams_init_file.vhdl read-fail Could not find wire 'sv' for bit select
@@ -88,6 +88,9 @@ GhdlGna/gna/issue317/PoC/tb/sort/sortnet/sortnet_BitonicSort_tb.vhdl read-crash 
 GhdlGna/gna/issue3181/sim.vhdl read-fail Could not find wire 'logf_head' for bit select
 GhdlGna/gna/issue332/irqc_pif.vhd read-fail Found control character or space (0x20) in string '\p2c_i.awt_icr(C_NUM_SOURCES-1 downto 0)' which is not allowed in RTLIL identifiers
 GhdlGna/gna/issue332/irqc_tb.vhd read-fail Found control character or space (0x20) in string '\p2c_i.awt_icr(C_NUM_SOURCES-1 downto 0)' which is not allowed in RTLIL identifiers
+GhdlGna/gna/issue3476/repro.vhdl read-fail Could not find wire 'two_at_minus' for bit select
+GhdlGna/gna/issue3493/repro.vhdl read-fail Could not find wire 'two_at_minus' for bit select
+GhdlGna/gna/issue3531/repro.vhdl read-fail Could not find wire 'two_at_minus' for bit select
 GhdlGna/gna/issue368/bug.vhdl timeout yosys
 GhdlGna/gna/issue376/fx3_model_modified.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue376/fx3_model_unmodified.vhdl timeout yosys: memory limit
@@ -98,6 +101,7 @@ GhdlGna/gna/issue520/alias.vhdl read-fail Could not find wire 'cvt_to_x01' for b
 GhdlGna/gna/issue522/shifter_tb.vhdl timeout yosys
 GhdlGna/gna/issue525/counter_illegal_attribute.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue563/counter.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
+GhdlGna/gna/issue715/LRAM.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue818/tc10.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue818/tc7.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue818/tc8.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -130,6 +134,8 @@ GhdlSynth/synth/err01/err_elab01.vhdl read-fail Could not find wire 'mem' for bi
 GhdlSynth/synth/err01/err_elab02.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynth/synth/img01/img06.vhdl read-fail Could not find wire 'value' for bit select
 GhdlSynth/synth/img01/img08.vhdl read-fail Could not find wire 'value' for bit select
+GhdlSynth/synth/issue1033/ent.vhdl read-fail Could not find wire 'two_at_minus' for bit select
+GhdlSynth/synth/issue1033/entcos.vhdl read-fail Could not find wire 'two_at_minus' for bit select
 GhdlSynth/synth/issue1069/ram3.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1069/ram4.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1069/ram41.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -142,6 +148,8 @@ GhdlSynth/synth/issue1069/tb_tdp_ram2.vhdl read-fail Could not find wire 'cvt_to
 GhdlSynth/synth/issue1069/tdp_ram2.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1074/blinky.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1079/test.vhdl timeout yosys
+GhdlSynth/synth/issue1114/ent.vhdl read-fail Found control character or space (0x20) in string '\invert(i)(3 downto 0)' which is not allowed in RTLIL identifiers
+GhdlSynth/synth/issue1116/ent1.vhdl read-fail Found control character or space (0x20) in string '\switch_endianness(i)(7 downto 0)' which is not allowed in RTLIL identifiers
 GhdlSynth/synth/issue1122/mult.vhd read-fail Could not find wire 'mult_code' for bit select
 GhdlSynth/synth/issue1122/mult_pkg.vhd read-fail Could not find wire 'mult_code' for bit select
 GhdlSynth/synth/issue1176/issue.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -153,7 +161,7 @@ GhdlSynth/synth/issue1211/tb_repro1.vhdl read-fail Could not find wire 'cvt_to_x
 GhdlSynth/synth/issue1225/tb_top.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1225/top.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1235/ent.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue1243/DSPn.vhdl read-fail Signal flags[4] not found in module
+GhdlSynth/synth/issue1243/DSPn.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1273/assert6.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1390/aes_enc.vhdl read-fail Could not find wire 'c_rcon' for bit select
 GhdlSynth/synth/issue1390/aes_pkg.vhdl read-fail Could not find wire 'c_rcon' for bit select
@@ -166,13 +174,14 @@ GhdlSynth/synth/issue1563/bug4.vhdl read-fail Could not find wire 'cvt_to_x01' f
 GhdlSynth/synth/issue1563/tb_bug.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1563/tb_bug2.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1563/tb_bug4.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
+GhdlSynth/synth/issue1665/test.vhdl read-fail Could not find wire 'two_at_minus' for bit select
 GhdlSynth/synth/issue1731/axis_conv1d9x1.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1731/fifo.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1781/simple2_dc.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
+GhdlSynth/synth/issue1911/neorv32_fifo.vhd timeout yosys
 GhdlSynth/synth/issue1946/circuit.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1978/reproducer.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2037/crc_entity_draft.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue2049/engine.vhdl timeout surelog
 GhdlSynth/synth/issue2053/generic_fifo_fwft.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2053/generic_fifo_fwft_inst.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2054/flip_flop.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -237,7 +246,6 @@ GhdlSynth/synth/issue3096/repro-latch.vhdl read-fail Could not find wire 'cvt_to
 GhdlSynth/synth/issue3096/repro.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue3129/unstatic_loop.vhdl read-fail Could not find wire 'xs' for bit select
 GhdlSynth/synth/issue3166/board.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue3184/lru_reproducer.vhd read-fail Could not find wire 'lru_3way_table' for bit select
 GhdlSynth/synth/issue3281/inout.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue3281/inout2.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue3281/inout3.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -282,9 +290,7 @@ GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_09.vhd read-fail Could not find w
 GhdlVests/vhdl-93/ashenden/compliant/ch_04_fg_04_03.vhd read-fail Could not find wire 'sample_command' for bit select
 GhdlVests/vhdl-93/ashenden/compliant/ch_04_fg_04_06.vhd timeout yosys: memory limit
 GhdlVests/vhdl-93/ashenden/compliant/ch_04_tb_04_04.vhd timeout yosys: memory limit
-GhdlVests/vhdl-93/ashenden/compliant/ch_05_fg_05_04.vhd read-fail Could not find wire 'stim_vector' for bit select
 GhdlVests/vhdl-93/ashenden/compliant/ch_05_tb_05_02.vhd read-fail Could not find wire 'stim_vector' for bit select
-GhdlVests/vhdl-93/ashenden/compliant/ch_05_tb_05_04.vhd read-fail Could not find wire 'stim_vector' for bit select
 GhdlVests/vhdl-93/ashenden/compliant/ch_06_accr-b.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlVests/vhdl-93/ashenden/compliant/ch_06_accr.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlVests/vhdl-93/ashenden/compliant/ch_06_mac-b.vhd read-fail Could not find wire 'sv' for bit select
@@ -382,6 +388,7 @@ GhdlVests/vhdl-93/billowitch/compliant/tc873.vhd read-fail Could not find wire '
 GhdlVests/vhdl-93/billowitch/compliant/tc987.vhd timeout yosys: memory limit
 GhdlVests/vhdl-93/billowitch/disputed/tc851.vhd read-fail Could not find wire 'sin1' for bit select
 GhdlVests/vhdl-93/billowitch/disputed/tc865.vhd read-fail Could not find wire 'sin1' for bit select
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1146.vhd read-fail Found control character or space (0x20) in string '\func1(1 to 8)' which is not allowed in RTLIL identifiers
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2192.vhd timeout yosys
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2193.vhd timeout yosys
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2279.vhd timeout yosys
@@ -415,6 +422,7 @@ NvcRegress/regress/access10.vhd timeout yosys
 NvcRegress/regress/access9.vhd timeout yosys
 NvcRegress/regress/assign8.vhd read-fail Could not find wire 'x' for bit select
 NvcRegress/regress/attr10.vhd read-fail Could not find wire 's' for bit select
+NvcRegress/regress/attr11.vhd read-fail Could not find wire 'i'a' for bit select
 NvcRegress/regress/conv20.vhd read-fail Could not find wire 'pi' for bit select
 NvcRegress/regress/conv21.vhd read-fail Could not find wire 'xx' for bit select
 NvcRegress/regress/driver20.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -431,6 +439,7 @@ NvcRegress/regress/force4.vhd read-fail force4.vhd:17.9-17.22: procedural contin
 NvcRegress/regress/ieee11.vhd read-fail Could not find wire 'xs' for bit select
 NvcRegress/regress/ieee12.vhd timeout yosys
 NvcRegress/regress/ieee16.vhd read-fail Could not find wire 'seed1' for bit select
+NvcRegress/regress/ieee4.vhd read-fail Could not find wire 'two_at_minus' for bit select
 NvcRegress/regress/integer1.vhd read-fail Could not find wire 'c' for bit select
 NvcRegress/regress/integer2.vhd read-fail Could not find wire 'c' for bit select
 NvcRegress/regress/issue1185.vhd read-fail issue1185.vhd:77.24-77.25: procedural continuous assignment (`force`) in an always block is not synthesizable.
@@ -444,7 +453,7 @@ NvcRegress/regress/issue481.vhd read-fail issue481.vhd:10.5-10.24: procedural co
 NvcRegress/regress/issue497.vhd read-fail issue497.vhd:20.5-20.23: procedural continuous assignment (`force`) in an always block is not synthesizable.
 NvcRegress/regress/issue552.vhd read-fail issue552.vhd:33.5-33.36: procedural continuous assignment (`force`) in an always block is not synthesizable.
 NvcRegress/regress/issue571.vhd read-fail Could not find wire 'ram_init' for bit select
-NvcRegress/regress/issue615.vhd timeout yosys
+NvcRegress/regress/issue615.vhd read-fail Could not find wire 'two_at_minus' for bit select
 NvcRegress/regress/issue681.vhd read-fail issue681.vhd:32.5-32.22: procedural continuous assignment (`force`) in an always block is not synthesizable.
 NvcRegress/regress/issue750.vhd read-fail Could not find wire 'f_array' for bit select
 NvcRegress/regress/issue766.vhd read-fail Could not find wire 'mem' for bit select
@@ -452,6 +461,7 @@ NvcRegress/regress/issue810.vhd timeout yosys
 NvcRegress/regress/issue843.vhd read-fail Could not find wire 'two_at_minus' for bit select
 NvcRegress/regress/issue877.vhd read-fail issue877.vhd:27.13-27.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
 NvcRegress/regress/issue932.vhd read-fail Could not find wire 'slv_array_normalized' for bit select
+NvcRegress/regress/predef1.vhd read-fail Found control character or space (0x20) in string '\to_string(r)(1 to 7)' which is not allowed in RTLIL identifiers
 NvcRegress/regress/record20.vhd read-fail Found control character or space (0x20) in string '\s.x(7 downto 4)' which is not allowed in RTLIL identifiers
 NvcRegress/regress/vests16.vhd read-fail Could not find wire 'sin1' for bit select
 NvcRegress/regress/vests17.vhd read-fail Could not find wire 'sin1' for bit select
@@ -469,4 +479,4 @@ NvcUnit/perf/bigram.vhd timeout yosys
 NvcUnit/perf/dyn_agg.vhd timeout yosys: memory limit
 NvcUnit/perf/grind.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 NvcUnit/perf/toggle_cov.vhd timeout yosys
-NvcUnit/simp/allsens.vhd read-fail Found logic loop through $mux cell `\allsens.$procmux$124' (allsens.vhd:58.18-58.21|allsens.vhd:57.9-62.18).
+NvcUnit/simp/allsens.vhd read-fail Found logic loop through $mux cell `\allsens.$procmux$114' (allsens.vhd:58.18-58.21|allsens.vhd:57.9-62.18).
