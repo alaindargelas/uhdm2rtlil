@@ -19380,6 +19380,130 @@ RTLIL::SigSpec UhdmImporter::import_xmr_read(const hier_path* uhdm_hier) {
     return RTLIL::SigSpec();
 }
 
+// A VHDL selection of a VALUE that is not an object (Surelog #4492):
+// `invert(i)(3 downto 0)`, `to_unsigned(n, 32)(31 downto 16)`,
+// `to_string(r)(1 to 7)`.  Surelog hands it over as a hier_path whose head is
+// the call (func_call, method_func_call, attribute_name or a cast) and whose
+// selects -- with no name of their own -- index the value itself.  They used
+// to name a wire (`\invert(i)(3 downto 0)`, an RTLIL error).
+//
+// The selects are in the VALUE's index space, so they need its range.  It is
+// the head's type when that is constrained (a function's return subtype, a
+// conversion to a constrained type).  An unconstrained result has the range
+// its body gives it, which the tree does not say: a descending select then
+// takes the value as (W-1 downto 0) -- what numeric_std returns, and what a
+// function returning a transform of a `downto 0` argument returns -- and an
+// ascending one as (1 to W) for a string, (0 to W-1) otherwise.
+bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
+                                          const std::map<std::string, RTLIL::SigSpec>* input_mapping,
+                                          RTLIL::SigSpec& out) {
+    if (!uhdm_hier || !uhdm_hier->Path_elems() || uhdm_hier->Path_elems()->size() < 2) return false;
+    const auto& pe = *uhdm_hier->Path_elems();
+    const any* head = pe[0];
+    const UHDM::ref_typespec* head_rts = nullptr;
+    switch (head->UhdmType()) {
+    case uhdmfunc_call: {
+        auto fc = any_cast<const func_call*>(head);
+        if (auto f = fc->Function())
+            if (auto r = f->Return()) head_rts = r->Typespec();
+        break;
+    }
+    case uhdmmethod_func_call:
+    case uhdmattribute_name:
+        break;
+    case uhdmoperation: {
+        auto op = any_cast<const operation*>(head);
+        if (op->VpiOpType() != vpiCastOp) return false;
+        head_rts = op->Typespec();
+        break;
+    }
+    default:
+        return false;
+    }
+    // Only selects follow the head; a record field (ref_obj) is not handled.
+    for (size_t k = 1; k < pe.size(); k++) {
+        int t = pe[k]->UhdmType();
+        if (t != uhdmpart_select && t != uhdmbit_select) return false;
+    }
+    RTLIL::SigSpec v = import_expression(any_cast<const expr*>(head), input_mapping);
+    if (v.size() == 0) return false;
+
+    auto const_of = [&](const any* e, int64_t& val) -> bool {
+        if (!e) return false;
+        RTLIL::SigSpec c = import_expression(any_cast<const expr*>(e), input_mapping);
+        if (!c.is_fully_const() || c.size() == 0 || c.size() > 64) return false;
+        val = c.as_const().as_int(true);
+        return true;
+    };
+    // The value's range and element width, from a constrained head type.
+    bool have_range = false, is_string = false;
+    int64_t vleft = 0, vright = 0;
+    int ew = 1;
+    if (head_rts)
+        if (const typespec* ts = head_rts->Actual_typespec()) {
+            const VectorOfrange* ranges = nullptr;
+            if (ts->UhdmType() == uhdmlogic_typespec) {
+                ranges = any_cast<const logic_typespec*>(ts)->Ranges();
+            } else if (ts->UhdmType() == uhdmarray_typespec) {
+                auto at = any_cast<const array_typespec*>(ts);
+                ranges = at->Ranges();
+                if (auto et = at->Elem_typespec())
+                    if (auto e = et->Actual_typespec()) {
+                        int w = get_width_from_typespec(e, current_instance);
+                        if (w > 0) ew = w;
+                        is_string = std::string(e->VpiName()) == "character";
+                    }
+            } else if (ts->UhdmType() == uhdmstring_typespec) {
+                is_string = true;
+                ew = 8;
+            }
+            if (ranges && ranges->size() == 1)
+                have_range = const_of((*ranges)[0]->Left_expr(), vleft) &&
+                             const_of((*ranges)[0]->Right_expr(), vright) &&
+                             (std::llabs(vleft - vright) + 1) * ew == v.size();
+        }
+    if (v.size() % ew != 0) return false;
+    const int64_t count = v.size() / ew;
+    if (!have_range) {
+        bool descending = true;
+        if (pe[1]->UhdmType() == uhdmpart_select) {
+            auto ps = any_cast<const part_select*>(pe[1]);
+            int64_t l, r;
+            if (const_of(ps->Left_range(), l) && const_of(ps->Right_range(), r)) descending = l >= r;
+        }
+        if (descending) { vleft = count - 1; vright = 0; }
+        else { vleft = is_string ? 1 : 0; vright = vleft + count - 1; }
+    }
+    // Element k of a (vleft .. vright) value sits at element position
+    // |k - vright| from the LSB end, if it is in range.
+    auto pos = [&](int64_t k, int64_t l, int64_t r, int64_t& p) {
+        bool desc = l >= r;
+        if (desc ? (k > l || k < r) : (k < l || k > r)) return false;
+        p = desc ? k - r : r - k;
+        return true;
+    };
+    for (size_t k = 1; k < pe.size(); k++) {
+        if (pe[k]->UhdmType() == uhdmpart_select) {
+            auto ps = any_cast<const part_select*>(pe[k]);
+            int64_t l, r, pl, pr;
+            if (!const_of(ps->Left_range(), l) || !const_of(ps->Right_range(), r)) return false;
+            if (!pos(l, vleft, vright, pl) || !pos(r, vleft, vright, pr)) return false;
+            int64_t lo = std::min(pl, pr), n = std::llabs(pl - pr) + 1;
+            v = v.extract(int(lo * ew), int(n * ew));
+            vleft = l;
+            vright = r;
+        } else {
+            auto bs = any_cast<const bit_select*>(pe[k]);
+            int64_t i, p;
+            if (!const_of(bs->VpiIndex(), i) || !pos(i, vleft, vright, p)) return false;
+            v = v.extract(int(p * ew), ew);
+            if (k + 1 < pe.size()) return false; // an element of an element: not handled
+        }
+    }
+    out = v;
+    return true;
+}
+
 RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     // `item.index` / `item.index[b]` inside an array reduction's `with`
     // clause (IEEE 1800-2023 7.12.3): the index of the element being mapped.
@@ -19397,6 +19521,8 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
         }
         return idx;
     }
+    if (RTLIL::SigSpec v; import_value_selection(uhdm_hier, input_mapping, v))
+        return v;
     // An ABSOLUTE path into this module's own hierarchy
     // (`top.dut.gg_inner[0].genblk1.i.innermost`, slang#1433) is always a
     // cross-module reference; resolve it before the handlers below read an
