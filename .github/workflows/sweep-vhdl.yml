@@ -96,11 +96,16 @@ jobs:
         make -j4 CC="ccache gcc" CXX="ccache g++" CPU_CORES=4
 
     # Surelog's bin/ carries pkg/ieee/ieee.uhdm, the precompiled IEEE library
-    # every `use ieee.*` design is bound against: the whole directory goes.
+    # every `use ieee.*` design is bound against, the fixed / float package
+    # SOURCES Surelog analyses at run time when a design names one, and
+    # pkg/std (VHDL-2019 std.reflection): the whole directory goes.
     - name: Package runtime
       if: steps.cache-runtime.outputs.cache-hit != 'true'
       run: |
         test -f build/third_party/Surelog/bin/pkg/ieee/ieee.uhdm
+        test -f build/third_party/Surelog/bin/pkg/ieee/fixed_pkg.vhdl
+        test -f build/third_party/Surelog/bin/pkg/ieee/float_pkg.vhdl
+        test -f build/third_party/Surelog/bin/pkg/std/reflection.vhdl
         tar -czhf vhdl-runtime.tar.gz \
           out/current \
           build/uhdm2rtlil.so \
