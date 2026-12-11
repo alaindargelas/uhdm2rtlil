@@ -1,0 +1,51 @@
+==== checkrtl report ====
+
+Clocks: 3 domains, 15 flip-flop bits
+  c0                           5 flip-flop bits (5 on the clock itself)
+  c1                           2 flip-flop bits (2 on the clock itself)
+  {c0, c1}                     8 flip-flop bits (0 on the clock itself, 8 on a gated clock)
+      clock gate enable computed from register u_mux.s0
+      clock gate enable computed from register u_mux.s1
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   15 flip-flop bits
+
+Constraints: sdc_pll_mux.sdc
+  3 clocks, 0 case-analysis bits (0 nets constant)
+
+Violations: 0
+
+Summary
+  rule           violations   waived
+  total                   0        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 3 domains, 15 flip-flop bits
+  c0                           5 flip-flop bits (5 on the clock itself)
+  c1                           2 flip-flop bits (2 on the clock itself)
+  {c0, c1}                     8 flip-flop bits (0 on the clock itself, 8 on a gated clock)
+      clock gate enable computed from register u_mux.s0
+      clock gate enable computed from register u_mux.s1
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   15 flip-flop bits
+
+Violations: 2
+
+  cdcdup: one signal synchronized into one clock in more than one place
+    1. sdc_pll_mux_sync.s1 [0]  [duplicate]  sdc_pll_mux_sync.sv:38.15-38.17
+        a_q is synchronized into clock {c0, c1} in 2 places (another is s2 [0]): the copies settle
+        separately and can disagree for a cycle. Synchronize it once and use that everywhere
+
+  reconv: signals synchronized separately from one clock domain and then combined
+    1. sdc_pll_mux_sync.y_rc  [reconvergence]  sdc_pll_mux_sync.sv:24.18-24.22
+        register combines 2 signals that were synchronized separately from clock c0 into clock {c0,
+        c1} (a_q, b_q): they can arrive in different cycles
+
+Summary
+  rule           violations   waived
+  cdcdup                  1        0
+  reconv                  1        0
+  total                   2        0
+==== end of checkrtl report ====

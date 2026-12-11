@@ -1940,6 +1940,15 @@ struct DesignCdc::Elab {
 							    "enable after the synchronizer",
 							    from_names, dc.domain_name(to)),
 						    {"from clock " + from_names, "to clock " + dc.domain_name(to)});
+				// Clocks the constraints time as synchronous (one family:
+				// a PLL output and a multiplexer of its outputs, issue
+				// #2001) do not cross, so these flops are a pipeline of one
+				// timed path, not a synchronizer: what comes out of them
+				// cannot settle separately (cdcdup) or reconverge
+				// (reconv).  add_crossing() already drops such a pair for
+				// `cdc`; without this the two rules still took it as one.
+				if (related)
+					continue;
 				tags.push_back(SyncTag{from.size() == 1 ? from[0] : kNoDomain, to,
 						       design_name(ci, find_source(seq, l, which, source, to)), ci, reg.q,
 						       launching_root(ci, source)});
