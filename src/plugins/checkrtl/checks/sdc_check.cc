@@ -232,6 +232,7 @@ void sdc_bind(Elab &e)
 
 	std::vector<int> unsourced; // generated clocks of the file with no -source
 	std::set<int> on_mux;       // generated clocks of the file on the output of a clock mux
+	std::map<int, std::set<uint32_t>> mux_clock_roots; // such a clock -> the roots under it
 	std::map<uint32_t, int> root_clock; // root -> clock of the file (a master clock wins)
 	std::set<std::set<uint32_t>> generated_on; // the roots under each generated clock of the file
 	for (size_t c = 0; c < sdc->clocks.size(); c++) {
@@ -267,8 +268,10 @@ void sdc_bind(Elab &e)
 			// On the output of a clock multiplexer: it is that output's
 			// clock, not the clock of each input (an input that is a
 			// derived clock keeps its own, below).
-			if (clock.generated && roots.size() > 1)
+			if (clock.generated && roots.size() > 1) {
 				on_mux.insert(int(c));
+				mux_clock_roots[int(c)] = roots;
+			}
 			if (roots.empty()) {
 				bool feeds = false;
 				for (BitId bit : target.bits)
@@ -532,6 +535,27 @@ void sdc_bind(Elab &e)
 			common = f;
 		}
 		e.sdc_domain_family[d] = common;
+	}
+	// Every clock of the file on a domain: the clock of each of its roots,
+	// and a generated clock the file puts on a mux output over exactly
+	// these roots.  An exception may name either (issue #2012).
+	e.sdc_domain_clocks.assign(e.dc.num_domains(), {});
+	for (DomainId d = 0; d < e.dc.num_domains(); d++) {
+		const std::vector<uint32_t> &roots = e.dc.domain(d).roots;
+		std::vector<int> &list = e.sdc_domain_clocks[d];
+		auto add = [&](int c) {
+			if (std::find(list.begin(), list.end(), c) == list.end())
+				list.push_back(c);
+		};
+		for (uint32_t root : roots) {
+			auto clock = root_clock.find(root);
+			if (clock != root_clock.end())
+				add(clock->second);
+		}
+		std::set<uint32_t> mine(roots.begin(), roots.end());
+		for (auto &it : mux_clock_roots)
+			if (it.second == mine)
+				add(it.first);
 	}
 	e.sdc_bound = !root_clock.empty();
 

@@ -1,0 +1,101 @@
+==== checkrtl report ====
+
+Clocks: 3 domains, 16 flip-flop bits
+  c0                           5 flip-flop bits (5 on the clock itself)
+  c1                           2 flip-flop bits (2 on the clock itself)
+  {c0, c1}                     9 flip-flop bits (0 on the clock itself, 9 on a gated clock)
+      clock gate enable computed from register u_mux.s0
+      clock gate enable computed from register u_mux.s1
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   16 flip-flop bits
+
+Constraints: sdc_pll_mux.sdc
+  3 clocks, 0 case-analysis bits (0 nets constant)
+
+Violations: 0
+
+Summary
+  rule           violations   waived
+  total                   0        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 3 domains, 16 flip-flop bits
+  c0                           5 flip-flop bits (5 on the clock itself)
+  c1                           2 flip-flop bits (2 on the clock itself)
+  {c0, c1}                     9 flip-flop bits (0 on the clock itself, 9 on a gated clock)
+      clock gate enable computed from register u_mux.s0
+      clock gate enable computed from register u_mux.s1
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   16 flip-flop bits
+
+Constraints: sdc_pll_mux_cut.sdc
+  3 clocks, 0 case-analysis bits (0 nets constant)
+
+Violations: 3
+
+  cdc: a signal that crosses to another clock domain without a synchronizer
+    1. sdc_pll_mux_cut.y_sf  [logic]  sdc_pll_mux_cut.sv:25.18-25.22
+        register in clock {c0, c1} captures b_q, from clock c0, with no synchronizer: it goes
+        through combinational logic first
+        from b_q  sdc_pll_mux_cut.sv:32.14-32.17
+
+  cdcdup: one signal synchronized into one clock in more than one place
+    1. sdc_pll_mux_cut.s1 [0]  [duplicate]  sdc_pll_mux_cut.sv:39.15-39.17
+        a_q is synchronized into clock {c0, c1} in 2 places (another is s2 [0]): the copies settle
+        separately and can disagree for a cycle. Synchronize it once and use that everywhere
+
+  reconv: signals synchronized separately from one clock domain and then combined
+    1. sdc_pll_mux_cut.y_rc  [reconvergence]  sdc_pll_mux_cut.sv:24.18-24.22
+        register combines 2 signals that were synchronized separately from clock c0 into clock {c0,
+        c1} (a_q, b_q): they can arrive in different cycles
+
+Summary
+  rule           violations   waived
+  cdc                     1        0
+  cdcdup                  1        0
+  reconv                  1        0
+  total                   3        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 3 domains, 16 flip-flop bits
+  c0                           5 flip-flop bits (5 on the clock itself)
+  c1                           2 flip-flop bits (2 on the clock itself)
+  {c0, c1}                     9 flip-flop bits (0 on the clock itself, 9 on a gated clock)
+      clock gate enable computed from register u_mux.s0
+      clock gate enable computed from register u_mux.s1
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   16 flip-flop bits
+
+Constraints: sdc_pll_mux_cut_async.sdc
+  3 clocks, 0 case-analysis bits (0 nets constant)
+
+Violations: 3
+
+  cdc: a signal that crosses to another clock domain without a synchronizer
+    1. sdc_pll_mux_cut.y_sf  [logic]  sdc_pll_mux_cut.sv:25.18-25.22
+        register in clock {c0, c1} captures b_q, from clock c0, with no synchronizer: it goes
+        through combinational logic first
+        from b_q  sdc_pll_mux_cut.sv:32.14-32.17
+
+  cdcdup: one signal synchronized into one clock in more than one place
+    1. sdc_pll_mux_cut.s1 [0]  [duplicate]  sdc_pll_mux_cut.sv:39.15-39.17
+        a_q is synchronized into clock {c0, c1} in 2 places (another is s2 [0]): the copies settle
+        separately and can disagree for a cycle. Synchronize it once and use that everywhere
+
+  reconv: signals synchronized separately from one clock domain and then combined
+    1. sdc_pll_mux_cut.y_rc  [reconvergence]  sdc_pll_mux_cut.sv:24.18-24.22
+        register combines 2 signals that were synchronized separately from clock c0 into clock {c0,
+        c1} (a_q, b_q): they can arrive in different cycles
+
+Summary
+  rule           violations   waived
+  cdc                     1        0
+  cdcdup                  1        0
+  reconv                  1        0
+  total                   3        0
+==== end of checkrtl report ====
