@@ -5802,6 +5802,79 @@ static const process_stmt* lower_vhdl_edge_process(const process_stmt* p, UHDM::
     return np;
 }
 
+// A VHDL slice WRITE whose bounds vary but stay a constant apart
+// (`data((cnt+1)*W - 1 downto cnt*W) <= inp`, #2006) is the indexed
+// part-select `data[cnt*W +: W]`, which every write path handles; as a
+// part_select it reached them as a constant slice, the bounds folded with
+// `cnt` read as 0, and every write landed in the lowest slot.  Rewrite each
+// such assignment target in place, once per process.
+void UhdmImporter::rewrite_vhdl_variable_slice_writes(const any* st, UHDM::Serializer* ser) {
+    if (!st || !ser) return;
+    switch (st->UhdmType()) {
+    case uhdmbegin:
+    case uhdmnamed_begin: {
+        const VectorOfany* v = st->UhdmType() == uhdmbegin ? any_cast<const UHDM::begin*>(st)->Stmts()
+                                                           : any_cast<const named_begin*>(st)->Stmts();
+        if (v)
+            for (auto x : *v) rewrite_vhdl_variable_slice_writes(x, ser);
+        return;
+    }
+    case uhdmevent_control:
+        rewrite_vhdl_variable_slice_writes(any_cast<const event_control*>(st)->Stmt(), ser);
+        return;
+    case uhdmif_stmt:
+        rewrite_vhdl_variable_slice_writes(any_cast<const if_stmt*>(st)->VpiStmt(), ser);
+        return;
+    case uhdmif_else:
+        rewrite_vhdl_variable_slice_writes(any_cast<const if_else*>(st)->VpiStmt(), ser);
+        rewrite_vhdl_variable_slice_writes(any_cast<const if_else*>(st)->VpiElseStmt(), ser);
+        return;
+    case uhdmcase_stmt:
+        if (auto items = any_cast<const case_stmt*>(st)->Case_items())
+            for (auto ci : *items) rewrite_vhdl_variable_slice_writes(ci->Stmt(), ser);
+        return;
+    case uhdmfor_stmt:
+        rewrite_vhdl_variable_slice_writes(any_cast<const for_stmt*>(st)->VpiStmt(), ser);
+        return;
+    case uhdmwhile_stmt:
+        rewrite_vhdl_variable_slice_writes(any_cast<const while_stmt*>(st)->VpiStmt(), ser);
+        return;
+    case uhdmassignment: {
+        auto as = any_cast<const assignment*>(st);
+        auto ps = dynamic_cast<const part_select*>(as->Lhs());
+        if (!ps) return;
+        const expr* lo_core = nullptr;
+        long long lo_c = 0, width = 0;
+        auto le = dynamic_cast<const expr*>(ps->Left_range());
+        auto re = dynamic_cast<const expr*>(ps->Right_range());
+        // (variable_window() accepts only bounds with a variable term:
+        // constant bounds stay an ordinary slice.)
+        if (!variable_window(le, re, lo_core, lo_c, width)) return;
+        UHDM::indexed_part_select* ip = ser->MakeIndexed_part_select();
+        ip->VpiName(ps->VpiName());
+        ip->VpiFullName(ps->VpiFullName());
+        ip->Actual_group(const_cast<any*>(ps->Actual_group()));
+        ip->VpiParent(const_cast<assignment*>(as));
+        ip->VpiIndexedPartSelectType(vpiPosIndexed);
+        ip->Base_expr(const_cast<expr*>(re));
+        UHDM::constant* w = ser->MakeConstant();
+        w->VpiValue("UINT:" + std::to_string(width));
+        w->VpiDecompile(std::to_string(width));
+        w->VpiSize(32);
+        w->VpiConstType(vpiUIntConst);
+        ip->Width_expr(w);
+        ip->VpiFile(ps->VpiFile()); ip->VpiLineNo(ps->VpiLineNo()); ip->VpiColumnNo(ps->VpiColumnNo());
+        ip->VpiEndLineNo(ps->VpiEndLineNo()); ip->VpiEndColumnNo(ps->VpiEndColumnNo());
+        const_cast<assignment*>(as)->Lhs(ip);
+        uhdm_trace("    VHDL variable slice write %s: rewritten to [lo +: %lld]\n",
+                   std::string(ps->VpiName()).c_str(), width);
+        return;
+    }
+    default:
+        return;
+    }
+}
+
 void UhdmImporter::import_always(const process_stmt* uhdm_process, RTLIL::Process* yosys_proc) {
     uhdm_trace("    Importing always block\n");
 
@@ -5810,6 +5883,8 @@ void UhdmImporter::import_always(const process_stmt* uhdm_process, RTLIL::Proces
         uhdm_trace("    VHDL clocked process: rewritten to an edge-triggered always block\n");
         uhdm_process = lowered;
     }
+    if (is_vhdl_source(uhdm_process))
+        rewrite_vhdl_variable_slice_writes(uhdm_process->Stmt(), uhdm_design ? uhdm_design->GetSerializer() : nullptr);
     
     // For SystemVerilog always_ff is a different process type, but for regular always,
     // we need to analyze the sensitivity list to determine if it's clocked or combinational

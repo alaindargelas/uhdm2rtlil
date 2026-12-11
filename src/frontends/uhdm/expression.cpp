@@ -2318,16 +2318,14 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                         // merged into the whole member below.
                         if (auto ps = dynamic_cast<const part_select*>(el);
                             ps && (!ls.is_fully_const() || !rs.is_fully_const())) {
-                            const expr* hi_core = nullptr; const expr* lo_core = nullptr;
-                            long long hi_c = 0, lo_c = 0;
+                            const expr* lo_core = nullptr;
+                            long long lo_c = 0, win = 0;
                             auto le = dynamic_cast<const expr*>(ps->Left_range());
                             auto re = dynamic_cast<const expr*>(ps->Right_range());
-                            if (le && re && split_const_addend(le, hi_core, hi_c) &&
-                                split_const_addend(re, lo_core, lo_c) && hi_core && lo_core &&
-                                same_uhdm_expr(hi_core, lo_core) && hi_c >= lo_c) {
+                            if (variable_window(le, re, lo_core, lo_c, win)) {
                                 tail_dyn_core = import_expression(lo_core, &input_mapping);
                                 tail_dyn_lo_c = (int)lo_c;
-                                tail_dyn_w = (int)(hi_c - lo_c) + 1;
+                                tail_dyn_w = (int)win;
                                 tail_sel = true;
                                 if (t > 1) member_path += ".";
                                 member_path += std::string(el->VpiName());
@@ -14981,6 +14979,98 @@ bool UhdmImporter::split_const_addend(const expr* e, const expr*& core, long lon
     return true;
 }
 
+// An expression as an affine form: sum(coef * term) + constant, where a term
+// is a reference (keyed by name and actual).  Only +, -, unary -, and a
+// product with a constant side are followed; anything else fails.
+static bool uhdm_affine(const any* e, std::map<std::string, long long>& terms, long long& c, long long scale,
+                        const std::function<bool(const ref_obj*, long long&)>& param_value) {
+    if (!e) return false;
+    if (auto k = dynamic_cast<const constant*>(e)) {
+        std::string sv(k->VpiValue());
+        long long v;
+        if (sv.rfind("UINT:", 0) == 0) v = std::stoll(sv.substr(5));
+        else if (sv.rfind("INT:", 0) == 0) v = std::stoll(sv.substr(4));
+        else return false;
+        c += scale * v;
+        return true;
+    }
+    if (auto r = dynamic_cast<const ref_obj*>(e)) {
+        const any* ag = r->Actual_group();
+        // A parameter / generic is a constant: its value for THIS instance
+        // (a param_assign may override the declared default).
+        if (dynamic_cast<const parameter*>(ag)) {
+            long long v;
+            if (!param_value(r, v)) return false;
+            c += scale * v;
+            return true;
+        }
+        std::string key = std::string(r->VpiName()) + "@" + std::to_string(reinterpret_cast<uintptr_t>(ag));
+        terms[key] += scale;
+        return true;
+    }
+    auto op = dynamic_cast<const operation*>(e);
+    if (!op || !op->Operands()) return false;
+    auto& ops = *op->Operands();
+    switch (op->VpiOpType()) {
+    case vpiAddOp:
+    case vpiSubOp:
+        if (ops.size() != 2) return false;
+        return uhdm_affine(ops[0], terms, c, scale, param_value) &&
+               uhdm_affine(ops[1], terms, c, op->VpiOpType() == vpiAddOp ? scale : -scale, param_value);
+    case vpiMinusOp:
+        return ops.size() == 1 && uhdm_affine(ops[0], terms, c, -scale, param_value);
+    case vpiMultOp: {
+        if (ops.size() != 2) return false;
+        // One side must be constant: its affine form has no term.
+        for (int side = 0; side < 2; side++) {
+            std::map<std::string, long long> t;
+            long long k = 0;
+            if (uhdm_affine(ops[side], t, k, 1, param_value) && t.empty())
+                return uhdm_affine(ops[1 - side], terms, c, scale * k, param_value);
+        }
+        return false;
+    }
+    default:
+        return false;
+    }
+}
+
+// A slice whose bounds vary but stay a constant apart: `w(sd*8 + 7 downto
+// sd*8)` and also `d((cnt+1)*W - 1 downto cnt*W)` (#2006), whose bounds are
+// not the same expression plus a constant but have the same affine terms.
+// Gives the low bound as core + lo_c and the width.
+bool UhdmImporter::variable_window(const expr* le, const expr* re, const expr*& lo_core, long long& lo_c,
+                                   long long& width) {
+    const expr* hi_core = nullptr;
+    long long hi_c = 0;
+    lo_core = nullptr;
+    lo_c = 0;
+    if (le && re && split_const_addend(le, hi_core, hi_c) && split_const_addend(re, lo_core, lo_c) && hi_core &&
+        lo_core && same_uhdm_expr(hi_core, lo_core) && hi_c >= lo_c) {
+        width = hi_c - lo_c + 1;
+        return true;
+    }
+    std::function<bool(const ref_obj*, long long&)> param_value = [&](const ref_obj* r, long long& v) {
+        RTLIL::SigSpec k = import_expression(r);
+        if (!k.is_fully_const() || k.size() == 0 || k.size() > 64) return false;
+        v = k.as_const().as_int(true);
+        return true;
+    };
+    std::map<std::string, long long> th, tl;
+    long long ch = 0, cl = 0;
+    if (!le || !re || !uhdm_affine(le, th, ch, 1, param_value) || !uhdm_affine(re, tl, cl, 1, param_value))
+        return false;
+    for (auto it = th.begin(); it != th.end();)
+        it = it->second == 0 ? th.erase(it) : std::next(it);
+    for (auto it = tl.begin(); it != tl.end();)
+        it = it->second == 0 ? tl.erase(it) : std::next(it);
+    if (th.empty() || th != tl || ch < cl) return false;
+    lo_core = re;
+    lo_c = 0;
+    width = ch - cl + 1;
+    return true;
+}
+
 // Structural equality of two expressions (same references, constants and
 // operators), for recognising `f(x) + c` against `f(x)`.
 bool UhdmImporter::same_uhdm_expr(const any* a, const any* b) {
@@ -15370,16 +15460,13 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
     // window at a runtime offset, i.e. an indexed part-select.  Folding the
     // bounds as constants above read `sd` as 0 and always took bits [7:0].
     {
-        const expr* lo_core = nullptr; long long lo_c = 0;
-        const expr* hi_core = nullptr; long long hi_c = 0;
+        const expr* lo_core = nullptr; long long lo_c = 0, win = 0;
         auto le = dynamic_cast<const expr*>(uhdm_part->Left_range());
         auto re = dynamic_cast<const expr*>(uhdm_part->Right_range());
-        if (le && re && split_const_addend(le, hi_core, hi_c) &&
-            split_const_addend(re, lo_core, lo_c) && hi_core && lo_core &&
-            same_uhdm_expr(hi_core, lo_core) && hi_c >= lo_c) {
+        if (variable_window(le, re, lo_core, lo_c, win)) {
             RTLIL::SigSpec core = import_expression(lo_core, input_mapping);
             if (core.size() > 0 && !core.is_fully_const()) {
-                int width = (int)(hi_c - lo_c) + 1;
+                int width = (int)win;
                 int decl_lo = 0;
                 RTLIL::Wire* dw = base_signal_name.empty() ? nullptr
                                                            : find_wire_in_scope(base_signal_name, "");
@@ -15394,7 +15481,7 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
                     RTLIL::SigSpec out = module->addWire(NEW_ID, width);
                     module->addShiftx(NEW_ID, base, off, out, true);
                     uhdm_trace("    part_select: variable bounds %lld apart -> %d-bit $shiftx\n",
-                        hi_c - lo_c, width);
+                        win - 1, width);
                     return out;
                 }
             }
