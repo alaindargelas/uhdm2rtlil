@@ -1614,6 +1614,7 @@ struct DesignCdc::Elab {
 	bool sdc_bound = false;              // the clocks of the file were found in the design
 	std::vector<int> sdc_domain_clock;   // per clock domain: index into sdc->clocks, or -1
 	std::vector<int> sdc_domain_family;  // per clock domain: the first clock all its clocks derive from, or -1
+	std::vector<std::vector<int>> sdc_domain_clocks; // per clock domain: every clock of the file on it (a mux: its inputs' and its output's)
 	struct SdcPair {
 		size_t crossings = 0, unsynchronized = 0;
 		uint32_t ci = 0;
@@ -1767,12 +1768,25 @@ struct DesignCdc::Elab {
 				if (cut != sdc_cut.end())
 					exception = cut->second;
 			}
-			if (cf < 0 || ct < 0 || cf == ct)
-				return exception;
-			if (exception.empty())
-				exception = sdc_asynchronous_command(*dc.sdc, dc.sdc->clocks[cf].name, dc.sdc->clocks[ct].name);
-			if (exception.empty())
-				exception = sdc_clock_cut_command(*dc.sdc, dc.sdc->clocks[cf].name, dc.sdc->clocks[ct].name);
+			// A domain with several roots (a clock mux) has no one clock:
+			// an exception between ANY clock on one side and any on the
+			// other covers the path -- a cut to the generated clocks the
+			// file puts on the mux output included (issue #2012).
+			auto clocks_on = [&](DomainId d, int c) {
+				if (c >= 0)
+					return std::vector<int>{c};
+				return d < sdc_domain_clocks.size() ? sdc_domain_clocks[d] : std::vector<int>();
+			};
+			for (int a : clocks_on(from, cf))
+				for (int b : clocks_on(to, ct)) {
+					if (!exception.empty())
+						return exception;
+					if (a == b)
+						continue;
+					exception = sdc_asynchronous_command(*dc.sdc, dc.sdc->clocks[a].name, dc.sdc->clocks[b].name);
+					if (exception.empty())
+						exception = sdc_clock_cut_command(*dc.sdc, dc.sdc->clocks[a].name, dc.sdc->clocks[b].name);
+				}
 			return exception;
 		};
 		// Clocks of one family (a clock, what a generator derives from it,

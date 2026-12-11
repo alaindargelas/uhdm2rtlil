@@ -1,0 +1,19 @@
+# Issue #2012: an exception naming the generated clocks on a clock mux output
+# covers the mux's domain {c0, c1}, which has no single clock of its own.
+#   mux   : sdc_pll_mux.sdc, timed: 0 cdc, 0 cdcdup, 0 reconv.
+#   cut   : + set_false_path from c0's clock to cm0 / cm1: y_sf is a crossing
+#           through logic (1 cdc), and the chains into cm are synchronizers
+#           again (1 cdcdup, 1 reconv).
+#   async : + set_clock_groups -asynchronous, the same.
+read_verilog -sv sdc_pll_mux_cut.sv
+checkrtl_models
+hierarchy -check -top sdc_pll_mux_cut
+proc
+flatten
+opt_expr
+opt_clean
+opt_dff
+opt_clean
+checkrtl -rule cdc -rule cdcdup -rule reconv -cdc-attr none -sdc sdc_pll_mux.sdc -expect cdc 0 -expect cdcdup 0 -expect reconv 0
+checkrtl -rule cdc -rule cdcdup -rule reconv -cdc-attr none -sdc sdc_pll_mux_cut.sdc -expect cdc 1 -expect cdcdup 1 -expect reconv 1
+checkrtl -rule cdc -rule cdcdup -rule reconv -cdc-attr none -sdc sdc_pll_mux_cut_async.sdc -expect cdc 1 -expect cdcdup 1 -expect reconv 1
