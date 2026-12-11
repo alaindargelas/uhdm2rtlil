@@ -1,0 +1,19 @@
+# Issue #2001: a mux of two outputs of one PLL is synchronous to them for
+# cdcdup and reconv too, not only for cdc (#1964).
+#   mux  : the generated clocks of sdc_pll_mux.sdc on the mux output: the
+#          two-flop chains into cm are a timed pipeline: 0 cdc, 0 cdcdup,
+#          0 reconv.
+#   none : no constraints, so c0 and {c0, c1} are asynchronous: the chains
+#          are synchronizers, a_q is synchronized twice (1 cdcdup) and
+#          a_q / b_q are combined after separate synchronizers (1 reconv).
+read_verilog -sv sdc_pll_mux_sync.sv
+checkrtl_models
+hierarchy -check -top sdc_pll_mux_sync
+proc
+flatten
+opt_expr
+opt_clean
+opt_dff
+opt_clean
+checkrtl -rule cdc -rule cdcdup -rule reconv -cdc-attr none -sdc sdc_pll_mux.sdc -expect cdc 0 -expect cdcdup 0 -expect reconv 0
+checkrtl -rule cdcdup -rule reconv -cdc-attr none -expect cdcdup 1 -expect reconv 1
