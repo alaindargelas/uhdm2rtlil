@@ -1,4 +1,4 @@
-# UHDM to RTLIL Frontend
+# uhdm2rtlil: a mixed-language SystemVerilog + VHDL frontend for Yosys
 
 **Gates** (every PR + nightly) — a PR lands only on a clean run:
 
@@ -8,7 +8,31 @@
 
 [![ibex](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-ibex.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-ibex.yml) [![rp32](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-rp32.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-rp32.yml) [![fx68k](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-fx68k.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-fx68k.yml) [![scr1](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-scr1.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-scr1.yml) [![rggen](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-rggen.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-rggen.yml) [![veer-eh1](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-veer-eh1.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-veer-eh1.yml) [![tnoc](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-tnoc.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-tnoc.yml) [![wireguard-fpga](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-wireguard-fpga.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-wireguard-fpga.yml) [![veer-el2](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-veer-el2.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-veer-el2.yml) [![veer-eh2](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-veer-eh2.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-veer-eh2.yml) [![rsd](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-rsd.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-rsd.yml) [![black-parrot](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-black-parrot.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-black-parrot.yml) [![opentitan](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-opentitan.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-opentitan.yml) [![pavona](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-pavona.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-pavona.yml) [![cva6](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-cva6.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-cva6.yml) [![cva6 flavours](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-cva6-flavours.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-cva6-flavours.yml) [![caliptra](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-caliptra.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-caliptra.yml) [![xiangshan core](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-xiangshan.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-xiangshan.yml) [![external IP](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-ext.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-ext.yml) [![sv-tests](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-sv-tests.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-sv-tests.yml) [![sv-synth-tests](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-sv-synth-tests.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-sv-synth-tests.yml) [![sv-yosys-issues](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-sv-yosys-issues.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-sv-yosys-issues.yml) [![sv-elab-issues](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-sv-elab-issues.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-sv-elab-issues.yml) [![slang-issues](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-slang-issues.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-slang-issues.yml) [![vhdl](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-vhdl.yml/badge.svg?branch=main)](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/sweep-vhdl.yml)
 
-A Yosys frontend that enables SystemVerilog synthesis through UHDM (Universal Hardware Data Model) by converting UHDM representations to Yosys RTLIL (Register Transfer Level Intermediate Language). Focused on creating post-synthesis (Gate-level) netlists that matches RTL simulation using Verilator as the golden standard.
+A Yosys frontend for **SystemVerilog, VHDL and mixed-language designs**.
+[Surelog](https://github.com/chipsalliance/Surelog) parses and elaborates both
+languages into one model, UHDM (Universal Hardware Data Model), and this
+plugin imports it into Yosys RTLIL (Register Transfer Level Intermediate
+Language): a VHDL entity can instantiate a SystemVerilog module and the other
+way round, and both come out of the same read as one netlist.  The goal is
+post-synthesis (gate-level) netlists that match RTL simulation, with
+Verilator as the golden reference for SystemVerilog and GHDL for VHDL.
+
+## Supported language standards
+
+| Language | Standard | Status |
+|---|---|---|
+| SystemVerilog | the synthesizable subset of **IEEE 1800-2023**, including the constructs new in 2023 (soft packed unions, tolerance ranges in `inside`) | mature: every processor core and IP family in [docs/supported_ip.md](docs/supported_ip.md) is swept every other day, plus the chipsalliance sv-tests suite |
+| VHDL | **IEEE 1076-2019** (VHDL-2019, and so VHDL-2008 and earlier), with the IEEE libraries (`std_logic_1164`, `numeric_std`, `fixed_pkg`, `float_pkg`, `math_real`, ...) precompiled | alpha, in active development: Surelog's VHDL test suites (GHDL, NVC, VESTs, the IEEE packages: 11,688 cases) run through the reader every other day |
+| Mixed | VHDL and SystemVerilog in one design, instantiating each other in either direction | alpha, as VHDL |
+
+The VHDL synthesizable core reads today: clocked processes (sensitivity-list
+and `wait until` forms, asynchronous and VHDL-2008 bare-condition resets),
+records, arrays, generics, generate statements, the VHDL-only operators
+(`mod`, `rol`/`ror`, `sla`/`sra`, `??`, the matching relationals), value
+selections such as `to_unsigned(n, 32)(31 downto 16)`, and the IEEE
+conversion functions.  The open gaps are tracked in
+[test/VHDL/expected.txt](test/VHDL/expected.txt), and the VHDL section of
+[CLAUDE.md](CLAUDE.md) describes how each shape is lowered.
 
 > ### ✅ Every result is verified
 > Nothing here is counted as "working" on a read-only or vacuous pass. Every
@@ -16,14 +40,16 @@ A Yosys frontend that enables SystemVerilog synthesis through UHDM (Universal Ha
 > `equiv_induct` plus a sound **SAT-from-reset miter** against the Yosys
 > Verilog-frontend golden — **and/or** by **high-activity randomized Verilator
 > co-simulation** against the original RTL. A SAT miter also adjudicates every
-> divergence so an inductive-proof gap is never mistaken for a real bug.
+> divergence so an inductive-proof gap is never mistaken for a real bug.  VHDL
+> has no Yosys golden, so a VHDL test is proven against **GHDL**'s own
+> synthesis of the same source, and GHDL's simulator settles any disagreement.
 > See **[docs/verification.md](docs/verification.md)**.
 
 ## Quick Start
 
-`SystemVerilog (.sv) → [Surelog] → UHDM → [UHDM Frontend] → RTLIL → [Yosys] → Netlist`
+`SystemVerilog (.sv) / VHDL (.vhd) → [Surelog] → UHDM → [UHDM Frontend] → RTLIL → [Yosys] → Netlist`
 
-Two components: **Surelog** parses and elaborates SystemVerilog into UHDM, and
+Two components: **Surelog** parses and elaborates SystemVerilog and VHDL into UHDM, and
 the **UHDM Frontend** (this repository, `src/frontends/uhdm/`) imports the
 elaborated model into Yosys RTLIL.  The plugin adds two Yosys commands,
 `read_sv` (in-process Surelog compile, recommended) and `read_uhdm` (a
@@ -35,6 +61,10 @@ git config core.hooksPath .githooks
 make                                  # Surelog, Yosys (+ read_slang) and the plugin
 # synthesize one of the regression tests (any .sv works the same way)
 ./out/current/bin/yosys -m build/uhdm2rtlil.so -p "read_sv -parse -nobuiltin test/simple_counter/dut.sv; synth -top simple_counter"
+# VHDL is read the same way
+./out/current/bin/yosys -m build/uhdm2rtlil.so -p "read_sv -parse test/vhdl_counter/dut.vhd; synth -top vhdl_counter"
+# and so is a mixed design: a SystemVerilog top instantiating a VHDL entity
+./out/current/bin/yosys -m build/uhdm2rtlil.so -p "read_sv -parse test/vhdl_mixed/pkg.vhd test/vhdl_mixed/vreg.vhd test/vhdl_mixed/top.sv; synth -top sv_top"
 ```
 
 Prerequisites (GCC ≥ 11, CMake 3.28–3.31, Verilator 5.x) and the full command
@@ -48,7 +78,7 @@ reference are in [docs/getting_started.md](docs/getting_started.md).
 | [Verification methodology & test-suite status](docs/verification.md) | formal equivalence, the SAT-from-reset miter, Verilator co-sim; the regression numbers |
 | [Supported core IP](docs/supported_ip.md) | every swept core and IP family with its measured result |
 | [Benchmarking](docs/benchmarking.md) | per-core co-simulation vs `read_slang`, the reference frontend's own record, the 4-frontend matrix |
-| [Architecture & supported SystemVerilog](docs/architecture.md) | the importer's components and the language features it handles |
+| [Architecture & supported language features](docs/architecture.md) | the importer's components and the SystemVerilog / VHDL features it handles |
 | [Testing](docs/testing.md) | test structure, running the suites and sweeps, known-failure lists, CI, project layout |
 | [Development](docs/development.md) | adding a construct, debugging, the AI-assisted workflow, contributing |
 | [Changelog](docs/recent-improvements.md) | the annotated list of landed features and fixes |
