@@ -122,6 +122,21 @@ static inline bool is_ieee_subprogram(const UHDM::any* tf) {
     return full.substr(0, 5) == "ieee@";
 }
 
+// A VHDL string or bit-string literal used as a vector (`"010"`, `x"F0"`):
+// a constant whose source text is quoted.  It has no type of its own and
+// takes the one its context expects; a SystemVerilog literal (`3'b010`) never
+// is quoted, and an SV string literal is a vpiStringConst.
+static inline bool is_vhdl_string_literal(const UHDM::any* e) {
+    auto c = dynamic_cast<const UHDM::constant*>(e);
+    if (!c || c->VpiConstType() == vpiStringConst) return false;
+    std::string_view d = c->VpiDecompile();
+    size_t q = d.find('"');
+    if (q == std::string_view::npos || d.size() < q + 2 || d.back() != '"') return false;
+    for (size_t i = 0; i < q; i++)
+        if (!isalpha((unsigned char)d[i])) return false;
+    return true;
+}
+
 // Parse VpiValue format strings ("HEX:BB", "BIN:1010", "UINT:42", etc.) to integer
 static inline int parse_vpi_value_to_int(const std::string& vpi_value) {
     size_t colon_pos = vpi_value.find(':');

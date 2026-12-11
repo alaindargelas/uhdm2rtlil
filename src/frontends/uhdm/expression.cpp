@@ -9031,6 +9031,11 @@ int UhdmImporter::context_operand_width(const any* o,
         const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     if (auto c = any_cast<const constant*>(o)) {
         std::string_view d = c->VpiDecompile();
+        // A VHDL string literal ("110", x"F0") is as wide as it is written;
+        // counted as an unsized 32-bit integer it widened `-vs >= "110"` to
+        // 32 bits, so -(-4) on a 3-bit SIGNED came out +4 instead of
+        // wrapping (GHDL outvlg/oper01).
+        if (is_vhdl_string_literal(c)) return c->VpiSize() > 0 ? c->VpiSize() : 0;
         if (d.find('\'') == std::string_view::npos) return 32;
         return c->VpiSize() > 0 ? c->VpiSize() : 0;
     }
@@ -12390,6 +12395,19 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                         if (!b_signed)
                             if (auto be = any_cast<const expr*>(uops[1]))
                                 b_signed = is_expr_signed(be);
+                    }
+                    // VHDL: a string or bit-string literal ("010", x"F0") has
+                    // no type of its own -- it takes the other operand's, so
+                    // `vs <= "010"` on a numeric_std SIGNED is a signed
+                    // comparison (numeric_std."<="(SIGNED, SIGNED)).  Under
+                    // the SV rule above the untyped literal made it unsigned
+                    // (GHDL outvlg/oper01: -1 <= 2 came out false).
+                    if (a_signed != b_signed && uhdm_op->Operands() && uhdm_op->Operands()->size() == 2) {
+                        auto& uops = *uhdm_op->Operands();
+                        if (!a_signed && is_vhdl_string_literal(uops[0]))
+                            a_signed = true;
+                        else if (!b_signed && is_vhdl_string_literal(uops[1]))
+                            b_signed = true;
                     }
                     bool cmp_signed = a_signed && b_signed;
                     const char* nm = op_type == vpiLtOp ? "lt" :

@@ -1,0 +1,24 @@
+# Values first: v = 111 is -1, so -1 <= 2 (le_s) and "101" (-3) < -1
+# (lt_s); v = 100 is -4, and -(-4) wraps to -4 on three bits, which is not
+# >= -2 (ge_neg).  Then the whole netlist against GHDL's (ghdl_ref.v).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_signed_literal_compare
+proc; flatten; opt_clean
+sat -verify -set v 3'b111 -prove le_s 1 -prove lt_s 1 -prove gt_s 0 -prove le_u 0 -prove mixed 1
+sat -verify -set v 3'b100 -prove ge_neg 0 -prove le_s 1
+sat -verify -set v 3'b011 -prove ge_neg 0 -prove le_s 0 -prove gt_s 1
+rename vhdl_signed_literal_compare gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_signed_literal_compare
+proc; flatten; opt_clean
+rename vhdl_signed_literal_compare gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+rename -hide gold/w:* gold/i:* gold/o:* %u %d
+rename -hide gate/w:* gate/i:* gate/o:* %u %d
+equiv_make gold gate equiv
+hierarchy -top equiv
+equiv_simple
+equiv_status -assert
