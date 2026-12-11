@@ -2250,6 +2250,9 @@ struct UhdmImporter {
     bool import_value_selection(const UHDM::hier_path* uhdm_hier,
                                 const std::map<std::string, RTLIL::SigSpec>* input_mapping,
                                 RTLIL::SigSpec& out);
+    bool scope_param_value(const UHDM::parameter* p, RTLIL::SigSpec& val, int& left, int& right, int& ew);
+    bool scope_param_slice(const UHDM::part_select* ps, const std::map<std::string, RTLIL::SigSpec>* input_mapping,
+                           RTLIL::SigSpec& out);
     void retype_source_blackbox_cell(RTLIL::Cell* cell, const UHDM::module_inst* inst,
                                      std::string base_name);
     dict<RTLIL::IdString, RTLIL::Const> override_cell_params(const UHDM::module_inst* inst);
