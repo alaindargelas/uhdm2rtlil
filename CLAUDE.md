@@ -1299,7 +1299,9 @@ process an `always`.  Two VHDL shapes need the reader's help:
   `import_always`) rewrites it to `always @(posedge clk) S`, and the
   async-reset form `if rst = '1' then A elsif rising_edge(clk) then B` to
   `always @(posedge clk or posedge rst) if (rst == '1') A else B` (`'0'` ->
-  negedge).  Anything else is left alone.
+  negedge).  VHDL-2008's bare `if rst then` (`if not rstn then`, `?? rst`)
+  arrives as the bare signal: posedge, each `not` flipping it
+  (test/vhdl_bare_reset).  Anything else is left alone.
 * **A conversion to an UNCONSTRAINED array type** (`std_logic_vector(x)`,
   `unsigned(x)`) is a `vpiCastOp` whose `logic_typespec` is a vector with no
   range; it keeps the operand's width.  Measuring the rangeless type gave ONE
@@ -1387,12 +1389,16 @@ Surelog submodule through its `.sl` command file (one case per line of a
 11,688 cases), runs Surelog and then `read_uhdm; proc; check`.  A case Surelog
 rejects never reaches the reader and is only counted (1,485); a case that
 reaches it and fails is listed in `test/VHDL/expected.txt`, a ratchet in both
-directions like the other lists (430 at Surelog ec9f7e86; the commonest
+directions like the other lists (417 at Surelog ec9f7e86; the commonest
 defect by far is `Could not find wire '<name>' for bit select`, and among
 those `cvt_to_x01`: a clocked process the edge lowering does not recognise
--- an edge `if` beside other statements, a bare `if rst then` reset, `q <= d
-when rising_edge(clk)` -- stays combinational and inlines IEEE
-`rising_edge`'s body).  A case whose design is EMPTY after the read
+-- an edge `if` beside other statements, `q <= d when rising_edge(clk)` --
+stays combinational and inlines IEEE `rising_edge`'s body).  A case that
+leaves the list is NOT proven: check it against `ghdl --synth` with a
+bounded miter (lowercase GHDL's netlist first -- it keeps the source's
+case, read_uhdm does not; clk2fflogic, `sat -set-init-zero -seq 20`).
+Of the 13 the bare-reset lowering closed, 2 were wrong netlists
+(#2006, #2007).  A case whose design is EMPTY after the read
 (packages only, a top generic with no default) is `no-top`, not `pass`
 (767): the script ends with `tee -o modules.txt ls`, which prints nothing
 for an empty design.  `-k @FILE` runs exactly the cases listed in FILE.  It is NOT part of
