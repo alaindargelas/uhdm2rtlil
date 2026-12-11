@@ -2254,11 +2254,153 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                 // path for calculate_struct_member_offset.
                 bool nested_path_ok = pe && pe->size() >= 2;
                 std::string member_path;
+                // The LAST element may select within the member with constant
+                // bounds: `ret.b(15 downto 8) := ...` / `ret.b[15:8] = ...`
+                // (GHDL issue2713's reg-bank `fillin`).  Only names were
+                // accepted, and such a write was dropped without a warning.
+                int tail_sel_l = 0, tail_sel_r = 0;
+                bool tail_sel = false;
+                RTLIL::SigSpec tail_dyn_core;   // non-empty: variable window
+                int tail_dyn_lo_c = 0, tail_dyn_w = 0;
                 for (size_t t = 1; nested_path_ok && t < pe->size(); t++) {
-                    if ((*pe)[t]->UhdmType() != uhdmref_obj) { nested_path_ok = false; break; }
+                    const any* el = (*pe)[t];
+                    bool last = t + 1 == pe->size();
+                    if (last && el->UhdmType() == uhdmindexed_part_select) {
+                        // `ret.b[i*8 +: 8]`: a constant width at a base that
+                        // may be a runtime value.
+                        auto ips = any_cast<const indexed_part_select*>(el);
+                        RTLIL::SigSpec bs = ips->Base_expr()
+                            ? import_expression(any_cast<const expr*>(ips->Base_expr()), &input_mapping)
+                            : RTLIL::SigSpec();
+                        RTLIL::SigSpec ws = ips->Width_expr()
+                            ? import_expression(any_cast<const expr*>(ips->Width_expr()), &input_mapping)
+                            : RTLIL::SigSpec();
+                        if (bs.empty() || ws.empty() || !ws.is_fully_const()) { nested_path_ok = false; break; }
+                        int iw = ws.as_const().as_int();
+                        bool pos = ips->VpiIndexedPartSelectType() == vpiPosIndexed;
+                        if (iw <= 0) { nested_path_ok = false; break; }
+                        if (bs.is_fully_const()) {
+                            int b = bs.as_const().as_int(true);
+                            tail_sel_l = pos ? b + iw - 1 : b;
+                            tail_sel_r = pos ? b : b - iw + 1;
+                        } else {
+                            tail_dyn_core = bs;
+                            tail_dyn_lo_c = pos ? 0 : -(iw - 1);
+                            tail_dyn_w = iw;
+                        }
+                        tail_sel = true;
+                    } else if (last && (el->UhdmType() == uhdmpart_select || el->UhdmType() == uhdmbit_select)) {
+                        RTLIL::SigSpec ls, rs;
+                        if (auto ps = dynamic_cast<const part_select*>(el)) {
+                            if (ps->Left_range())
+                                ls = import_expression(any_cast<const expr*>(ps->Left_range()), &input_mapping);
+                            if (ps->Right_range())
+                                rs = import_expression(any_cast<const expr*>(ps->Right_range()), &input_mapping);
+                        } else if (auto bs = dynamic_cast<const bit_select*>(el)) {
+                            if (bs->VpiIndex()) ls = rs = import_expression(bs->VpiIndex(), &input_mapping);
+                        }
+                        // A bound computed into a local inside the same arm
+                        // (`id := byte * 8;` under `if write(byte) = '1'`)
+                        // reads the local's wire: take the constant this arm
+                        // last assigned to it.
+                        auto arm_const = [&](RTLIL::SigSpec& v) {
+                            if (v.empty() || v.is_fully_const()) return;
+                            for (auto it = case_rule->actions.rbegin(); it != case_rule->actions.rend(); ++it)
+                                if (it->first == v) {
+                                    if (it->second.is_fully_const()) v = it->second;
+                                    return;
+                                }
+                        };
+                        arm_const(ls);
+                        arm_const(rs);
+                        // VARIABLE bounds a constant apart (`ret.b(id+7 downto
+                        // id)`): a fixed-width window at a runtime offset,
+                        // merged into the whole member below.
+                        if (auto ps = dynamic_cast<const part_select*>(el);
+                            ps && (!ls.is_fully_const() || !rs.is_fully_const())) {
+                            const expr* hi_core = nullptr; const expr* lo_core = nullptr;
+                            long long hi_c = 0, lo_c = 0;
+                            auto le = dynamic_cast<const expr*>(ps->Left_range());
+                            auto re = dynamic_cast<const expr*>(ps->Right_range());
+                            if (le && re && split_const_addend(le, hi_core, hi_c) &&
+                                split_const_addend(re, lo_core, lo_c) && hi_core && lo_core &&
+                                same_uhdm_expr(hi_core, lo_core) && hi_c >= lo_c) {
+                                tail_dyn_core = import_expression(lo_core, &input_mapping);
+                                tail_dyn_lo_c = (int)lo_c;
+                                tail_dyn_w = (int)(hi_c - lo_c) + 1;
+                                tail_sel = true;
+                                if (t > 1) member_path += ".";
+                                member_path += std::string(el->VpiName());
+                                continue;
+                            }
+                        }
+                        if (ls.empty() || rs.empty() || !ls.is_fully_const() || !rs.is_fully_const()) {
+                            log_warning("Struct member select %s on a function local has non-constant bounds: "
+                                        "not supported, the write is dropped\n",
+                                        std::string(hp->VpiName()).c_str());
+                            nested_path_ok = false;
+                            break;
+                        }
+                        tail_sel_l = ls.as_const().as_int(true);
+                        tail_sel_r = rs.as_const().as_int(true);
+                        tail_sel = true;
+                    } else if (el->UhdmType() != uhdmref_obj) {
+                        nested_path_ok = false;
+                        break;
+                    }
                     if (t > 1) member_path += ".";
-                    member_path += std::string((*pe)[t]->VpiName());
+                    member_path += std::string(el->VpiName());
                 }
+                // Narrow a member's [off +: w] to the tail select, through
+                // the member's DECLARED range (descending or ascending).
+                auto narrow_to_tail_sel = [&](const UHDM::typespec* mts, int& off, int& w,
+                                              const RTLIL::SigSpec& base_now) -> bool {
+                    if (!tail_sel) return true;
+                    int dl = w - 1, dr = 0;
+                    if (auto lts = dynamic_cast<const UHDM::logic_typespec*>(mts)) {
+                        if (lts->Ranges() && lts->Ranges()->size() == 1) {
+                            auto rg = (*lts->Ranges())[0];
+                            RTLIL::SigSpec a = import_expression(rg->Left_expr());
+                            RTLIL::SigSpec b = import_expression(rg->Right_expr());
+                            if (!a.is_fully_const() || !b.is_fully_const()) return false;
+                            dl = a.as_const().as_int(true);
+                            dr = b.as_const().as_int(true);
+                        } else if (lts->Ranges() && lts->Ranges()->size() > 1) {
+                            return false;
+                        }
+                    } else if (mts && mts->UhdmType() != uhdmbit_typespec) {
+                        return false;
+                    }
+                    if (!tail_dyn_core.empty()) {
+                        // Only a descending member: its bit k is index k + dr.
+                        if (dl < dr || tail_dyn_w > w || off + w > base_now.size()) return false;
+                        RTLIL::SigSpec core = tail_dyn_core;
+                        if (core.size() < 32) core.extend_u0(32, false);
+                        RTLIL::SigSpec sh = module->Add(NEW_ID, core,
+                            RTLIL::SigSpec(RTLIL::Const(tail_dyn_lo_c - dr, 32)), true);
+                        RTLIL::SigSpec data = rhs_sig;
+                        if (data.size() > tail_dyn_w) data = data.extract(0, tail_dyn_w);
+                        else if (data.size() < tail_dyn_w) data.extend_u0(tail_dyn_w, false);
+                        data.extend_u0(w, false);
+                        RTLIL::Const ones(RTLIL::State::S0, w);
+                        for (int k = 0; k < tail_dyn_w; k++) ones.set(k, RTLIL::State::S1);
+                        RTLIL::SigSpec mask = module->addWire(NEW_ID, w);
+                        module->addShl(NEW_ID, RTLIL::SigSpec(ones), sh, mask);
+                        RTLIL::SigSpec sdata = module->addWire(NEW_ID, w);
+                        module->addShl(NEW_ID, data, sh, sdata);
+                        RTLIL::SigSpec old_m = base_now.extract(off, w);
+                        RTLIL::SigSpec kept = module->And(NEW_ID, old_m, module->Not(NEW_ID, mask));
+                        rhs_sig = module->Or(NEW_ID, kept, module->And(NEW_ID, sdata, mask));
+                        return true;
+                    }
+                    auto bit_of = [&](int i) { return dl >= dr ? i - dr : dr - i; };
+                    int b0 = bit_of(tail_sel_l), b1 = bit_of(tail_sel_r);
+                    int lo = std::min(b0, b1), sw = std::abs(b0 - b1) + 1;
+                    if (lo < 0 || lo + sw > w) return false;
+                    off += lo;
+                    w = sw;
+                    return true;
+                };
                 if (!elem_member_done && nested_path_ok) {
                     std::string base_name = std::string((*pe)[0]->VpiName());
                     std::string field_name = std::string((*pe)[1]->VpiName());
@@ -2307,7 +2449,9 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                     if (!st) st = current_func_return_struct_ts;
                     if (!base_sig.empty() && st && st->Members() && pe->size() > 2) {
                         int off = 0, w = 0;
-                        if (calculate_struct_member_offset(st, member_path, current_instance, off, w) &&
+                        const UHDM::typespec* fmts = nullptr;
+                        if (calculate_struct_member_offset(st, member_path, current_instance, off, w, &fmts) &&
+                            narrow_to_tail_sel(fmts, off, w, base_sig) &&
                             w > 0 && off >= 0 && off + w <= base_sig.size()) {
                             // SSA-rename a mapped local / input formal (see
                             // the single-field case below).
@@ -2321,19 +2465,23 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                         // LSB-first iteration: the struct's last member is the LSB.
                         int field_off = 0, field_w = 0;
                         bool found = false;
+                        const UHDM::typespec* field_ts = nullptr;
                         for (int i = (int)st->Members()->size() - 1; i >= 0; i--) {
                             auto m = (*st->Members())[i];
                             int mw = 0;
+                            const UHDM::typespec* a = nullptr;
                             if (auto mts = m->Typespec())
-                                if (auto a = mts->Actual_typespec())
+                                if ((a = mts->Actual_typespec()))
                                     mw = get_width_from_typespec(a, current_instance);
                             if (std::string(m->VpiName()) == field_name) {
                                 field_w = mw;
+                                field_ts = a;
                                 found = true;
                                 break;
                             }
                             field_off += mw;
                         }
+                        if (found && !narrow_to_tail_sel(field_ts, field_off, field_w, base_sig)) found = false;
                         if (found && field_w > 0 &&
                             field_off + field_w <= base_sig.size()) {
                             // A field write on a mapped LOCAL or INPUT FORMAL
