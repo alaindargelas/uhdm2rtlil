@@ -1301,7 +1301,15 @@ process an `always`.  Two VHDL shapes need the reader's help:
   `always @(posedge clk or posedge rst) if (rst == '1') A else B` (`'0'` ->
   negedge).  VHDL-2008's bare `if rst then` (`if not rstn then`, `?? rst`)
   arrives as the bare signal: posedge, each `not` flipping it
-  (test/vhdl_bare_reset).  Anything else is left alone.
+  (test/vhdl_bare_reset).  The wait form `process begin wait until
+  rising_edge(clk); S end process` arrives with NO event control (an
+  `always` whose block starts with a `wait_stmt`); when that wait is the
+  first statement and the only wait, it is `always @(posedge clk) S`, an
+  edge ANDed with a condition runs S under `if`, and `wait until clk =
+  '1'` is a rising edge -- VHDL only, SystemVerilog's `wait (c)` is a
+  level wait (#2020, test/vhdl_wait_until_edge; GHDL's synthesis infers a
+  LATCH for `wait until clk = '1'`, so test/vhdl_wait_until_level is
+  structural).  Anything else is left alone.
 * **A conversion to an UNCONSTRAINED array type** (`std_logic_vector(x)`,
   `unsigned(x)`) is a `vpiCastOp` whose `logic_typespec` is a vector with no
   range; it keeps the operand's width.  Measuring the rangeless type gave ONE

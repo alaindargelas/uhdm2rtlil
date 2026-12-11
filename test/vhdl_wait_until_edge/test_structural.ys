@@ -1,0 +1,28 @@
+# Five flops from `wait until <edge>` processes (#2020): rising, falling
+# (through a process variable), an edge ANDed with an enable, and an element
+# of a vector as the clock in both process forms (cs(1) is bit 0 of the
+# ascending `0 to 1`),
+# equivalent to GHDL's own synthesis (ghdl_ref.v).  `wait until clk = '1'`
+# is test/vhdl_wait_until_level.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_wait_until_edge
+proc; flatten; opt
+select -assert-count 5 t:$dff t:$dffe %u
+select -assert-count 2 w:cs %co:+[CLK] t:$dff %i
+select -assert-count 1 t:$dffe
+rename vhdl_wait_until_edge gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_wait_until_edge
+proc; flatten; opt_clean
+rename vhdl_wait_until_edge gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+rename -hide gold/w:* gold/i:* gold/o:* %u %d
+rename -hide gate/w:* gate/i:* gate/o:* %u %d
+equiv_make gold gate equiv
+hierarchy -top equiv
+equiv_simple -seq 5
+equiv_induct -seq 5
+equiv_status -assert
