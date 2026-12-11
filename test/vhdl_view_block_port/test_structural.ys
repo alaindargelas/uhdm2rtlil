@@ -1,0 +1,7 @@
+# The read must not abort.  The block port is sized from its declared,
+# unconstrained type (a Surelog gap: it should take the actual's subtype),
+# so the field reads X for now -- this pins the no-abort behaviour only.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_view_block_port
+proc
+check

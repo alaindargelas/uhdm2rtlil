@@ -436,7 +436,6 @@ NvcRegress/regress/integer2.vhd read-fail Could not find wire 'c' for bit select
 NvcRegress/regress/issue1185.vhd read-fail issue1185.vhd:77.24-77.25: procedural continuous assignment (`force`) in an always block is not synthesizable.
 NvcRegress/regress/issue1285.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 NvcRegress/regress/issue1313.vhd read-fail issue1313.vhd:20.9-20.41: procedural continuous assignment (`force`) in an always block is not synthesizable.
-NvcRegress/regress/issue1366.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegress/regress/issue206.vhd timeout yosys: memory limit
 NvcRegress/regress/issue338.vhd read-fail Could not find wire 's' for bit select
 NvcRegress/regress/issue414.vhd timeout yosys: memory limit

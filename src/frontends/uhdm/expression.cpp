@@ -22186,6 +22186,15 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                         elem = RTLIL::SigSpec(m);
                     }
                 }
+                // An element wire narrower than its type says (a VHDL block
+                // port typed by an UNCONSTRAINED array of records, sized 1
+                // bit per element, NvcRegress issue1366, #2009) has no such
+                // field: warn and read X, never abort in extract().
+                if (elem.size() < off + mw) {
+                    log_warning("hier_path %s: element is %d bits, field %s needs bits [%d +: %d]; reading X\n",
+                                path_name.c_str(), elem.size(), field.c_str(), off, mw);
+                    elem = RTLIL::SigSpec(RTLIL::State::Sx, off + mw);
+                }
                 RTLIL::SigSpec fs = elem.extract(off, mw);
                 if (fbit && fbit->VpiIndex()) {
                     // `field[k]` selects a BIT only for a 1-D member.  A member

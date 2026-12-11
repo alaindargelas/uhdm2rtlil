@@ -1,0 +1,26 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 4
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. vhdl_view_block_port.b1.s_axis  [unused]  dut.vhd:19.11-19.17
+        2 of 2 array elements are driven but never used (2 bits): [0-1]
+    2. vhdl_view_block_port.s_axis  [unconnected]  dut.vhd:16.10-16.16
+        2 of 2 array elements are neither driven nor used (4 bits): [0-1]
+
+  xsource: an `x` assigned to a signal that can reach an output or a register
+    1. vhdl_view_block_port.y0 [1:0]  [constant]  dut.vhd:6.40-6.42
+        it is assigned the constant `x`
+    2. vhdl_view_block_port.y1 [1:0]  [constant]  dut.vhd:6.44-6.46
+        it is assigned the constant `x`
+
+Summary
+  rule           violations   waived
+  unused                  2        0
+  xsource                 2        0
+  total                   4        0
+==== end of checkrtl report ====
