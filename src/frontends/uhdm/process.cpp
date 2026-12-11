@@ -5649,9 +5649,159 @@ static const any* single_stmt(const any* st) {
     return st;
 }
 
+// The clock of an edge call.  Inside the call's arguments Surelog cannot tell
+// an indexed name from a call and hands `rising_edge(s(0))`'s argument over
+// as an UNBOUND call `s(0)`; as a call it imported empty and the flop had no
+// clock ("Clock signal is empty").  It is the element s(0): a bit select.
+static const any* vhdl_clock_operand(const any* a, UHDM::Serializer* ser) {
+    if (!a || a->UhdmType() != uhdmfunc_call) return a;
+    auto fc = any_cast<const UHDM::func_call*>(a);
+    if (fc->Function() || !fc->Tf_call_args() || fc->Tf_call_args()->size() != 1) return a;
+    UHDM::bit_select* bs = ser->MakeBit_select();
+    bs->VpiName(fc->VpiName());
+    bs->VpiIndex(const_cast<expr*>(any_cast<const expr*>((*fc->Tf_call_args())[0])));
+    bs->VpiParent(const_cast<any*>(fc->VpiParent()));
+    bs->VpiFile(fc->VpiFile()); bs->VpiLineNo(fc->VpiLineNo()); bs->VpiColumnNo(fc->VpiColumnNo());
+    bs->VpiEndLineNo(fc->VpiEndLineNo()); bs->VpiEndColumnNo(fc->VpiEndColumnNo());
+    return bs;
+}
+
+// True when a wait statement occurs anywhere under `st` (conservative over
+// the statement kinds a VHDL process body lowers to).
+static bool vhdl_has_wait(const any* st) {
+    if (!st) return false;
+    switch (st->UhdmType()) {
+    case uhdmwait_stmt:
+    case uhdmwait_fork:
+    case uhdmordered_wait:
+    case uhdmevent_control:
+    case uhdmdelay_control:
+        return true;
+    case uhdmbegin:
+    case uhdmnamed_begin: {
+        const VectorOfany* v = st->UhdmType() == uhdmbegin ? any_cast<const UHDM::begin*>(st)->Stmts()
+                                                           : any_cast<const named_begin*>(st)->Stmts();
+        if (v)
+            for (auto x : *v)
+                if (vhdl_has_wait(x)) return true;
+        return false;
+    }
+    case uhdmif_stmt: return vhdl_has_wait(any_cast<const if_stmt*>(st)->VpiStmt());
+    case uhdmif_else:
+        return vhdl_has_wait(any_cast<const if_else*>(st)->VpiStmt()) ||
+               vhdl_has_wait(any_cast<const if_else*>(st)->VpiElseStmt());
+    case uhdmcase_stmt: {
+        auto cs = any_cast<const case_stmt*>(st);
+        if (cs->Case_items())
+            for (auto ci : *cs->Case_items())
+                if (vhdl_has_wait(ci->Stmt())) return true;
+        return false;
+    }
+    case uhdmfor_stmt: return vhdl_has_wait(any_cast<const for_stmt*>(st)->VpiStmt());
+    case uhdmwhile_stmt: return vhdl_has_wait(any_cast<const while_stmt*>(st)->VpiStmt());
+    case uhdmforever_stmt: return vhdl_has_wait(any_cast<const forever_stmt*>(st)->VpiStmt());
+    default: return false;
+    }
+}
+
+// `wait until clk = '1'` waits for an EVENT on clk and then tests it: a
+// rising edge ('0' -> falling).  Returns the signal.
+static const any* vhdl_level_after_event(const any* cond, bool& posedge) {
+    if (!cond || cond->VpiType() != vpiOperation) return nullptr;
+    auto op = any_cast<const operation*>(cond);
+    if (op->VpiOpType() != vpiEqOp || !op->Operands() || op->Operands()->size() != 2) return nullptr;
+    const any* o0 = (*op->Operands())[0];
+    const any* o1 = (*op->Operands())[1];
+    if (o0->VpiType() == vpiConstant) std::swap(o0, o1);
+    if (o1->VpiType() != vpiConstant) return nullptr;
+    if (o0->VpiType() != vpiRefObj && o0->VpiType() != vpiNet && o0->VpiType() != vpiBitSelect) return nullptr;
+    std::string v(any_cast<const constant*>(o1)->VpiValue());
+    auto colon = v.find(':');
+    std::string digits = colon == std::string::npos ? v : v.substr(colon + 1);
+    if (digits == "1") posedge = true;
+    else if (digits == "0") posedge = false;
+    else return nullptr;
+    return o0;
+}
+
+// The wait-statement form of a clocked process (#2020):
+//
+//   process begin wait until rising_edge(clk); S end process;
+//     -> always begin wait (rising_edge(clk)); S end
+//
+// arrives with NO event control, and the wait statement was unsupported in a
+// combinational context: no flop.  When the wait is the body's FIRST
+// statement and the only wait in it, the process is `always @(posedge clk) S`
+// (IEEE 1076.6); `wait until rising_edge(clk) and en = '1'` runs S under
+// `if (en == '1')`, and `wait until clk = '1'` is a rising edge.
+static const process_stmt* lower_vhdl_wait_process(const process_stmt* p, UHDM::Serializer* ser) {
+    if (!p->Stmt() || p->Stmt()->UhdmType() != uhdmbegin) return nullptr;
+    auto blk = any_cast<const UHDM::begin*>(p->Stmt());
+    if (!blk->Stmts() || blk->Stmts()->size() < 2) return nullptr;
+    const any* first = (*blk->Stmts())[0];
+    if (first->UhdmType() != uhdmwait_stmt) return nullptr;
+    auto w = any_cast<const wait_stmt*>(first);
+    if (w->VpiStmt()) return nullptr;
+    for (size_t i = 1; i < blk->Stmts()->size(); i++)
+        if (vhdl_has_wait((*blk->Stmts())[i])) return nullptr;
+    bool pos = true;
+    const any* rest = nullptr;
+    const any* clk = nullptr;
+    if (auto fc = vhdl_edge_in_condition(w->VpiCondition(), pos, rest, ser))
+        clk = vhdl_clock_operand((*fc->Tf_call_args())[0], ser);
+    else
+        clk = vhdl_level_after_event(w->VpiCondition(), pos);
+    if (!clk) return nullptr;
+    auto set_loc = [](any* o, const any* loc) {
+        o->VpiFile(loc->VpiFile()); o->VpiLineNo(loc->VpiLineNo()); o->VpiColumnNo(loc->VpiColumnNo());
+        o->VpiEndLineNo(loc->VpiEndLineNo()); o->VpiEndColumnNo(loc->VpiEndColumnNo());
+    };
+    UHDM::always* np = ser->MakeAlways();
+    UHDM::event_control* nec = ser->MakeEvent_control();
+    UHDM::operation* e = ser->MakeOperation();
+    e->VpiOpType(pos ? vpiPosedgeOp : vpiNegedgeOp);
+    UHDM::VectorOfany* ev = ser->MakeAnyVec();
+    ev->push_back(const_cast<any*>(clk));
+    e->Operands(ev);
+    set_loc(e, w);
+    nec->VpiCondition(e);
+    // The body: the statements after the wait, in a block that keeps the
+    // process's declarations.
+    UHDM::begin* nb = ser->MakeBegin();
+    if (blk->Variables()) {
+        UHDM::VectorOfvariables* vars = ser->MakeVariablesVec();
+        for (auto v : *blk->Variables()) vars->push_back(v);
+        nb->Variables(vars);
+    }
+    UHDM::VectorOfany* stmts = ser->MakeAnyVec();
+    for (size_t i = 1; i < blk->Stmts()->size(); i++) stmts->push_back((*blk->Stmts())[i]);
+    nb->Stmts(stmts);
+    set_loc(nb, blk);
+    any* body = nb;
+    if (rest) {
+        UHDM::if_stmt* g = ser->MakeIf_stmt();
+        g->VpiCondition(const_cast<expr*>(any_cast<const expr*>(rest)));
+        g->VpiStmt(nb);
+        nb->VpiParent(g);
+        set_loc(g, w);
+        body = g;
+    }
+    body->VpiParent(nec);
+    nec->Stmt(body);
+    set_loc(nec, blk);
+    np->VpiAlwaysType(vpiAlways);
+    np->Stmt(nec);
+    nec->VpiParent(np);
+    np->VpiParent(const_cast<any*>(p->VpiParent()));
+    set_loc(np, p);
+    return np;
+}
+
 static const process_stmt* lower_vhdl_edge_process(const process_stmt* p, UHDM::Serializer* ser) {
-    if (!p || !ser || p->VpiType() != vpiAlways || !p->Stmt() || p->Stmt()->VpiType() != vpiEventControl)
-        return nullptr;
+    if (!p || !ser || p->VpiType() != vpiAlways || !p->Stmt()) return nullptr;
+    // SystemVerilog's wait(c) is a LEVEL wait; only VHDL's `wait until` is an edge.
+    if (p->Stmt()->VpiType() != vpiEventControl)
+        return is_vhdl_source(p) ? lower_vhdl_wait_process(p, ser) : nullptr;
     auto ec = any_cast<const event_control*>(p->Stmt());
     const any* body = single_stmt(ec->Stmt());
     if (!body) return nullptr;
@@ -5697,7 +5847,7 @@ static const process_stmt* lower_vhdl_edge_process(const process_stmt* p, UHDM::
         const any* rest = nullptr;
         auto fc = vhdl_edge_in_condition(is->VpiCondition(), clk_pos, rest, ser);
         if (!fc) return nullptr;
-        clk = (*fc->Tf_call_args())[0];
+        clk = vhdl_clock_operand((*fc->Tf_call_args())[0], ser);
         clocked = guarded(is, rest);
     } else if (body->VpiType() == vpiIfElse) {
         reset_if = any_cast<const UHDM::if_else*>(body);
@@ -5707,7 +5857,7 @@ static const process_stmt* lower_vhdl_edge_process(const process_stmt* p, UHDM::
         const any* rest = nullptr;
         auto fc = vhdl_edge_in_condition(is->VpiCondition(), clk_pos, rest, ser);
         if (!fc) return nullptr;
-        clk = (*fc->Tf_call_args())[0];
+        clk = vhdl_clock_operand((*fc->Tf_call_args())[0], ser);
         clocked = guarded(is, rest);
         // The reset test: `rst = '1'` / `rst = '0'` (either operand order),
         // or VHDL-2008's implicit condition `if rst then` / `if not rst then`

@@ -1,0 +1,7 @@
+# `wait until clk = '1'` (#2020): one positive-edge flop on clk, no latch.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_wait_until_level
+proc; opt
+select -assert-count 1 t:$dff r:CLK_POLARITY=1'1 %i
+select -assert-count 0 t:$dlatch
+select -assert-count 1 w:clk %co:+[CLK] t:$dff %i
