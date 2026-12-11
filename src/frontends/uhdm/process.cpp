@@ -5709,9 +5709,30 @@ static const process_stmt* lower_vhdl_edge_process(const process_stmt* p, UHDM::
         if (!fc) return nullptr;
         clk = (*fc->Tf_call_args())[0];
         clocked = guarded(is, rest);
-        // The reset test: `rst = '1'` / `rst = '0'` (either operand order).
+        // The reset test: `rst = '1'` / `rst = '0'` (either operand order),
+        // or VHDL-2008's implicit condition `if rst then` / `if not rst then`
+        // (possibly under an explicit `??`), which Surelog hands over as the
+        // bare signal.  Missing the bare form left the process combinational
+        // and inlined IEEE rising_edge's body (GHDL issue1977: "Could not
+        // find wire 'cvt_to_x01'").
         const any* c = reset_if->VpiCondition();
-        if (!c || c->VpiType() != vpiOperation) return nullptr;
+        if (!c) return nullptr;
+        bool bare_neg = false;
+        for (;;) {
+            if (c->VpiType() != vpiOperation) break;
+            auto u = any_cast<const operation*>(c);
+            int ut = u->VpiOpType();
+            if ((ut != vpiConditionOperatorOp && ut != vpiNotOp && ut != vpiBitNegOp) ||
+                !u->Operands() || u->Operands()->size() != 1) break;
+            if (ut != vpiConditionOperatorOp) bare_neg = !bare_neg;
+            c = (*u->Operands())[0];
+        }
+        if (c->VpiType() == vpiRefObj || c->VpiType() == vpiNet || c->VpiType() == vpiBitSelect) {
+            rst_pos = !bare_neg;
+            rst = c;
+        } else {
+        c = reset_if->VpiCondition();
+        if (c->VpiType() != vpiOperation) return nullptr;
         auto op = any_cast<const operation*>(c);
         if (op->VpiOpType() != vpiEqOp || !op->Operands() || op->Operands()->size() != 2) return nullptr;
         const any* o0 = (*op->Operands())[0];
@@ -5725,6 +5746,7 @@ static const process_stmt* lower_vhdl_edge_process(const process_stmt* p, UHDM::
         else if (digits == "0") rst_pos = false;
         else return nullptr;
         rst = o0;
+        }
     } else {
         return nullptr;
     }

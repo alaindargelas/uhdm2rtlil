@@ -50,13 +50,10 @@ GhdlGna/gna/issue2193/demo.vhdl read-fail Could not find wire 'char_to_mvl9plus'
 GhdlGna/gna/issue2193/demo2.vhdl read-fail Could not find wire 'char_to_mvl9plus' for bit select
 GhdlGna/gna/issue2219/ent.vhdl read-fail ent.vhdl:26.5-26.53: procedural continuous assignment (`force`) in an always block is not synthesizable.
 GhdlGna/gna/issue24/crash.vhdl read-fail Could not find wire 'mem' for bit select
-GhdlGna/gna/issue2407/shift_register.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlGna/gna/issue2407/shift_register_tb.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2452/foo.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2452/tb_foo.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2481/test.vhdl read-fail test.vhdl:47.5-47.22: procedural continuous assignment (`force`) in an always block is not synthesizable.
-GhdlGna/gna/issue2541/tb.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2549/foo.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2549/tb_foo.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlGna/gna/issue2590/ent.vhdl read-fail ent.vhdl:28.5-28.37: procedural continuous assignment (`force`) in an always block is not synthesizable.
@@ -124,7 +121,6 @@ GhdlSynth/synth/err01/err_elab01.vhdl read-fail Could not find wire 'mem' for bi
 GhdlSynth/synth/err01/err_elab02.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynth/synth/img01/img06.vhdl read-fail Could not find wire 'value' for bit select
 GhdlSynth/synth/img01/img08.vhdl read-fail Could not find wire 'value' for bit select
-GhdlSynth/synth/issue1041/ent.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1069/ram3.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1069/ram4.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1069/ram41.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -162,15 +158,8 @@ GhdlSynth/synth/issue1731/axis_conv1d9x1.vhdl read-fail Could not find wire 'cvt
 GhdlSynth/synth/issue1731/fifo.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1781/simple2_dc.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1946/circuit.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue1977/triangularcounter.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue1978/reproducer.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2037/crc_entity_draft.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue2042/ent.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue2042/ent1.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue2042/ent3.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue2043/ent.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue2043/ent1.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
-GhdlSynth/synth/issue2043/tb_ent1.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2049/engine.vhdl timeout surelog
 GhdlSynth/synth/issue2053/generic_fifo_fwft.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2053/generic_fifo_fwft_inst.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
@@ -217,7 +206,6 @@ GhdlSynth/synth/issue2746/repro1.vhdl read-fail Could not find wire 'cvt_to_x01'
 GhdlSynth/synth/issue2746/repro1a.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2746/repro1b.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2750/top.vhdl read-fail Could not find wire 'xarg' for bit select
-GhdlSynth/synth/issue2865/memac_rmii_rx.vhdl read-fail Could not find wire 'cvt_to_x01' for bit select
 GhdlSynth/synth/issue2930/rom1.vhdl read-fail Could not find wire 'mem1' for bit select
 GhdlSynth/synth/issue2930/tb_rom1.vhdl read-fail Could not find wire 'mem1' for bit select
 GhdlSynth/synth/issue2930/top.vhdl timeout yosys
@@ -381,7 +369,6 @@ NvcRegress/regress/access10.vhd timeout yosys
 NvcRegress/regress/access9.vhd timeout yosys
 NvcRegress/regress/assign8.vhd read-fail Could not find wire 'x' for bit select
 NvcRegress/regress/attr10.vhd read-fail Could not find wire 's' for bit select
-NvcRegress/regress/cover23.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 NvcRegress/regress/driver20.vhd read-fail Could not find wire 'cvt_to_x01' for bit select
 NvcRegress/regress/elab35.vhd read-fail Could not find wire 'ram_init' for bit select
 NvcRegress/regress/ename1.vhd read-fail ename1.vhd:29.9-29.47: procedural continuous assignment (`force`) in an always block is not synthesizable.
