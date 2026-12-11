@@ -12,6 +12,10 @@ Each case runs Surelog with the test's own arguments, then
 `read_uhdm; proc; check` in Yosys, and lands in one of:
 
   pass            read_uhdm read the design
+  no-top          the design is empty after the read (packages only, or an
+                  entity whose generic has no default, which is not an
+                  implicit top): nothing was checked.  Counted only, like a
+                  rejection -- never a pass
   surelog-reject  Surelog reported an error or wrote no database: the case
                   never reaches the reader (testbenches, negative tests,
                   constructs Surelog does not lower yet)
@@ -167,7 +171,9 @@ def one_case(case, timeout, keep):
         uhdm = out / "slpp_all" / "surelog.uhdm"
         if SURELOG_ERR.search(log) or not uhdm.exists():
             return name, "surelog-reject", ""
-        script = f"read_uhdm {uhdm}; proc; check"
+        mods = out / "modules.txt"
+        mods.unlink(missing_ok=True)
+        script = f"read_uhdm {uhdm}; proc; check; tee -q -o {mods} ls"
         rc, log = run([str(YOSYS), "-q", "-m", str(PLUGIN), "-p", script],
                       out, timeout)
         (out / "yosys.log").write_text(log)
@@ -176,6 +182,9 @@ def one_case(case, timeout, keep):
         if rc != 0 and MEM_LIMIT_KB and OUT_OF_MEMORY.search(log):
             return name, "timeout", "yosys: memory limit"
         if rc == 0:
+            # `ls` prints nothing at all for an empty design.
+            if not (mods.exists() and "modules:" in mods.read_text()):
+                return name, "no-top", ""
             return name, "pass", ""
         if rc < 0:
             return name, "read-crash", signal.Signals(-rc).name
@@ -216,7 +225,7 @@ def write_expected(results, ran_all, old):
             f.write(f"{name} {exp[name]}{' ' + why if why else ''}\n")
 
 
-STATUSES = ("pass", "surelog-reject") + READER_STATUSES
+STATUSES = ("pass", "no-top", "surelog-reject") + READER_STATUSES
 
 
 def tally(results):
@@ -268,13 +277,13 @@ def markdown(results, verdict, path):
     new_fail, fixed, timing, stale = verdict
 
     def row(label, c):
-        return (f"| {label} | {sum(c.values())} | {c['pass']} | "
+        return (f"| {label} | {sum(c.values())} | {c['pass']} | {c['no-top']} | "
                 f"{c['surelog-reject']} | {c['read-fail']} | {c['read-crash']} | "
                 f"{c['timeout']} |")
 
     out = ["## VHDL sweep: Surelog's VHDL tests through read_uhdm", "",
-           "| suite | cases | read clean | rejected by Surelog | reader fail | "
-           "reader crash | timeout |", "|---|---:|---:|---:|---:|---:|---:|"]
+           "| suite | cases | read clean | no top | rejected by Surelog | reader fail | "
+           "reader crash | timeout |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
     out += [row(s, suites[s]) for s in sorted(suites)]
     out += [row("**total**", total), ""]
     ok = not (new_fail or fixed or stale)
@@ -320,7 +329,7 @@ def finish(results, opt, ran_all):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("suites", nargs="*", help="Surelog test names (default: all)")
-    ap.add_argument("-k", dest="match", help="only cases whose name contains this")
+    ap.add_argument("-k", dest="match", help="only cases whose name contains this (@FILE: the names listed in FILE)")
     ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--timeout", type=int, default=300, help="seconds per tool run")
     ap.add_argument("--mem-limit-kb", type=int, default=0,
@@ -367,7 +376,11 @@ def main():
             if s not in known:
                 sys.exit(f"no VHDL test named {s} in the Surelog submodule")
         cases = [c for c in cases if c[0].split("/")[0] in opt.suites]
-    if opt.match:
+    if opt.match and opt.match.startswith("@"):
+        # `-k @FILE`: exactly the case names listed in FILE, one per line.
+        names = set(Path(opt.match[1:]).read_text().split())
+        cases = [c for c in cases if c[0] in names]
+    elif opt.match:
         cases = [c for c in cases if opt.match in c[0]]
     if opt.shard:
         k, n = (int(x) for x in opt.shard.split("/"))
