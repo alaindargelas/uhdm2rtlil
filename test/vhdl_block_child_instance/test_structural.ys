@@ -1,0 +1,19 @@
+# Every output driven (no blackbox cell left after flatten) and equivalent
+# to GHDL's synthesis of the VHDL (ghdl_ref.v): y2 = x, w1 = !z, w2 = z.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_block_child_instance
+proc; flatten; opt_clean
+select -assert-none t:pair t:pair2 t:pass1 t:inv %u
+check -assert
+rename vhdl_block_child_instance gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_block_child_instance
+proc; flatten; opt_clean
+rename vhdl_block_child_instance gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+miter -equiv -flatten -make_assert gold gate miter
+hierarchy -top miter
+sat -verify -prove-asserts -show-ports miter

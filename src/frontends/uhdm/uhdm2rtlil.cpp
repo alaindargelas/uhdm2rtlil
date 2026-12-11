@@ -814,6 +814,17 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
                 uhdm_trace("UHDM: Skipping %s from AllModules (has gen_stmts; will import from elaborated form)\n", mod_name.c_str());
                 continue;
             }
+            // A VHDL `block` reaches the definition as a gen_scope_array
+            // directly (no gen_stmt), and a definition's scope holds no
+            // instance: only the elaborated scope does.  Importing the
+            // definition made a module with no cells for `u2` in
+            // `b : block u2 : entity work.buf ... end block`, which the
+            // hierarchy walk then found and kept -- the instance vanished
+            // and the module became a blackbox (#2002).
+            if (module_def->Gen_scope_arrays() && !module_def->Gen_scope_arrays()->empty()) {
+                uhdm_trace("UHDM: Skipping %s from AllModules (has generate scopes; will import from elaborated form)\n", mod_name.c_str());
+                continue;
+            }
             // AllModules represents an unpacked memory array as a scalar net
             // (the [0:N] dimension is dropped) — so a submodule memory collapses
             // to a wire and its dynamic accesses become $shiftx.  The elaborated
