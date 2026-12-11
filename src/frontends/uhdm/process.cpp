@@ -5604,6 +5604,42 @@ static const UHDM::func_call* vhdl_edge_call(const any* cond, bool& posedge) {
     return fc;
 }
 
+// The edge of a condition that ANDs it with other terms: `rising_edge(clk)
+// and en = '1'` (either order, any depth of `and`).  Returns the edge call and
+// sets `rest` to the other terms (nullptr when the condition is the edge
+// alone); the clocked statements then run under `if (rest)`.
+static const UHDM::func_call* vhdl_edge_in_condition(const any* cond, bool& posedge, const any*& rest,
+                                                     UHDM::Serializer* ser) {
+    rest = nullptr;
+    if (auto fc = vhdl_edge_call(cond, posedge)) return fc;
+    if (!cond || cond->VpiType() != vpiOperation) return nullptr;
+    auto op = any_cast<const operation*>(cond);
+    int t = op->VpiOpType();
+    if ((t != vpiLogAndOp && t != vpiBitAndOp) || !op->Operands() || op->Operands()->size() != 2) return nullptr;
+    for (int side = 0; side < 2; side++) {
+        const any* here = (*op->Operands())[side];
+        const any* other = (*op->Operands())[1 - side];
+        const any* inner_rest = nullptr;
+        auto fc = vhdl_edge_in_condition(here, posedge, inner_rest, ser);
+        if (!fc) continue;
+        if (!inner_rest) {
+            rest = other;
+        } else {
+            UHDM::operation* both = ser->MakeOperation();
+            both->VpiOpType(t);
+            UHDM::VectorOfany* v = ser->MakeAnyVec();
+            v->push_back(const_cast<any*>(inner_rest));
+            v->push_back(const_cast<any*>(other));
+            both->Operands(v);
+            both->VpiFile(op->VpiFile()); both->VpiLineNo(op->VpiLineNo()); both->VpiColumnNo(op->VpiColumnNo());
+            both->VpiEndLineNo(op->VpiEndLineNo()); both->VpiEndColumnNo(op->VpiEndColumnNo());
+            rest = both;
+        }
+        return fc;
+    }
+    return nullptr;
+}
+
 static const any* single_stmt(const any* st) {
     while (st && st->VpiType() == vpiBegin) {
         auto b = any_cast<const UHDM::begin*>(st);
@@ -5645,21 +5681,34 @@ static const process_stmt* lower_vhdl_edge_process(const process_stmt* p, UHDM::
     const any* clocked = nullptr;               // the statements run at the edge
     const any* rst = nullptr; bool rst_pos = true;
     const UHDM::if_else* reset_if = nullptr;
+    // `if (rest) S` for an edge ANDed with other terms (GHDL dff03 dff02:
+    // `if rising_edge (clk) and en1 = '1' then`).
+    auto guarded = [&](const if_stmt* is, const any* rest) -> const any* {
+        if (!rest) return is->VpiStmt();
+        UHDM::if_stmt* g = ser->MakeIf_stmt();
+        g->VpiCondition(const_cast<expr*>(any_cast<const expr*>(rest)));
+        g->VpiStmt(const_cast<any*>(is->VpiStmt()));
+        g->VpiFile(is->VpiFile()); g->VpiLineNo(is->VpiLineNo()); g->VpiColumnNo(is->VpiColumnNo());
+        g->VpiEndLineNo(is->VpiEndLineNo()); g->VpiEndColumnNo(is->VpiEndColumnNo());
+        return g;
+    };
     if (body->VpiType() == vpiIf) {
         auto is = any_cast<const if_stmt*>(body);
-        auto fc = vhdl_edge_call(is->VpiCondition(), clk_pos);
+        const any* rest = nullptr;
+        auto fc = vhdl_edge_in_condition(is->VpiCondition(), clk_pos, rest, ser);
         if (!fc) return nullptr;
         clk = (*fc->Tf_call_args())[0];
-        clocked = is->VpiStmt();
+        clocked = guarded(is, rest);
     } else if (body->VpiType() == vpiIfElse) {
         reset_if = any_cast<const UHDM::if_else*>(body);
         const any* els = single_stmt(reset_if->VpiElseStmt());
         if (!els || els->VpiType() != vpiIf) return nullptr;
         auto is = any_cast<const if_stmt*>(els);
-        auto fc = vhdl_edge_call(is->VpiCondition(), clk_pos);
+        const any* rest = nullptr;
+        auto fc = vhdl_edge_in_condition(is->VpiCondition(), clk_pos, rest, ser);
         if (!fc) return nullptr;
         clk = (*fc->Tf_call_args())[0];
-        clocked = is->VpiStmt();
+        clocked = guarded(is, rest);
         // The reset test: `rst = '1'` / `rst = '0'` (either operand order).
         const any* c = reset_if->VpiCondition();
         if (!c || c->VpiType() != vpiOperation) return nullptr;
