@@ -42,9 +42,10 @@ verilator --version  # confirm: "Verilator 5.048 ..."
 
 ## Build
 ```bash
-# Clone with submodules
-git clone --recursive https://github.com/chipsalliance/uhdm2rtlil.git
+# Clone, then check out the sources and submodules without the tests
+git clone --filter=blob:none --sparse https://github.com/chipsalliance/uhdm2rtlil.git
 cd uhdm2rtlil
+make checkout
 
 # Configure git hooks (prevents committing files >10MB)
 git config core.hooksPath .githooks
@@ -52,6 +53,32 @@ git config core.hooksPath .githooks
 # Build everything (Surelog, Yosys, UHDM Frontend)
 make
 ```
+
+`make checkout` leaves the tests out: this repository's `test/` directory
+(except the README's three example designs, `simple_counter`,
+`vhdl_counter` and `vhdl_mixed`, and `techmap_signed_shift.v`, which the
+build installs), and Surelog's regression tests
+(`third_party/Surelog/tests/` and `third_party/Surelog/third_party/tests/`,
+most of Surelog's size).  Every submodule is a partial clone: file contents
+are fetched only for the files checked out.  That is enough to build,
+install and use the plugin.  It needs git 2.35 or newer.
+
+Running the tests needs the **developer checkout**:
+
+```bash
+make checkout-dev    # everything; `make checkout` switches back
+```
+
+This covers every test target (`make test`, `make test-all`, ...; they say
+so when the tests are missing), `test/VHDL/run_vhdl_tests.py` (it finds
+Surelog's VHDL cases through their `.sl` command files under
+`third_party/Surelog/third_party/tests/`), the
+`test/checkrtl_cores/black_parrot` file list and the sweeps.
+
+A `git clone --recursive` is also a developer checkout, and that is what the
+CI uses.  VHDL designs need the precompiled IEEE library
+(`build/third_party/Surelog/bin/pkg/ieee/ieee.uhdm`), which `make` builds;
+its sources, `third_party/Surelog/third_party/IEEE/`, are in both checkouts.
 
 ## Basic usage
 

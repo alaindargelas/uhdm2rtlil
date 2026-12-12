@@ -144,8 +144,9 @@ contributions are welcome on exactly the same bar.
 ### Setup
 
 ```bash
-git clone --recursive https://github.com/<you>/uhdm2rtlil.git
+git clone --filter=blob:none https://github.com/<you>/uhdm2rtlil.git
 cd uhdm2rtlil
+make checkout-dev                       # every submodule, Surelog's tests included
 git config core.hooksPath .githooks     # blocks files > 10 MB and generated test outputs
 make                                    # Surelog, Yosys (+ read_slang), the plugin
 ```

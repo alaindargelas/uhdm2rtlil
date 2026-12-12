@@ -1,0 +1,111 @@
+name: user-checkout
+
+# Checks out uhdm2rtlil the way docs/getting_started.md tells a user to
+# (`make checkout`: partial clones, without test/ or Surelog's regression
+# tests), measures it, builds from it and synthesizes the README's example
+# designs (SystemVerilog, VHDL, mixed).  The build must never depend on the
+# tests.  Every other workflow uses a developer checkout (actions/checkout
+# with submodules: recursive).
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+    paths:
+    - .gitmodules
+    - Makefile
+    - CMakeLists.txt
+    - third_party/**
+    - .github/workflows/user-checkout.yml
+  workflow_dispatch:
+
+jobs:
+  user-checkout:
+    runs-on: ubuntu-24.04
+
+    steps:
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential cmake git python3 pkg-config \
+          libssl-dev zlib1g-dev uuid-dev tcl-dev libffi-dev libreadline-dev \
+          bison flex libfl-dev libunwind-dev ccache g++-13 default-jre \
+          python3-orderedmultidict
+        sudo ln -sf /usr/bin/g++-13 /usr/bin/g++
+        sudo ln -sf /usr/bin/gcc-13 /usr/bin/gcc
+
+    - name: Setup ccache
+      uses: hendrikmuhs/ccache-action@v1.2
+      with:
+        key: uhdm2rtlil-user-checkout-${{ runner.os }}
+        restore-keys: |
+          uhdm2rtlil-build-
+        max-size: 2G
+
+    - name: Clone as a user (docs/getting_started.md)
+      run: |
+        git clone --filter=blob:none --sparse --no-checkout \
+          https://github.com/${{ github.repository }}.git uhdm2rtlil
+        cd uhdm2rtlil
+        # The commit under test: the PR merge ref, or the pushed branch.
+        git fetch --filter=blob:none origin '${{ github.ref }}'
+        git checkout --detach FETCH_HEAD
+        make checkout
+
+    - name: Measure the checkout
+      working-directory: uhdm2rtlil
+      run: |
+        set -e
+        for d in test/run_all_tests.sh third_party/Surelog/tests third_party/Surelog/third_party/tests; do
+          if [ -e "$d" ]; then
+            echo "::error::$d is checked out in a user checkout"
+            exit 1
+          fi
+        done
+        # The IEEE sources PrecompileIEEE compiles must be there.
+        ls third_party/Surelog/third_party/IEEE/ieee/*.vhdl > /dev/null
+        mib() { echo "$(( $1 / 1048576 )) MiB"; }
+        size() { du -sb "$@" | cut -f1; }
+        total=$(size .)
+        git_dir=$(size .git)
+        {
+          echo "## uhdm2rtlil user checkout"
+          echo
+          echo "| | size |"
+          echo "|---|---|"
+          echo "| total, with .git and submodules | $(mib "$total") |"
+          echo "| .git (repository and submodule objects) | $(mib "$git_dir") |"
+          echo "| working tree | $(mib $((total - git_dir))) |"
+          echo "| test/ (examples only) | $(mib "$(size test)") |"
+          echo "| third_party/Surelog working tree | $(mib "$(size --exclude=.git third_party/Surelog)") |"
+          echo "| third_party/yosys working tree | $(mib "$(size --exclude=.git third_party/yosys)") |"
+          echo "| files in the working tree | $(find . -path ./.git -prune -o -type f -print | wc -l) |"
+        } | tee -a "$GITHUB_STEP_SUMMARY"
+
+    - name: Build from the user checkout
+      working-directory: uhdm2rtlil
+      run: |
+        make -j4 CC="ccache gcc" CXX="ccache g++" CPU_CORES=4
+        # VHDL needs the precompiled IEEE library; without it a VHDL read
+        # goes wrong silently.
+        test -s build/third_party/Surelog/bin/pkg/ieee/ieee.uhdm
+
+    - name: Read SystemVerilog and VHDL
+      working-directory: uhdm2rtlil
+      run: |
+        set -e
+        Y="./out/current/bin/yosys -m build/uhdm2rtlil.so"
+        $Y -p "read_sv -parse -nobuiltin test/simple_counter/dut.sv; synth -top simple_counter; select -assert-min 1 t:*DFF*"
+        $Y -p "read_sv -parse test/vhdl_counter/dut.vhd; synth -top vhdl_counter; select -assert-min 1 t:*DFF*"
+        $Y -p "read_sv -parse test/vhdl_mixed/pkg.vhd test/vhdl_mixed/vreg.vhd test/vhdl_mixed/top.sv; synth -top sv_top; select -assert-min 1 t:*DFF*"
+        # A test target says how to get the tests instead of failing obscurely.
+        if make test > need-tests.log 2>&1; then
+          echo "::error::make test ran without the tests"
+          exit 1
+        fi
+        grep -q 'make checkout-dev' need-tests.log

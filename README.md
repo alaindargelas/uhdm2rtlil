@@ -56,7 +56,8 @@ elaborated model into Yosys RTLIL.  The plugin adds two Yosys commands,
 pre-generated `.uhdm` file):
 
 ```bash
-git clone --recursive https://github.com/chipsalliance/uhdm2rtlil.git && cd uhdm2rtlil
+git clone --filter=blob:none --sparse https://github.com/chipsalliance/uhdm2rtlil.git && cd uhdm2rtlil
+make checkout                         # sources and submodules, without the tests
 git config core.hooksPath .githooks
 make                                  # Surelog, Yosys (+ read_slang) and the plugin
 # synthesize one of the regression tests (any .sv works the same way)
