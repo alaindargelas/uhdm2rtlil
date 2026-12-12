@@ -1,7 +1,11 @@
-# The read must not abort.  The block port is sized from its declared,
-# unconstrained type (a Surelog gap: it should take the actual's subtype),
-# so the field reads X for now -- this pins the no-abort behaviour only.
+# The read must not abort (#2009), and since Surelog sizes the block port
+# from its actual (#4502) the fields carry the values: y1 = a, y0 = not a.
+# VHDL-2019 mode views: the local GHDL has no VHDL-2019 library, so there is
+# no GHDL reference -- the values are proven directly.
 read_uhdm slpp_all/surelog.uhdm
 hierarchy -check -top vhdl_view_block_port
 proc
-check
+check -assert
+flatten; opt
+sat -verify -set a 2'b01 -prove y1 2'b01 -prove y0 2'b10
+sat -verify -set a 2'b10 -prove y1 2'b10 -prove y0 2'b01

@@ -1412,21 +1412,28 @@ Tests: test/vhdl_counter, test/vhdl_mixed.
 source copied: `test/VHDL/run_vhdl_tests.py` finds every VHDL test of the
 Surelog submodule through its `.sl` command file (one case per line of a
 `-batch` test: GhdlGna, GhdlSynth, GhdlVests, NvcRegress, NvcUnit, ... --
-11,688 cases), runs Surelog and then `read_uhdm; proc; check`.  A case Surelog
-rejects never reaches the reader and is only counted (1,016); a case that
+11,481 cases), runs Surelog and then `read_uhdm; proc; check`.  A case Surelog
+rejects never reaches the reader and is only counted (1,009); a case that
 reaches it and fails is listed in `test/VHDL/expected.txt`, a ratchet in both
-directions like the other lists (478 at Surelog 8a49deee; the commonest
-defect by far is `Could not find wire '<name>' for bit select`, and among
-those `cvt_to_x01`: a clocked process the edge lowering does not recognise
--- an edge `if` beside other statements, `q <= d when rising_edge(clk)` --
-stays combinational and inlines IEEE `rising_edge`'s body).  A case that
+directions like the other lists (460 at Surelog 8e8e54a2; the commonest
+by far, 203, is `unsupported VHDL clocked-process shape`: a clocked process
+the edge lowering does not recognise yet -- several edge tests in one
+process, `q <= d when rising_edge(clk)`, an edge `if` beside other
+statements, #2027.  The reader refuses to inline IEEE `rising_edge` /
+`falling_edge` rather than build combinational logic from its body, and
+`To_X01` / `To_X01Z` / `To_UX01` are two-state pass-throughs).
+TEXTIO (`write`, `writeline`, ... of std / ieee) is simulation-only and
+skipped: since Surelog binds those calls to their library bodies, inlining
+std_logic_1164's `write` read its mvl9_to_char table.  OSVVM's shared
+variables (protected types, `itemnumbervar`, `shared_stop_limit`) are
+testbench-only and stay listed.  A case that
 leaves the list is NOT proven: check it against `ghdl --synth` with a
 bounded miter (lowercase GHDL's netlist first -- it keeps the source's
 case, read_uhdm does not; clk2fflogic, `sat -set-init-zero -seq 20`).
 Of the 13 the bare-reset lowering closed, 2 were wrong netlists
 (#2006, #2007).  A case whose design is EMPTY after the read
 (packages only, a top generic with no default) is `no-top`, not `pass`
-(813): the script ends with `tee -o modules.txt ls`, which prints nothing
+(753): the script ends with `tee -o modules.txt ls`, which prints nothing
 for an empty design.  `-k @FILE` runs exactly the cases listed in FILE.  It is NOT part of
 run_all_tests.sh or the PR gate: the full run takes about 40 minutes on 8
 jobs.  `sweep-vhdl.yml` runs it every other day in four shards (`--shard

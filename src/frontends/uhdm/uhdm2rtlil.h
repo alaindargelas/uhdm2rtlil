@@ -122,6 +122,27 @@ static inline bool is_ieee_subprogram(const UHDM::any* tf) {
     return full.substr(0, 5) == "ieee@";
 }
 
+// A TEXTIO procedure of the std / ieee libraries (`write (l, v)`,
+// `writeline (output, l)`, `hread`, ...): line and file I/O, which has no
+// hardware meaning.  Surelog binds these calls to their library bodies (since
+// its overload rebinding), and inlining std_logic_1164's `write` read its
+// mvl9_to_char table ("Could not find wire 'mvl9_to_char'", 106 sweep
+// cases).  Skipped like any other simulation-only statement.  A user
+// procedure of the same name keeps its body.
+static inline bool is_vhdl_textio_subprogram(const UHDM::any* tf) {
+    auto f = dynamic_cast<const UHDM::task_func*>(tf);
+    if (!f) return false;
+    std::string_view full = f->VpiFullName();
+    if (full.substr(0, 4) != "std@" && full.substr(0, 5) != "ieee@") return false;
+    static const char* const names[] = {"read", "write", "readline", "writeline", "hread", "hwrite",
+                                        "oread", "owrite", "bread", "bwrite", "sread", "swrite",
+                                        "justify", "flush", "deallocate", "file_open", "file_close", "tee"};
+    std::string_view nm = f->VpiName();
+    for (auto n : names)
+        if (nm == n) return true;
+    return false;
+}
+
 // A VHDL string or bit-string literal used as a vector (`"010"`, `x"F0"`):
 // a constant whose source text is quoted.  It has no type of its own and
 // takes the one its context expects; a SystemVerilog literal (`3'b010`) never

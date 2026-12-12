@@ -13259,6 +13259,11 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
         log_warning("Tf-call has no callee definition\n");
         return;
     }
+    if (is_vhdl_textio_subprogram(task_def)) {
+        uhdm_trace("    import_tf_call_comb: skipping TEXTIO %s (simulation only)\n",
+                   std::string(task_def->VpiName()).c_str());
+        return;
+    }
     // Bound the NESTING of inlined task / void-function calls.  A recursion
     // whose termination depends on a RUNTIME value -- ivtest br_gh418:
     // `func1` calls `func2` calls `func1` until `count` reaches 10 -- was

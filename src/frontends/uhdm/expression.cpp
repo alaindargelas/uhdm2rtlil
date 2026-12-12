@@ -7746,6 +7746,28 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     (func_name == "signed" || func_name == "unsigned" ||
                      func_name == "std_logic_vector" || func_name == "std_ulogic_vector"))
                     return import_expression(any_cast<const expr*>((*fc->Tf_call_args())[0]), input_mapping);
+                // std_logic_1164's strength strippers, `To_X01` / `To_X01Z` /
+                // `To_UX01`: they map 'L' / 'H' to '0' / '1' and the other
+                // non-binary levels to 'X', so in two-state hardware they are
+                // the identity (GHDL synthesizes them as wires).  Inlined, the
+                // body read the cvt_to_x01 table, which failed or read X
+                // (GhdlSynth issue2285 test_to_x01z; #2027).
+                // IEEE `rising_edge` / `falling_edge` reached as a VALUE: the
+                // clocked process around it is a shape lower_vhdl_edge_process
+                // does not recognise.  Inlining its body (`s'event and
+                // To_X01(s) = '1' and ...`) built COMBINATIONAL logic, which
+                // either failed on the cvt_to_x01 table or -- once To_X01 is
+                // a pass-through -- would read as a wrong netlist.  Say so.
+                if (func_def && is_ieee_subprogram(func_def) &&
+                    (func_name == "rising_edge" || func_name == "falling_edge"))
+                    log_error("%s:%d: unsupported VHDL clocked-process shape: `%s` is not the edge "
+                              "test of a recognised clocked process (#2027)\n",
+                              [&] { std::string f(fc->VpiFile()); auto sl = f.rfind('/');
+                                    return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(),
+                              (int)fc->VpiLineNo(), func_name.c_str());
+                if (ieee_native && fc->Tf_call_args() && fc->Tf_call_args()->size() == 1 &&
+                    (func_name == "to_x01" || func_name == "to_x01z" || func_name == "to_ux01"))
+                    return import_expression(any_cast<const expr*>((*fc->Tf_call_args())[0]), input_mapping);
                 if (ieee_native && fc->Tf_call_args() && !fc->Tf_call_args()->empty() &&
                     (func_name == "to_integer" || func_name == "to_unsigned" ||
                      func_name == "to_signed" || func_name == "resize")) {
@@ -8101,7 +8123,7 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     // internal_bus.data <= increment_data(...) zeroed the
                     // struct).  always_comb already takes the
                     // current_comb_process branch above.
-                    if (!has_output_param && !in_gen_scope && !in_always_ff_context &&
+                    if (module && !has_output_param && !in_gen_scope && !in_always_ff_context &&
                         !in_initial_block && args_match &&
                         is_straight_line(func_def->Stmt())) {
                         uhdm_trace("UHDM: Inlining function %s via import_func_call_comb (no enclosing process)\n",
@@ -8117,6 +8139,27 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                         current_comb_process = saved_proc;
                         return r;
                     }
+                }
+
+                // No module to inline into: a PACKAGE constant's value
+                // (`constant UART : T := brd_createuart(...)`) is evaluated
+                // with module == nullptr, and inlining built its result wire
+                // in it -- SIGSEGV (145 VHDL sweep cases once Surelog stopped
+                // folding these calls itself).  Evaluate the call at compile
+                // time when every argument is a constant; otherwise there is
+                // no value.
+                if (!module) {
+                    std::vector<RTLIL::Const> cargs;
+                    bool all_const = true;
+                    for (auto& a : args) {
+                        if (!a.is_fully_const() || !a.is_fully_def()) { all_const = false; break; }
+                        cargs.push_back(a.as_const());
+                    }
+                    if (!all_const) return RTLIL::SigSpec();
+                    std::map<std::string, RTLIL::Const> outs;
+                    RTLIL::Const cv = evaluate_function_call(func_def, cargs, outs);
+                    if (cv.size() == 0) return RTLIL::SigSpec();
+                    return RTLIL::SigSpec(cv);
                 }
 
                 // Use the new context-aware function processing
@@ -18662,9 +18705,30 @@ RTLIL::SigSpec UhdmImporter::import_param_array_elem_field(
     // reliable source -- the parameter's range can be written in terms of
     // another parameter (`[NbInstr]`).
     int nelem = 0;
+    bool keyed = false;
     if (rhs->UhdmType() == uhdmoperation)
-        if (auto ops = any_cast<const UHDM::operation*>(rhs)->Operands())
+        if (auto ops = any_cast<const UHDM::operation*>(rhs)->Operands()) {
             nelem = (int)ops->size();
+            for (auto o : *ops)
+                if (o->UhdmType() == uhdmtagged_pattern) keyed = true;
+        }
+    // A KEYED pattern (`'{default: DEF}`, `'{1: v, default: DEF}`) has one
+    // operand per key, not per element (UHDM#1263 stopped expanding the
+    // default into one operand per struct MEMBER): count the elements from
+    // the parameter's own unpacked range.
+    if (keyed)
+        if (auto rt = param->Typespec())
+            if (auto at = dynamic_cast<const UHDM::array_typespec*>(rt->Actual_typespec()))
+                if (at->Ranges() && at->Ranges()->size() == 1) {
+                    auto r = (*at->Ranges())[0];
+                    bool saved = force_const_fold;
+                    force_const_fold = true;
+                    RTLIL::SigSpec ls = r->Left_expr() ? import_expression(r->Left_expr(), input_mapping) : RTLIL::SigSpec();
+                    RTLIL::SigSpec rs = r->Right_expr() ? import_expression(r->Right_expr(), input_mapping) : RTLIL::SigSpec();
+                    force_const_fold = saved;
+                    if (ls.is_fully_const() && rs.is_fully_const() && !ls.empty() && !rs.empty())
+                        nelem = std::abs(ls.as_const().as_int() - rs.as_const().as_int()) + 1;
+                }
     if (nelem <= 0)
         return RTLIL::SigSpec();
 
@@ -19618,6 +19682,12 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
     default:
         return false;
     }
+    // Surelog #4500 puts the result's ACTUAL type on the head when it knows
+    // it (an unconstrained return sized by the call, `to_unsigned(n, 32)`);
+    // the declared return type above is the fallback.  have_range below
+    // still checks it against the value's width.
+    if (auto he = dynamic_cast<const expr*>(head))
+        if (he->Typespec() && he->Typespec()->Actual_typespec()) head_rts = he->Typespec();
     // Only selects follow the head; a record field (ref_obj) is not handled.
     for (size_t k = 1; k < pe.size(); k++) {
         int t = pe[k]->UhdmType();
@@ -19721,6 +19791,37 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
     }
     if (RTLIL::SigSpec v; import_value_selection(uhdm_hier, input_mapping, v))
         return v;
+    // A field of a PACKAGE record constant whose value the reader computed
+    // itself (`constant CFG : cfg_t := make_cfg("1010")` -- a constant
+    // function call Surelog leaves unfolded): import_package stored the value
+    // in package_parameter_map, but a member read went to ExprEval on the
+    // unfolded call, which fails, and read X.  Slice the stored value.
+    if (uhdm_hier && uhdm_hier->Path_elems() && uhdm_hier->Path_elems()->size() >= 2 &&
+        (*uhdm_hier->Path_elems())[0]->UhdmType() == uhdmref_obj) {
+        auto head = any_cast<const ref_obj*>((*uhdm_hier->Path_elems())[0]);
+        auto prm = dynamic_cast<const UHDM::parameter*>(head->Actual_group());
+        const UHDM::package* pkg = nullptr;
+        for (const any* a = prm ? prm->VpiParent() : nullptr; a && !pkg; a = a->VpiParent())
+            pkg = dynamic_cast<const UHDM::package*>(a);
+        if (prm && pkg && prm->Typespec() && prm->Typespec()->Actual_typespec()) {
+            std::string pn(pkg->VpiDefName());
+            if (pn.find("work@") == 0) pn = pn.substr(5);
+            auto vit = package_parameter_map.find(pn + "::" + std::string(prm->VpiName()));
+            std::string mpath;
+            bool names_only = true;
+            for (size_t k = 1; k < uhdm_hier->Path_elems()->size(); k++) {
+                const any* e = (*uhdm_hier->Path_elems())[k];
+                if (e->UhdmType() != uhdmref_obj) { names_only = false; break; }
+                if (!mpath.empty()) mpath += ".";
+                mpath += std::string(e->VpiName());
+            }
+            int off = 0, mw = 0;
+            if (vit != package_parameter_map.end() && names_only &&
+                calculate_struct_member_offset(prm->Typespec()->Actual_typespec(), mpath, inst, off, mw) &&
+                mw > 0 && off >= 0 && off + mw <= vit->second.size())
+                return RTLIL::SigSpec(vit->second).extract(off, mw);
+        }
+    }
     // An ABSOLUTE path into this module's own hierarchy
     // (`top.dut.gg_inner[0].genblk1.i.innermost`, slang#1433) is always a
     // cross-module reference; resolve it before the handlers below read an
