@@ -1,0 +1,19 @@
+==== checkrtl report ====
+
+Clocks: 1 domain, 4 flip-flop bits
+  clk                          4 flip-flop bits (4 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   4 flip-flop bits
+
+Violations: 1
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. vhdl_textio_pkg_func_const.l  [unconnected]  dut.vhd:53.14-53.15
+        wire is neither driven nor used (1 bit)
+
+Summary
+  rule           violations   waived
+  unused                  1        0
+  total                   1        0
+==== end of checkrtl report ====

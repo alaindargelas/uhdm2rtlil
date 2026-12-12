@@ -1,0 +1,9 @@
+# '{default: DEF} over an unpacked array of structs is one tagged_pattern
+# (UHDM#1263): every element is DEF.  Read as one operand per element, the
+# element count was 1 and every TBL[i].field read X.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top param_unpacked_struct_array_default
+proc; flatten; opt
+sat -verify -prove a_o 8'ha5 -prove b_o 4'h3 -set i 2'd0
+sat -verify -prove a_o 8'ha5 -prove b_o 4'h3 -set i 2'd2
+sat -verify -prove a_o 8'h11 -prove b_o 4'h3 -set i 2'd3

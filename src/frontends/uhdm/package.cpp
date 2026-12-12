@@ -81,7 +81,7 @@ void UhdmImporter::import_package(const package* uhdm_package) {
                     
                     module = saved_module;
                     
-                    if (value_spec.is_fully_const()) {
+                    if (!value_spec.empty() && value_spec.is_fully_const()) {
                         RTLIL::Const param_value = value_spec.as_const();
                         package_parameter_map[full_name] = param_value;
                         uhdm_trace("UHDM: Package parameter %s = %s\n", 
@@ -159,7 +159,7 @@ void UhdmImporter::import_package(const package* uhdm_package) {
                             if (value_spec.empty())
                                 value_spec = import_expression(re);
                             module = saved_module;
-                            if (value_spec.is_fully_const()) {
+                            if (!value_spec.empty() && value_spec.is_fully_const()) {
                                 int width = 32;
                                 if (param_obj->Typespec())
                                     if (auto ts = param_obj->Typespec()->Actual_typespec()) {

@@ -1,0 +1,10 @@
+# s = d + CFG.step ("0101", not "1010"), q = d xor CFG.flip ("1010") one clock later; the
+# TEXTIO write leaves no logic.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_textio_pkg_func_const
+proc; flatten; opt
+check -assert
+select -assert-count 1 t:$dff
+sat -verify -seq 1 -set d 4'b0001 -prove s 4'b0110
+sat -verify -seq 1 -set d 4'b1110 -prove s 4'b0011
+sat -verify -seq 2 -set-at 1 d 4'b0011 -prove-skip 1 -prove q 4'b1001
