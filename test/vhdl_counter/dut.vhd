@@ -77,7 +77,7 @@ begin
   -- truncates it, while numeric_std -- and GHDL's own simulator -- keep
   -- the sign bit, as read_uhdm does)
   sw     <= std_logic_vector(resize(signed(v), 12));
-  uw     <= std_logic_vector(resize(unsigned(v), 12));
+  uw     <= std_logic_vector(resize(unsigned(v), 12) - resize(unsigned(b), 12));
   un     <= std_logic_vector(resize(unsigned(v), 5));
-  ti     <= std_logic_vector(to_unsigned(to_integer(unsigned(i)) + 5, 6));
+  ti     <= std_logic_vector(to_unsigned(to_integer(unsigned(v(5 downto 2))) * 4 + to_integer(unsigned(i)), 6));
 end architecture;

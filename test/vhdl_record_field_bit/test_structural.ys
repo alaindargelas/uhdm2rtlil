@@ -9,4 +9,18 @@ hierarchy -check -top vhdl_record_field_bit
 proc; opt_clean
 check -assert
 flatten; opt -purge
-sat -verify -prove t l -prove u 1 -prove v 0
+sat -verify -set l 1 -set a 4'b0101 -prove t 1 -prove u 1 -prove v 1 -prove w 2'b01
+sat -verify -set l 0 -set a 4'b1011 -prove t 0 -prove u 0 -prove v 1 -prove w 2'b11
+# and against GHDL's synthesis of the same source
+rename vhdl_record_field_bit gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_record_field_bit
+proc; flatten; opt_clean
+rename vhdl_record_field_bit gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+miter -equiv -flatten -make_assert gold gate miter
+hierarchy -top miter
+sat -verify -prove-asserts miter

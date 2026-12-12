@@ -4,20 +4,14 @@ Clocks: 0 domains, 0 flip-flop bits
 
 Resets: 0 asynchronous, 0 synchronous
 
-Violations: 4
+Violations: 1
 
   unused: a signal that is driven but never read, or not connected at all
-    1. vhdl_record_field_bit.a [1:0]  [unused]  dut.vhd:6.9-6.10
-        input port is never used (2 bits) [same net as \q [2]]
-    2. vhdl_record_field_bit.a [3]  [unused]  dut.vhd:6.9-6.10
-        input port is never used (1 bit) [same net as \q [5]]
-    3. vhdl_record_field_bit.q [3:2]  [unused]  dut.vhd:18.10-18.11
-        wire is never used (2 bits) [same net as \a [0]]
-    4. vhdl_record_field_bit.q [5]  [unused]  dut.vhd:18.10-18.11
+    1. vhdl_record_field_bit.q [5]  [unused]  dut.vhd:19.10-19.11
         wire is never used (1 bit) [same net as \a [3]]
 
 Summary
   rule           violations   waived
-  unused                  4        0
-  total                   4        0
+  unused                  1        0
+  total                   1        0
 ==== end of checkrtl report ====

@@ -28,7 +28,7 @@ begin
         r(i) := av(i) xor d(i + 4);
       end loop;
       for i in d'range loop
-        p(i - 4) <= d(i) and av(7 - i);
+        p(i - 4) <= d(i) xor av(7 - i);
       end loop;
       for i in u'range loop
         u(i) := d(7 - i);
