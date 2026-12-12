@@ -6,8 +6,9 @@ entity vhdl_record_field_bit is
   port (a : in  std_logic_vector(3 downto 0);
         l : in  std_logic;
         t : out std_logic;   -- q.keep(0)            == l
-        u : out std_logic;   -- q.keep(1) xor l      == '1'
-        v : out std_logic);  -- q.data(2) xor a(2)   == '0'
+        u : out std_logic;   -- q.keep(1) xor a(0)   == not l xor a(0)
+        v : out std_logic;   -- q.data(2) xor a(3)   == a(2) xor a(3)
+        w : out std_logic_vector(1 downto 0));  -- q.data(1 downto 0) == a(1 downto 0)
 end entity;
 
 architecture rtl of vhdl_record_field_bit is
@@ -21,6 +22,7 @@ begin
   q.keep(0) <= l;
   q.keep(1) <= not l;
   t <= q.keep(0);
-  u <= q.keep(1) xor l;
-  v <= q.data(2) xor a(2);
+  u <= q.keep(1) xor a(0);
+  v <= q.data(2) xor a(3);
+  w <= q.data(1 downto 0);
 end architecture;

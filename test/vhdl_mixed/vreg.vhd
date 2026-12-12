@@ -33,5 +33,5 @@ begin
     end if;
   end process;
 
-  z <= TIE_VAL;
+  z <= TIE_VAL xor d(0);
 end architecture;

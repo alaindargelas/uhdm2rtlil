@@ -1390,6 +1390,15 @@ swaps only the entity (test/vhdl_mixed/vreg_shim.sv).  CI installs `ghdl`
 The equivalence matches on PORTS only (`rename -hide` of every other
 name): GHDL packs an internal record's fields in its own order.
 
+**A VHDL or mixed test must be a real synthesis test**: inputs and outputs,
+every output bit depending on an input, every input bit reaching an
+output.  A tautology (`u <= x xor x`), a bit ANDed with a constant '0', a
+zero-extension or an unused slice passes every miter while proving
+nothing about those bits.  `test/co_audit.py test/<name>` reads the
+design, flattens it and reports constant outputs (structurally and by SAT
+over 20 cycles), outputs with no input in their cone and inputs that reach
+no output; it exits non-zero on any of them.  Run it on every new test.
+
 **GHDL's synthesis is not infallible -- its simulator is the arbiter.**
 `ghdl --synth` (5.0-dev) TRUNCATES a narrowing `resize(signed(x), n)`,
 while numeric_std and `ghdl -r` keep the sign bit (x"88" to 5 bits:

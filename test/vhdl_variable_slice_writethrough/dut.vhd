@@ -23,8 +23,10 @@ begin
     if rising_edge(clk) then
       if en = '1' then
         r(3 downto 0) := d(3 downto 0);
+      else
+        r(7 downto 4) := d(7 downto 4);
       end if;
-      q <= r(3 downto 0);
+      q <= r(3 downto 0) xor r(7 downto 4);
     end if;
   end process;
 end rtl;

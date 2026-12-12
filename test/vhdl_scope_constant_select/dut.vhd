@@ -9,7 +9,7 @@ architecture rtl of vhdl_scope_constant_select is
 begin
   process (s)
     constant L : bit_vector := "110";
-    constant M : bit_vector(2 downto 0) := "011";
+    constant M : bit_vector(2 downto 0) := "010";
   begin
     if s = '1' then
       y <= L(1);
