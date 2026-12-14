@@ -1496,8 +1496,8 @@ Surelog submodule through its `.sl` command file (one case per line of a
 ports), runs Surelog and then `read_uhdm; proc; check`.  A case Surelog
 rejects never reaches the reader and is only counted (1,097); a case that
 reaches it and fails is listed in `test/VHDL/expected.txt`, a ratchet in both
-directions like the other lists (300 at Surelog 078a38da, with Surelog
-`-synth`; the commonest, 185, are `unsupported VHDL clocked-process
+directions like the other lists (271 at Surelog 078a38da, with Surelog
+`-synth`; the commonest, 156, are `unsupported VHDL clocked-process
 shape`, then 24 protected-type / outer-state refusals of #2044 below
 -- `-synth` drops most testbench-only shared state before the reader
 sees it; at Surelog 078a38da the 40 GhdlGna issue317 cases that
