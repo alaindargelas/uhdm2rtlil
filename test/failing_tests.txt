@@ -498,11 +498,3 @@ mem2d_nonfirst_index_sum
 # YosysHQ/yosys#6488: read_verilog evaluates `$bits(u.x)` of a hierarchical
 # reference to 1 (no warning); the port is 4 bits.
 bits_hier_ref_assert
-
-# Surelog -synth (UHDM SynthSubset) drops EVERY VHDL protected-type variable as
-# a testbench-only shared variable, so this process variable `t` and all the
-# logic its methods build vanish (16 unproven $equiv against GHDL).  Only a
-# SHARED one should be dropped.  The UHDM fix ("SynthSubset: ... keep a
-# non-shared protected-type variable") makes it pass; remove this entry when
-# the Surelog pin carries it.
-vhdl_protected_type

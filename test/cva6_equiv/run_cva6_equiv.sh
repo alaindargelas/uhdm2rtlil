@@ -132,17 +132,10 @@ run_one() {
   # fix changes the elaborated model even though every source file is
   # untouched.  Without the second test an elaborator fix silently measures
   # STALE UHDM and looks like it did nothing.
-  # ...and when the Surelog FLAGS changed (-synth on or off): the database
-  # records nothing of them, so the stamp file does.
-  # -synth, as read_sv passes it; SURELOG_SYNTH_FLAG= (empty) turns it off.
-  local sl_flags="-parse -sverilog ${SURELOG_SYNTH_FLAG--synth}"
   if [ ! -f slpp_all/surelog.uhdm ] || [ "$wrap" -nt slpp_all/surelog.uhdm ] ||
-     [ "$SURELOG" -nt slpp_all/surelog.uhdm ] ||
-     [ "$(cat slpp_all/.sl_flags 2>/dev/null)" != "$sl_flags" ]; then
-    # shellcheck disable=SC2086  # sl_flags is a word list
-    "$SURELOG" $sl_flags -d uhdm -f "$FLIST" "$wrap" -top "$top" \
+     [ "$SURELOG" -nt slpp_all/surelog.uhdm ]; then
+    "$SURELOG" -parse -sverilog -d uhdm -f "$FLIST" "$wrap" -top "$top" \
         > surelog.log 2>&1
-    [ -d slpp_all ] && echo "$sl_flags" > slpp_all/.sl_flags
   fi
   if [ ! -f slpp_all/surelog.uhdm ]; then
     echo "  ?? $mod — surelog produced no UHDM (see $work/surelog.log)"
