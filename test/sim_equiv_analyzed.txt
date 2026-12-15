@@ -1365,22 +1365,12 @@ Test: vhdl08_select_q_in_process
     the construct); the nvc co-sim sees the same wrong values.  Remove this
     entry with the structural one when it is fixed.
 
-Test: vhdl19_cond_expr_init
-    A recorded read_uhdm defect (structural_expected_fail.txt, which names
-    the construct); the nvc co-sim sees the same wrong values.  Remove this
-    entry with the structural one when it is fixed.
-
 Test: vhdl19_cond_expr_return
     A recorded read_uhdm defect (structural_expected_fail.txt, which names
     the construct); the nvc co-sim sees the same wrong values.  Remove this
     entry with the structural one when it is fixed.
 
 Test: vhdl19_func_return_named
-    A recorded read_uhdm defect (structural_expected_fail.txt, which names
-    the construct); the nvc co-sim sees the same wrong values.  Remove this
-    entry with the structural one when it is fixed.
-
-Test: vhdl19_generic_type_class
     A recorded read_uhdm defect (structural_expected_fail.txt, which names
     the construct); the nvc co-sim sees the same wrong values.  Remove this
     entry with the structural one when it is fixed.

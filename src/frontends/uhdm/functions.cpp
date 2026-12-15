@@ -3854,6 +3854,30 @@ static bool is_unconstrained_vector_ts(const UHDM::typespec* ts) {
     return lt && lt->VpiVector() && (!lt->Ranges() || lt->Ranges()->empty()) && !lt->Elem_typespec();
 }
 
+// A constrained vector typespec whose range bounds name nothing but constants
+// and parameters -- `unsigned(3 downto 0)`, `std_logic_vector(W-1 downto 0)`,
+// never `unsigned(x'range)` or a bound computed from a formal.
+static bool vhdl_static_range_ts(const UHDM::typespec* ts) {
+    auto lt = dynamic_cast<const UHDM::logic_typespec*>(ts);
+    if (!lt || !lt->Ranges() || lt->Ranges()->empty()) return false;
+    std::function<bool(const UHDM::any*)> st = [&](const UHDM::any* e) -> bool {
+        if (!e) return false;
+        if (e->UhdmType() == UHDM::uhdmconstant) return true;
+        if (auto r = dynamic_cast<const UHDM::ref_obj*>(e))
+            return r->Actual_group() && r->Actual_group()->UhdmType() == UHDM::uhdmparameter;
+        if (auto op = dynamic_cast<const UHDM::operation*>(e)) {
+            if (!op->Operands()) return false;
+            for (auto o : *op->Operands())
+                if (!st(o)) return false;
+            return true;
+        }
+        return false;
+    };
+    for (auto r : *lt->Ranges())
+        if (!st(r->Left_expr()) || !st(r->Right_expr())) return false;
+    return true;
+}
+
 // The width of a VHDL function returning an unconstrained STRING when every
 // `return` in its body is a string literal of one length (`if k = 0 then
 // return "hello"; else return "world"; end if;`), else -1.  Sized as one
@@ -3956,18 +3980,34 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                             int g = get_width_from_typespec(rt->Actual_typespec(), current_instance);
                             return g > 0 ? g : -1;
                         }
+                // A function-LOCAL counts only when its range is static
+                // (`variable v : unsigned(3 downto 0)`): `return v;` was one
+                // bit (#2107).  One sized by a formal's range is left to the
+                // argument rule below.
+                bool local = false;
                 for (const UHDM::any* p = a->VpiParent(); p; p = p->VpiParent())
-                    if (dynamic_cast<const UHDM::task_func*>(p)) return -1;
+                    if (dynamic_cast<const UHDM::task_func*>(p)) { local = true; break; }
                 auto ex = dynamic_cast<const UHDM::expr*>(a);
+                if (local && (!ex || !ex->Typespec() ||
+                              !vhdl_static_range_ts(ex->Typespec()->Actual_typespec())))
+                    return -1;
                 if (!ex || !ex->Typespec() || is_unconstrained_vector_ts(ex->Typespec()->Actual_typespec()))
                     return -1;
-                int g = get_width(a, current_instance);
+                // A constant (`return M;`) by its declared type: get_width()
+                // of a parameter does not measure it.
+                int g = a->UhdmType() == UHDM::uhdmparameter
+                            ? get_width_from_typespec(ex->Typespec()->Actual_typespec(), current_instance)
+                            : get_width(a, current_instance);
                 return g > 0 ? g : -1;
             }
             if (auto op = dynamic_cast<const UHDM::operation*>(e)) {
                 if (!op->Operands() || op->Operands()->empty()) return -1;
                 switch (op->VpiOpType()) {
                     case vpiNotOp: case vpiBitNegOp:
+                        return ew((*op->Operands())[0]);
+                    // A conversion to an unconstrained type keeps the
+                    // operand's width (`return unsigned(v);`).
+                    case vpiCastOp:
                         return ew((*op->Operands())[0]);
                     case vpiBitAndOp: case vpiBitOrOp: case vpiBitXorOp: case vpiBitXnorOp: {
                         int m = -1;
