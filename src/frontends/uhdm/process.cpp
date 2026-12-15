@@ -14292,12 +14292,32 @@ void UhdmImporter::unroll_foreach(const UHDM::foreach_stmt* fe,
 // The bit a `continue` sets its per-site flag to: 1, or VHDL's `next when
 // c` condition, read with the block's in-flight values like an if condition.
 RTLIL::SigSpec UhdmImporter::continue_condition_bit(const any* stmt) {
-    auto cs = dynamic_cast<const UHDM::continue_stmt*>(stmt);
-    if (!cs || !cs->Condition()) return RTLIL::SigSpec(RTLIL::State::S1);
-    RTLIL::SigSpec c = import_condition(cs->Condition(), current_comb_process ? &current_comb_values : nullptr);
+    // VHDL's `next when c` / `exit when c`: the statement's own condition
+    // (Surelog puts it on the continue_stmt / break_stmt); 1 without one.
+    const expr* cond = nullptr;
+    if (auto cs = dynamic_cast<const UHDM::continue_stmt*>(stmt)) cond = cs->Condition();
+    else if (auto bs = dynamic_cast<const UHDM::break_stmt*>(stmt)) cond = bs->Condition();
+    if (!cond) return RTLIL::SigSpec(RTLIL::State::S1);
+    RTLIL::SigSpec c = import_condition(cond, current_comb_process ? &current_comb_values : nullptr);
     if (c.size() == 0) return RTLIL::SigSpec(RTLIL::State::S1);
     if (c.size() > 1) c = module->ReduceBool(NEW_ID, c);
     return c;
+}
+
+// The case a `break` writes its flags into: `parent` itself, or for VHDL's
+// `exit when c` a case of a new switch on c.  The flags must be SET under c,
+// never assigned c: a second `exit` in the same iteration would otherwise
+// clear the flag an earlier one set.
+RTLIL::CaseRule* UhdmImporter::break_condition_case(RTLIL::CaseRule* parent, const any* stmt) {
+    RTLIL::SigSpec c = continue_condition_bit(stmt);
+    if (c.is_fully_const() && c.as_bool()) return parent;
+    auto* sw = new RTLIL::SwitchRule;
+    sw->signal = c;
+    auto* cs = new RTLIL::CaseRule;
+    cs->compare.push_back(RTLIL::SigSpec(RTLIL::State::S1));
+    sw->cases.push_back(cs);
+    parent->switches.push_back(sw);
+    return cs;
 }
 
 void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* proc) {
@@ -15241,19 +15261,19 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
             // iteration terminated the loop, so the post-loop value of the
             // loop variable can be built as a priority mux (CVA6 pmp.sv).
             // Unconditional here means the branch reaching it always breaks.
-            if (!current_break_flag.empty()) {
-                proc->root_case.actions.push_back(
+            // VHDL's `exit when c` sets both flags only under c.
+            if (!current_break_flag.empty() && proc) {
+                RTLIL::CaseRule* at = break_condition_case(&proc->root_case, uhdm_stmt);
+                at->actions.push_back(
                     RTLIL::SigSig(current_break_flag, RTLIL::SigSpec(RTLIL::State::S1)));
-            }
                 // Per-site flag (see current_break_sites).
-                if (!current_break_flag.empty() && proc) {
-                    RTLIL::Wire* bs = module->addWire(NEW_ID, 1);
-                    proc->root_case.actions.push_back(
-                        RTLIL::SigSig(RTLIL::SigSpec(bs), RTLIL::SigSpec(RTLIL::State::S0)));
-                    proc->root_case.actions.push_back(
-                        RTLIL::SigSig(RTLIL::SigSpec(bs), RTLIL::SigSpec(RTLIL::State::S1)));
-                    current_break_sites.push_back(RTLIL::SigSpec(bs));
-                }
+                RTLIL::Wire* bs = module->addWire(NEW_ID, 1);
+                proc->root_case.actions.push_back(
+                    RTLIL::SigSig(RTLIL::SigSpec(bs), RTLIL::SigSpec(RTLIL::State::S0)));
+                at->actions.push_back(
+                    RTLIL::SigSig(RTLIL::SigSpec(bs), RTLIL::SigSpec(RTLIL::State::S1)));
+                current_break_sites.push_back(RTLIL::SigSpec(bs));
+            }
             break;
         case vpiContinue:
             // `continue` inside an unrolled comb for-loop: skip the REST of
@@ -29123,19 +29143,21 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
         case vpiBreak:
             // See the Process* overload: drive this iteration's break flag
             // under the enclosing branch conditions.
+            // VHDL's `exit when c` sets both flags only under c.
             if (!current_break_flag.empty()) {
-                case_rule->actions.push_back(
+                RTLIL::CaseRule* at = break_condition_case(case_rule, uhdm_stmt);
+                at->actions.push_back(
                     RTLIL::SigSig(current_break_flag, RTLIL::SigSpec(RTLIL::State::S1)));
-            }
                 // Per-site flag (see current_break_sites).
-                if (!current_break_flag.empty() && current_comb_process) {
+                if (current_comb_process) {
                     RTLIL::Wire* bs = module->addWire(NEW_ID, 1);
                     current_comb_process->root_case.actions.push_back(
                         RTLIL::SigSig(RTLIL::SigSpec(bs), RTLIL::SigSpec(RTLIL::State::S0)));
-                    case_rule->actions.push_back(
+                    at->actions.push_back(
                         RTLIL::SigSig(RTLIL::SigSpec(bs), RTLIL::SigSpec(RTLIL::State::S1)));
                     current_break_sites.push_back(RTLIL::SigSpec(bs));
                 }
+            }
             break;
         case vpiContinue:
             // See the Process* overload: a per-site flag under the enclosing

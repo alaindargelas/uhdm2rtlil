@@ -49,8 +49,6 @@ mixed_vhdl_unsigned_ports_sv_cmpsel
 vhdl08_aggregate_slices
 # wrong value: case? with '-' choices: req=0010 sel=0 gives idx=00 vld=0, nvc gives idx=01 vld=1
 vhdl08_case_q_dontcare
-# wrong value: a=b=c=0 v=0000 gives n=000, nvc gives n=100; n is 000 for every v (v unobservable)
-vhdl08_cond_conv_explicit
 # wrong value: every output is constant 0 (all inputs UNOBS): a=0000 b=0001 gives d=00000, nvc gives d=11111 (p=fa*fb also 0 everywhere)
 vhdl08_fixed_sfixed_mult
 # wrong value: every output is constant 0 (all inputs UNOBS): a=0000 b=0001 gives s=000000 r=000, nvc gives s=000010 r=000
