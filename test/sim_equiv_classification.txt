@@ -113,7 +113,6 @@ yosys_issue_6307_oor_mem2reg_write  artefact   # r[a] with a = 4 or 5 on a 4-ent
 lrm_array_reduction_with  artefact   # Verilator 5.048 evaluates item.index inside an array reduction's with clause as 0 for every element (arr.sum() with (8'(item.index)) gives 0, LRM 6), so x = arr.xor() with (item.index[0] ? item : 0) is always 0 in the RTL simulation; read_uhdm gives arr[1]^arr[3] (LRM). read_slang cannot read reduction methods; sim_equiv_analyzed.txt entry.
 
 # nvc co-sim of VHDL tests (2026-12-15): read_uhdm defects, RTL is the reference
-vhdl08_aggregate_slices            bug   # recorded in structural_expected_fail.txt
 vhdl08_fixed_sfixed_mult           bug   # recorded in structural_expected_fail.txt
 vhdl08_fixed_ufixed_add            bug   # recorded in structural_expected_fail.txt
 vhdl19_cond_expr_return            bug   # recorded in structural_expected_fail.txt

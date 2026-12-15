@@ -10414,6 +10414,44 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             }
         }
 
+        // A VHDL POSITIONAL aggregate (vpiFlattened) whose elements are
+        // SLICES (VHDL-2008, `y <= (a, c, b);` with a(2..0), c, b(1..0)):
+        // the elements keep their own widths, left to right from the MSB --
+        // a concatenation.  The even ctx/count split below gave every
+        // element 6/3 = 2 bits.  Taken only when the elements' own widths
+        // differ and add up to the target's.
+        if (uhdm_op->Operands() && uhdm_op->VpiFlattened() && is_vhdl_source(uhdm_op) &&
+            expression_context_width > 0) {
+            bool plain = true;
+            for (auto o : *uhdm_op->Operands())
+                if (!o || o->UhdmType() == uhdmtagged_pattern) { plain = false; break; }
+            if (plain) {
+                int saved_ctx = expression_context_width;
+                expression_context_width = 0;
+                std::vector<RTLIL::SigSpec> parts;
+                int total = 0;
+                for (auto o : *uhdm_op->Operands()) {
+                    RTLIL::SigSpec v = import_expression(any_cast<const UHDM::expr*>(o), input_mapping);
+                    if (v.empty()) { total = -1; break; }
+                    total += v.size();
+                    parts.push_back(v);
+                }
+                expression_context_width = saved_ctx;
+                // Equal widths keep the even split below: it already gives
+                // a vector the same bits, and an ARRAY aggregate (`d <= (d0,
+                // d1, d2, d3)` of bytes_t(0 to 3)) its element layout, which
+                // is not a concatenation's.
+                bool unequal = false;
+                for (auto& v : parts) if (v.size() != parts[0].size()) unequal = true;
+                if (total == saved_ctx && unequal) {
+                    // The first element is the MSB; append() adds at the MSB.
+                    RTLIL::SigSpec result;
+                    for (auto it = parts.rbegin(); it != parts.rend(); ++it) result.append(*it);
+                    return result;
+                }
+            }
+        }
+
         // Struct/array aggregate: '{field: val, field: val, ...}
         // Surelog stores the value expressions directly as operands (hier_path, ref_obj, etc.),
         // in struct field definition order (first field = MSB for packed structs).

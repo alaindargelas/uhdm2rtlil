@@ -1340,11 +1340,6 @@ Test: issue_4574_seemingly_shareable_memory_ports_don_t
 # read_uhdm defect: the RTL is the reference, there is no Verilog netlist to
 # miter against, so they are classified `bug` by override.
 
-Test: vhdl08_aggregate_slices
-    A recorded read_uhdm defect (structural_expected_fail.txt, which names
-    the construct); the nvc co-sim sees the same wrong values.  Remove this
-    entry with the structural one when it is fixed.
-
 Test: vhdl08_fixed_sfixed_mult
     A recorded read_uhdm defect (structural_expected_fail.txt, which names
     the construct); the nvc co-sim sees the same wrong values.  Remove this
