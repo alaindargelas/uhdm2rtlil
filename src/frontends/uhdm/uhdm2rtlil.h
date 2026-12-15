@@ -1674,6 +1674,7 @@ struct UhdmImporter {
     // static_only: promote only STATIC locals (not `automatic` ones).
     void create_block_local_wires(const UHDM::any* stmt, bool static_only = false);
     RTLIL::Memory* static_local_array_memory(const UHDM::any* v);
+    bool array_is_proc_out_actual(const UHDM::any* st, const std::string& name);
     bool split_const_addend(const UHDM::expr* e, const UHDM::expr*& core, long long& c);
     bool variable_window(const UHDM::expr* le, const UHDM::expr* re, const UHDM::expr*& lo_core, long long& lo_c,
                          long long& width);

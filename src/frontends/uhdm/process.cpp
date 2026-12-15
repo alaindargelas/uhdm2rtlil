@@ -6025,21 +6025,46 @@ static bool vhdl_only_self_holds(const any* st) {
 }
 
 // The objects a statement assigns (the bound declaration of each LHS base).
+// The object an assignment target (or an out / inout actual) writes: the
+// base of a select or of a record field path; nullptr when unresolved.
+static const any* vhdl_lvalue_object(const any* l) {
+    if (auto r = dynamic_cast<const UHDM::ref_obj*>(l)) return r->Actual_group();
+    if (auto b = dynamic_cast<const UHDM::bit_select*>(l)) return b->Actual_group();
+    if (auto ps = dynamic_cast<const UHDM::part_select*>(l)) return ps->Actual_group();
+    if (auto ip = dynamic_cast<const UHDM::indexed_part_select*>(l)) return ip->Actual_group();
+    if (auto hp = dynamic_cast<const UHDM::hier_path*>(l)) {
+        if (hp->Path_elems() && !hp->Path_elems()->empty())
+            if (auto r0 = dynamic_cast<const UHDM::ref_obj*>((*hp->Path_elems())[0])) return r0->Actual_group();
+    }
+    return nullptr;
+}
 static void vhdl_written_objects(const any* st, std::set<const any*>& out) {
     if (!st) return;
     switch (st->UhdmType()) {
-    case uhdmassignment: {
-        const any* l = any_cast<const assignment*>(st)->Lhs();
-        if (auto r = dynamic_cast<const UHDM::ref_obj*>(l)) l = r->Actual_group();
-        else if (auto b = dynamic_cast<const UHDM::bit_select*>(l)) l = b->Actual_group();
-        else if (auto ps = dynamic_cast<const UHDM::part_select*>(l)) l = ps->Actual_group();
-        else if (auto ip = dynamic_cast<const UHDM::indexed_part_select*>(l)) l = ip->Actual_group();
-        else if (auto hp = dynamic_cast<const UHDM::hier_path*>(l)) {
-            l = nullptr;
-            if (hp->Path_elems() && !hp->Path_elems()->empty())
-                if (auto r0 = dynamic_cast<const UHDM::ref_obj*>((*hp->Path_elems())[0])) l = r0->Actual_group();
+    case uhdmtask_call: {
+        // A procedure writes the actuals of its `out` / `inout` formals, and
+        // whatever its body writes beyond its own formals (a procedure
+        // declared in the process may write the process's variables).
+        auto tc = any_cast<const UHDM::task_call*>(st);
+        const UHDM::task* t = tc->Task();
+        if (!t) { out.insert(nullptr); return; }
+        std::set<const any*> formals, body;
+        if (t->Io_decls())
+            for (auto io : *t->Io_decls()) formals.insert(io);
+        vhdl_written_objects(t->Stmt(), body);
+        for (auto o : body)
+            if (!formals.count(o)) out.insert(o);
+        if (t->Io_decls() && tc->Tf_call_args()) {
+            auto& args = *tc->Tf_call_args();
+            for (size_t i = 0; i < t->Io_decls()->size() && i < args.size(); i++) {
+                int d = (*t->Io_decls())[i]->VpiDirection();
+                if (d == vpiOutput || d == vpiInout) out.insert(vhdl_lvalue_object(args[i]));
+            }
         }
-        out.insert(l);   // nullptr: an unresolved target, which matches any other
+        return;
+    }
+    case uhdmassignment: {
+        out.insert(vhdl_lvalue_object(any_cast<const assignment*>(st)->Lhs()));   // nullptr: unresolved, matches any other
         return;
     }
     case uhdmbegin:
@@ -7430,7 +7455,43 @@ struct VhdlEdgeCofactor {
                 for (size_t i = before; i < asgs.size(); i++) asgs[i].whole = false;
                 return;
             }
-            refuse("a procedure call with arguments");
+            // A procedure with arguments writes the actuals of its `out` /
+            // `inout` formals (GhdlSynth subprg02 `neg (mem (n));` under the
+            // edge).  Each is recorded as a write `actual := <every actual>`
+            // -- the target, and what the call can read -- and the call is
+            // kept or dropped as one statement.  A procedure that also writes
+            // objects beyond its formals is not analysed.
+            const UHDM::task* tk = tc->Task();
+            if (!tk || !tk->Io_decls() || !tc->Tf_call_args()) { refuse("a procedure call with arguments"); return; }
+            if (cx.not_edge) { refuse("a procedure call in the else of an edge test"); return; }
+            {
+                std::set<const any*> w, formals, body;
+                for (auto io : *tk->Io_decls()) formals.insert(io);
+                vhdl_written_objects(tk->Stmt(), body);
+                for (auto o : body)
+                    if (!formals.count(o)) { refuse("a procedure call that writes objects beyond its formals"); return; }
+                auto& args = *tc->Tf_call_args();
+                UHDM::operation* reads = ser->MakeOperation();
+                reads->VpiOpType(vpiConcatOp);
+                UHDM::VectorOfany* ops = ser->MakeAnyVec();
+                for (auto a : args) ops->push_back(a);
+                reads->Operands(ops);
+                bool any_out = false;
+                for (size_t i = 0; i < tk->Io_decls()->size() && i < args.size(); i++) {
+                    int d = (*tk->Io_decls())[i]->VpiDirection();
+                    if (d != vpiOutput && d != vpiInout) continue;
+                    const any* o = vhdl_lvalue_object(args[i]);
+                    auto ae = dynamic_cast<const UHDM::expr*>(args[i]);
+                    if (!o || !ae) { refuse("a procedure actual that is not a bound object"); return; }
+                    UHDM::assignment* sa = ser->MakeAssignment();
+                    sa->Lhs(const_cast<UHDM::expr*>(ae));
+                    sa->Rhs(reads);
+                    sa->VpiParent(const_cast<any*>(st));
+                    asgs.push_back({sa, o, false, cx.edge, cx.in_loop, seq, cx.path, cx.conds, cx.tests});
+                    any_out = true;
+                }
+                if (any_out) seq++;
+            }
             return;
         }
         default:
@@ -7514,7 +7575,7 @@ struct VhdlEdgeCofactor {
             std::set<const any*> w;
             if (st->UhdmType() == uhdmtask_call) {
                 if (is_vhdl_textio_subprogram(any_cast<const UHDM::task_call*>(st)->Task())) return nullptr;
-                vhdl_written_objects(call_body(st), w);
+                vhdl_written_objects(st, w);   // its out / inout actuals and the body's outer writes
             } else {
                 vhdl_written_objects(st, w);
             }
@@ -9190,6 +9251,56 @@ bool UhdmImporter::is_block_local_memory(const std::string& var_name) {
            module->memories.count(uid(RTLIL::escape_id(sc + "." + var_name)));
 }
 
+// Does `st` pass (an element of) the array `name` as the actual of a
+// procedure's `out` or `inout` formal?
+bool UhdmImporter::array_is_proc_out_actual(const UHDM::any* st, const std::string& name) {
+    if (!st) return false;
+    bool hit = false;
+    std::function<void(const UHDM::any*)> walk = [&](const UHDM::any* x) {
+        if (!x || hit) return;
+        switch (x->UhdmType()) {
+        case uhdmtask_call: {
+            auto tc = any_cast<const UHDM::task_call*>(x);
+            const UHDM::task* t = tc->Task();
+            if (!t || !t->Io_decls() || !tc->Tf_call_args()) return;
+            auto& args = *tc->Tf_call_args();
+            for (size_t i = 0; i < t->Io_decls()->size() && i < args.size(); i++) {
+                int d = (*t->Io_decls())[i]->VpiDirection();
+                if (d != vpiOutput && d != vpiInout) continue;
+                const UHDM::any* a = args[i];
+                if ((a->UhdmType() == uhdmbit_select || a->UhdmType() == uhdmvar_select ||
+                     a->UhdmType() == uhdmref_obj) &&
+                    std::string(any_cast<const UHDM::expr*>(a)->VpiName()) == name)
+                    hit = true;
+            }
+            return;
+        }
+        case uhdmbegin:
+        case uhdmnamed_begin: {
+            const VectorOfany* v = x->UhdmType() == uhdmbegin ? any_cast<const UHDM::begin*>(x)->Stmts()
+                                                              : any_cast<const UHDM::named_begin*>(x)->Stmts();
+            if (v) for (auto y : *v) walk(y);
+            return;
+        }
+        case uhdmif_stmt: walk(any_cast<const UHDM::if_stmt*>(x)->VpiStmt()); return;
+        case uhdmif_else:
+            walk(any_cast<const UHDM::if_else*>(x)->VpiStmt());
+            walk(any_cast<const UHDM::if_else*>(x)->VpiElseStmt());
+            return;
+        case uhdmcase_stmt:
+            if (auto items = any_cast<const UHDM::case_stmt*>(x)->Case_items())
+                for (auto ci : *items) walk(ci->Stmt());
+            return;
+        case uhdmfor_stmt: walk(any_cast<const UHDM::for_stmt*>(x)->VpiStmt()); return;
+        case uhdmwhile_stmt: walk(any_cast<const UHDM::while_stmt*>(x)->VpiStmt()); return;
+        case uhdmevent_control: walk(any_cast<const UHDM::event_control*>(x)->Stmt()); return;
+        default: return;
+        }
+    };
+    walk(st);
+    return hit;
+}
+
 RTLIL::Memory* UhdmImporter::static_local_array_memory(const UHDM::any* v) {
     auto av = dynamic_cast<const UHDM::array_var*>(v);
     if (!av || !av->Typespec()) return nullptr;
@@ -9358,7 +9469,17 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
             // the same declaration at module level is: its dynamic-index reads
             // and writes then take the memory path.  As a flat wire, a write
             // `mem[addr] = d` inside an `if` arm had no lowering and was lost.
-            if (static_only && v->UhdmType() == uhdmarray_var) {
+            // ...unless an element of it is the actual of a procedure's `out` /
+            // `inout` formal (GhdlSynth subprg02 `neg (mem (n));`): the memory
+            // path imports its arms with no process to inline a call into, so
+            // the call was dropped and the write lost.  As per-element
+            // registers the call is inlined like any other.
+            if (static_only && v->UhdmType() == uhdmarray_var && early_body_ &&
+                array_is_proc_out_actual(early_body_, vname)) {
+                if (mode_debug)
+                    uhdm_trace("UHDM: Block-local array %s is a procedure out actual: not a memory\n",
+                        vname.c_str());
+            } else if (static_only && v->UhdmType() == uhdmarray_var) {
                 if (RTLIL::Memory* m = static_local_array_memory(v)) {
                     block_local_promoted.insert(vname);
                     if (mode_debug)
@@ -15651,6 +15772,11 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
     // never written -- #1840).  They are written back the way the
     // assignment `d[ptr].data = <formal>` is.
     std::vector<std::pair<std::string, const UHDM::hier_path*>> dyn_field_targets;
+    // ...and an output actual that is an ELEMENT at a runtime index of an
+    // array (element wires, or one flat wire: VHDL `neg (mem (n));`,
+    // GhdlSynth subprg02): the same READ-wire trap, written back like the
+    // statement `mem(n) := v` is.
+    std::vector<std::pair<std::string, const UHDM::bit_select*>> dyn_elem_targets;
     std::vector<std::pair<std::string, RTLIL::SigSpec>> inout_inflight_seed;
     if (io_decls) {
         int arg_idx = 0;
@@ -15785,6 +15911,7 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                     // `$0\` temp wire; the write-back below then lands on
                     // that temp like an assignment in the body would.
                     RTLIL::SigSpec caller_out = mapped_select_actual(arg_expr);
+
                     // An unpacked-array ELEMENT as the output actual
                     // (`MergeStoreDataToLine(mergedLine[i], ...)`, RSD
                     // DCacheMissHandler): import_expression returns the
@@ -15898,6 +16025,17 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                             }
                         }
                     }
+                    if (!dyn_field && caller_out.empty() && arg_expr->VpiType() == vpiBitSelect) {
+                        auto bs = any_cast<const bit_select*>(arg_expr);
+                        std::string bn = std::string(bs->VpiName());
+                        RTLIL::SigSpec ix = bs->VpiIndex()
+                            ? import_expression(bs->VpiIndex(), outer_mapping) : RTLIL::SigSpec();
+                        if (!bn.empty() && !ix.empty() && !ix.is_fully_const() &&
+                            (expanded_array_low(bn) >= 0 || find_wire_in_scope(bn))) {
+                            dyn_elem_targets.push_back({param_name, bs});
+                            dyn_field = true;
+                        }
+                    }
                     if (!dyn_field) {
                         if (caller_out.empty()) caller_out = import_expression(arg_expr, outer_mapping);
                         output_targets[param_name] = caller_out;
@@ -16006,6 +16144,36 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
             else if (outv.size() > caller_out.size()) outv = outv.extract(0, caller_out.size());
             if (!caller_out.empty()) out_actions().push_back(RTLIL::SigSig(caller_out, outv));
         }
+    }
+
+    for (auto& [param_name, bs] : dyn_elem_targets) {
+        auto it = task_mapping.find(param_name);
+        if (it == task_mapping.end() || it->second.empty()) continue;
+        RTLIL::SigSpec outv = it->second;
+        const RTLIL::SigSpec* saved = dyn_write_rhs_override;
+        dyn_write_rhs_override = &outv;
+        bool done = emit_dynamic_unpacked_array_write(bs, bs, target_case ? nullptr : proc, target_case) ||
+                    emit_dynamic_packed_select_write(bs, bs, target_case ? nullptr : proc, target_case);
+        dyn_write_rhs_override = saved;
+        // In an always_ff body a VHDL variable's write is BLOCKING: a later
+        // read in the same clock (`na <= mem (n);` after `neg (mem (n));`)
+        // must see it, as for the statement `mem(n) := v`.  The writer leaves
+        // that to its caller: record the value it just put on the temp.
+        if (done && in_always_ff_body_mode) {
+            std::string bn = std::string(bs->VpiName());
+            RTLIL::Wire* bw = find_wire_in_scope(bn);
+            RTLIL::Wire* tw = bw ? find_own_temp_wire(RTLIL::unescape_id(bw->name)) : nullptr;
+            RTLIL::CaseRule* cr = target_case ? target_case : (proc ? &proc->root_case : nullptr);
+            if (bw && tw && tw->width == bw->width && cr)
+                for (int ai = (int)cr->actions.size() - 1; ai >= 0; ai--)
+                    if (cr->actions[ai].first == RTLIL::SigSpec(tw) &&
+                        cr->actions[ai].second.size() == bw->width) {
+                        record_ff_blocking_write(RTLIL::SigSpec(bw), cr->actions[ai].second);
+                        break;
+                    }
+        }
+        uhdm_trace("    import_tf_call_comb: output %s -> dynamic element %s: %s\n",
+            param_name.c_str(), std::string(bs->VpiName()).c_str(), done ? "written" : "NOT handled");
     }
 
     // Map output params to caller's variables
@@ -20210,9 +20378,12 @@ bool UhdmImporter::emit_dynamic_unpacked_array_elem_write(
     // after an earlier `arr[s0] = cnt + 1` read the FINAL \cnt, which is
     // itself the later read of the array -- a combinational loop (issue
     // #1779, verilog-pcie pcie_tlp_fifo_mux seg_count_cyc).
-    RTLIL::SigSpec rhs = import_expression(rhs_expr_obj, idx_map);
+    // A procedure's out / inout write-back passes its value (see
+    // import_tf_call_comb); `rhs_any` is then the actual, read nowhere.
+    RTLIL::SigSpec rhs = dyn_write_rhs_override ? *dyn_write_rhs_override
+                                                : import_expression(rhs_expr_obj, idx_map);
     expression_context_width = prev_ctx;
-    bool rhs_signed = is_expr_signed(rhs_expr_obj);
+    bool rhs_signed = !dyn_write_rhs_override && is_expr_signed(rhs_expr_obj);
     if (rhs.size() < slice_w) rhs.extend_u0(slice_w, rhs_signed);
     else if (rhs.size() > slice_w) rhs = rhs.extract(0, slice_w);
 

@@ -1,0 +1,23 @@
+# Equal to GHDL's synthesis (ghdl_ref.v) for 10 cycles from reset, and the
+# `ghdl -r` values: a = 3 at n = 0, then a = 5 at n = 1 give na = C then A,
+# and the two elements read back C and A.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_proc_inout_array_elem
+proc; flatten; opt_clean
+design -save uhdm
+clk2fflogic
+sat -verify -seq 5 -set-init-zero -set-at 1 clk 0 -set-at 2 clk 1 -set-at 3 clk 0 -set-at 4 clk 1 -set-at 5 clk 0 -set-at 1 a 3 -set-at 2 a 3 -set-at 1 n 0 -set-at 2 n 0 -set-at 3 a 5 -set-at 4 a 5 -set-at 3 n 1 -set-at 4 n 1 -prove-skip 4 -prove na 10 -prove n0 12 -prove n1 10
+design -load uhdm
+rename vhdl_proc_inout_array_elem gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_proc_inout_array_elem
+proc; memory; flatten; opt_clean
+rename vhdl_proc_inout_array_elem gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+miter -equiv -flatten -make_assert -ignore_gold_x gold gate miter
+hierarchy -top miter
+clk2fflogic
+sat -verify -prove-asserts -set-init-zero -seq 10 miter
