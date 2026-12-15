@@ -343,6 +343,7 @@ bool UhdmImporter::flat_unpacked_index(const std::vector<std::pair<int,int>>& di
 // (`x`/`z` bits) wildcards in the ITEM; an exact `case` compares all bits.
 static bool case_const_matches(const case_stmt* cs, const RTLIL::Const& sel, const RTLIL::Const& item) {
     int ct = cs ? cs->VpiCaseType() : vpiCaseExact;
+    if (ct == vpiCaseMatching) ct = vpiCaseX;   // VHDL case?: '-' (x) matches all
     int w = std::max(sel.size(), item.size());
     for (int i = 0; i < w; i++) {
         RTLIL::State ib = i < item.size() ? item[i] : RTLIL::State::S0;

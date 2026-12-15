@@ -13851,6 +13851,25 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 bool sg = operands_all_signed(uhdm_op);
                 int n = std::max(a.size(), b.size());
                 a.extend_u0(n, sg); b.extend_u0(n, sg);
+                // `x ?= "1--"`: a '-' bit of a constant (Surelog's x) is a
+                // don't-care, which a plain $eq compares as a literal x.
+                if (op_type == vpiMatchEqOp || op_type == vpiMatchNeqOp) {
+                    auto dash_wild = [](const RTLIL::SigSpec& c, RTLIL::SigSpec& out) {
+                        if (!c.is_fully_const()) return false;
+                        RTLIL::Const k = c.as_const();
+                        bool any = false;
+                        for (int i = 0; i < k.size(); i++)
+                            if (k[i] == RTLIL::State::Sx) { k.set(i, RTLIL::State::Sa); any = true; }
+                        if (any) out = RTLIL::SigSpec(k);
+                        return any;
+                    };
+                    RTLIL::SigSpec w;
+                    RTLIL::SigSpec eq;
+                    if (dash_wild(b, w)) eq = wildcard_eq(a, w);
+                    else if (dash_wild(a, w)) eq = wildcard_eq(b, w);
+                    if (!eq.empty())
+                        return op_type == vpiMatchEqOp ? eq : module->LogicNot(NEW_ID, eq);
+                }
                 switch (op_type) {
                     case vpiMatchEqOp:  return module->Eq(NEW_ID, a, b, sg);
                     case vpiMatchNeqOp: return module->Ne(NEW_ID, a, b, sg);

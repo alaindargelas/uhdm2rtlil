@@ -47,14 +47,10 @@ mixed_vhdl_pkg_generic_sv_alu
 mixed_vhdl_unsigned_ports_sv_cmpsel
 # wrong value: y <= (a, c, b) with a=001 b=00 c=0 gives y=010000, nvc (and GHDL 4.1) give 001000; a=100 c=1 b=00 gives 000100 vs 100100 (a(2) unobservable); the ranged-choice aggregate z is right
 vhdl08_aggregate_slices
-# wrong value: case? with '-' choices: req=0010 sel=0 gives idx=00 vld=0, nvc gives idx=01 vld=1
-vhdl08_case_q_dontcare
 # wrong value: every output is constant 0 (all inputs UNOBS): a=0000 b=0001 gives d=00000, nvc gives d=11111 (p=fa*fb also 0 everywhere)
 vhdl08_fixed_sfixed_mult
 # wrong value: every output is constant 0 (all inputs UNOBS): a=0000 b=0001 gives s=000000 r=000, nvc gives s=000010 r=000
 vhdl08_fixed_ufixed_add
-# wrong value: select? with '-' choices inside a process: req=0010 d=00 gives idx=00, nvc gives idx=01
-vhdl08_select_q_in_process
 # wrong value: a=1111 b=1111 s=11 gives y=0001, nvc gives y=1111 (y[3:1] constant 0): a VHDL-2019 conditional expression in a return statement keeps only some arms
 vhdl19_cond_expr_return
 # wrong value: a=0000 b=0010 gives y=0101, nvc gives y=0111: the sum is lost, only the xor "0101" remains (y constant 0101)

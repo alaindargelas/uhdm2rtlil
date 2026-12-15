@@ -26262,6 +26262,9 @@ void UhdmImporter::thread_comb_if(RTLIL::SigSpec cond,
 RTLIL::SigSpec UhdmImporter::case_item_wildcards(const case_stmt* uhdm_case,
                                                  const RTLIL::SigSpec& sig) {
     int ct = uhdm_case ? uhdm_case->VpiCaseType() : vpiCaseExact;
+    // VHDL-2008 `case?` / `select?` (vpiCaseMatching): a '-' choice bit,
+    // which Surelog encodes as x, matches anything -- casex's rule for x.
+    if (ct == vpiCaseMatching) ct = vpiCaseX;
     if ((ct != vpiCaseZ && ct != vpiCaseX) || !sig.is_fully_const()) return sig;
     RTLIL::Const c = sig.as_const();
     std::vector<RTLIL::State> v;
