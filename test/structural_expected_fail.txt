@@ -59,8 +59,6 @@ vhdl08_select_q_in_process
 vhdl19_cond_expr_return
 # wrong value: a=0000 b=0010 gives y=0101, nvc gives y=0111: the sum is lost, only the xor "0101" remains (y constant 0101)
 vhdl19_func_return_named
-# wrong value: a=000 b=000 gives y=000 z=000, nvc gives y=001 z=001; outputs constant 0 (inputs UNOBS); warnings "Unsupported expression type: attribute_name ('low / 'high / 'val)"
-vhdl19_generic_type_class
 # check -assert: combinational loop through `v` -- `variable v : std_logic_vector := "1001"; v := v xor a(7 downto 4);` in a process(all) reads v before writing it, so v carries state across activations (nvc); y (the inferred-constraint signal s, #2041) is proved, z has no synthesis oracle (GHDL here has no VHDL-2019 library)
 vhdl19_inferred_constraint
 # wrong value: a=0000 b=0001 gives z=0000, nvc gives z=0001; all outputs constant 0 (inputs UNOBS): integer arithmetic above 2**31 (VHDL-2019 64-bit integer) is truncated
