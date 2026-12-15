@@ -2006,6 +2006,7 @@ struct UhdmImporter {
     RTLIL::SigSpec import_vhdl_protected_method_call(const UHDM::method_func_call* mc, const std::string& obj,
                                                      const std::map<std::string, RTLIL::SigSpec>* input_mapping);
     RTLIL::SigSpec continue_condition_bit(const UHDM::any* stmt);
+    RTLIL::CaseRule* break_condition_case(RTLIL::CaseRule* parent, const UHDM::any* stmt);
     // The width of a VHDL function's UNCONSTRAINED vector result (`return
     // std_logic_vector`), from its actuals: the widest actual passed to an
     // unconstrained vector formal (#2013).  -1 when the return is
