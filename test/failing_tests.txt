@@ -510,3 +510,25 @@ bits_hier_ref_assert
 # fixed upstream these become UNEXPECTED SUCCESSES -- remove them then.
 port_actual_context_width
 unpacked_2d_dyn_inner_write
+
+# ---- nvc co-sim of VHDL tests (nvc_cosim.py), 2026-12-15 ------------------
+# Each diverges from its RTL simulated by nvc: a read_uhdm defect, documented
+# in sim_equiv_analyzed.txt (classified `bug`).  The other gates of these
+# tests still run.  Remove an entry when the co-sim passes.
+vhdl08_aggregate_slices
+vhdl08_case_q_dontcare
+vhdl08_cond_conv_explicit
+vhdl08_fixed_sfixed_mult
+vhdl08_fixed_ufixed_add
+vhdl08_select_q_in_process
+vhdl19_cond_expr_init
+vhdl19_cond_expr_return
+vhdl19_func_return_named
+vhdl19_generic_type_class
+vhdl19_inferred_constraint
+vhdl19_integer64
+vhdl19_proc_empty_return
+vhdl_byte_lane_ram_paramod
+vhdl_clocked_ram_infer
+vhdl_process_for_loop
+vhdl_subprogram_process_var

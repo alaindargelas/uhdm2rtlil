@@ -278,6 +278,20 @@ add_custom_command(
 )
 add_custom_target(extract_clocks_resets ALL DEPENDS ${EXTRACT_CR_SO})
 
+# Auxiliary Yosys plugin: write_vhdl.  Writes the read_uhdm netlist of a VHDL
+# test as a gate-level VHDL entity for test/nvc_cosim.py, which simulates it
+# next to the RTL under nvc (Yosys has no VHDL backend).  Same build and the
+# same dependency on the installed yosys as extract_clocks_resets.
+set(WRITE_VHDL_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/plugins/write_vhdl/write_vhdl.cc)
+set(WRITE_VHDL_SO ${CMAKE_CURRENT_BINARY_DIR}/write_vhdl.so)
+add_custom_command(
+    OUTPUT ${WRITE_VHDL_SO}
+    COMMAND ${YOSYS_CONFIG} --build ${WRITE_VHDL_SO} ${WRITE_VHDL_SRC} ${PLUGIN_OPT_FLAGS}
+    DEPENDS ${WRITE_VHDL_SRC} yosys ${INSTALL_DIR}/bin/yosys
+    COMMENT "Building write_vhdl Yosys plugin"
+)
+add_custom_target(write_vhdl ALL DEPENDS ${WRITE_VHDL_SO})
+
 # Yosys plugin: checkrtl.  Structural checks on word-level RTLIL, run after
 # `hierarchy` and before synthesis (src/plugins/checkrtl/README.md).  Built
 # like extract_clocks_resets, and for the same reason it depends on the

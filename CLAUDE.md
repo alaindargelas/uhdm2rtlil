@@ -1619,3 +1619,41 @@ GHDL (`ghdl --synth --out=verilog` + a bounded SAT miter), and when they
 disagree, run GHDL's simulator: its Verilog output drops the write-through of
 a variable written then read in one edge (GhdlSynth mem01/sram02).
 Test: test/static_block_local_reg.
+
+## VHDL co-simulation runs under nvc, not Verilator
+
+A VHDL-ONLY test (its project.f lists `.vhd` / `.vhdl` sources and nothing
+else) is co-simulated by `test/nvc_cosim.py`, the VHDL counterpart of
+`test_sim_equivalence.py` with the same contract (`sim_equiv.log`, `PASS:` /
+`FAIL:` / `MISMATCH`, exit 77 = not applicable) and the same lists
+(sim_equiv_analyzed.txt, sim_equiv_classification.txt, the warning baseline).
+A mixed test keeps its SystemVerilog top and Verilator.
+
+* The read_uhdm netlist is synthesized to single-bit gates and legalized
+  flops (`memory_map; techmap; dfflegalize ...`) and written as VHDL by the
+  `write_vhdl` plugin (src/plugins/write_vhdl, built next to
+  extract_clocks_resets): Yosys has no VHDL backend.  It writes ONE flat
+  entity, every port `std_logic_vector`, and refuses any other cell by name.
+* ONE VHDL testbench instantiates the RTL (`u_rtl`) and the netlist
+  (`u_nl`) with the SV flow's stimulus: resets for 5 cycles, then random
+  inputs with resets re-asserted one cycle in four.  Two things differ, both
+  because the netlist is gate-level VHDL: inputs settle 1 ns BEFORE the
+  clocks move (a data input reaches a flop through a delta per gate, so an
+  input changed in the delta of an edge was sampled new by the RTL and old by
+  the netlist), and each clock RISES on its own (two clock ports are two
+  domains; a process that writes a variable on one edge and reads it on the
+  other sees the write when both edges coincide, two registers cannot).
+* RTL bits that are 'U' / 'X' are not compared (-ignore_gold_x); outputs that
+  never leave 0 are VACUOUS.  Both sides' waves go to sim_equiv/wave.fst.
+* Inputs are converted to their declared type (std_logic, vectors,
+  unsigned / signed, bit, boolean, an integer range -- an integer input only
+  takes values in its range).  Other port types, inout ports, a memory
+  written on two clocks (memory_map cannot build it) and RTL that nvc cannot
+  run are skips that say why.
+* nvc is found through `NVC=` or PATH; CI installs the 1.23.1 release
+  package.  The testbench imports NO numeric_std: a design on Synopsys
+  std_logic_arith would see two `unsigned` types.
+
+The first run found what the formal gates could not see: read_uhdm drops
+VHDL INITIAL VALUES (`signal s : t := ...`, process `variable v := ...`) --
+the miters start both sides at zero (-set-init-zero).

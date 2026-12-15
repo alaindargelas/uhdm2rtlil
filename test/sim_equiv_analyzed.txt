@@ -1333,3 +1333,107 @@ Test: issue_4574_seemingly_shareable_memory_ports_don_t
     (and read_verilog, which the issue was filed against, also reads it as
     an address that follows AD).  read_slang cannot run the code, so there is
     no reference netlist.
+
+# ---- nvc co-simulation of VHDL tests (nvc_cosim.py, 2026-12-15) ----------
+# The first run of the VHDL co-sim (RTL under nvc against the read_uhdm
+# netlist written as VHDL by write_vhdl) diverges on these.  Each is a
+# read_uhdm defect: the RTL is the reference, there is no Verilog netlist to
+# miter against, so they are classified `bug` by override.
+
+Test: vhdl08_aggregate_slices
+    A recorded read_uhdm defect (structural_expected_fail.txt, which names
+    the construct); the nvc co-sim sees the same wrong values.  Remove this
+    entry with the structural one when it is fixed.
+
+Test: vhdl08_case_q_dontcare
+    A recorded read_uhdm defect (structural_expected_fail.txt, which names
+    the construct); the nvc co-sim sees the same wrong values.  Remove this
+    entry with the structural one when it is fixed.
+
+Test: vhdl08_cond_conv_explicit
+    A recorded read_uhdm defect (structural_expected_fail.txt, which names
+    the construct); the nvc co-sim sees the same wrong values.  Remove this
+    entry with the structural one when it is fixed.
+
+Test: vhdl08_fixed_sfixed_mult
+    A recorded read_uhdm defect (structural_expected_fail.txt, which names
+    the construct); the nvc co-sim sees the same wrong values.  Remove this
+    entry with the structural one when it is fixed.
+
+Test: vhdl08_fixed_ufixed_add
+    A recorded read_uhdm defect (structural_expected_fail.txt, which names
+    the construct); the nvc co-sim sees the same wrong values.  Remove this
+    entry with the structural one when it is fixed.
+
+Test: vhdl08_select_q_in_process
+    A recorded read_uhdm defect (structural_expected_fail.txt, which names
+    the construct); the nvc co-sim sees the same wrong values.  Remove this
+    entry with the structural one when it is fixed.
+
+Test: vhdl19_cond_expr_init
+    A recorded read_uhdm defect (structural_expected_fail.txt, which names
+    the construct); the nvc co-sim sees the same wrong values.  Remove this
+    entry with the structural one when it is fixed.
+
+Test: vhdl19_cond_expr_return
+    A recorded read_uhdm defect (structural_expected_fail.txt, which names
+    the construct); the nvc co-sim sees the same wrong values.  Remove this
+    entry with the structural one when it is fixed.
+
+Test: vhdl19_func_return_named
+    A recorded read_uhdm defect (structural_expected_fail.txt, which names
+    the construct); the nvc co-sim sees the same wrong values.  Remove this
+    entry with the structural one when it is fixed.
+
+Test: vhdl19_generic_type_class
+    A recorded read_uhdm defect (structural_expected_fail.txt, which names
+    the construct); the nvc co-sim sees the same wrong values.  Remove this
+    entry with the structural one when it is fixed.
+
+Test: vhdl19_inferred_constraint
+    A recorded read_uhdm defect (structural_expected_fail.txt, which names
+    the construct); the nvc co-sim sees the same wrong values.  Remove this
+    entry with the structural one when it is fixed.
+
+Test: vhdl19_integer64
+    A recorded read_uhdm defect (structural_expected_fail.txt, which names
+    the construct); the nvc co-sim sees the same wrong values.  Remove this
+    entry with the structural one when it is fixed.
+
+Test: vhdl19_proc_empty_return
+    A recorded read_uhdm defect (structural_expected_fail.txt, which names
+    the construct); the nvc co-sim sees the same wrong values.  Remove this
+    entry with the structural one when it is fixed.
+
+Test: vhdl_byte_lane_ram_paramod
+    read_uhdm drops VHDL initial values (`signal s : t := ...`, a process
+    `variable v : t := ...`): no init attribute or $meminit is emitted, so
+    bits the design never writes are X in the netlist where the RTL reads
+    the declared value from time 0.  GHDL's synthesis keeps them as
+    power-up values.  The formal gates start both sides at zero
+    (-set-init-zero) and could not see it.
+
+Test: vhdl_clocked_ram_infer
+    read_uhdm drops VHDL initial values (`signal s : t := ...`, a process
+    `variable v : t := ...`): no init attribute or $meminit is emitted, so
+    bits the design never writes are X in the netlist where the RTL reads
+    the declared value from time 0.  GHDL's synthesis keeps them as
+    power-up values.  The formal gates start both sides at zero
+    (-set-init-zero) and could not see it.
+
+Test: vhdl_process_for_loop
+    read_uhdm drops VHDL initial values (`signal s : t := ...`, a process
+    `variable v : t := ...`): no init attribute or $meminit is emitted, so
+    bits the design never writes are X in the netlist where the RTL reads
+    the declared value from time 0.  GHDL's synthesis keeps them as
+    power-up values.  The formal gates start both sides at zero
+    (-set-init-zero) and could not see it.
+
+Test: vhdl_subprogram_process_var
+    read_uhdm drops VHDL initial values (`signal s : t := ...`, a process
+    `variable v : t := ...`): no init attribute or $meminit is emitted, so
+    bits the design never writes are X in the netlist where the RTL reads
+    the declared value from time 0.  GHDL's synthesis keeps them as
+    power-up values.  The formal gates start both sides at zero
+    (-set-init-zero) and could not see it.
+

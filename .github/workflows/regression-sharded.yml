@@ -131,6 +131,7 @@ jobs:
           out/current \
           build/uhdm2rtlil.so \
           build/extract_clocks_resets.so \
+          build/write_vhdl.so \
           build/third_party/Surelog/bin/surelog \
           build/third_party/Surelog/bin/pkg \
           third_party/yosys/tests
@@ -189,6 +190,13 @@ jobs:
         # no other reader the suite uses can read VHDL.
         sudo apt-get install -y ghdl
         ghdl --version | head -1
+        # nvc simulates the VHDL tests' RTL against their read_uhdm netlist
+        # (test/nvc_cosim.py).  The release package, pinned: the same nvc as a
+        # local run, not Ubuntu's much older one.
+        curl -sSfL -o /tmp/nvc.deb \
+          https://github.com/nickg/nvc/releases/download/r1.23.1/nvc_1.23.1-1_amd64_ubuntu-24.04.deb
+        sudo apt-get install -y /tmp/nvc.deb
+        nvc --version | head -1
 
     - name: Download runtime
       uses: actions/download-artifact@v4
