@@ -18026,6 +18026,16 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                             if (pat->Elem_typespec())
                                 if (auto et = pat->Elem_typespec()->Actual_typespec())
                                     ew = get_width_from_typespec(et, inst);
+                    } else if (outer_unpacked && pts->UhdmType() == uhdmarray_typespec) {
+                        // The array's OWN type (a VHDL process variable
+                        // `variable mem : t_arr (0 to 1)`, its Variables()
+                        // empty): the element is its Elem_typespec.  Measured
+                        // whole it was the entire array, and `mem (n)` shifted
+                        // by n x 8 over an 8-bit wire (GhdlSynth subprg02).
+                        if (auto at = any_cast<const UHDM::array_typespec*>(pts))
+                            if (at->Elem_typespec())
+                                if (auto et = at->Elem_typespec()->Actual_typespec())
+                                    ew = get_width_from_typespec(et, inst);
                     } else {
                         // Inner-var typespec of an unpacked array element
                         // (struct_typespec for mem_resp_read_arb) — its width
