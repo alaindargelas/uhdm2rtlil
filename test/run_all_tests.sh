@@ -485,11 +485,30 @@ EQUIV_FAILED_TEST_NAMES=()
 # entries in `sim_equiv_warn_baseline.txt` (known untriaged backlog) are
 # counted separately and do not gate.  Document triaged divergences in
 # `sim_equiv_analyzed.txt` to surface them under "🔍 ANALYZED" instead.
+# A VHDL-ONLY test (project.f lists .vhd / .vhdl sources and nothing else):
+# its co-simulation is nvc's (nvc_cosim.py), not Verilator's -- Verilator
+# cannot read VHDL, and simulating GHDL's synthesis in its place compared one
+# netlist with another.  A mixed test keeps its SystemVerilog top: Verilator.
+is_vhdl_only_test() {
+    local pf="$1/project.f"
+    [ -f "$pf" ] || return 1
+    local srcs
+    srcs=$(grep -v -E '^\s*(#|$)' "$pf" | grep -v -E '^\s*[-+]' || true)
+    [ -n "$srcs" ] || return 1
+    ! echo "$srcs" | grep -q -v -i -E '\.vhdl?\s*$'
+}
+
 run_sim_equivalence_softwarn() {
     local test_dir="$1"
     local cycles="${2:-200}"
     local script="$SCRIPT_DIR/test_sim_equivalence.py"
     local plugin="$PROJECT_ROOT/build/extract_clocks_resets.so"
+    local sim="Verilator"
+    if is_vhdl_only_test "$test_dir"; then
+        script="$SCRIPT_DIR/nvc_cosim.py"
+        sim="nvc"
+        [ -f "$PROJECT_ROOT/build/write_vhdl.so" ] || return 0
+    fi
     if [ ! -f "$script" ] || [ ! -f "$plugin" ]; then
         return 0  # silently skip if the optional tooling isn't built
     fi
@@ -506,9 +525,9 @@ run_sim_equivalence_softwarn() {
     local log="$test_dir/sim_equiv.log"
     run_step "$script" "$test_dir" --cycles "$cycles" >"$log" 2>&1
     local rc=$?
-    step_timed_out "$rc" && echo "    ⏱  Verilator co-sim TIMED OUT after ${STEP_TIMEOUT_S}s (killed)"
+    step_timed_out "$rc" && echo "    ⏱  ${sim} co-sim TIMED OUT after ${STEP_TIMEOUT_S}s (killed)"
     if [ $rc -eq 0 ] && grep -q '^PASS:' "$log"; then
-        echo "    ✅ Verilator co-sim PASSED"
+        echo "    ✅ ${sim} co-sim PASSED"
         SIM_EQUIV_COSIM_PASSED=1
         return 0
     fi
@@ -531,7 +550,7 @@ run_sim_equivalence_softwarn() {
         # about the cause, while the g++ line right above it does.
         why=$(grep -m1 -E "error:|fatal error:|No such file or directory" "$log" 2>/dev/null | cut -c1-160)
         [ -z "$why" ] && why=$(grep -m1 -E "^⏭|%Error" "$log" 2>/dev/null | cut -c1-160)
-        echo "    ⏭  Verilator co-sim SKIPPED (${why:-no outputs or not buildable})"
+        echo "    ⏭  ${sim} co-sim SKIPPED (${why:-no outputs or not buildable})"
         return 0
     fi
     local base; base="$(basename "$test_dir")"
@@ -544,7 +563,7 @@ run_sim_equivalence_softwarn() {
         case "$cls" in
             artefact*)
                 # UHDM == Verilog: a Verilator-vs-synth diff, not a bug -> pass.
-                echo "    🔬 Verilator co-sim ARTEFACT — UHDM==Verilog, sim/synth diff [$cls]"
+                echo "    🔬 ${sim} co-sim ARTEFACT — UHDM==Verilog, sim/synth diff [$cls]"
                 SIM_EQUIV_ANALYZED_TESTS=$((SIM_EQUIV_ANALYZED_TESTS + 1))
                 SIM_EQUIV_ANALYZED_NAMES+=("$base")
                 SIM_EQUIV_ARTEFACT_TESTS=$((SIM_EQUIV_ARTEFACT_TESTS + 1))
@@ -552,12 +571,12 @@ run_sim_equivalence_softwarn() {
             bug*)
                 # Miter proved UHDM != Verilog -> a real bug; FAIL the test
                 # (handled in analyze_test_result via SIM_EQUIV_MITER_BUG).
-                echo "    🐛 Verilator co-sim POTENTIAL BUG — UHDM frontend differs [$cls]"
+                echo "    🐛 ${sim} co-sim POTENTIAL BUG — UHDM frontend differs [$cls]"
                 echo "    ❌ Miter-Formal FAILED (UHDM and Verilog differ — the equiv_induct check missed it)"
                 SIM_EQUIV_MITER_BUG=1 ;;
             *)
                 # Miter inconclusive, no override -> documented, needs triage.
-                echo "    ❓ Verilator co-sim UNCLASSIFIED — miter inconclusive, add an override"
+                echo "    ❓ ${sim} co-sim UNCLASSIFIED — miter inconclusive, add an override"
                 SIM_EQUIV_ANALYZED_TESTS=$((SIM_EQUIV_ANALYZED_TESTS + 1))
                 SIM_EQUIV_ANALYZED_NAMES+=("$base")
                 SIM_EQUIV_UNCLASS_TESTS=$((SIM_EQUIV_UNCLASS_TESTS + 1))
@@ -567,12 +586,12 @@ run_sim_equivalence_softwarn() {
     fi
     # Known-but-untriaged divergence (ratchet baseline): report, don't gate.
     if [ -n "${SIM_EQUIV_WARN_BASELINE[$base]:-}" ]; then
-        echo "    ⚠️  Verilator co-sim KNOWN WARNING (baselined, untriaged — see $base/sim_equiv.log)"
+        echo "    ⚠️  ${sim} co-sim KNOWN WARNING (baselined, untriaged — see $base/sim_equiv.log)"
         SIM_EQUIV_KNOWN_WARN_TESTS=$((SIM_EQUIV_KNOWN_WARN_TESTS + 1))
         SIM_EQUIV_KNOWN_WARN_NAMES+=("$base")
         return 0
     fi
-    echo "    ⚠️  Verilator co-sim WARNING (see $base/sim_equiv.log)"
+    echo "    ⚠️  ${sim} co-sim WARNING (see $base/sim_equiv.log)"
     SIM_EQUIV_WARN_TESTS=$((SIM_EQUIV_WARN_TESTS + 1))
     SIM_EQUIV_WARN_NAMES+=("$base")
     return 0
