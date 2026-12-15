@@ -120,4 +120,3 @@ vhdl19_cond_expr_return            bug   # recorded in structural_expected_fail.
 vhdl19_func_return_named           bug   # recorded in structural_expected_fail.txt
 vhdl19_inferred_constraint         bug   # recorded in structural_expected_fail.txt
 vhdl19_integer64                   bug   # recorded in structural_expected_fail.txt
-vhdl19_proc_empty_return           bug   # recorded in structural_expected_fail.txt

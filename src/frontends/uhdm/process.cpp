@@ -8621,6 +8621,11 @@ static RTLIL::State detect_fill_const_state(const UHDM::expr* rhs_expr,
 // We use this signal to reverse the iteration order so the last write does
 // pick the first match — a quick approximation that's correct for the
 // common "if (cond) { dst = i; break; }" pattern.
+// Set while the task inliner unrolls a loop that ENDS its procedure: a bare
+// `return;` there leaves the loop and has nothing after it to skip, which is
+// exactly `break` (#2112).
+static bool g_return_is_break = false;
+
 static bool body_has_break(const any* stmt) {
     if (!stmt) return false;
     int type = stmt->VpiType();
@@ -8630,6 +8635,7 @@ static bool body_has_break(const any* stmt) {
     // iteration must be skipped (the per-site flags do that), while later
     // iterations still run (it never sets the iteration's break flag).
     if (stmt->UhdmType() == uhdmbreak_stmt || stmt->UhdmType() == uhdmcontinue_stmt) return true;
+    if (g_return_is_break && type == vpiReturn) return true;
     if (type == vpiBegin) {
         auto b = any_cast<const UHDM::begin*>(stmt);
         if (b->Stmts())
@@ -15294,6 +15300,12 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
             }
             break;
         }
+        case vpiReturn:
+            if (!g_return_is_break) {
+                log_warning("`return` inside a loop of an inlined procedure is not supported\n");
+                break;
+            }
+            [[fallthrough]];
         case vpiBreak:
             // `break` inside an unrolled comb for-loop: record that THIS
             // iteration terminated the loop, so the post-loop value of the
@@ -16177,9 +16189,12 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
     // Process the task body
     bool saved_returned = tf_call_returned;
     tf_call_returned = false;
+    const UHDM::any* saved_tf_root = tf_body_root_;
+    tf_body_root_ = task_def->Stmt();
     if (auto task_stmt = task_def->Stmt()) {
         inline_task_body_comb(task_stmt, proc, task_mapping, context, "", process_src);
     }
+    tf_body_root_ = saved_tf_root;
     tf_call_returned = saved_returned;
 
     for (auto& [param_name, hp] : dyn_field_targets) {
@@ -17158,7 +17173,11 @@ void UhdmImporter::inline_task_body_comb(const any* stmt, RTLIL::Process* proc,
             {
                 auto saved_btm = bridged_task_mapping_;
                 bridged_task_mapping_ = &task_mapping;
+                // A loop that ENDS the procedure: its `return;` is a `break`.
+                bool saved_rib = g_return_is_break;
+                g_return_is_break = stmt_ends_tf_body(stmt);
                 import_statement_comb(stmt, proc);
+                g_return_is_break = saved_rib;
                 bridged_task_mapping_ = saved_btm;
             }
             // Restore previous comb-value bindings; anything newly
@@ -17441,6 +17460,21 @@ bool UhdmImporter::bitselect_outer_dim(const UHDM::any* ag, int total_width,
 // import died on "Could not find wire 'arr' for bit select" -- RSD
 // CommitStage's GetInsnPtr (`headOfThisInsn[i] = j + 1`).  Resolve the element
 // slice from the declaration's geometry, as the read path already does.
+// Is `st` the last statement the inlined procedure body runs (the body
+// itself, or the last statement of its top-level block, recursively)?
+bool UhdmImporter::stmt_ends_tf_body(const UHDM::any* st) const {
+    const UHDM::any* cur = tf_body_root_;
+    while (cur) {
+        if (cur == st) return true;
+        const UHDM::VectorOfany* stmts = nullptr;
+        if (auto b = dynamic_cast<const UHDM::begin*>(cur)) stmts = b->Stmts();
+        else if (auto nb = dynamic_cast<const UHDM::named_begin*>(cur)) stmts = nb->Stmts();
+        if (!stmts || stmts->empty()) return false;
+        cur = stmts->back();
+    }
+    return false;
+}
+
 // Does this arm end the body?  A bare `return` as the arm itself, or at the
 // top level of the arm's begin block.
 static bool tf_arm_returns(const UHDM::any* st) {
@@ -29227,7 +29261,20 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
             break;
         case vpiReturn:
             // A bare `return` in an inlined body's arm: the statements it
-            // skips were moved to the other arm by return_guarded_rest.
+            // skips were moved to the other arm by return_guarded_rest --
+            // or, in a loop that ends its procedure, a `break` (#2112).
+            if (g_return_is_break && !current_break_flag.empty()) {
+                case_rule->actions.push_back(
+                    RTLIL::SigSig(current_break_flag, RTLIL::SigSpec(RTLIL::State::S1)));
+                if (current_comb_process) {
+                    RTLIL::Wire* bs = module->addWire(NEW_ID, 1);
+                    current_comb_process->root_case.actions.push_back(
+                        RTLIL::SigSig(RTLIL::SigSpec(bs), RTLIL::SigSpec(RTLIL::State::S0)));
+                    case_rule->actions.push_back(
+                        RTLIL::SigSig(RTLIL::SigSpec(bs), RTLIL::SigSpec(RTLIL::State::S1)));
+                    current_break_sites.push_back(RTLIL::SigSpec(bs));
+                }
+            }
             break;
         default:
             if (mode_debug)
