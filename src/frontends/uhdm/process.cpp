@@ -9310,6 +9310,44 @@ bool UhdmImporter::array_is_proc_out_actual(const UHDM::any* st, const std::stri
     return hit;
 }
 
+// A memory's declaration initial value, an aggregate over the whole array
+// (`variable myram : t_myram := (x"0", ...)`, `signal ram : ram_t := (others
+// => (others => '0'))`): one $meminit_v2.  The aggregate's FIRST element is
+// at the range's LEFT bound and at the MSB end of the folded constant.
+// Returns false when the value does not fold to width*size constant bits.
+bool UhdmImporter::emit_aggregate_meminit(RTLIL::IdString id, const UHDM::expr* ie,
+                                          int width, int size, int left, int right) {
+    if (!ie || width <= 0 || size <= 0) return false;
+    int saved_ctx = expression_context_width;
+    expression_context_width = width * size;
+    RTLIL::SigSpec iv = import_expression(ie);
+    expression_context_width = saved_ctx;
+    if (!iv.is_fully_const() || iv.size() != width * size) {
+        if (mode_debug)
+            uhdm_trace("    initial value of %s not folded (%d bits, want %d)\n",
+                ustr(id).c_str(), iv.size(), width * size);
+        return false;
+    }
+    std::vector<RTLIL::State> bits = iv.as_const().to_bits();   // LSB first
+    int lo = std::min(left, right), dir = left <= right ? 1 : -1;
+    std::vector<RTLIL::State> data((size_t)width * size, RTLIL::State::Sx);
+    for (int k = 0; k < size; k++) {
+        int word = left + k * dir - lo;   // memory word of element k
+        for (int b = 0; b < width; b++)
+            data[(size_t)word * width + b] = bits[(size_t)(size - 1 - k) * width + b];
+    }
+    RTLIL::Cell* cell = module->addCell(NEW_ID, ID($meminit_v2));
+    cell->setParam(ID::MEMID, RTLIL::Const(ustr(id)));
+    cell->setParam(ID::ABITS, RTLIL::Const(32));
+    cell->setParam(ID::WIDTH, RTLIL::Const(width));
+    cell->setParam(ID::WORDS, RTLIL::Const(size));
+    cell->setParam(ID::PRIORITY, RTLIL::Const(0));
+    cell->setPort(ID::ADDR, RTLIL::Const(lo, 32));
+    cell->setPort(ID::DATA, RTLIL::Const(data));
+    cell->setPort(ID::EN, RTLIL::Const(RTLIL::State::S1, width));
+    return true;
+}
+
 RTLIL::Memory* UhdmImporter::static_local_array_memory(const UHDM::any* v) {
     auto av = dynamic_cast<const UHDM::array_var*>(v);
     if (!av || !av->Typespec()) return nullptr;
@@ -9356,34 +9394,9 @@ RTLIL::Memory* UhdmImporter::static_local_array_memory(const UHDM::any* v) {
     add_src_attribute(m->attributes, av);
     module->memories[id] = m;
     // The declaration's initial value (`variable myram : t_myram := (x"0",
-    // ...)`, a ROM; `logic [3:0] rom [0:7] = '{...}`): a $meminit_v2.  The
-    // aggregate's FIRST element is at the range's LEFT bound and at the MSB
-    // end of the folded constant.
-    if (auto ie = dynamic_cast<const UHDM::expr*>(av->Expr())) {
-        int saved_ctx = expression_context_width;
-        expression_context_width = width * size;
-        RTLIL::SigSpec iv = import_expression(ie);
-        expression_context_width = saved_ctx;
-        if (iv.is_fully_const() && iv.size() == width * size) {
-            std::vector<RTLIL::State> bits = iv.as_const().to_bits();   // LSB first
-            int left = l.as_int(), dir = l.as_int() <= h.as_int() ? 1 : -1;
-            std::vector<RTLIL::State> data((size_t)width * size, RTLIL::State::Sx);
-            for (int k = 0; k < size; k++) {
-                int word = left + k * dir - lo;   // memory word of element k
-                for (int b = 0; b < width; b++)
-                    data[(size_t)word * width + b] = bits[(size_t)(size - 1 - k) * width + b];
-            }
-            RTLIL::Cell* cell = module->addCell(NEW_ID, ID($meminit_v2));
-            cell->setParam(ID::MEMID, RTLIL::Const(ustr(id)));
-            cell->setParam(ID::ABITS, RTLIL::Const(32));
-            cell->setParam(ID::WIDTH, RTLIL::Const(width));
-            cell->setParam(ID::WORDS, RTLIL::Const(size));
-            cell->setParam(ID::PRIORITY, RTLIL::Const(0));
-            cell->setPort(ID::ADDR, RTLIL::Const(lo, 32));
-            cell->setPort(ID::DATA, RTLIL::Const(data));
-            cell->setPort(ID::EN, RTLIL::Const(RTLIL::State::S1, width));
-        }
-    }
+    // ...)`, a ROM; `logic [3:0] rom [0:7] = '{...}`): a $meminit_v2.
+    if (auto ie = dynamic_cast<const UHDM::expr*>(av->Expr()))
+        emit_aggregate_meminit(id, ie, width, size, l.as_int(), h.as_int());
     return m;
 }
 
@@ -9572,6 +9585,22 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
             add_src_attribute(wire->attributes, v);
             block_local_var_wire_[v] = wire;
             apply_block_local_range(wire, v);
+            // A VHDL process variable's initial value (`variable acc :
+            // unsigned(3 downto 0) := "0110";`) is its value at time 0 and
+            // never again: the register's init, not a per-activation write.
+            if (static_only && is_vhdl_source(v)) {
+                if (auto ie = dynamic_cast<const UHDM::expr*>(v->Expr())) {
+                    int saved_ctx = expression_context_width;
+                    expression_context_width = w;
+                    RTLIL::SigSpec iv = import_expression(ie);
+                    expression_context_width = saved_ctx;
+                    if (iv.is_fully_const() && iv.size() > 0) {
+                        iv.extend_u0(w, wire->is_signed);
+                        wire->attributes[ID::init] = iv.as_const();
+                    } else if (mode_debug)
+                        uhdm_trace("UHDM: initial value of %s not constant\n", wire_name.c_str());
+                }
+            }
             // A same-process sibling (wire_name != base_key) keeps the bare
             // name pointing at the FIRST local; its own block finds its wire
             // through block_local_var_wire_.
