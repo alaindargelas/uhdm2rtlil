@@ -16602,6 +16602,15 @@ RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an) {
         else if (w > 0 && v.size() < w) v.extend_u0(w);
         return v;
     }
+    // T'succ(x) / T'pred(x) of a discrete type: the next / previous
+    // position, at the width of x (#2110).  Past the end is an error in
+    // VHDL, so no wrap is modelled.
+    if ((attr == "succ" || attr == "pred") && an->Arguments() && an->Arguments()->size() == 1) {
+        RTLIL::SigSpec v = import_expression((*an->Arguments())[0]);
+        if (v.empty()) return v;
+        RTLIL::SigSpec one = RTLIL::Const(1, v.size());
+        return attr == "succ" ? module->Add(NEW_ID, v, one) : module->Sub(NEW_ID, v, one);
+    }
     if (attr != "left" && attr != "right" && attr != "low" && attr != "high" &&
         attr != "length" && attr != "ascending")
         return RTLIL::SigSpec();

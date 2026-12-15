@@ -4366,6 +4366,22 @@ std::string UhdmImporter::type_param_signature(const module_inst* uhdm_module) {
         discard_eval_module(this->module);
         this->module = saved_m;
     }
+    // A VHDL type generic is also seen through its VALUES: Surelog folds
+    // `T'high` / `T'low` into the instance's body, so two bindings of one
+    // width (`type color_t is (red, ..., black)` and `integer range 0 to
+    // 6`, both 3 bits) must not share a module -- the second took the
+    // first's `T'high` (#2110).  Key them by the bound type itself.
+    if (is_vhdl_source(uhdm_module))
+        for (auto p : *uhdm_module->Parameters()) {
+            auto tp = dynamic_cast<const UHDM::type_parameter*>(p);
+            if (!tp || !tp->Typespec() || !tp->Typespec()->Actual_typespec()) continue;
+            const UHDM::typespec* bt = tp->Typespec()->Actual_typespec();
+            sig += "_" + std::string(bt->VpiName());
+            if (auto et = dynamic_cast<const UHDM::enum_typespec*>(bt))
+                sig += "_e" + std::to_string(et->Enum_consts() ? et->Enum_consts()->size() : 0);
+            if (bt->VpiLineNo() > 0)
+                sig += "_l" + std::to_string(bt->VpiLineNo()) + "c" + std::to_string(bt->VpiColumnNo());
+        }
     uhdm_trace("UHDM: type_param_signature(%s) = %s\n",
                std::string(uhdm_module->VpiFullName()).c_str(), sig.c_str());
     return sig;
