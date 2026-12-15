@@ -516,10 +516,8 @@ unpacked_2d_dyn_inner_write
 # in sim_equiv_analyzed.txt (classified `bug`).  The other gates of these
 # tests still run.  Remove an entry when the co-sim passes.
 vhdl08_aggregate_slices
-vhdl08_case_q_dontcare
 vhdl08_fixed_sfixed_mult
 vhdl08_fixed_ufixed_add
-vhdl08_select_q_in_process
 vhdl19_cond_expr_return
 vhdl19_func_return_named
 vhdl19_inferred_constraint

@@ -1345,22 +1345,12 @@ Test: vhdl08_aggregate_slices
     the construct); the nvc co-sim sees the same wrong values.  Remove this
     entry with the structural one when it is fixed.
 
-Test: vhdl08_case_q_dontcare
-    A recorded read_uhdm defect (structural_expected_fail.txt, which names
-    the construct); the nvc co-sim sees the same wrong values.  Remove this
-    entry with the structural one when it is fixed.
-
 Test: vhdl08_fixed_sfixed_mult
     A recorded read_uhdm defect (structural_expected_fail.txt, which names
     the construct); the nvc co-sim sees the same wrong values.  Remove this
     entry with the structural one when it is fixed.
 
 Test: vhdl08_fixed_ufixed_add
-    A recorded read_uhdm defect (structural_expected_fail.txt, which names
-    the construct); the nvc co-sim sees the same wrong values.  Remove this
-    entry with the structural one when it is fixed.
-
-Test: vhdl08_select_q_in_process
     A recorded read_uhdm defect (structural_expected_fail.txt, which names
     the construct); the nvc co-sim sees the same wrong values.  Remove this
     entry with the structural one when it is fixed.

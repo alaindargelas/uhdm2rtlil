@@ -114,10 +114,8 @@ lrm_array_reduction_with  artefact   # Verilator 5.048 evaluates item.index insi
 
 # nvc co-sim of VHDL tests (2026-12-15): read_uhdm defects, RTL is the reference
 vhdl08_aggregate_slices            bug   # recorded in structural_expected_fail.txt
-vhdl08_case_q_dontcare             bug   # recorded in structural_expected_fail.txt
 vhdl08_fixed_sfixed_mult           bug   # recorded in structural_expected_fail.txt
 vhdl08_fixed_ufixed_add            bug   # recorded in structural_expected_fail.txt
-vhdl08_select_q_in_process         bug   # recorded in structural_expected_fail.txt
 vhdl19_cond_expr_return            bug   # recorded in structural_expected_fail.txt
 vhdl19_func_return_named           bug   # recorded in structural_expected_fail.txt
 vhdl19_inferred_constraint         bug   # recorded in structural_expected_fail.txt

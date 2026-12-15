@@ -1,0 +1,15 @@
+# ?= / ?/= with '-' bits (#2104): proved over every input value.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_match_eq_dontcare
+proc; flatten; opt
+# y = a(3) and not a(1); z = not (a(1) and a(0)); w = (a == b) and b(0)
+read_verilog -sv <<EOT
+module ref(input [3:0] a, input [3:0] b, output y, output z, output w);
+  assign y = a[3] & ~a[1];
+  assign z = ~(a[1] & a[0]);
+  assign w = (a == b) & b[0];
+endmodule
+EOT
+miter -equiv -flatten -make_assert ref vhdl_match_eq_dontcare miter
+hierarchy -top miter
+sat -verify -prove-asserts -set-def-inputs miter
