@@ -520,10 +520,8 @@ vhdl08_case_q_dontcare
 vhdl08_fixed_sfixed_mult
 vhdl08_fixed_ufixed_add
 vhdl08_select_q_in_process
-vhdl19_cond_expr_init
 vhdl19_cond_expr_return
 vhdl19_func_return_named
-vhdl19_generic_type_class
 vhdl19_inferred_constraint
 vhdl19_integer64
 vhdl19_proc_empty_return
