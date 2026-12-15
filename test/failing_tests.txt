@@ -515,7 +515,6 @@ unpacked_2d_dyn_inner_write
 # Each diverges from its RTL simulated by nvc: a read_uhdm defect, documented
 # in sim_equiv_analyzed.txt (classified `bug`).  The other gates of these
 # tests still run.  Remove an entry when the co-sim passes.
-vhdl08_aggregate_slices
 vhdl08_fixed_sfixed_mult
 vhdl08_fixed_ufixed_add
 vhdl19_cond_expr_return
