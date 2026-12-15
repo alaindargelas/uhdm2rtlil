@@ -522,4 +522,3 @@ vhdl19_cond_expr_return
 vhdl19_func_return_named
 vhdl19_inferred_constraint
 vhdl19_integer64
-vhdl19_proc_empty_return

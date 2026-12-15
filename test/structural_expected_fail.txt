@@ -59,8 +59,6 @@ vhdl19_func_return_named
 vhdl19_inferred_constraint
 # wrong value: a=0000 b=0001 gives z=0000, nvc gives z=0001; all outputs constant 0 (inputs UNOBS): integer arithmetic above 2**31 (VHDL-2019 64-bit integer) is truncated
 vhdl19_integer64
-# wrong value: a=0000 b=0011 gives y=0000 n=000, nvc (and GHDL 7) give y=0000 n=001: the early `return;` inside a for loop of a procedure is not honoured (and clip's early return)
-vhdl19_proc_empty_return
 
 # ---- mixed-language type binding campaign (mixif_*, 2026-12-13) -----------
 # wrong value: SV '.en()' on a VHDL input declared 'en : in std_logic := '1'': the VHDL port default is not applied, en stays undriven, q is constant X (co_audit CONST q=x); expected the accumulator of d

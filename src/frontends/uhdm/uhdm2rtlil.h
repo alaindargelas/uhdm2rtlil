@@ -780,6 +780,9 @@ struct UhdmImporter {
     // skipped — `assign x=1; return; assign x=2;` must keep x=1 not x=2
     // (VoidFunction2Returns).  Reset at each import_tf_call_comb entry.
     bool tf_call_returned = false;
+    // The statement of the procedure being inlined (import_tf_call_comb).
+    const UHDM::any* tf_body_root_ = nullptr;
+    bool stmt_ends_tf_body(const UHDM::any* st) const;
     // Set while evaluating a typespec RANGE bound (a compile-time constant
     // context): forces import_operation to constant-fold all-const operations
     // such as `NumScrmblBlocks-1` so get_width_from_typespec reads a literal
