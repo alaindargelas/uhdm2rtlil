@@ -123,7 +123,3 @@ vhdl19_func_return_named           bug   # recorded in structural_expected_fail.
 vhdl19_inferred_constraint         bug   # recorded in structural_expected_fail.txt
 vhdl19_integer64                   bug   # recorded in structural_expected_fail.txt
 vhdl19_proc_empty_return           bug   # recorded in structural_expected_fail.txt
-vhdl_byte_lane_ram_paramod         bug   # VHDL initial values dropped by read_uhdm
-vhdl_clocked_ram_infer             bug   # VHDL initial values dropped by read_uhdm
-vhdl_process_for_loop              bug   # VHDL initial values dropped by read_uhdm
-vhdl_subprogram_process_var        bug   # VHDL initial values dropped by read_uhdm

@@ -1390,35 +1390,3 @@ Test: vhdl19_proc_empty_return
     the construct); the nvc co-sim sees the same wrong values.  Remove this
     entry with the structural one when it is fixed.
 
-Test: vhdl_byte_lane_ram_paramod
-    read_uhdm drops VHDL initial values (`signal s : t := ...`, a process
-    `variable v : t := ...`): no init attribute or $meminit is emitted, so
-    bits the design never writes are X in the netlist where the RTL reads
-    the declared value from time 0.  GHDL's synthesis keeps them as
-    power-up values.  The formal gates start both sides at zero
-    (-set-init-zero) and could not see it.
-
-Test: vhdl_clocked_ram_infer
-    read_uhdm drops VHDL initial values (`signal s : t := ...`, a process
-    `variable v : t := ...`): no init attribute or $meminit is emitted, so
-    bits the design never writes are X in the netlist where the RTL reads
-    the declared value from time 0.  GHDL's synthesis keeps them as
-    power-up values.  The formal gates start both sides at zero
-    (-set-init-zero) and could not see it.
-
-Test: vhdl_process_for_loop
-    read_uhdm drops VHDL initial values (`signal s : t := ...`, a process
-    `variable v : t := ...`): no init attribute or $meminit is emitted, so
-    bits the design never writes are X in the netlist where the RTL reads
-    the declared value from time 0.  GHDL's synthesis keeps them as
-    power-up values.  The formal gates start both sides at zero
-    (-set-init-zero) and could not see it.
-
-Test: vhdl_subprogram_process_var
-    read_uhdm drops VHDL initial values (`signal s : t := ...`, a process
-    `variable v : t := ...`): no init attribute or $meminit is emitted, so
-    bits the design never writes are X in the netlist where the RTL reads
-    the declared value from time 0.  GHDL's synthesis keeps them as
-    power-up values.  The formal gates start both sides at zero
-    (-set-init-zero) and could not see it.
-

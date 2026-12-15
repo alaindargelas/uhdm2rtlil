@@ -1,0 +1,15 @@
+# VHDL initial values (#2102).  A miter from -set-init-zero cannot see a
+# dropped initial value, so the values are proved from the netlist's OWN
+# init: sat -seq honours \init (and $meminit once memory_map has made the
+# memory registers); anything without one is undefined.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_signal_var_init
+proc
+select -assert-count 1 t:$meminit_v2
+memory_map; opt_clean
+# time 0: q = r = "1010"; m = mem(0) = x"1"; k = c xor a = x"5"
+sat -seq 1 -set-init-undef -set a 4'b0000 -set en 1'b1 -prove q 4'b1010 -prove m 4'b0001 -prove k 4'b0101 -verify -show-ports
+# m = mem(3) = x"8"
+sat -seq 1 -set-init-undef -set a 4'b1100 -set en 1'b1 -prove m 4'b1000 -verify
+# after one edge with en = '0': v = acc's initial value "0110"
+sat -seq 2 -prove-skip 1 -set-init-undef -set a 4'b0000 -set en 1'b0 -prove v 4'b0110 -verify

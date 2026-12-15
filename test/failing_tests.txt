@@ -525,7 +525,3 @@ vhdl19_func_return_named
 vhdl19_inferred_constraint
 vhdl19_integer64
 vhdl19_proc_empty_return
-vhdl_byte_lane_ram_paramod
-vhdl_clocked_ram_infer
-vhdl_process_for_loop
-vhdl_subprogram_process_var

@@ -540,6 +540,7 @@ void UhdmImporter::create_memory_from_array(const array_net* uhdm_array,
     // mem_linear_address (its geometry is stamped below); a one-dimensional
     // array keeps its own range as before.
     std::vector<int> dim_sizes, dim_los;
+    int first_left = 0, first_right = 0;   // the first range, in source order
     if (uhdm_array->Ranges() && !uhdm_array->Ranges()->empty()) {
         for (auto range : *uhdm_array->Ranges()) {
             if (!(range->Left_expr() && range->Right_expr())) { dim_sizes.clear(); break; }
@@ -548,6 +549,7 @@ void UhdmImporter::create_memory_from_array(const array_net* uhdm_array,
             if (!(left_spec.is_fully_const() && right_spec.is_fully_const())) { dim_sizes.clear(); break; }
             int left = left_spec.as_int();
             int right = right_spec.as_int();
+            if (dim_sizes.empty()) { first_left = left; first_right = right; }
             dim_sizes.push_back(std::abs(left - right) + 1);
             dim_los.push_back(std::min(left, right));
             if (mode_debug)
@@ -701,6 +703,14 @@ void UhdmImporter::create_memory_from_array(const array_net* uhdm_array,
 
     // Add memory to module
     module->memories[mem_id] = memory;
+
+    // A VHDL signal's initial value (`signal ram : ram_t := (others =>
+    // (others => '0'))`) is the memory's content at time 0.  (A
+    // SystemVerilog net's declaration assignment is a continuous driver
+    // instead, so this is VHDL only.)
+    if (is_vhdl_source(uhdm_array) && dim_sizes.size() == 1)
+        if (auto ie = dynamic_cast<const UHDM::expr*>(uhdm_array->Expr()))
+            emit_aggregate_meminit(mem_id, ie, width, size, first_left, first_right);
 
     if (mode_debug)
         uhdm_trace("    Created RTLIL memory %s: width=%d, size=%d, start_offset=%d\n",
