@@ -5,6 +5,9 @@
 // module wire) was not found:
 //     ERROR: Could not find wire 'a' for bit select
 // ivtest pr2533175 / pr2132552 / task_mem.
+// The self-check's `a[i] != i * 3 + 1` reads the in-flight values and folds
+// to false (read_slang folds it too, #2143), so its $display is dead; the
+// unconditional $display of each element keeps the argument path covered.
 module task_local_array_display(output reg [7:0] y);
   task fill;
     begin : blk
@@ -13,6 +16,7 @@ module task_local_array_display(output reg [7:0] y);
       for (i = 0; i < 4; i = i + 1) a[i] = i * 3 + 1;
       for (i = 0; i < 4; i = i + 1)
         if (a[i] != i * 3 + 1) $display("FAILED a[%0d] = %0d", i, a[i]);
+      for (i = 0; i < 4; i = i + 1) $display("a[%0d] = %0d", i, a[i]);
       y = a[2];
     end
   endtask
