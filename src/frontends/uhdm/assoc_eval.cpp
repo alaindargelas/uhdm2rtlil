@@ -66,7 +66,7 @@ ElemType type_of(UhdmImporter& imp, const typespec* ts) {
     if (!ts) throw GiveUp();
     switch (ts->UhdmType()) {
         case uhdmstring_typespec: t.is_str = true; t.width = 0; t.sgn = false; break;
-        case uhdmint_typespec: t.width = 32; break;
+        case uhdmint_typespec: t.width = is_vhdl_integer_ts(ts) ? kVhdlIntegerWidth : 32; break;
         case uhdmbyte_typespec: t.width = 8; break;
         case uhdmshort_int_typespec: t.width = 16; break;
         case uhdmlong_int_typespec: t.width = 64; break;

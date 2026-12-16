@@ -8027,7 +8027,7 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                         };
                         RTLIL::SigSpec v = import_expression(a0, input_mapping);
                         if (v.empty()) return v;
-                        int n = 32;
+                        int n = kVhdlIntegerWidth;   // CONV_INTEGER returns INTEGER
                         if (needs_size) {
                             bool saved = force_const_fold;
                             force_const_fold = true;
@@ -8105,7 +8105,7 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     if (v.empty()) return v;
                     int n = 0;
                     if (func_name == "to_integer") {
-                        n = 32;
+                        n = kVhdlIntegerWidth;   // TO_INTEGER returns INTEGER
                     } else if (args->size() >= 2) {
                         bool saved = force_const_fold;
                         force_const_fold = true;
@@ -16650,7 +16650,7 @@ RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an) {
                                   pts->UhdmType() == uhdminteger_typespec);
         if (attr == "pos") {
             bool sgn = int_prefix && v.is_wire() && v.as_wire()->is_signed;
-            if (v.size() < 32) v.extend_u0(32, sgn);
+            if (v.size() < kVhdlIntegerWidth) v.extend_u0(kVhdlIntegerWidth, sgn);
             return v;
         }
         int w = 0;
@@ -16807,7 +16807,16 @@ bool UhdmImporter::scope_param_value(const parameter* p, RTLIL::SigSpec& val, in
             if (ranges && ranges->size() == 1) {
                 RTLIL::SigSpec l = import_expression((*ranges)[0]->Left_expr());
                 RTLIL::SigSpec r = import_expression((*ranges)[0]->Right_expr());
-                if (l.is_fully_const() && r.is_fully_const() && l.size() <= 32 && r.size() <= 32) {
+                // A VHDL bound is a 64-bit INTEGER (#2111): wide is fine as
+                // long as the value fits an int.
+                auto fits = [](const RTLIL::SigSpec& v) {
+                    if (!v.is_fully_const()) return false;
+                    RTLIL::Const c = v.as_const();
+                    for (int i = 31; i < c.size(); i++)
+                        if (c[i] != c[std::min(31, c.size() - 1)]) return false;
+                    return true;
+                };
+                if (fits(l) && fits(r)) {
                     left = l.as_const().as_int(true);
                     right = r.as_const().as_int(true);
                     have = (std::abs(left - right) + 1) * ew == val.size();

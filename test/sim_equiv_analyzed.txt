@@ -1365,8 +1365,3 @@ Test: vhdl19_inferred_constraint
     the construct); the nvc co-sim sees the same wrong values.  Remove this
     entry with the structural one when it is fixed.
 
-Test: vhdl19_integer64
-    A recorded read_uhdm defect (structural_expected_fail.txt, which names
-    the construct); the nvc co-sim sees the same wrong values.  Remove this
-    entry with the structural one when it is fixed.
-

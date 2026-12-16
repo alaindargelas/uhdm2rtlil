@@ -163,6 +163,23 @@ static inline bool is_vhdl_source(const UHDM::any* o) {
     return ends(".vhd") || ends(".vhdl") || ends(".VHD") || ends(".VHDL");
 }
 
+// VHDL-2019 INTEGER is 64 bits (LRM 5.2.3.2: at least -2**63 to 2**63-1);
+// SystemVerilog's `int` stays 32 (#2111).
+static constexpr int kVhdlIntegerWidth = 64;
+
+// An unranged int_typespec that is a VHDL integer: declared in a VHDL file
+// (`subtype word is integer;`), or one of the predefined INTEGER / NATURAL /
+// POSITIVE, which Surelog builds with no source location.  A SystemVerilog
+// `int` has a location in a .sv file, and so has a typedef named `natural`.
+static inline bool is_vhdl_integer_ts(const UHDM::typespec* ts) {
+    auto it = dynamic_cast<const UHDM::int_typespec*>(ts);
+    if (!it || (it->Ranges() && !it->Ranges()->empty())) return false;
+    if (is_vhdl_source(it)) return true;
+    if (!it->VpiFile().empty()) return false;
+    std::string_view n = it->VpiName();
+    return n == "integer" || n == "natural" || n == "positive";
+}
+
 static inline bool is_vhdl_string_literal(const UHDM::any* e) {
     auto c = dynamic_cast<const UHDM::constant*>(e);
     if (!c || c->VpiConstType() == vpiStringConst) return false;
