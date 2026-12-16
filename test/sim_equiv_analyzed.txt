@@ -1354,9 +1354,3 @@ Test: vhdl19_inferred_constraint
     A recorded read_uhdm defect (structural_expected_fail.txt, which names
     the construct); the nvc co-sim sees the same wrong values.  Remove this
     entry with the structural one when it is fixed.
-
-Test: vhdl_feval_formal_range_local
-    #2124: the RAM is initialised by a function the compile-time evaluator
-    cannot fold (an (others => ...) aggregate, numeric_std to_unsigned), so
-    its $meminit is all zeros where nvc reads 1, 4, 7, ...  Remove this entry
-    when #2124 is fixed.

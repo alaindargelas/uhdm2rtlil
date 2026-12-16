@@ -1,4 +1,4 @@
-# The compile-time evaluation of init() calls numeric_std's resize 16
+# The compile-time evaluation of init() calls numeric_std's resize 14
 # times.  Its local `result : UNSIGNED(new_size - 1 downto 0)` must be
 # measured with the call's own new_size: measured against the module, every
 # call fabricated a `new_size` wire and $sub cells there (32 on this design;
@@ -11,3 +11,13 @@ proc; opt_clean
 check -assert
 memory_collect
 select -assert-count 1 t:$mem_v2
+# init2() folds (#2124): word a = 3a + 1 for a <= 13, x"FF" from init's
+# (others => '1') default, and x"AA" at word 1; values as nvc simulates them.  It folded to
+# 0 (to_unsigned's RESULT'LEFT loop ran once, resize truncated through
+# unsigned(b), the aggregate default was dropped) and, once folded, came
+# back word-reversed from the ascending (0 to 15) return type.
+memory_map; opt
+sat -verify -seq 2 -set-init-undef -set-at 1 we 1'0 -set-at 1 ra 4'b0000 -prove-skip 1 -prove rd 8'b00000001
+sat -verify -seq 2 -set-init-undef -set-at 1 we 1'0 -set-at 1 ra 4'b0001 -prove-skip 1 -prove rd 8'b10101010
+sat -verify -seq 2 -set-init-undef -set-at 1 we 1'0 -set-at 1 ra 4'b1100 -prove-skip 1 -prove rd 8'b00100101
+sat -verify -seq 2 -set-init-undef -set-at 1 we 1'0 -set-at 1 ra 4'b1110 -prove-skip 1 -prove rd 8'b11111111

@@ -19,16 +19,24 @@ architecture rtl of vhdl_feval_formal_range_local is
   type ram_t is array (0 to 15) of std_logic_vector(7 downto 0);
   impure function init return ram_t is
     variable b : std_logic_vector(31 downto 0);
-    variable m : ram_t := (others => (others => '0'));
+    variable m : ram_t := (others => (others => '1'));
   begin
-    for i in start to 15 loop
+    for i in start to 13 loop
       exit when i = 99;
       b := std_logic_vector(to_unsigned(3 * i + 1, 32));
       m(i) := std_logic_vector(resize(unsigned(b), 8));
     end loop;
     return m;
   end function;
-  signal ram : ram_t := init;
+  -- init's result, folded INSIDE another folded body: element 1 must be
+  -- word 1 of the evaluator's own layout, not of the reader's.
+  impure function init2 return ram_t is
+    variable t : ram_t := init;
+  begin
+    t(1) := x"AA";
+    return t;
+  end function;
+  signal ram : ram_t := init2;
 begin
   process (clk)
   begin
