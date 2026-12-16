@@ -1,0 +1,6 @@
+# #2144: e = B, k = 3 and e = C, k = 7; the nvc co-sim covers the rest.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_leftof_rightof
+proc; flatten; opt
+sat -verify -set sel 2'b01 -set n 3'b011 -prove y1 2'b00 -prove y2 2'b10 -prove z1 3'b100 -prove z2 3'b010
+sat -verify -set sel 2'b10 -set n 3'b111 -prove y1 2'b01 -prove y2 2'b11 -prove z1 3'b000 -prove z2 3'b110
