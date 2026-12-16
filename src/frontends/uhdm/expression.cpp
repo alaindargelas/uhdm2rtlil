@@ -8144,6 +8144,23 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     bool sgn = func_name == "to_signed" ? true
                              : func_name == "to_unsigned" ? false
                              : vhdl_signed(a0);
+                    // resize: the bound OVERLOAD says it (RESIZE (ARG :
+                    // UNRESOLVED_SIGNED ...) vs UNSIGNED), whatever the argument
+                    // looks like -- a record field `rq.lhs` has no typespec of
+                    // its own (#2134).
+                    if (func_name == "resize" && func_def && func_def->Io_decls() &&
+                        !func_def->Io_decls()->empty()) {
+                        const io_decl* f0 = func_def->Io_decls()->front();
+                        std::string ft;
+                        if (f0->Typespec()) {
+                            ft = std::string(f0->Typespec()->VpiName());
+                            if (ft.empty() && f0->Typespec()->Actual_typespec())
+                                ft = std::string(f0->Typespec()->Actual_typespec()->VpiName());
+                        }
+                        std::transform(ft.begin(), ft.end(), ft.begin(), ::tolower);
+                        if (ft == "signed" || ft == "unresolved_signed") sgn = true;
+                        else if (ft == "unsigned" || ft == "unresolved_unsigned") sgn = false;
+                    }
                     if (func_name == "resize" && sgn && n < v.size()) {
                         // numeric_std RESIZE of a SIGNED keeps the sign bit and
                         // the low n-1 bits (it does not plainly truncate).

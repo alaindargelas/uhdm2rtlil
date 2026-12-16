@@ -1,0 +1,19 @@
+# #2134: a = -8, b = 3 -> y = -8, n = 1, s = -5; a = 5, b = -2 -> y = 5,
+# n = 0, s = 3; and GHDL's synthesis.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_record_signed_field
+proc; flatten; opt
+sat -verify -set a 4'b1000 -set b 4'b0011 -prove y 6'b111000 -prove n 1 -prove s 5'b11011
+sat -verify -set a 4'b0101 -set b 4'b1110 -prove y 6'b000101 -prove n 0 -prove s 5'b00011
+rename vhdl_record_signed_field gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_record_signed_field
+proc; flatten; opt_clean
+rename vhdl_record_signed_field gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+miter -equiv -flatten -make_assert gold gate miter
+hierarchy -top miter
+sat -verify -prove-asserts miter

@@ -248,6 +248,25 @@ bool UhdmImporter::is_expr_signed(const UHDM::expr* e) {
         if (nm == "$signed") return true;
         if (nm == "$unsigned") return false;
     }
+    // A record FIELD (`rq.lhs` with `lhs : signed(3 downto 0)`): the
+    // member's declared type (#2134).
+    if (auto hp = any_cast<const UHDM::hier_path*>(e)) {
+        if (is_vhdl_source(hp) && hp->Path_elems() && !hp->Path_elems()->empty()) {
+            const UHDM::any* last = hp->Path_elems()->back();
+            if (last->VpiType() == vpiRefObj)
+                if (auto tm = dynamic_cast<const UHDM::typespec_member*>(
+                        any_cast<const UHDM::ref_obj*>(last)->Actual_group()))
+                    if (tm->Typespec()) {
+                        std::string tn(tm->Typespec()->VpiName());
+                        if (tn.empty() && tm->Typespec()->Actual_typespec())
+                            tn = std::string(tm->Typespec()->Actual_typespec()->VpiName());
+                        std::transform(tn.begin(), tn.end(), tn.begin(), ::tolower);
+                        if (tn == "signed" || tn == "unresolved_signed" || tn == "integer") return true;
+                        if (tm->Typespec()->Actual_typespec())
+                            return is_typespec_signed(tm->Typespec()->Actual_typespec());
+                    }
+        }
+    }
     // A VHDL function call is as signed as the type it RETURNS -- Surelog
     // binds the overload, so `to_integer(s)` (INTEGER), `to_signed(-3, 3)`
     // and numeric_std's `resize` / `abs` of a SIGNED are signed, and
