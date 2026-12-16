@@ -1,0 +1,19 @@
+# Value gate: the read_uhdm netlist of the mixed-language design equals
+# ref.sv (an independent behavioural SystemVerilog model, read by
+# read_verilog), matched port to port.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top mixlang_vhd_sv_vhd_sv_bshift_dir_gen_dir
+proc; flatten; opt_clean
+check -assert
+rename mixlang_vhd_sv_vhd_sv_bshift_dir_gen_dir gate
+design -stash gate
+read_verilog -sv ref.sv
+hierarchy -check -top mixlang_vhd_sv_vhd_sv_bshift_dir_gen_dir_ref
+proc; flatten; opt_clean
+rename mixlang_vhd_sv_vhd_sv_bshift_dir_gen_dir_ref gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+miter -equiv -flatten -make_assert gold gate miter
+hierarchy -top miter
+sat -verify -prove-asserts -set-def-inputs miter
