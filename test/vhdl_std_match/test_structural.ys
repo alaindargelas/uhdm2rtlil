@@ -1,0 +1,6 @@
+# #2147: '-' bits match anything; the nvc co-sim compares every other cycle.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_std_match
+proc; flatten; opt
+sat -verify -set u 3'b111 -set v 4'b1011 -set w 3'b111 -prove f 1 -prove g 1 -prove m 0 -prove h 1
+sat -verify -set u 3'b110 -set v 4'b1100 -set w 3'b111 -prove f 0 -prove g 0 -prove m 1 -prove h 0
