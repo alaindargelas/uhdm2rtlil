@@ -19,6 +19,7 @@ GhdlGna/gna/issue332/irqc_pif.vhd read-fail Found control character or space (0x
 GhdlGna/gna/issue332/irqc_tb.vhd read-fail Found control character or space (0x20) in string '\p2c_i.awt_icr(C_NUM_SOURCES-1 downto 0)' which is not allowed in RTLIL identifiers
 GhdlGna/gna/issue563/counter.vhdl read-fail counter.vhdl:18: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGna/gna/issue816/test.vhdl read-fail integer_vector_ptr_pkg-body-2002p.vhd:320.12-320.43: method 'length' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type i
+GhdlGnaCob/gna/bug0141/LFSR_segfault.cob.vhdl read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 GhdlGnaCob/gna/bug019/PoC/src/common/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
 GhdlGnaCob/gna/bug035/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
 GhdlGnaCob/gna/bug037/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
