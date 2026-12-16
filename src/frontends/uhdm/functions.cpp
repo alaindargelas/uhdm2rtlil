@@ -4213,6 +4213,20 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
         };
         std::function<int(const UHDM::any*)> ew = [&](const UHDM::any* e) -> int {
             if (!e) return -1;
+            // `v(i)` of a formal of an ARRAY-of-vectors type: one element
+            // (#2135, `return v(i)` measured as the whole array).
+            if (e->VpiType() == vpiBitSelect && f->Io_decls()) {
+                std::string_view bn = any_cast<const UHDM::bit_select*>(e)->VpiName();
+                for (auto io : *f->Io_decls())
+                    if (std::string_view(io->VpiName()) == bn && io->Typespec()) {
+                        if (auto at = dynamic_cast<const UHDM::array_typespec*>(io->Typespec()->Actual_typespec()))
+                            if (at->Elem_typespec() && at->Elem_typespec()->Actual_typespec()) {
+                                int ew = get_width_from_typespec(at->Elem_typespec()->Actual_typespec(), current_instance);
+                                if (ew > 0) return ew;
+                            }
+                        break;
+                    }
+            }
             // A literal (`'0'`, `"01"`) is as wide as it is written.
             if (auto c = dynamic_cast<const UHDM::constant*>(e)) {
                 int cs = c->VpiSize();
@@ -4313,6 +4327,19 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
             if (stmts)
                 for (auto x : *stmts)
                     if (int k = scan(x, d + 1); k > 0) return k;
+            // A `return` inside a branch (`if sel = '1' then return p(1);
+            // else return p(0); end if;`) sizes it too: the width fell back
+            // to the rangeless type's one bit.
+            if (auto ie = dynamic_cast<const UHDM::if_else*>(st)) {
+                if (int k = scan(ie->VpiStmt(), d + 1); k > 0) return k;
+                return scan(ie->VpiElseStmt(), d + 1);
+            }
+            if (auto is = dynamic_cast<const UHDM::if_stmt*>(st)) return scan(is->VpiStmt(), d + 1);
+            if (auto cs = dynamic_cast<const UHDM::case_stmt*>(st)) {
+                if (cs->Case_items())
+                    for (auto ci : *cs->Case_items())
+                        if (int k = scan(ci->Stmt(), d + 1); k > 0) return k;
+            }
             return -1;
         };
         w = scan(f->Stmt(), 0);

@@ -17829,7 +17829,13 @@ RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::P
     if (fc->Tf_call_args()) {
         for (auto arg : *fc->Tf_call_args()) {
             if (auto arg_expr = dynamic_cast<const expr*>(arg)) {
-                RTLIL::SigSpec arg_val = import_expression(arg_expr, &current_comb_values);
+                // A positional aggregate bound to an ARRAY formal (#2135).
+                const UHDM::any* formal = nullptr;
+                if (func_def->Io_decls() && arg_values.size() < func_def->Io_decls()->size())
+                    formal = (*func_def->Io_decls())[arg_values.size()];
+                RTLIL::SigSpec arg_val = vhdl_array_aggregate_actual(arg_expr, formal, &current_comb_values);
+                if (arg_val.empty())
+                    arg_val = import_expression(arg_expr, &current_comb_values);
                 arg_values.push_back(arg_val);
                 arg_exprs.push_back(arg_expr);
             }
