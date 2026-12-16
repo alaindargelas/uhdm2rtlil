@@ -4149,9 +4149,35 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
     // a formal's range is left to the argument rule below.
     int w = -1;
     {
+        // An UNCONSTRAINED formal is as wide as its actual (#2133: `return x
+        // & '0'` returned x's width, the concatenation measured nothing).
+        auto formal_actual_width = [&](std::string_view name) -> int {
+            if (!f->Io_decls()) return -1;
+            size_t k = 0;
+            for (auto io : *f->Io_decls()) {
+                if (std::string_view(io->VpiName()) == name) {
+                    const UHDM::ref_typespec* rt = io->Typespec();
+                    if (rt && rt->Actual_typespec() && is_unconstrained_vector_ts(rt->Actual_typespec()) &&
+                        k < args.size() && args[k].size() > 0)
+                        return args[k].size();
+                    return -1;
+                }
+                k++;
+            }
+            return -1;
+        };
         std::function<int(const UHDM::any*)> ew = [&](const UHDM::any* e) -> int {
             if (!e) return -1;
+            // A literal (`'0'`, `"01"`) is as wide as it is written.
+            if (auto c = dynamic_cast<const UHDM::constant*>(e)) {
+                int cs = c->VpiSize();
+                return cs > 0 && cs <= 4096 ? cs : -1;
+            }
             if (auto r = dynamic_cast<const UHDM::ref_obj*>(e)) {
+                // A plain reference only: a bit / part select (both ref_obj
+                // in UHDM) is narrower than its formal's actual.
+                if (r->VpiType() == vpiRefObj)
+                    if (int fw = formal_actual_width(r->VpiName()); fw > 0) return fw;
                 const UHDM::any* a = r->Actual_group();
                 if (!a) return -1;
                 // A CONSTRAINED formal sizes it too (`mix(p, r) return p xor
