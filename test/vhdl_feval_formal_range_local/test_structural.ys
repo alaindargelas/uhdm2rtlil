@@ -1,0 +1,13 @@
+# The compile-time evaluation of init() calls numeric_std's resize 16
+# times.  Its local `result : UNSIGNED(new_size - 1 downto 0)` must be
+# measured with the call's own new_size: measured against the module, every
+# call fabricated a `new_size` wire and $sub cells there (32 on this design;
+# GhdlGna issue715 ran out of memory).
+read_uhdm slpp_all/surelog.uhdm
+select -assert-count 0 w:*new_size*
+select -assert-count 0 t:$sub
+hierarchy -check -top vhdl_feval_formal_range_local
+proc; opt_clean
+check -assert
+memory_collect
+select -assert-count 1 t:$mem_v2

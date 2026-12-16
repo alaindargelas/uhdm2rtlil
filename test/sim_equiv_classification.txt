@@ -118,3 +118,4 @@ vhdl08_fixed_ufixed_add            bug   # recorded in structural_expected_fail.
 vhdl19_cond_expr_return            bug   # recorded in structural_expected_fail.txt
 vhdl19_func_return_named           bug   # recorded in structural_expected_fail.txt
 vhdl19_inferred_constraint         bug   # recorded in structural_expected_fail.txt
+vhdl_feval_formal_range_local      bug   # #2124: function-initialised RAM folds to 0

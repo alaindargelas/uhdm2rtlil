@@ -449,7 +449,34 @@ int UhdmImporter::declare_function_local(const UHDM::any* var,
         uhdm_trace("    packed_array_var %s: elem_w=%d, width=%d\n",
             var_name.c_str(), elem_w, width);
     } else {
-        width = get_width(var, current_instance);
+        // A VHDL local whose range reads a FORMAL (numeric_std resize's
+        // `result : UNSIGNED(new_size - 1 downto 0)`) is measured with the
+        // call's own values.  get_width() resolves names against the
+        // module, where `new_size` is unknown: it fabricated a wire and a
+        // $sub cell in the module on every evaluation -- GhdlGna issue715
+        // evaluates resize 16384 times for one RAM initialiser and ran out
+        // of memory.
+        width = 0;
+        if (is_vhdl_source(var))
+            if (auto v = dynamic_cast<const UHDM::variables*>(var))
+                if (auto ats = v->Typespec() ? v->Typespec()->Actual_typespec() : nullptr) {
+                    const UHDM::VectorOfrange* rgs = nullptr;
+                    if (ats->UhdmType() == uhdmlogic_typespec &&
+                        !any_cast<const UHDM::logic_typespec*>(ats)->Elem_typespec())
+                        rgs = any_cast<const UHDM::logic_typespec*>(ats)->Ranges();
+                    else if (ats->UhdmType() == uhdmbit_typespec)
+                        rgs = any_cast<const UHDM::bit_typespec*>(ats)->Ranges();
+                    if (rgs && rgs->size() == 1 && (*rgs)[0]->Left_expr() && (*rgs)[0]->Right_expr()) {
+                        RTLIL::Const l = evaluate_single_operand((*rgs)[0]->Left_expr(), scope_vars);
+                        RTLIL::Const r = evaluate_single_operand((*rgs)[0]->Right_expr(), scope_vars);
+                        if (l.size() > 0 && r.size() > 0 && l.is_fully_def() && r.is_fully_def()) {
+                            int64_t lv = const_as_int64(l), rv = const_as_int64(r);
+                            int64_t n = lv >= rv ? lv - rv + 1 : rv - lv + 1;
+                            if (n > 0 && n <= (1 << 24)) width = (int)n;
+                        }
+                    }
+                }
+        if (width == 0) width = get_width(var, current_instance);
         // A packed multi-dimensional local (`logic [4:0][1:0]
         // result`, often via a typedef) needs its inner element
         // width registered so element / part-select access
