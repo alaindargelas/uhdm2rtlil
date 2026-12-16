@@ -7955,6 +7955,36 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                               [&] { std::string f(fc->VpiFile()); auto sl = f.rfind('/');
                                     return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(),
                               (int)fc->VpiLineNo(), func_name.c_str());
+                // numeric_std / std_logic_1164 STD_MATCH(l, r) (#2147): equal
+                // operands, a '-' in a constant matching anything (Surelog
+                // encodes it as x).  Inlined, its body read the match_table
+                // at a non-constant index and the result was constant true.
+                // Operands of different lengths never match (with a warning).
+                if (ieee_native && func_name == "std_match" && fc->Tf_call_args() &&
+                    fc->Tf_call_args()->size() == 2) {
+                    auto& sa = *fc->Tf_call_args();
+                    int saved_ctx = expression_context_width;
+                    expression_context_width = 0;
+                    RTLIL::SigSpec l = import_expression(any_cast<const expr*>(sa[0]), input_mapping);
+                    RTLIL::SigSpec r = import_expression(any_cast<const expr*>(sa[1]), input_mapping);
+                    expression_context_width = saved_ctx;
+                    if (!l.empty() && !r.empty()) {
+                        if (l.size() != r.size()) return RTLIL::SigSpec(RTLIL::State::S0);
+                        auto dash_wild = [](const RTLIL::SigSpec& c, RTLIL::SigSpec& out) {
+                            if (!c.is_fully_const()) return false;
+                            RTLIL::Const k = c.as_const();
+                            bool any = false;
+                            for (int i = 0; i < k.size(); i++)
+                                if (k[i] == RTLIL::State::Sx) { k.set(i, RTLIL::State::Sa); any = true; }
+                            if (any) out = RTLIL::SigSpec(k);
+                            return any;
+                        };
+                        RTLIL::SigSpec w;
+                        if (dash_wild(r, w)) return wildcard_eq(l, w);
+                        if (dash_wild(l, w)) return wildcard_eq(r, w);
+                        return module->Eq(NEW_ID, l, r);
+                    }
+                }
                 // fixed_pkg conversions and resize (#2106).
                 {
                     std::string fn;
