@@ -4,9 +4,26 @@ Clocks: 0 domains, 0 flip-flop bits
 
 Resets: 0 asynchronous, 0 synchronous
 
-Violations: 0
+Violations: 4
+
+  portwidth: a signal connected to a wider port
+    1. mixif_integer_port.a [31:0]  [input]  top.sv:2.41-2.42
+        32 bits wide, connected to the 64-bit input port u.a: extended by 32 bits
+    2. mixif_integer_port.b [31:0]  [input]  top.sv:2.44-2.45
+        32 bits wide, connected to the 64-bit input port u.b: extended by 32 bits
+    3. mixif_integer_port.y [31:0]  [output]  top.sv:3.41-3.42
+        32 bits wide, connected to the 64-bit output port u.y: the upper 32 bits of the port are
+        lost
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. int_core.y [63:32]  [unused]  vcore.vhd:6.9-6.10
+        output port is not read by any instance of the module (32 bits) [same net as
+        $auto$expression.cpp:import_operation$N [32]]; driven by: port Y[32] of cell
+        $sub$vcore.vhd:11$N ($sub)
 
 Summary
   rule           violations   waived
-  total                   0        0
+  portwidth               3        0
+  unused                  1        0
+  total                   4        0
 ==== end of checkrtl report ====

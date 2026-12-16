@@ -8,7 +8,7 @@ Violations: 1
 
   portwidth: a signal connected to a wider port
     1. vhdl08_generic_type_entity.m1.b  [truncated]
-        32 bits wide, connected to the 3-bit input port m1.b: its upper 29 bits do not reach the
+        64 bits wide, connected to the 3-bit input port m1.b: its upper 61 bits do not reach the
         port
 
 Summary
