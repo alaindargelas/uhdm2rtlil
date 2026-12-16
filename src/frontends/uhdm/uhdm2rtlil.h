@@ -228,6 +228,16 @@ static inline bool is_vhdl_string_literal(const UHDM::any* e) {
     return true;
 }
 
+// A VHDL integer literal (`0`, `16#FF#`): universal_integer, which takes
+// the type of the other operand of a comparison.
+static inline bool is_vhdl_integer_literal(const UHDM::any* e) {
+    auto c = dynamic_cast<const UHDM::constant*>(e);
+    if (!c) return false;
+    const int t = c->VpiConstType();
+    if (t != vpiUIntConst && t != vpiIntConst && t != vpiDecConst) return false;
+    return is_vhdl_source(c);
+}
+
 // Parse VpiValue format strings ("HEX:BB", "BIN:1010", "UINT:42", etc.) to integer
 static inline int parse_vpi_value_to_int(const std::string& vpi_value) {
     size_t colon_pos = vpi_value.find(':');
@@ -1086,6 +1096,14 @@ struct UhdmImporter {
     // Set by evaluate_recursive_function_call for the call it makes: its
     // result stays in the evaluator's own array layout (#2124).
     bool feval_nested_call_ = false;
+    // Constant an inlined function's SSA / local wire was assigned, read in
+    // its place while a while loop is unrolled (#2149): the condition folds
+    // only if its counter is a constant.  A wire assigned two values is
+    // kept with no value (std::nullopt).  Keyed by the wire's NAME, unique
+    // per call (it carries an autoidx): a pointer could be reused after
+    // discard_eval_module frees a wire.
+    std::map<std::string, std::optional<RTLIL::Const>> func_wire_const_;
+    int func_while_depth_ = 0;
     // Unpacked dimensions (size, low) outer->inner of a function-local
     // array_var, so `p[r][i]` on `int unsigned p [R][W]` addresses ELEMENT
     // (r-lo_r)*W + (i-lo_i), not bit i of element r.  Cleared per-call.

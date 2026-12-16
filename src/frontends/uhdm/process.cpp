@@ -25965,6 +25965,13 @@ int UhdmImporter::while_static_bound(const any* cond) {
             for (int k = 0; k < 2; k++) {
                 auto c = any_cast<const constant*>(ops[k]);
                 if (!c) continue;
+                // Only the LARGER side bounds a count: `i < N`, `N > i`.  The
+                // constant of `i >= 0` is a floor -- a down-counting loop
+                // (VHDL `while i >= 0 loop ... i := i - 1`) ran once (#2149).
+                const int t0 = op->VpiOpType();
+                if (((t0 == vpiLtOp || t0 == vpiLeOp) && k == 0) ||
+                    ((t0 == vpiGtOp || t0 == vpiGeOp) && k == 1))
+                    continue;
                 RTLIL::SigSpec v = import_expression(c);
                 if (!v.is_fully_const()) continue;
                 int64_t n = v.as_const().as_int();
@@ -26014,8 +26021,10 @@ void UhdmImporter::import_cond_loop_comb(const UHDM::any* cond_expr, const UHDM:
                                          const UHDM::any* ws, RTLIL::CaseRule* case_rule) {
     int bound = while_static_bound(cond_expr);
     const int kCap = 256;
-    if (bound <= 0) {
-        log_warning("while loop in comb context has no static bound; unrolling %d iterations\n", kCap);
+    // With no static bound the nest stops where the condition folds to
+    // false (a counter loop); warn only if the cap is reached first.
+    const bool unbounded = bound <= 0;
+    if (unbounded) {
         bound = kCap;
     } else if (bound > kCap) {
         log_warning("while loop bound %d capped to %d iterations\n", bound, kCap);
@@ -26035,8 +26044,17 @@ void UhdmImporter::import_cond_loop_comb(const UHDM::any* cond_expr, const UHDM:
         return;
     }
     std::function<void(RTLIL::CaseRule*, int)> emit;
+    bool cap_warned = false;
+    func_while_depth_++;   // a false conjunct folds the condition (#2149)
     emit = [&](RTLIL::CaseRule* cr, int left) {
-        if (left <= 0) return;
+        if (left <= 0) {
+            if (unbounded && !cap_warned) {
+                log_warning("while loop at line %d in comb context has no static bound; "
+                            "unrolled %d iterations\n", ws ? ws->VpiLineNo() : 0, kCap);
+                cap_warned = true;
+            }
+            return;
+        }
         RTLIL::SigSpec cond = import_expression(any_cast<const expr*>(cond_expr), comb_read_map());
         if (cond.size() > 1) {
             if (cond.is_fully_const())
@@ -26069,6 +26087,7 @@ void UhdmImporter::import_cond_loop_comb(const UHDM::any* cond_expr, const UHDM:
         thread_comb_if(cond, true_case, nullptr, &saved_ccv, &then_ccv, nullptr);
     };
     emit(case_rule, bound);
+    func_while_depth_--;
 }
 
 // Width the case EXPRESSION must be evaluated at (LRM 12.5.1): the max of
