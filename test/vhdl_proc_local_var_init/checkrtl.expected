@@ -1,0 +1,32 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 4
+
+  combloop: a combinational loop: a signal that depends on itself with no register in between
+    1. vhdl_proc_local_var_init.$N\add5$func$dut.vhd:44$N.base[3:0]$N [3:0]  [combloop]  dut.vhd:44.5-44.27
+        4 combinational loops, one per bit, each through 2 signal bits:
+        $N\add5$func$dut.vhd:44$N.base[3:0]$N [0] ->
+        $auto$expression.cpp:import_operation$N [0] ->
+        $N\add5$func$dut.vhd:44$N.base[3:0]$N [0]
+    2. vhdl_proc_local_var_init.$N\add5$func$dut.vhd:45$N.base[3:0]$N [3:0]  [combloop]  dut.vhd:45.5-45.18
+        4 combinational loops, one per bit, each through 2 signal bits:
+        $N\add5$func$dut.vhd:45$N.base[3:0]$N [0] ->
+        $auto$expression.cpp:import_operation$N [0] ->
+        $N\add5$func$dut.vhd:45$N.base[3:0]$N [0]
+    3. vhdl_proc_local_var_init.$N\mask$func$dut.vhd:43$N.m[3:0]$N [3:0]  [combloop]  dut.vhd:43.5-43.17
+        4 combinational loops, one per bit, each through 3 signal bits:
+        $N\mask$func$dut.vhd:43$N.m[3:0]$N [0] -> $auto$rtlil.cc:Xor$N [0] ->
+        $N\mask$func$dut.vhd:43$N.m[3:0]$N [0]
+    4. vhdl_proc_local_var_init.$N\par$func$dut.vhd:42$N.acc[0:0]$N  [combloop]  dut.vhd:42.5-42.16
+        combinational loop through 2 signal bits: $N\par$func$dut.vhd:42$N.acc[0:0]$N ->
+        $auto$rtlil.cc:Xor$N -> $N\par$func$dut.vhd:42$N.acc[0:0]$N
+
+Summary
+  rule           violations   waived
+  combloop                4        0
+  total                   4        0
+==== end of checkrtl report ====

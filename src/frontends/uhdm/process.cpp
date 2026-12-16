@@ -16248,10 +16248,31 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
             // already gives the local's own wire, so this just makes the
             // in-process default agree with it.  Same reasoning as the
             // promoted block-local seeding in import_always_comb.
+            //
+            // A local WITH a declaration initializer (`variable acc :
+            // std_logic := '1';`) starts every call at that value instead,
+            // and the value is threaded as the temp's in-flight value like an
+            // INOUT formal's entry value, so a read before the first write
+            // sees it (#2140: `acc := acc xor v(0)` read X).
+            RTLIL::SigSpec init_val;
+            if (auto ve = var->Expr()) {
+                init_val = import_expression(ve, &task_mapping);
+                if (!init_val.empty() && init_val.size() != width) {
+                    if (init_val.size() < width)
+                        init_val.extend_u0(width, init_val.is_wire() && init_val.as_wire()->is_signed);
+                    else
+                        init_val = init_val.extract(0, width);
+                }
+            }
             if (proc)
                 proc->root_case.actions.push_back(RTLIL::SigSig(
                     RTLIL::SigSpec(temp_wire),
-                    RTLIL::SigSpec(RTLIL::State::Sx, width)));
+                    init_val.empty() ? RTLIL::SigSpec(RTLIL::State::Sx, width) : init_val));
+            if (proc && !init_val.empty()) {
+                std::string tk = temp_wire->name.str();
+                if (!tk.empty() && tk[0] == '\\') tk = tk.substr(1);
+                inout_inflight_seed.push_back({tk, init_val});
+            }
 
             if (sync_always) {
                 RTLIL::SigSpec x_val = RTLIL::SigSpec(RTLIL::State::Sx, width);
