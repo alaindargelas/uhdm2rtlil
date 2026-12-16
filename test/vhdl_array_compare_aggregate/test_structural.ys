@@ -1,0 +1,18 @@
+# #2137: two vectors, then GHDL's synthesis over every input.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_array_compare_aggregate
+proc; flatten; opt
+sat -verify -set a 3'b101 -set b 3'b010 -set c 3'b010 -prove m1 1 -prove m2 1 -prove m3 0 -prove m4 0
+sat -verify -set a 3'b010 -set b 3'b010 -set c 3'b011 -prove m1 0 -prove m2 0 -prove m3 1 -prove m4 0
+rename vhdl_array_compare_aggregate gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_array_compare_aggregate
+proc; flatten; opt_clean
+rename vhdl_array_compare_aggregate gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+miter -equiv -flatten -make_assert gold gate miter
+hierarchy -top miter
+sat -verify -prove-asserts miter

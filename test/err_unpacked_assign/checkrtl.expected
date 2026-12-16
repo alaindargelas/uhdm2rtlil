@@ -7,8 +7,10 @@ Resets: 0 asynchronous, 0 synchronous
 Violations: 1
 
   unused: a signal that is driven but never read, or not connected at all
-    1. err_unpacked_assign.x  [unconnected]
-        wire is neither driven nor used (1 bit)
+    1. err_unpacked_assign.x[1] [1:0]  [unused]  dut.sv:5.14-5.15
+        wire is driven but never used (2 bits) [same net as
+        $auto$module.cpp:import_continuous_assign$N [2]]; driven by: port Y[2] of cell
+        $auto$module.cpp:import_continuous_assign$N ($pos)
 
 Summary
   rule           violations   waived
