@@ -163,6 +163,21 @@ static inline bool is_vhdl_source(const UHDM::any* o) {
     return ends(".vhd") || ends(".vhdl") || ends(".VHD") || ends(".VHDL");
 }
 
+// A constant as a signed 64-bit value.  RTLIL::Const::as_int() keeps only
+// the low 32 bits, so a 64-bit VHDL INTEGER bound read through it collapsed
+// (INTEGER'LOW to 0, INTEGER'HIGH to -1) and `for i in integer'range` ran
+// zero times.  Up to 32 bits this is exactly as_int(); wider, the low 64
+// bits are a two's-complement value.
+static inline int64_t const_as_int64(const RTLIL::Const& c) {
+    if (c.size() <= 32) return c.as_int();
+    uint64_t u = 0;
+    for (int i = std::min(c.size(), 64) - 1; i >= 0; i--)
+        u = (u << 1) | (c[i] == RTLIL::State::S1 ? 1u : 0u);
+    if (c.size() < 64 && c[c.size() - 1] == RTLIL::State::S1)
+        u |= ~uint64_t(0) << c.size();
+    return (int64_t)u;
+}
+
 // VHDL-2019 INTEGER is 64 bits (LRM 5.2.3.2: at least -2**63 to 2**63-1);
 // SystemVerilog's `int` stays 32 (#2111).
 static constexpr int kVhdlIntegerWidth = 64;
