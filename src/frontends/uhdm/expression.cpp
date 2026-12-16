@@ -8590,9 +8590,18 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 std::vector<RTLIL::SigSpec> args;
                 std::vector<std::string> arg_names;
                 if (fc->Tf_call_args()) {
+                    size_t ai = 0;
                     for (auto arg : *fc->Tf_call_args()) {
-                        RTLIL::SigSpec arg_sig = import_expression(any_cast<const expr*>(arg), arg_mapping);
+                        // A positional aggregate bound to an ARRAY formal (#2135):
+                        // built in the array's layout, at its element width.
+                        const UHDM::any* formal = nullptr;
+                        if (func_def && func_def->Io_decls() && ai < func_def->Io_decls()->size())
+                            formal = (*func_def->Io_decls())[ai];
+                        RTLIL::SigSpec arg_sig = vhdl_array_aggregate_actual(any_cast<const expr*>(arg), formal, arg_mapping);
+                        if (arg_sig.empty())
+                            arg_sig = import_expression(any_cast<const expr*>(arg), arg_mapping);
                         args.push_back(arg_sig);
+                        ai++;
                     }
                 }
 
@@ -10494,6 +10503,53 @@ RTLIL::SigSpec UhdmImporter::import_fixed_operand(const UHDM::any* x, const std:
     RTLIL::SigSpec v = import_expression(dynamic_cast<const expr*>(x), input_mapping);
     expression_context_width = saved;
     return v;
+}
+
+// A VHDL positional aggregate `(a, b, c, d)` bound to a formal of a
+// one-dimensional ARRAY type (`type quad_t is array (0 to 3) of
+// unsigned(3 downto 0)`), #2135: each element at the element width, laid
+// out as the array is (lowest index at the LSB).  Imported as a plain
+// pattern it had no width context (one bit per element) and element 0 at
+// the MSB.  Empty when the shapes do not apply.
+RTLIL::SigSpec UhdmImporter::vhdl_array_aggregate_actual(const UHDM::expr* arg, const UHDM::any* formal,
+                                                         const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
+    auto agg = dynamic_cast<const UHDM::operation*>(arg);
+    auto io = dynamic_cast<const UHDM::io_decl*>(formal);
+    if (!agg || !io || agg->VpiOpType() != vpiAssignmentPatternOp || !agg->Operands() ||
+        !is_vhdl_source(agg) || !io->Typespec())
+        return RTLIL::SigSpec();
+    if (mode_debug)
+        uhdm_trace("UHDM: aggregate actual for formal %s: typespec %s\n", std::string(io->VpiName()).c_str(),
+                   io->Typespec()->Actual_typespec() ? UhdmName(io->Typespec()->Actual_typespec()->UhdmType()).c_str() : "none");
+    auto at = dynamic_cast<const UHDM::array_typespec*>(io->Typespec()->Actual_typespec());
+    if (!at || !at->Ranges() || at->Ranges()->size() != 1 || !at->Elem_typespec() ||
+        !at->Elem_typespec()->Actual_typespec())
+        return RTLIL::SigSpec();
+    const UHDM::range* r0 = (*at->Ranges())[0];
+    bool sf = force_const_fold; force_const_fold = true;
+    RTLIL::SigSpec l = import_expression(r0->Left_expr());
+    RTLIL::SigSpec r = import_expression(r0->Right_expr());
+    force_const_fold = sf;
+    int ew = get_width_from_typespec(at->Elem_typespec()->Actual_typespec(), current_instance);
+    if (!l.is_fully_const() || !r.is_fully_const() || ew <= 0) return RTLIL::SigSpec();
+    int lv = l.as_const().as_int(true), rv = r.as_const().as_int(true);
+    int n = std::abs(lv - rv) + 1;
+    if ((int)agg->Operands()->size() != n) return RTLIL::SigSpec();
+    std::vector<RTLIL::SigSpec> elems;
+    int saved_ctx = expression_context_width;
+    expression_context_width = ew;
+    for (auto o : *agg->Operands()) {
+        if (!o || o->UhdmType() == uhdmtagged_pattern) { expression_context_width = saved_ctx; return RTLIL::SigSpec(); }
+        RTLIL::SigSpec v = import_expression(any_cast<const UHDM::expr*>(o), input_mapping);
+        if (v.size() < ew) v.extend_u0(ew);
+        else if (v.size() > ew) v = v.extract(0, ew);
+        elems.push_back(v);
+    }
+    expression_context_width = saved_ctx;
+    RTLIL::SigSpec out;   // LSB first
+    if (lv <= rv) for (auto& v : elems) out.append(v);
+    else for (auto it = elems.rbegin(); it != elems.rend(); ++it) out.append(*it);
+    return out;
 }
 
 RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {

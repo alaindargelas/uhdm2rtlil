@@ -2152,6 +2152,7 @@ struct UhdmImporter {
     void emit_comb_assign(RTLIL::SigSpec lhs, RTLIL::SigSpec rhs, RTLIL::Process* proc);
     bool dyn_new_element_assigns(const UHDM::assignment* a,
                                  std::vector<std::pair<RTLIL::SigSpec, RTLIL::SigSpec>>& out);
+    RTLIL::SigSpec vhdl_array_aggregate_actual(const UHDM::expr* arg, const UHDM::any* formal, const std::map<std::string, RTLIL::SigSpec>* input_mapping);
     bool vhdl_fixed_info(const UHDM::any* e, int& left, int& right, bool& sgn, int depth = 0);
     RTLIL::SigSpec vhdl_fixed_value(const UHDM::any* e, const std::map<std::string, RTLIL::SigSpec>* input_mapping);
     RTLIL::SigSpec import_fixed_operand(const UHDM::any* x, const std::map<std::string, RTLIL::SigSpec>* input_mapping);
