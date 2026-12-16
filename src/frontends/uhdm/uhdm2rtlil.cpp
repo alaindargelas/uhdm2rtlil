@@ -8134,6 +8134,17 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
             if (lname.empty() || name_map.count(lname) ||
                 module->count_id(uid(RTLIL::escape_id(lname))))
                 continue;
+            // A DECLARED unpacked array materialised as per-element wires
+            // (`p[0]`, `p[1]`, a VHDL array of vectors) is not an implicit
+            // net: pre-creating one left an undriven, unused 1-bit `\p`
+            // beside the elements (#2138).
+            {
+                const UHDM::any* act = any_cast<const ref_obj*>(lhs)->Actual_group();
+                if (dynamic_cast<const UHDM::array_net*>(act) ||
+                    dynamic_cast<const UHDM::array_var*>(act) ||
+                    expanded_array_low(lname) >= 0)
+                    continue;
+            }
             int w = get_width(lhs, uhdm_module);
             if (w <= 0) w = 1;
             RTLIL::Wire* iw = module->addWire(RTLIL::escape_id(lname), w);

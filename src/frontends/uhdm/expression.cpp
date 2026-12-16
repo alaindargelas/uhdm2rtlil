@@ -10252,6 +10252,47 @@ RTLIL::SigSpec UhdmImporter::import_fixed_operand(const UHDM::any* x, const std:
 RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     int op_type = uhdm_op->VpiOpType();
 
+    // `p = ("101", "010")` / `p /= (b, a)` with `p` a VHDL ARRAY of
+    // vectors (#2137): the aggregate imports as a concatenation, element 0
+    // at the MSB, while the array keeps its LOWEST index at the LSB.  Lay
+    // the aggregate out as the array is, element k at index left + k.
+    if ((op_type == vpiEqOp || op_type == vpiNeqOp) && is_vhdl_source(uhdm_op) &&
+        uhdm_op->Operands() && uhdm_op->Operands()->size() == 2) {
+        auto& ops = *uhdm_op->Operands();
+        for (int side = 0; side < 2; side++) {
+            auto agg = dynamic_cast<const UHDM::operation*>(ops[side]);
+            auto ref = dynamic_cast<const UHDM::ref_obj*>(ops[1 - side]);
+            if (!agg || agg->VpiOpType() != vpiAssignmentPatternOp || !agg->Operands() ||
+                !ref || ref->VpiType() != vpiRefObj)
+                continue;
+            int n = 0, ew = 0; bool asc = false;
+            if (!unpacked_decl_geometry(ref->Actual_group(), n, ew, asc) || n <= 1 ||
+                (int)agg->Operands()->size() != n)
+                break;
+            bool plain = true;
+            for (auto o : *agg->Operands())
+                if (!o || o->UhdmType() == uhdmtagged_pattern) { plain = false; break; }
+            if (!plain) break;
+            RTLIL::SigSpec arr = import_expression(ref, input_mapping);
+            if (arr.size() != n * ew) break;
+            RTLIL::SigSpec lay;   // built LSB first
+            std::vector<RTLIL::SigSpec> elems;
+            int saved_ctx = expression_context_width;
+            expression_context_width = ew;
+            for (auto o : *agg->Operands()) {
+                RTLIL::SigSpec v = import_expression(any_cast<const UHDM::expr*>(o), input_mapping);
+                if (v.size() < ew) v.extend_u0(ew);
+                else if (v.size() > ew) v = v.extract(0, ew);
+                elems.push_back(v);
+            }
+            expression_context_width = saved_ctx;
+            // Ascending: element 0 is the lowest index, at the LSB.
+            if (asc) for (auto& v : elems) lay.append(v);
+            else for (auto it = elems.rbegin(); it != elems.rend(); ++it) lay.append(*it);
+            RTLIL::SigSpec a2 = side == 0 ? lay : arr, b2 = side == 0 ? arr : lay;
+            return op_type == vpiEqOp ? module->Eq(NEW_ID, a2, b2) : module->Ne(NEW_ID, a2, b2);
+        }
+    }
     // fixed_pkg arithmetic (#2106): operands aligned at the binary point.
     if ((op_type == vpiMultOp || op_type == vpiAddOp || op_type == vpiSubOp) &&
         is_vhdl_source(uhdm_op)) {
