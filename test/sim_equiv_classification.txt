@@ -114,4 +114,3 @@ lrm_array_reduction_with  artefact   # Verilator 5.048 evaluates item.index insi
 
 # nvc co-sim of VHDL tests (2026-12-15): read_uhdm defects, RTL is the reference
 vhdl19_inferred_constraint         bug   # recorded in structural_expected_fail.txt
-vhdl_feval_formal_range_local      bug   # #2124: function-initialised RAM folds to 0

@@ -52,6 +52,29 @@
 YOSYS_NAMESPACE_BEGIN
 
 // Evaluate function call at compile time (for initial blocks)
+// `(others => x)`, nested to any depth (`(others => (others => '0'))`),
+// with x a one-bit constant: the bit every element holds.
+static bool vhdl_others_fill(const UHDM::any* e, RTLIL::State& bit) {
+    for (int depth = 0; e && depth < 8; depth++) {
+        if (auto c = dynamic_cast<const UHDM::constant*>(e)) {
+            std::string v(c->VpiValue());
+            if (c->VpiSize() != 1 || v.size() < 5 || v.compare(0, 4, "BIN:") != 0) return false;
+            char b = v.back();
+            if (b != '0' && b != '1') return false;
+            bit = b == '1' ? RTLIL::State::S1 : RTLIL::State::S0;
+            return true;
+        }
+        auto op = dynamic_cast<const UHDM::operation*>(e);
+        if (!op || op->VpiOpType() != vpiAssignmentPatternOp || !op->Operands() ||
+            op->Operands()->size() != 1)
+            return false;
+        auto tp = dynamic_cast<const UHDM::tagged_pattern*>((*op->Operands())[0]);
+        if (!tp || !tp->Typespec() || tp->Typespec()->VpiName() != "default") return false;
+        e = tp->Pattern();
+    }
+    return false;
+}
+
 RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def,
                                                   const std::vector<RTLIL::Const>& const_args,
                                                   std::map<std::string, RTLIL::Const>& output_params) {
@@ -62,6 +85,40 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     // Clear any stale loop-control flags from a prior evaluation.
     func_loop_break_ = false;
     func_loop_continue_ = false;
+    // Whether this result goes back to the evaluator (a call inside a
+    // folded body) or to the reader; the body's own calls start clear.
+    const bool nested_call = feval_nested_call_;
+    feval_nested_call_ = false;
+
+    // numeric_std's conversions are width / sign conversions, as on the
+    // import path (expression.cpp): their bodies (aliases of the formal,
+    // locals sized by a formal) are not interpreted (#2124).  The
+    // extension follows the TYPE of the bound overload's first formal.
+    if (is_ieee_subprogram(func_def) && !const_args.empty()) {
+        std::string fn(func_def->VpiName());
+        if (fn == "to_unsigned" || fn == "to_signed" || fn == "resize" || fn == "to_integer") {
+            bool sgn = false;
+            if (func_def->Io_decls() && !func_def->Io_decls()->empty()) {
+                auto io = func_def->Io_decls()->at(0);
+                if (io->Typespec() && io->Typespec()->Actual_typespec()) {
+                    std::string tn(io->Typespec()->Actual_typespec()->VpiName());
+                    sgn = tn == "signed" || tn == "integer";
+                }
+            }
+            int n = fn == "to_integer" ? kVhdlIntegerWidth
+                  : const_args.size() >= 2 ? (int)const_as_int64(const_args[1]) : 0;
+            RTLIL::Const v = const_args[0];
+            if (n > 0 && v.size() > 0 && n <= (1 << 24)) {
+                RTLIL::Const r(RTLIL::State::S0, n);
+                for (int i = 0; i < n; i++)
+                    r.set(i, i < v.size() ? v[i] : (sgn ? v[v.size() - 1] : RTLIL::State::S0));
+                // A narrowing resize of a SIGNED keeps the sign bit.
+                if (fn == "resize" && sgn && n < v.size()) r.set(n - 1, v[v.size() - 1]);
+                if (sgn) r.flags |= RTLIL::CONST_FLAG_SIGNED;
+                return r;
+            }
+        }
+    }
 
     // Recursion depth limit to prevent infinite loops
     static int recursion_depth = 0;
@@ -106,6 +163,8 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     // to a single call.
     auto saved_array_widths = array_local_element_widths;
     array_local_element_widths.clear();
+    auto saved_vhdl_ranges = vhdl_local_ranges_;
+    vhdl_local_ranges_.clear();
     auto saved_array_dims = array_local_unpacked_dims;
     array_local_unpacked_dims.clear();
     auto saved_array_names = array_local_unpacked_names;
@@ -161,6 +220,14 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                 std::string param_name = std::string(io->VpiName());
                 int formal_width = get_width(io, current_instance);
                 if (formal_width <= 0) formal_width = const_args[arg_idx].size();
+                // A VHDL formal of an unconstrained vector type (`arg :
+                // unsigned`) takes the actual's width and range; measured by
+                // its type it was 1 bit and truncated the argument (#2124).
+                if (is_vhdl_source(io) && io->Typespec() &&
+                    is_unconstrained_vector_ts(io->Typespec()->Actual_typespec())) {
+                    formal_width = const_args[arg_idx].size();
+                    vhdl_local_ranges_[std::string(io->VpiName())] = {formal_width - 1, 0};
+                }
                 bool formal_signed = false;
                 if (io->Typespec() && io->Typespec()->Actual_typespec())
                     formal_signed = typespec_is_signed(io->Typespec()->Actual_typespec());
@@ -256,9 +323,17 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                 var_name.c_str(), width);
             if (auto v = dynamic_cast<const UHDM::variables*>(var)) {
                 if (v->Expr()) {
-                    RTLIL::Const init = evaluate_single_operand(v->Expr(), local_vars);
-                    if (!init.empty())
-                        local_vars[var_name] = init;
+                    // A VHDL `(others => (others => '1'))` fills the whole
+                    // local with one bit; the evaluator has no target width
+                    // for an aggregate and left it 0 (#2124).
+                    RTLIL::State fill;
+                    if (width > 0 && is_vhdl_source(v) && vhdl_others_fill(v->Expr(), fill)) {
+                        local_vars[var_name] = RTLIL::Const(fill, width);
+                    } else {
+                        RTLIL::Const init = evaluate_single_operand(v->Expr(), local_vars);
+                        if (!init.empty())
+                            local_vars[var_name] = init;
+                    }
                 }
             }
         }
@@ -297,6 +372,7 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     // wider LHS even when the LHS itself is unsigned.
     recursion_depth--;
     array_local_element_widths = saved_array_widths;
+    vhdl_local_ranges_ = saved_vhdl_ranges;
     array_local_unpacked_dims = saved_array_dims;
     array_local_unpacked_names = saved_array_names;
     array_local_1d_bounds = saved_array_1d;
@@ -314,11 +390,40 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
             result = sig.as_const();
             if (ret_signed) result.flags |= RTLIL::CONST_FLAG_SIGNED;
         }
+        // The evaluator keeps an array local's element i at (i - low) * ew.
+        // A value leaves the function in the reader's packing, where the
+        // LEFT element is the most significant -- the same thing only for
+        // a descending range.  A VHDL function returning `array (0 to 15)`
+        // handed its elements over reversed: a RAM initialised from it read
+        // word 15 - a at address a (#2124).  A call from inside another
+        // folded body keeps the evaluator's layout.
+        if (!nested_call && is_vhdl_source(func_def) && func_def->Return() &&
+            func_def->Return()->Typespec())
+            if (auto at = dynamic_cast<const UHDM::array_typespec*>(
+                    func_def->Return()->Typespec()->Actual_typespec()))
+                if (at->Ranges() && at->Ranges()->size() == 1 &&
+                    (*at->Ranges())[0]->Left_expr() && (*at->Ranges())[0]->Right_expr()) {
+                    RTLIL::Const lc = evaluate_single_operand((*at->Ranges())[0]->Left_expr(), local_vars);
+                    RTLIL::Const rc = evaluate_single_operand((*at->Ranges())[0]->Right_expr(), local_vars);
+                    if (lc.size() > 0 && rc.size() > 0 && lc.is_fully_def() && rc.is_fully_def()) {
+                        int64_t l = const_as_int64(lc), r = const_as_int64(rc);
+                        int64_t n = r - l + 1;
+                        if (l < r && n > 1 && result.size() % n == 0) {
+                            int ew = result.size() / (int)n;
+                            RTLIL::Const rev = result;
+                            for (int64_t k = 0; k < n; k++)
+                                for (int b = 0; b < ew; b++)
+                                    rev.set((n - 1 - k) * ew + b, result[k * ew + b]);
+                            result = rev;
+                        }
+                    }
+                }
         log("  Function result = %s\n", result.as_string().c_str());
         return result;
     }
 
     array_local_element_widths = saved_array_widths;
+    vhdl_local_ranges_ = saved_vhdl_ranges;
     array_local_unpacked_dims = saved_array_dims;
     array_local_unpacked_names = saved_array_names;
     array_local_1d_bounds = saved_array_1d;
@@ -472,7 +577,10 @@ int UhdmImporter::declare_function_local(const UHDM::any* var,
                         if (l.size() > 0 && r.size() > 0 && l.is_fully_def() && r.is_fully_def()) {
                             int64_t lv = const_as_int64(l), rv = const_as_int64(r);
                             int64_t n = lv >= rv ? lv - rv + 1 : rv - lv + 1;
-                            if (n > 0 && n <= (1 << 24)) width = (int)n;
+                            if (n > 0 && n <= (1 << 24)) {
+                                width = (int)n;
+                                vhdl_local_ranges_[var_name] = {lv, rv};
+                            }
                         }
                     }
                 }
@@ -1815,6 +1923,38 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
                 }
             }
         }
+    } else if (auto at = dynamic_cast<const UHDM::attribute_name*>(operand)) {
+        // 'length / 'left / 'right / 'high / 'low of a VHDL function local
+        // or formal (numeric_std's `for I in 0 to RESULT'LEFT`): its range
+        // as declared, else W-1 downto 0 -- numeric_std normalises its
+        // arguments that way.  Unsupported, every such loop ran once and
+        // to_unsigned computed only bit 0 (#2124).
+        auto pr = dynamic_cast<const UHDM::ref_obj*>(at->Prefix());
+        std::string a(at->VpiName());
+        if (pr && local_vars.count(std::string(pr->VpiName()))) {
+            std::string pn(pr->VpiName());
+            int64_t w = local_vars.at(pn).size();
+            auto dw = local_declared_widths.find(pn);
+            if (dw != local_declared_widths.end() && dw->second > 0) w = dw->second;
+            int64_t l = w - 1, r = 0;
+            auto rg = vhdl_local_ranges_.find(pn);
+            if (rg != vhdl_local_ranges_.end()) { l = rg->second.first; r = rg->second.second; }
+            int64_t v = 0;
+            bool ok = true;
+            if (a == "length") v = l >= r ? l - r + 1 : r - l + 1;
+            else if (a == "left") v = l;
+            else if (a == "right") v = r;
+            else if (a == "high") v = std::max(l, r);
+            else if (a == "low") v = std::min(l, r);
+            else ok = false;
+            if (ok) {
+                RTLIL::Const c(0, kVhdlIntegerWidth);
+                for (int i = 0; i < kVhdlIntegerWidth; i++)
+                    c.set(i, ((uint64_t)v >> i) & 1 ? RTLIL::State::S1 : RTLIL::State::S0);
+                c.flags |= RTLIL::CONST_FLAG_SIGNED;
+                val = c;
+            }
+        }
     } else if (operand->VpiType() == vpiSysFuncCall) {
         // `$signed(x)` / `$unsigned(x)` in a compile-time expression: evaluate
         // the argument and tag the result's signedness so an enclosing cast or
@@ -2125,6 +2265,20 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
             }
             break;
 
+        case vpiVhdlModOp:  // VHDL `mod`: the result has the sign of the divisor
+            // numeric_std's to_unsigned computes every bit as `I_VAL mod 2`;
+            // unsupported here, a function that calls it (a RAM initialiser,
+            // #2124) folded to 0.  VHDL INTEGER is signed.
+            if (operand_values.size() >= 2) {
+                int w = std::max(arith_width(), 1);
+                if (!operand_values[1].as_bool()) {
+                    log_warning("Modulus by zero in compile-time evaluation\n");
+                    return RTLIL::Const(0, w);
+                }
+                return RTLIL::const_modfloor(operand_values[0], operand_values[1], true, true, w);
+            }
+            break;
+
         case vpiPowerOp:  // Power (**) — fpnew_pkg::bias() = 2**(EXP_BITS-1)-1
             if (operand_values.size() >= 2) {
                 int64_t base = operand_values[0].as_int();
@@ -2156,6 +2310,10 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
             int target_width = 0;
             const typespec* ts = nullptr;
             if (auto rt = op->Typespec()) ts = rt->Actual_typespec();
+            // A VHDL conversion to an unconstrained vector type
+            // (`unsigned(b)`) keeps the operand's width, as on the import
+            // path; measured by its rangeless type it truncated to 1 bit.
+            if (ts && is_vhdl_source(op) && is_unconstrained_vector_ts(ts)) return cv;
             if (ts) {
                 // Literal / parameterized size cast `N'(...)` / `WIDTH'(...)`:
                 // Surelog stores the width as the integer_typespec's VpiValue.
@@ -2267,6 +2425,7 @@ RTLIL::Const UhdmImporter::evaluate_recursive_function_call(const func_call* fc,
     
     // Recursively evaluate the function
     std::map<std::string, RTLIL::Const> output_params;
+    feval_nested_call_ = true;   // reset by the callee on entry
     return evaluate_function_call(func_def, arg_values, output_params);
 }
 
@@ -3889,11 +4048,6 @@ RTLIL::SigSpec UhdmImporter::handle_recursive_call(FunctionCallContext& ctx,
     function_call_stack.pop();
     
     return RTLIL::SigSpec(ctx.result_wire);
-}
-
-static bool is_unconstrained_vector_ts(const UHDM::typespec* ts) {
-    auto lt = dynamic_cast<const UHDM::logic_typespec*>(ts);
-    return lt && lt->VpiVector() && (!lt->Ranges() || lt->Ranges()->empty()) && !lt->Elem_typespec();
 }
 
 // A constrained vector typespec whose range bounds name nothing but constants

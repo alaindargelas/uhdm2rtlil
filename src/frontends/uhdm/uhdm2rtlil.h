@@ -189,6 +189,17 @@ static inline bool loop_step(int64_t& i, int64_t step) {
     return true;
 }
 
+// A VHDL vector type with no range of its own (`unsigned`, `std_logic_vector`
+// as a formal or conversion target): its objects take their width from the
+// value.  A scalar std_logic is a logic_typespec too, but not a vector.
+static inline bool is_unconstrained_vector_ts(const UHDM::typespec* ts) {
+    if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(ts))
+        return lt->VpiVector() && (!lt->Ranges() || lt->Ranges()->empty()) && !lt->Elem_typespec();
+    if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(ts))
+        return bt->VpiVector() && (!bt->Ranges() || bt->Ranges()->empty());
+    return false;
+}
+
 // VHDL-2019 INTEGER is 64 bits (LRM 5.2.3.2: at least -2**63 to 2**63-1);
 // SystemVerilog's `int` stays 32 (#2111).
 static constexpr int kVhdlIntegerWidth = 64;
@@ -1068,6 +1079,13 @@ struct UhdmImporter {
     // RTLIL::Const in `local_vars` so that `state[i]` indexes element `i` and
     // `state[i][j]` indexes bit `j` of element `i`.  Cleared per-call.
     std::map<std::string, int> array_local_element_widths;
+    // The index range (left, right) of a VHDL function local or formal in
+    // the compile-time evaluator, for 'left / 'right / 'high / 'low /
+    // 'length (#2124).  Scoped to one call like array_local_element_widths.
+    std::map<std::string, std::pair<int64_t, int64_t>> vhdl_local_ranges_;
+    // Set by evaluate_recursive_function_call for the call it makes: its
+    // result stays in the evaluator's own array layout (#2124).
+    bool feval_nested_call_ = false;
     // Unpacked dimensions (size, low) outer->inner of a function-local
     // array_var, so `p[r][i]` on `int unsigned p [R][W]` addresses ELEMENT
     // (r-lo_r)*W + (i-lo_i), not bit i of element r.  Cleared per-call.
