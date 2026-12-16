@@ -6038,8 +6038,11 @@ static const any* vhdl_lvalue_object(const any* l) {
     }
     return nullptr;
 }
-static void vhdl_written_objects(const any* st, std::set<const any*>& out) {
+static void vhdl_written_objects(const any* st, std::set<const any*>& out,
+                                 std::set<const UHDM::task*>* active = nullptr) {
     if (!st) return;
+    std::set<const UHDM::task*> top_active;
+    if (!active) active = &top_active;
     switch (st->UhdmType()) {
     case uhdmtask_call: {
         // A procedure writes the actuals of its `out` / `inout` formals, and
@@ -6048,10 +6051,16 @@ static void vhdl_written_objects(const any* st, std::set<const any*>& out) {
         auto tc = any_cast<const UHDM::task_call*>(st);
         const UHDM::task* t = tc->Task();
         if (!t) { out.insert(nullptr); return; }
+        // A RECURSIVE procedure (directly or through another): its body is
+        // already being scanned higher up, so unknown targets here.  The
+        // descent never ended and overflowed the stack (GhdlGna issue2654,
+        // VhdlCompliance tb_read_out_port, ...: SIGSEGV).
+        if (!active->insert(t).second) { out.insert(nullptr); return; }
         std::set<const any*> formals, body;
         if (t->Io_decls())
             for (auto io : *t->Io_decls()) formals.insert(io);
-        vhdl_written_objects(t->Stmt(), body);
+        vhdl_written_objects(t->Stmt(), body, active);
+        active->erase(t);
         for (auto o : body)
             if (!formals.count(o)) out.insert(o);
         if (t->Io_decls() && tc->Tf_call_args()) {
@@ -6072,22 +6081,22 @@ static void vhdl_written_objects(const any* st, std::set<const any*>& out) {
         const VectorOfany* v = st->UhdmType() == uhdmbegin ? any_cast<const UHDM::begin*>(st)->Stmts()
                                                            : any_cast<const named_begin*>(st)->Stmts();
         if (v)
-            for (auto x : *v) vhdl_written_objects(x, out);
+            for (auto x : *v) vhdl_written_objects(x, out, active);
         return;
     }
-    case uhdmif_stmt: vhdl_written_objects(any_cast<const if_stmt*>(st)->VpiStmt(), out); return;
+    case uhdmif_stmt: vhdl_written_objects(any_cast<const if_stmt*>(st)->VpiStmt(), out, active); return;
     case uhdmif_else:
-        vhdl_written_objects(any_cast<const if_else*>(st)->VpiStmt(), out);
-        vhdl_written_objects(any_cast<const if_else*>(st)->VpiElseStmt(), out);
+        vhdl_written_objects(any_cast<const if_else*>(st)->VpiStmt(), out, active);
+        vhdl_written_objects(any_cast<const if_else*>(st)->VpiElseStmt(), out, active);
         return;
     case uhdmcase_stmt: {
         auto cs = any_cast<const case_stmt*>(st);
         if (cs->Case_items())
-            for (auto ci : *cs->Case_items()) vhdl_written_objects(ci->Stmt(), out);
+            for (auto ci : *cs->Case_items()) vhdl_written_objects(ci->Stmt(), out, active);
         return;
     }
-    case uhdmfor_stmt: vhdl_written_objects(any_cast<const for_stmt*>(st)->VpiStmt(), out); return;
-    case uhdmwhile_stmt: vhdl_written_objects(any_cast<const while_stmt*>(st)->VpiStmt(), out); return;
+    case uhdmfor_stmt: vhdl_written_objects(any_cast<const for_stmt*>(st)->VpiStmt(), out, active); return;
+    case uhdmwhile_stmt: vhdl_written_objects(any_cast<const while_stmt*>(st)->VpiStmt(), out, active); return;
     case uhdmnull_stmt:
     case uhdmimmediate_assert:
     case uhdmimmediate_assume:
