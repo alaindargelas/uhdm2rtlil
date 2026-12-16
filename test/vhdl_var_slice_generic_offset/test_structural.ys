@@ -1,0 +1,12 @@
+# #2119: y = d(s*4+3 downto s*4) for every s, proved over all inputs.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_var_slice_generic_offset
+proc; flatten; opt
+read_verilog -sv <<EOT
+module ref(input [15:0] d, input [1:0] s, output [3:0] y);
+  assign y = d[s*4 +: 4];
+endmodule
+EOT
+miter -equiv -flatten -make_assert ref vhdl_var_slice_generic_offset miter
+hierarchy -top miter
+sat -verify -prove-asserts -set-def-inputs miter

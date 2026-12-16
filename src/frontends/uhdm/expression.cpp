@@ -15717,6 +15717,37 @@ bool UhdmImporter::split_const_addend(const expr* e, const expr*& core, long lon
     return true;
 }
 
+// A structural key for a side-effect-free expression (references, constants,
+// operations, calls), or "" when it holds anything else: two subexpressions
+// with the same key compute the same value.
+static std::string uhdm_struct_key(const any* e, int depth = 0) {
+    if (!e || depth > 32) return "";
+    if (auto k = dynamic_cast<const constant*>(e)) return "k:" + std::string(k->VpiValue());
+    if (auto r = dynamic_cast<const ref_obj*>(e))
+        return "r:" + std::string(r->VpiName()) + "@" +
+               std::to_string(reinterpret_cast<uintptr_t>(r->Actual_group()));
+    auto args_key = [&](const VectorOfany* v) -> std::string {
+        std::string out = "(";
+        if (v)
+            for (auto a : *v) {
+                std::string k = uhdm_struct_key(a, depth + 1);
+                if (k.empty()) return "";
+                out += k + ",";
+            }
+        return out + ")";
+    };
+    if (auto op = dynamic_cast<const operation*>(e)) {
+        std::string a = args_key(op->Operands());
+        return a.empty() ? "" : "o" + std::to_string(op->VpiOpType()) + a;
+    }
+    if (auto fc = dynamic_cast<const func_call*>(e)) {
+        std::string a = args_key(fc->Tf_call_args());
+        return a.empty() ? "" : "f:" + std::string(fc->VpiName()) + "@" +
+                                    std::to_string(reinterpret_cast<uintptr_t>(fc->Function())) + a;
+    }
+    return "";
+}
+
 // An expression as an affine form: sum(coef * term) + constant, where a term
 // is a reference (keyed by name and actual).  Only +, -, unary -, and a
 // product with a constant side are followed; anything else fails.
@@ -15747,7 +15778,14 @@ static bool uhdm_affine(const any* e, std::map<std::string, long long>& terms, l
         return true;
     }
     auto op = dynamic_cast<const operation*>(e);
-    if (!op || !op->Operands()) return false;
+    if (!op) {
+        // A call (`to_integer(s)`): an opaque term, keyed by its structure.
+        std::string key = uhdm_struct_key(e);
+        if (key.empty()) return false;
+        terms["#" + key] += scale;
+        return true;
+    }
+    if (!op->Operands()) return false;
     auto& ops = *op->Operands();
     switch (op->VpiOpType()) {
     case vpiAddOp:
@@ -15768,8 +15806,15 @@ static bool uhdm_affine(const any* e, std::map<std::string, long long>& terms, l
         }
         return false;
     }
-    default:
-        return false;
+    default: {
+        // Any other side-effect-free subexpression is an opaque term, keyed
+        // by its structure: `to_integer(s)` in `d(to_integer(s)*W + W-1
+        // downto to_integer(s)*W)` (#2119), which read element 0 for every s.
+        std::string key = uhdm_struct_key(e);
+        if (key.empty()) return false;
+        terms["#" + key] += scale;
+        return true;
+    }
     }
 }
 
@@ -15796,8 +15841,14 @@ bool UhdmImporter::variable_window(const expr* le, const expr* re, const expr*& 
     };
     std::map<std::string, long long> th, tl;
     long long ch = 0, cl = 0;
-    if (!le || !re || !uhdm_affine(le, th, ch, 1, param_value) || !uhdm_affine(re, tl, cl, 1, param_value))
-        return false;
+    bool ah = le && uhdm_affine(le, th, ch, 1, param_value);
+    bool al = re && uhdm_affine(re, tl, cl, 1, param_value);
+    if (mode_debug) {
+        uhdm_trace("    variable_window: affine hi=%d (c=%lld) lo=%d (c=%lld)\n", ah, ch, al, cl);
+        for (auto& kv : th) uhdm_trace("      hi term %s * %lld\n", kv.first.c_str(), kv.second);
+        for (auto& kv : tl) uhdm_trace("      lo term %s * %lld\n", kv.first.c_str(), kv.second);
+    }
+    if (!ah || !al) return false;
     for (auto it = th.begin(); it != th.end();)
         it = it->second == 0 ? th.erase(it) : std::next(it);
     for (auto it = tl.begin(); it != tl.end();)
