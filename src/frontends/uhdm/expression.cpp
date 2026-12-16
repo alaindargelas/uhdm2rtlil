@@ -13958,6 +13958,18 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 bool sg = operands_all_signed(uhdm_op);
                 int w = expression_context_width > 0
                     ? std::max(operands[0].size(), expression_context_width) : operands[0].size();
+                // Both constant (`K mod 16` over a generic): fold, so a
+                // constant initialised from it is a constant.  As a cell it
+                // was "non-constant" and the constant defaulted to 0:
+                // `constant KU : unsigned(3 downto 0) := to_unsigned(K mod
+                // 16, 4)` read 0000 (#2120).
+                if (operands[0].is_fully_const() && operands[1].is_fully_const() &&
+                    !operands[1].as_const().is_fully_zero()) {
+                    RTLIL::Const k = sg
+                        ? RTLIL::const_modfloor(operands[0].as_const(), operands[1].as_const(), true, true, w)
+                        : RTLIL::const_mod(operands[0].as_const(), operands[1].as_const(), false, false, w);
+                    return RTLIL::SigSpec(k);
+                }
                 RTLIL::Wire* r = module->addWire(NEW_ID, w);
                 r->is_signed = sg;
                 if (sg) module->addModFloor(NEW_ID, operands[0], operands[1], r, true);
