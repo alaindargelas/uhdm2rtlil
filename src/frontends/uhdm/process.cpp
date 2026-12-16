@@ -25322,6 +25322,25 @@ void UhdmImporter::import_assignment_comb(const assignment* uhdm_assign, RTLIL::
 
     // If no temp wire handling needed, use original LHS
     proc->root_case.actions.push_back(RTLIL::SigSig(lhs, rhs));
+    // An inlined subprogram's local is its `$0\...$func$...` temp wire
+    // already (tf_local_lhs), so its write lands here.  Thread the value
+    // under that temp's name, the key mapped_inflight() reads, as the task
+    // body's own assignment case does: a write in a loop the comb unroller
+    // runs for a PROCEDURE body was never recorded, and every later
+    // iteration and the code after the loop read the value from before the
+    // loop (#2143: a ripple carry stayed '0', a parity kept only its last
+    // bit).
+    if (!in_always_ff_body_mode && lhs.chunks().size() == 1 && lhs.chunks().begin()->wire) {
+        const RTLIL::SigChunk ch = *lhs.chunks().begin();
+        std::string tn = ch.wire->name.str();
+        if (tn.compare(0, 3, "$0\\") == 0 && tn.find("$func$") != std::string::npos) {
+            auto cit = current_comb_values.find(tn);
+            RTLIL::SigSpec cur = (cit != current_comb_values.end() && cit->second.size() == ch.wire->width)
+                                     ? cit->second : RTLIL::SigSpec(ch.wire);
+            cur.replace(ch.offset, rhs.extract(0, std::min(rhs.size(), ch.width)));
+            current_comb_values[tn] = cur;
+        }
+    }
 }
 
 // Remove the BITS `target` assigns from every action of every switch case
