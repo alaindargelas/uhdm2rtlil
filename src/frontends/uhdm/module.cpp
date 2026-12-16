@@ -3473,7 +3473,10 @@ bool UhdmImporter::int_atom_param_resize(const UHDM::any* param, const UHDM::any
         return false;
     int aw = 0;
     switch (po->Typespec()->Actual_typespec()->UhdmType()) {
-        case uhdmint_typespec: case uhdminteger_typespec: aw = 32; break;
+        case uhdmint_typespec:
+            aw = is_vhdl_integer_ts(po->Typespec()->Actual_typespec()) ? kVhdlIntegerWidth : 32;
+            break;
+        case uhdminteger_typespec: aw = 32; break;
         case uhdmshort_int_typespec: aw = 16; break;
         case uhdmlong_int_typespec: aw = 64; break;
         case uhdmbyte_typespec: aw = 8; break;
@@ -6072,7 +6075,8 @@ int UhdmImporter::get_width_from_typespec(const UHDM::any* typespec, const UHDM:
         if (typespec->UhdmType() == uhdmshort_real_typespec) return 32;
         if (typespec->UhdmType() == uhdmbyte_typespec) return 8;
         if (typespec->UhdmType() == uhdmshort_int_typespec) return 16;
-        if (typespec->UhdmType() == uhdmint_typespec) return 32;
+        if (typespec->UhdmType() == uhdmint_typespec)
+            return is_vhdl_integer_ts(dynamic_cast<const UHDM::typespec*>(typespec)) ? kVhdlIntegerWidth : 32;
         if (typespec->UhdmType() == uhdminteger_typespec) return 32;
         if (typespec->UhdmType() == uhdmlong_int_typespec) return 64;
 
