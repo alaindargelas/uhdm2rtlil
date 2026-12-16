@@ -1,0 +1,18 @@
+# #2133: y = v & (w(0) xor w(1)), z = w & v; two vectors and GHDL's synthesis.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_unconstrained_return_concat
+proc; flatten; opt
+sat -verify -set v 4'b1010 -set w 2'b10 -prove y 5'b10101 -prove z 6'b101010
+sat -verify -set v 4'b0111 -set w 2'b01 -prove y 5'b01111 -prove z 6'b010111
+rename vhdl_unconstrained_return_concat gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_unconstrained_return_concat
+proc; flatten; opt_clean
+rename vhdl_unconstrained_return_concat gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+miter -equiv -flatten -make_assert gold gate miter
+hierarchy -top miter
+sat -verify -prove-asserts miter
