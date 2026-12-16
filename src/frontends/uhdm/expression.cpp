@@ -6703,7 +6703,41 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 // If there's a second expression (part_select / bit_select), apply it
                 if (exprs->size() > 1) {
                     const expr* second_idx = (*exprs)[1];
-                    if (second_idx->VpiType() == vpiConstant) {
+                    // A VHDL array whose ELEMENT is itself an array of vectors
+                    // (`type mat_t is array (0 to 1) of row_t`, `row_t` an
+                    // array of std_logic_vector(1 downto 0)): `m(i)(j)` selects
+                    // element j of the row, not bit j (#2136).  The row keeps
+                    // its lowest index at the LSB, like any unpacked array.
+                    int sub_n = 0, sub_w = 0, sub_lo = 0;
+                    if (second_idx->VpiType() == vpiConstant && is_vhdl_source(vs))
+                        if (auto an = dynamic_cast<const UHDM::array_net*>(vs->Actual_group()))
+                            if (an->Nets() && !an->Nets()->empty() && (*an->Nets())[0]->Typespec())
+                                if (auto rat = dynamic_cast<const UHDM::array_typespec*>(
+                                        (*an->Nets())[0]->Typespec()->Actual_typespec()))
+                                    if (rat->Ranges() && rat->Ranges()->size() == 1 && rat->Elem_typespec() &&
+                                        rat->Elem_typespec()->Actual_typespec()) {
+                                        const UHDM::range* r0 = (*rat->Ranges())[0];
+                                        bool sf = force_const_fold; force_const_fold = true;
+                                        RTLIL::SigSpec rl = import_expression(r0->Left_expr());
+                                        RTLIL::SigSpec rr = import_expression(r0->Right_expr());
+                                        force_const_fold = sf;
+                                        int ew = get_width_from_typespec(rat->Elem_typespec()->Actual_typespec(),
+                                                                         current_instance);
+                                        if (rl.is_fully_const() && rr.is_fully_const() && ew > 0) {
+                                            int lv = rl.as_const().as_int(true), rv = rr.as_const().as_int(true);
+                                            sub_n = std::abs(lv - rv) + 1;
+                                            sub_lo = std::min(lv, rv);
+                                            sub_w = ew;
+                                        }
+                                    }
+                    if (sub_w > 0 && sub_n * sub_w == element_sig.size()) {
+                        RTLIL::SigSpec b = import_expression(second_idx, input_mapping);
+                        if (b.is_fully_const()) {
+                            int k = b.as_const().as_int(true) - sub_lo;
+                            if (k >= 0 && k < sub_n)
+                                result = element_sig.extract(k * sub_w, sub_w);
+                        }
+                    } else if (second_idx->VpiType() == vpiConstant) {
                         // Bit index given as a plain constant (`dout_array[0][1]`
                         // — mem2reg_test6).  Extract that bit of the element.
                         RTLIL::SigSpec b = import_expression(second_idx, input_mapping);

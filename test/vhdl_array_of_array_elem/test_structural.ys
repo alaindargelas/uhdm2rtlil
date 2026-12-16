@@ -1,0 +1,19 @@
+# #2136: din = 11 10 01 00 -> y = 01 10 00 11, z = 1; and GHDL's synthesis.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_array_of_array_elem
+proc; opt_clean
+check -assert
+flatten; opt
+sat -verify -set din 8'b11100100 -prove y 8'b01100011 -prove z 1
+rename vhdl_array_of_array_elem gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_array_of_array_elem
+proc; flatten; opt_clean
+rename vhdl_array_of_array_elem gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+miter -equiv -flatten -make_assert gold gate miter
+hierarchy -top miter
+sat -verify -prove-asserts miter
