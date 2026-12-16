@@ -14629,7 +14629,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
                     if (!fl_var.empty() && ia->Rhs()) {
                         if (auto re = dynamic_cast<const expr*>(ia->Rhs())) {
                             RTLIL::SigSpec s = import_expression(re);
-                            if (s.is_fully_const()) { fl_start = s.as_const().as_int(); fl_can_unroll = true; }
+                            if (s.is_fully_const()) { fl_start = const_as_int64(s.as_const()); fl_can_unroll = true; }
                         }
                     }
                 }
@@ -14911,7 +14911,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
                     const any* rhs = bound_e;
                     if (rhs->VpiType() == vpiConstant) {
                         RTLIL::SigSpec s = import_constant(any_cast<const constant*>(rhs));
-                        if (s.is_fully_const()) fl_end = s.as_const().as_int();
+                        if (s.is_fully_const()) fl_end = const_as_int64(s.as_const());
                         else fl_can_unroll = false;
                     } else if (auto rhs_e = dynamic_cast<const expr*>(rhs)) {
                         // Dynamic bound — evaluate now (yields a SigSpec on
@@ -14933,7 +14933,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
                             // below uses fl_bound_width instead.
                             fl_end = 0;
                         } else if (s.is_fully_const()) {
-                            fl_end = s.as_const().as_int();
+                            fl_end = const_as_int64(s.as_const());
                         } else {
                             fl_can_unroll = false;
                         }
@@ -28471,7 +28471,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
                 RTLIL::SigSpec s;
                 if (auto re = dynamic_cast<const expr*>(ia->Rhs())) s = import_expression(re);
                 if (fl_var.empty() || s.empty() || !s.is_fully_const()) ok = false;
-                else fl_start = s.as_const().as_int();
+                else fl_start = const_as_int64(s.as_const());
             } else ok = false;
             // Same shadowing rule as the Process-level unroller: an enclosing
             // unrolled loop's value of this name is restored after the loop.
@@ -28511,7 +28511,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
                 else ok = false;
                 if (ok && bound_e) {
                     RTLIL::SigSpec s = import_expression(any_cast<const expr*>(bound_e));
-                    if (!s.empty() && s.is_fully_const()) fl_end = s.as_const().as_int(); else ok = false;
+                    if (!s.empty() && s.is_fully_const()) fl_end = const_as_int64(s.as_const()); else ok = false;
                 } else ok = false;
             } else ok = false;
             if (ok && fl_inc) {
