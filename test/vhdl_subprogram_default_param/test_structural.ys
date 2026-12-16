@@ -1,0 +1,24 @@
+# Omitted / `open` defaulted formals take their default (#2150):
+# y1 = a + 1 and y3 = a + 1 (addk's k := 1), z1 = a + 2 (bump's step := 2);
+# the given actuals y2 = a + 3, z2 = a + 5.  Without the default the
+# formal read an undriven wire and the outputs were X.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -top vhdl_subprogram_default_param
+proc; flatten; opt
+select -assert-count 0 w:k w:step
+sat -verify -set a 4'b0000 -prove y1 4'b0001 -prove y2 4'b0011 -prove y3 4'b0001 -prove z1 4'b0010 -prove z2 4'b0101
+sat -verify -set a 4'b0001 -prove y1 4'b0010 -prove y2 4'b0100 -prove y3 4'b0010 -prove z1 4'b0011 -prove z2 4'b0110
+sat -verify -set a 4'b0010 -prove y1 4'b0011 -prove y2 4'b0101 -prove y3 4'b0011 -prove z1 4'b0100 -prove z2 4'b0111
+sat -verify -set a 4'b0011 -prove y1 4'b0100 -prove y2 4'b0110 -prove y3 4'b0100 -prove z1 4'b0101 -prove z2 4'b1000
+sat -verify -set a 4'b0100 -prove y1 4'b0101 -prove y2 4'b0111 -prove y3 4'b0101 -prove z1 4'b0110 -prove z2 4'b1001
+sat -verify -set a 4'b0101 -prove y1 4'b0110 -prove y2 4'b1000 -prove y3 4'b0110 -prove z1 4'b0111 -prove z2 4'b1010
+sat -verify -set a 4'b0110 -prove y1 4'b0111 -prove y2 4'b1001 -prove y3 4'b0111 -prove z1 4'b1000 -prove z2 4'b1011
+sat -verify -set a 4'b0111 -prove y1 4'b1000 -prove y2 4'b1010 -prove y3 4'b1000 -prove z1 4'b1001 -prove z2 4'b1100
+sat -verify -set a 4'b1000 -prove y1 4'b1001 -prove y2 4'b1011 -prove y3 4'b1001 -prove z1 4'b1010 -prove z2 4'b1101
+sat -verify -set a 4'b1001 -prove y1 4'b1010 -prove y2 4'b1100 -prove y3 4'b1010 -prove z1 4'b1011 -prove z2 4'b1110
+sat -verify -set a 4'b1010 -prove y1 4'b1011 -prove y2 4'b1101 -prove y3 4'b1011 -prove z1 4'b1100 -prove z2 4'b1111
+sat -verify -set a 4'b1011 -prove y1 4'b1100 -prove y2 4'b1110 -prove y3 4'b1100 -prove z1 4'b1101 -prove z2 4'b0000
+sat -verify -set a 4'b1100 -prove y1 4'b1101 -prove y2 4'b1111 -prove y3 4'b1101 -prove z1 4'b1110 -prove z2 4'b0001
+sat -verify -set a 4'b1101 -prove y1 4'b1110 -prove y2 4'b0000 -prove y3 4'b1110 -prove z1 4'b1111 -prove z2 4'b0010
+sat -verify -set a 4'b1110 -prove y1 4'b1111 -prove y2 4'b0001 -prove y3 4'b1111 -prove z1 4'b0000 -prove z2 4'b0011
+sat -verify -set a 4'b1111 -prove y1 4'b0000 -prove y2 4'b0010 -prove y3 4'b0000 -prove z1 4'b0001 -prove z2 4'b0100
