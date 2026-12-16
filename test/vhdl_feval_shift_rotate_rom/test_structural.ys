@@ -1,0 +1,16 @@
+# The ROM folds to the values nvc simulates (#2148): numeric_std's
+# rotate_left / rotate_right / shift_left and an arithmetic shift_right of a
+# SIGNED and a sign-extending resize, inside an elaboration-time function.
+# They folded to 0, and the SIGNED overloads (UNRESOLVED_SIGNED formals) to
+# their unsigned results.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -top vhdl_feval_shift_rotate_rom
+proc; flatten; opt
+sat -verify -set addr 3'd0 -prove q 44'hD7C58BC5F8B
+sat -verify -set addr 3'd1 -prove q 44'h352C60ECFB0
+sat -verify -set addr 3'd2 -prove q 44'h7BBA54FAFD5
+sat -verify -set addr 3'd3 -prove q 44'h2DAFD0FFFFA
+sat -verify -set addr 3'd4 -prove q 44'hE7F8F00F01F
+sat -verify -set addr 3'd5 -prove q 44'h66114411044
+sat -verify -set addr 3'd6 -prove q 44'h22D2D20D069
+sat -verify -set addr 3'd7 -prove q 44'hFA8E38F8F8E
