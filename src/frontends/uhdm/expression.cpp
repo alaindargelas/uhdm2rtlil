@@ -16936,9 +16936,16 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
         right = it->second.second;
         return true;
     }
-    auto pe = dynamic_cast<const expr*>(pre);
-    if (!pe || !pe->Typespec() || !pe->Typespec()->Actual_typespec()) return false;
-    const typespec* ts = pe->Typespec()->Actual_typespec();
+    // A TYPE prefix (`dn_t'leftof(k)` with `subtype dn_t is integer range
+    // 7 downto 0`, #2144) is its own range.
+    const typespec* ts = nullptr;
+    if (auto rt = dynamic_cast<const ref_typespec*>(pre)) ts = rt->Actual_typespec();
+    else if (auto t0 = dynamic_cast<const typespec*>(pre)) ts = t0;
+    if (!ts) {
+        auto pe = dynamic_cast<const expr*>(pre);
+        if (!pe || !pe->Typespec() || !pe->Typespec()->Actual_typespec()) return false;
+        ts = pe->Typespec()->Actual_typespec();
+    }
     const VectorOfrange* rs = nullptr;
     bool unconstrained_vector = false;
     if (auto lt = dynamic_cast<const logic_typespec*>(ts)) {
@@ -16952,6 +16959,8 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
         unconstrained_vector = bt->VpiVector() && (!rs || rs->empty());
     } else if (auto at = dynamic_cast<const array_typespec*>(ts)) {
         rs = at->Ranges();
+    } else if (auto it = dynamic_cast<const int_typespec*>(ts)) {
+        rs = it->Ranges();
     }
     if (rs && !rs->empty()) {
         const range* r0 = (*rs)[0];
@@ -17041,11 +17050,22 @@ RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an) {
     // T'succ(x) / T'pred(x) of a discrete type: the next / previous
     // position, at the width of x (#2110).  Past the end is an error in
     // VHDL, so no wrap is modelled.
-    if ((attr == "succ" || attr == "pred") && an->Arguments() && an->Arguments()->size() == 1) {
+    // T'leftof(x) / T'rightof(x) (#2144): the position to the left /
+    // right of x in T's RANGE -- 'pred / 'succ for an ascending type (every
+    // enumeration), the other way round for a descending one (`subtype s is
+    // integer range 7 downto 0`).
+    if ((attr == "succ" || attr == "pred" || attr == "leftof" || attr == "rightof") &&
+        an->Arguments() && an->Arguments()->size() == 1) {
         RTLIL::SigSpec v = import_expression((*an->Arguments())[0]);
         if (v.empty()) return v;
+        bool up = attr == "succ";
+        if (attr == "leftof" || attr == "rightof") {
+            int pl = 0, pr = 0;
+            bool asc = !attribute_prefix_range(an->Prefix(), pl, pr) || pl <= pr;
+            up = (attr == "rightof") == asc;
+        }
         RTLIL::SigSpec one = RTLIL::Const(1, v.size());
-        return attr == "succ" ? module->Add(NEW_ID, v, one) : module->Sub(NEW_ID, v, one);
+        return up ? module->Add(NEW_ID, v, one) : module->Sub(NEW_ID, v, one);
     }
     if (attr != "left" && attr != "right" && attr != "low" && attr != "high" &&
         attr != "length" && attr != "ascending")
