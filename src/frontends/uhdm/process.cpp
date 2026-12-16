@@ -27095,6 +27095,21 @@ bool UhdmImporter::apply_case_qualifier_attrs(const case_stmt* uhdm_case, RTLIL:
         sw->attributes[ID::full_case] = RTLIL::Const(1);
         has_full_case = true;
     }
+    // A VHDL `case` must cover every value of its selector's type, each
+    // exactly once (LRM 10.9), so one without `others` is complete and
+    // parallel by the language: an encoding no literal names (`type t is
+    // (X0, X1, X2)` in two bits) never occurs.  It held the target, and
+    // `process (all)` inferred a latch (#2141).
+    if (is_vhdl_source(uhdm_case) && uhdm_case->Case_items()) {
+        bool has_others = false;
+        for (auto ci : *uhdm_case->Case_items())
+            if (!ci->VpiExprs() || ci->VpiExprs()->empty()) has_others = true;
+        if (!has_others) {
+            sw->attributes[ID::full_case]     = RTLIL::Const(1);
+            sw->attributes[ID::parallel_case] = RTLIL::Const(1);
+            has_full_case = true;
+        }
+    }
     if (auto attrs = uhdm_case->Attributes()) {
         for (auto a : *attrs) {
             std::string nm(a->VpiName());

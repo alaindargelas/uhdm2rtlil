@@ -1,0 +1,19 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 2
+
+  xsource: an `x` assigned to a signal that can reach an output or a register
+    1. vhdl_case_enum_complete.y  [assign]  dut.vhd:11.9-11.10
+        a procedural assignment gives it `x` on some path
+    2. vhdl_case_enum_complete.z  [assign]  dut.vhd:11.12-11.13
+        a procedural assignment gives it `x` on some path
+
+Summary
+  rule           violations   waived
+  xsource                 2        0
+  total                   2        0
+==== end of checkrtl report ====
