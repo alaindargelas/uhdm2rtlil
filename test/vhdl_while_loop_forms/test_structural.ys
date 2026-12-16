@@ -1,0 +1,26 @@
+# The four while loops count as nvc does for every v (#2149): a
+# down-counting `while i >= 0` in a process ran once (its floor was taken
+# for a bound, then compared unsigned), and every while loop in a function
+# was dropped.  No loop may run to the unroll cap.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -top vhdl_while_loop_forms
+proc; flatten; opt
+# A loop that runs to the 256-iteration unroll cap still counts right but
+# builds thousands of cells; folded, the four loops are 18 after opt.
+select -assert-max 60 t:*
+sat -verify -set v 4'b0000 -prove zp 3'b100 -prove zf 3'b100 -prove lzf 3'b100 -prove lze 3'b100
+sat -verify -set v 4'b0001 -prove zp 3'b011 -prove zf 3'b011 -prove lzf 3'b011 -prove lze 3'b011
+sat -verify -set v 4'b0010 -prove zp 3'b011 -prove zf 3'b011 -prove lzf 3'b010 -prove lze 3'b010
+sat -verify -set v 4'b0011 -prove zp 3'b010 -prove zf 3'b010 -prove lzf 3'b010 -prove lze 3'b010
+sat -verify -set v 4'b0100 -prove zp 3'b011 -prove zf 3'b011 -prove lzf 3'b001 -prove lze 3'b001
+sat -verify -set v 4'b0101 -prove zp 3'b010 -prove zf 3'b010 -prove lzf 3'b001 -prove lze 3'b001
+sat -verify -set v 4'b0110 -prove zp 3'b010 -prove zf 3'b010 -prove lzf 3'b001 -prove lze 3'b001
+sat -verify -set v 4'b0111 -prove zp 3'b001 -prove zf 3'b001 -prove lzf 3'b001 -prove lze 3'b001
+sat -verify -set v 4'b1000 -prove zp 3'b011 -prove zf 3'b011 -prove lzf 3'b000 -prove lze 3'b000
+sat -verify -set v 4'b1001 -prove zp 3'b010 -prove zf 3'b010 -prove lzf 3'b000 -prove lze 3'b000
+sat -verify -set v 4'b1010 -prove zp 3'b010 -prove zf 3'b010 -prove lzf 3'b000 -prove lze 3'b000
+sat -verify -set v 4'b1011 -prove zp 3'b001 -prove zf 3'b001 -prove lzf 3'b000 -prove lze 3'b000
+sat -verify -set v 4'b1100 -prove zp 3'b010 -prove zf 3'b010 -prove lzf 3'b000 -prove lze 3'b000
+sat -verify -set v 4'b1101 -prove zp 3'b001 -prove zf 3'b001 -prove lzf 3'b000 -prove lze 3'b000
+sat -verify -set v 4'b1110 -prove zp 3'b001 -prove zf 3'b001 -prove lzf 3'b000 -prove lze 3'b000
+sat -verify -set v 4'b1111 -prove zp 3'b000 -prove zf 3'b000 -prove lzf 3'b000 -prove lze 3'b000

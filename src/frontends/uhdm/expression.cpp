@@ -2628,6 +2628,18 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                 // an unmatched case yields X.
                 if (!skip_assignment && lhs_sig != rhs_sig) {
                     case_rule->actions.push_back(RTLIL::SigSig(lhs_sig, rhs_sig));
+                    if (lhs_sig.is_wire()) {
+                        RTLIL::Wire* lw = lhs_sig.as_wire();
+                        const std::string ln = lw->name.str();
+                        if (ln.find("$ssa_") != std::string::npos ||
+                            ln.find("$local_") != std::string::npos) {
+                            auto [fw, fresh] = func_wire_const_.try_emplace(ln);
+                            if (fresh && rhs_sig.is_fully_const())
+                                fw->second = rhs_sig.as_const();
+                            else if (!fresh || !rhs_sig.is_fully_const())
+                                fw->second.reset();
+                        }
+                    }
                 }
             }
         }
@@ -3491,6 +3503,177 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
             if (rg != input_mapping.end())
                 rg->second = RTLIL::SigSpec(RTLIL::State::S1, 1);
         }
+        break;
+    }
+
+    case uhdmwhile_stmt: {
+        // `while (c) body` in an inlined function: a bounded nest of guarded
+        // iterations, `if (c) { body; if (c) { body; ... } }`, as the comb
+        // path does (import_cond_loop_comb).  NESTED, not guarded in
+        // sequence: inside an arm the variables keep the arm's own values,
+        // so a counter (`i := i - 1`) stays constant and `i >= 0` folds the
+        // loop shut even when the rest of the condition is data-dependent
+        // (`while i >= 0 and x(i) = '0'`).  It had no case here and every
+        // while loop in a function was dropped (#2149).  An `exit [when c]`
+        // that is a statement of the body itself nests the same way: the
+        // rest of the body and the later iterations run under `c = 0`.  An
+        // exit deeper down, a `next` or a `return` end the nest through
+        // their flags instead.
+        const while_stmt* ws = any_cast<const while_stmt*>(stmt);
+        if (!ws || !ws->VpiCondition() || !ws->VpiStmt()) break;
+        const any* body = ws->VpiStmt();
+        int bound = while_static_bound(ws->VpiCondition());
+        const int kCap = 256;
+        const bool unbounded = bound <= 0;
+        if (unbounded || bound > kCap) bound = kCap;
+        // The body's statements when every exit in it is one of them.
+        const VectorOfany* top_stmts = nullptr;
+        if ((body->UhdmType() == uhdmbegin || body->UhdmType() == uhdmnamed_begin) &&
+            !any_cast<const scope*>(body)->Variables()) {
+            if (auto st = begin_block_stmts(body)) {
+                bool ok = true, any_exit = false;
+                for (auto s2 : *st) {
+                    if (s2->UhdmType() == uhdmbreak_stmt) any_exit = true;
+                    else if (stmt_contains_break(s2)) ok = false;
+                }
+                if (ok && any_exit) top_stmts = st;
+            }
+        }
+        const bool body_breaks = !top_stmts && stmt_contains_break(body);
+        const bool has_ret = stmt_contains_return(body);
+        const bool assigns_result = stmt_assigns_name(body, func_name);
+        auto ob = input_mapping.find("$__brk_taken$");
+        const bool had_outer_brk = ob != input_mapping.end();
+        RTLIL::SigSpec outer_brk = had_outer_brk ? ob->second : RTLIL::SigSpec();
+        auto oc = input_mapping.find("$__cont_taken$");
+        const bool had_outer_cont = oc != input_mapping.end();
+        RTLIL::SigSpec outer_cont = had_outer_cont ? oc->second : RTLIL::SigSpec();
+        if (body_breaks) input_mapping["$__brk_taken$"] = RTLIL::SigSpec(RTLIL::State::S0, 1);
+        bool cap_warned = false;
+        struct WhileDepth {
+            UhdmImporter* imp;
+            explicit WhileDepth(UhdmImporter* i) : imp(i) { imp->func_while_depth_++; }
+            ~WhileDepth() { imp->func_while_depth_--; }
+        } while_depth_(this);
+        auto as_bit = [&](RTLIL::SigSpec c) -> RTLIL::SigSpec {
+            if (c.size() <= 1) return c;
+            if (c.is_fully_const())
+                return RTLIL::SigSpec(c.as_const().as_bool() ? RTLIL::State::S1 : RTLIL::State::S0);
+            return module->ReduceBool(NEW_ID, c);
+        };
+        // `switch (sel) case val: inner()` with the phi discipline of the
+        // if_stmt case: a variable the arm renames joins its pre-switch
+        // value from the default case.
+        auto branch = [&](RTLIL::CaseRule* cr, RTLIL::Wire* rw, const RTLIL::SigSpec& sel,
+                          RTLIL::State val,
+                          const std::function<void(RTLIL::CaseRule*, RTLIL::Wire*)>& inner) {
+            RTLIL::SwitchRule* sw = new RTLIL::SwitchRule;
+            sw->signal = sel;
+            add_src_attribute(sw->attributes, ws);
+            cr->switches.push_back(sw);
+            std::map<std::string, RTLIL::SigSpec> pre_map = input_mapping;
+            RTLIL::CaseRule* tc = new RTLIL::CaseRule;
+            add_src_attribute(tc->attributes, body);
+            tc->compare.push_back(RTLIL::SigSpec(val));
+            tc->actions.push_back(RTLIL::SigSig(RTLIL::SigSpec(), RTLIL::SigSpec()));
+            RTLIL::Wire* w = rw;
+            if (assigns_result && rw) {
+                // As an if arm holding nested control flow that writes the
+                // result: the arm drives the result through its own wire.
+                int wi = incr_autoidx();
+                w = module->addWire(RTLIL::escape_id(stringf("$%d\\%s.$result$%d",
+                    wi, func_call_context.c_str(), wi)), rw->width);
+                add_src_attribute(w->attributes, ws);
+                tc->actions.push_back(RTLIL::SigSig(rw, w));
+            }
+            inner(tc, w);
+            sw->cases.push_back(tc);
+            RTLIL::CaseRule* dc = new RTLIL::CaseRule;
+            dc->actions.push_back(RTLIL::SigSig(RTLIL::SigSpec(), RTLIL::SigSpec()));
+            sw->cases.push_back(dc);
+            for (auto& pm : pre_map) {
+                auto ci2 = input_mapping.find(pm.first);
+                if (ci2 == input_mapping.end() || ci2->second == pm.second) continue;
+                if (rw && pm.second.is_wire() && pm.second.as_wire() == rw) continue;
+                RTLIL::Wire* join = module->addWire(
+                    RTLIL::escape_id(stringf("$%s$wphi_%s_%d", func_call_context.c_str(),
+                                             pm.first.c_str(), incr_autoidx())),
+                    pm.second.size());
+                add_src_attribute(join->attributes, ws);
+                tc->actions.push_back(RTLIL::SigSig(join, ci2->second));
+                dc->actions.push_back(RTLIL::SigSig(join, pm.second));
+                input_mapping[pm.first] = RTLIL::SigSpec(join);
+            }
+        };
+        std::function<void(RTLIL::CaseRule*, RTLIL::Wire*, int)> emit;
+        // Statements k.. of a body with top-level exits, then the next
+        // iteration: an `exit when c` puts everything after it under c = 0.
+        std::function<void(RTLIL::CaseRule*, RTLIL::Wire*, size_t, int)> run_from;
+        run_from = [&](RTLIL::CaseRule* cr, RTLIL::Wire* w, size_t k, int left) {
+            for (; k < top_stmts->size(); k++) {
+                const any* s2 = (*top_stmts)[k];
+                if (s2->UhdmType() != uhdmbreak_stmt) {
+                    process_stmt_to_case(s2, cr, w, input_mapping, func_name, temp_counter,
+                                         func_call_context, local_var_widths);
+                    continue;
+                }
+                const expr* ec = any_cast<const break_stmt*>(s2)->Condition();
+                if (!ec) return;                                   // exit
+                RTLIL::SigSpec c = as_bit(import_expression(ec, &input_mapping));
+                if (c.empty() || (c.is_fully_const() && c.as_bool())) return;
+                if (c.is_fully_const()) continue;                  // never exits here
+                branch(cr, w, c, RTLIL::State::S0, [&](RTLIL::CaseRule* tc, RTLIL::Wire* tw) {
+                    run_from(tc, tw, k + 1, left);
+                });
+                return;
+            }
+            emit(cr, w, left - 1);
+        };
+        emit = [&](RTLIL::CaseRule* cr, RTLIL::Wire* rw, int left) {
+            // A taken exit / return ends the loop; a possibly-taken one
+            // gates the next iteration like the condition does.
+            RTLIL::SigSpec stop;
+            for (const char* key : {"$__brk_taken$", "$__ret_taken$"}) {
+                if (std::string(key) == "$__brk_taken$" ? !body_breaks : !has_ret) continue;
+                auto fi = input_mapping.find(key);
+                if (fi == input_mapping.end()) continue;
+                RTLIL::SigSpec f = fi->second;
+                if (f.is_fully_const() && f.is_fully_zero()) continue;
+                if (f.is_fully_const()) return;
+                stop = stop.empty() ? f : module->Or(NEW_ID, stop, f);
+            }
+            if (left <= 0) {
+                if (unbounded && !cap_warned) {
+                    log_warning("while loop at line %d in function %s has no static bound; "
+                                "unrolled %d iterations\n", ws->VpiLineNo(), func_name.c_str(), kCap);
+                    cap_warned = true;
+                }
+                return;
+            }
+            RTLIL::SigSpec cond = as_bit(import_func_if_condition(ws->VpiCondition(), input_mapping));
+            if (cond.is_fully_const() && cond.is_fully_zero()) return;
+            if (!stop.empty()) {
+                RTLIL::SigSpec ns = module->Not(NEW_ID, stop);
+                cond = cond.is_fully_const() ? ns : module->And(NEW_ID, cond, ns);
+            }
+            auto run_body = [&](RTLIL::CaseRule* c, RTLIL::Wire* w) {
+                if (top_stmts) { run_from(c, w, 0, left); return; }
+                if (body_breaks) input_mapping["$__cont_taken$"] = RTLIL::SigSpec(RTLIL::State::S0, 1);
+                process_stmt_to_case(body, c, w, input_mapping, func_name, temp_counter,
+                                     func_call_context, local_var_widths);
+                emit(c, w, left - 1);
+            };
+            if (cond.is_fully_const()) {    // true: this iteration runs
+                run_body(cr, rw);
+                return;
+            }
+            branch(cr, rw, cond, RTLIL::State::S1, run_body);
+        };
+        emit(case_rule, result_wire, bound);
+        if (had_outer_brk) input_mapping["$__brk_taken$"] = outer_brk;
+        else input_mapping.erase("$__brk_taken$");
+        if (had_outer_cont) input_mapping["$__cont_taken$"] = outer_cont;
+        else input_mapping.erase("$__cont_taken$");
         break;
     }
 
@@ -12427,6 +12610,9 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
 
     if (all_const && operands.size() > 0 &&
         (!loop_values.empty() || getCurrentFunctionContext() != nullptr ||
+         // An unrolled while loop's counter (`i := i - 1`) must stay a
+         // constant, or its condition never folds the loop shut (#2149).
+         func_while_depth_ > 0 ||
          !gen_scope_stack.empty() || force_const_fold ||
          has_struct_param_hier_operand ||
          (module && module->attributes.count(ID::dynports)))) {
@@ -12446,7 +12632,12 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             if (!ops_u || ops_u->size() < 2) return false;
             auto e0 = dynamic_cast<const UHDM::expr*>((*ops_u)[0]);
             auto e1 = dynamic_cast<const UHDM::expr*>((*ops_u)[1]);
-            return e0 && e1 && is_expr_signed(e0) && is_expr_signed(e1);
+            if (!e0 || !e1) return false;
+            // A VHDL integer literal takes the other operand's type: `i >= 0`
+            // on an INTEGER is signed (#2149).
+            if (is_vhdl_integer_literal(e0)) return is_expr_signed(e1);
+            if (is_vhdl_integer_literal(e1)) return is_expr_signed(e0);
+            return is_expr_signed(e0) && is_expr_signed(e1);
         };
         // `+ - *` are context-determined (LRM 11.6): folded at the operands'
         // width alone, `localparam [3:0] P = 2'b11 + 2'b01` lost its carry
@@ -12846,6 +13037,12 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
         case vpiLogAndOp:
             if (operands.size() == 2)
                 {
+                    // In an unrolled while condition a false conjunct ends the
+                    // loop (`while i >= 0 and x(i) = '0'`, #2149).
+                    if (func_while_depth_ > 0 &&
+                        ((operands[0].is_fully_const() && !operands[0].as_bool()) ||
+                         (operands[1].is_fully_const() && !operands[1].as_bool())))
+                        return RTLIL::SigSpec(RTLIL::State::S0);
                     std::string cell_name = generate_cell_name(uhdm_op, "logic_and");
                     return module->LogicAnd(RTLIL::escape_id(cell_name), operands[0], operands[1]);
                 }
@@ -12881,6 +13078,13 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
         case vpiBitAndOp:
             if (operands.size() == 2)
                 {
+                    // VHDL's boolean `and` is this op: in an unrolled while
+                    // condition a false conjunct ends the loop (#2149).
+                    if (func_while_depth_ > 0 &&
+                        ((operands[0].is_fully_const() && operands[0].is_fully_zero()) ||
+                         (operands[1].is_fully_const() && operands[1].is_fully_zero())))
+                        return RTLIL::SigSpec(RTLIL::State::S0,
+                                              std::max(operands[0].size(), operands[1].size()));
                     bool is_signed = check_operands_signed(operands) && !ctx_unsigned_entry;
                     std::string cell_name = generate_cell_name(uhdm_op, "and");
                     RTLIL::SigSpec result = module->And(RTLIL::escape_id(cell_name), operands[0], operands[1], is_signed);
@@ -13501,11 +13705,14 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                     // comparison (numeric_std."<="(SIGNED, SIGNED)).  Under
                     // the SV rule above the untyped literal made it unsigned
                     // (GHDL outvlg/oper01: -1 <= 2 came out false).
+                    // Likewise an integer literal (universal_integer): `i >= 0`
+                    // on an INTEGER is signed -- unsigned, a down-counting
+                    // `while i >= 0` loop never ended (#2149).
                     if (a_signed != b_signed && uhdm_op->Operands() && uhdm_op->Operands()->size() == 2) {
                         auto& uops = *uhdm_op->Operands();
-                        if (!a_signed && is_vhdl_string_literal(uops[0]))
+                        if (!a_signed && (is_vhdl_string_literal(uops[0]) || is_vhdl_integer_literal(uops[0])))
                             a_signed = true;
-                        else if (!b_signed && is_vhdl_string_literal(uops[1]))
+                        else if (!b_signed && (is_vhdl_string_literal(uops[1]) || is_vhdl_integer_literal(uops[1])))
                             b_signed = true;
                     }
                     bool cmp_signed = a_signed && b_signed;
@@ -14824,6 +15031,14 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
                 return RTLIL::SigSpec(const_val);
             }
             
+            if (func_while_depth_ > 0 && it->second.is_wire()) {
+                auto fw = func_wire_const_.find(it->second.as_wire()->name.str());
+                if (fw != func_wire_const_.end() && fw->second) {
+                    uhdm_trace("UHDM: Function local %s reads its constant %s\n",
+                        ref_name.c_str(), fw->second->as_string().c_str());
+                    return RTLIL::SigSpec(*fw->second);
+                }
+            }
             uhdm_trace("UHDM: Function parameter %s mapped to signal %s\n",
                 ref_name.c_str(), it->second.is_wire() ?
                 it->second.as_wire()->name.str().c_str() : "const/temp");
