@@ -52,6 +52,18 @@
 YOSYS_NAMESPACE_BEGIN
 
 // Evaluate function call at compile time (for initial blocks)
+// Whether a numeric_std formal's type is SIGNED -- in VHDL-2008 that is
+// UNRESOLVED_SIGNED (SIGNED is its resolved subtype), the name Surelog binds
+// the formal to; `with_integer` also counts INTEGER (to_unsigned's ARG).
+static bool numeric_std_signed_ts(const UHDM::typespec* ts, bool with_integer) {
+    std::string tn(ts->VpiName());
+    for (auto& ch : tn) ch = (char)std::tolower((unsigned char)ch);
+    if (tn == "signed" || tn == "unresolved_signed") return true;
+    if (with_integer && tn == "integer") return true;
+    if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(ts)) return lt->VpiSigned();
+    return false;
+}
+
 // `(others => x)`, nested to any depth (`(others => (others => '0'))`),
 // with x a one-bit constant: the bit every element holds.
 static bool vhdl_others_fill(const UHDM::any* e, RTLIL::State& bit) {
@@ -96,14 +108,47 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     // extension follows the TYPE of the bound overload's first formal.
     if (is_ieee_subprogram(func_def) && !const_args.empty()) {
         std::string fn(func_def->VpiName());
+        // SHIFT_LEFT / SHIFT_RIGHT / ROTATE_LEFT / ROTATE_RIGHT, as on the
+        // import path (#2024): SHIFT_RIGHT of a SIGNED is arithmetic, the
+        // other shifts fill with '0', a rotation is by COUNT mod length.
+        // Their bodies (XSLL / XROL on a normalised alias) folded to 0, so a
+        // ROM computed with them was all zeros (#2148).
+        if (const_args.size() == 2 &&
+            (fn == "shift_left" || fn == "shift_right" || fn == "rotate_left" || fn == "rotate_right")) {
+            bool sgn = false;
+            if (func_def->Io_decls() && !func_def->Io_decls()->empty()) {
+                auto io = func_def->Io_decls()->at(0);
+                if (io->Typespec() && io->Typespec()->Actual_typespec())
+                    sgn = numeric_std_signed_ts(io->Typespec()->Actual_typespec(), false);
+            }
+            const RTLIL::Const& v = const_args[0];
+            const int w = v.size();
+            int64_t c = const_as_int64(const_args[1]);
+            if (w > 0 && const_args[1].is_fully_def()) {
+                if (c < 0) c = 0;
+                const bool left = fn == "shift_left" || fn == "rotate_left";
+                RTLIL::Const r(RTLIL::State::S0, w);
+                if (fn.compare(0, 6, "rotate") == 0) {
+                    const int m = (int)(c % w);
+                    for (int i = 0; i < w; i++)
+                        r.set(i, left ? v[(i - m + w) % w] : v[(i + m) % w]);
+                } else {
+                    const int m = (int)std::min<int64_t>(c, w);
+                    const RTLIL::State fill = sgn && !left ? v[w - 1] : RTLIL::State::S0;
+                    for (int i = 0; i < w; i++)
+                        r.set(i, left ? (i >= m ? v[i - m] : RTLIL::State::S0)
+                                      : (i + m < w ? v[i + m] : fill));
+                }
+                if (sgn) r.flags |= RTLIL::CONST_FLAG_SIGNED;
+                return r;
+            }
+        }
         if (fn == "to_unsigned" || fn == "to_signed" || fn == "resize" || fn == "to_integer") {
             bool sgn = false;
             if (func_def->Io_decls() && !func_def->Io_decls()->empty()) {
                 auto io = func_def->Io_decls()->at(0);
-                if (io->Typespec() && io->Typespec()->Actual_typespec()) {
-                    std::string tn(io->Typespec()->Actual_typespec()->VpiName());
-                    sgn = tn == "signed" || tn == "integer";
-                }
+                if (io->Typespec() && io->Typespec()->Actual_typespec())
+                    sgn = numeric_std_signed_ts(io->Typespec()->Actual_typespec(), true);
             }
             int n = fn == "to_integer" ? kVhdlIntegerWidth
                   : const_args.size() >= 2 ? (int)const_as_int64(const_args[1]) : 0;
