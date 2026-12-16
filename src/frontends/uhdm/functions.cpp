@@ -2922,6 +2922,20 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                     if (auto c = dynamic_cast<const constant*>(v->Expr()))
                         if (c->VpiConstType() == vpiStringConst && c->VpiSize() > var_width)
                             var_width = c->VpiSize();
+            // A VHDL local of an UNCONSTRAINED array type with no initial
+            // value: illegal unless the type is the function's named return
+            // subtype (VHDL-2019 `function f(...) return r of unsigned is
+            // variable t : r;`), whose constraint is the returned value's.
+            // Surelog hands it over as the bare array type, so it measured
+            // one bit and every write to it was truncated (#2109).
+            if (var_width <= 1 && is_vhdl_source(func_def) && result_wire &&
+                result_wire->width > 1)
+                if (auto lv = dynamic_cast<const logic_var*>(var))
+                    if (!lv->Expr() && lv->Typespec())
+                        if (auto lts = dynamic_cast<const logic_typespec*>(
+                                lv->Typespec()->Actual_typespec()))
+                            if (lts->VpiVector() && (!lts->Ranges() || lts->Ranges()->empty()))
+                                var_width = result_wire->width;
             local_var_widths[var_name] = var_width;
             if (mode_debug) {
                 uhdm_trace("UHDM: Function %s local variable %s width=%d\n", 
