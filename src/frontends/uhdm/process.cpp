@@ -13719,6 +13719,48 @@ void UhdmImporter::fold_whole_array_writes_onto_elements(std::vector<AssignedSig
     if (changed) assigned_signals = norm;
 }
 
+// Map bits of `sig` that sit on public wires to the temp a hold default of
+// the current process drives them from (`$0\t = {.. \x ..}` in its root
+// case): the in-process name of that register.  Other bits are unchanged.
+RTLIL::SigSpec UhdmImporter::redirect_via_hold_default(const RTLIL::SigSpec& sig) {
+    // Clocked bodies only: there the root case holds `$0\x = \x` hold
+    // defaults, while a combinational root case holds ordinary defaults
+    // (`$0\y = \a`) that say nothing about where `a` lives.
+    if (!current_comb_process || !(in_always_ff_body_mode || in_always_ff_context)) return sig;
+    // `$0\s[0]` / `\s[2]` -> "s": a hold default is a temp over ITS OWN
+    // register's bits, so the base names must agree.
+    auto base_of = [](std::string n) {
+        if (n.rfind("$0\\", 0) == 0) n = n.substr(3);
+        else if (!n.empty() && n[0] == '\\') n = n.substr(1);
+        size_t b = n.find('[');
+        return b == std::string::npos ? n : n.substr(0, b);
+    };
+    dict<RTLIL::SigBit, RTLIL::SigBit> to_temp;
+    for (auto& act : current_comb_process->root_case.actions) {
+        const RTLIL::SigSpec& l = act.first;
+        const RTLIL::SigSpec& r = act.second;
+        if (l.size() != r.size() || !l.is_wire()) continue;
+        const std::string ln = l.as_wire()->name.str();
+        if (ln.rfind("$0\\", 0) != 0) continue;
+        const std::string lb = base_of(ln);
+        for (int i = 0; i < l.size(); i++)
+            if (r[i].wire && r[i].wire->name.isPublic() && !to_temp.count(r[i]) &&
+                base_of(r[i].wire->name.str()) == lb)
+                to_temp[r[i]] = l[i];
+    }
+    if (to_temp.empty()) return sig;
+    RTLIL::SigSpec out;
+    bool changed = false;
+    for (auto bit : sig) {
+        if (bit.wire && bit.wire->name.isPublic()) {
+            auto it = to_temp.find(bit);
+            if (it != to_temp.end()) { out.append(it->second); changed = true; continue; }
+        }
+        out.append(bit);
+    }
+    return changed ? out : sig;
+}
+
 RTLIL::SigSpec UhdmImporter::map_to_temp_wire(RTLIL::SigSpec sig) {
     // A per-process RANGED temp owns exactly these bits and the sync rule
     // updates the real wire FROM it, so it must win over both the full-width
@@ -28137,6 +28179,17 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
                                     // map_to_temp_wire so the partial/full assignment
                                     // routes through $0\<base> like the first one did.
                                     target_sig = map_to_temp_wire(lhs_sig);
+                                    // Bits still on the REAL register: the
+                                    // process's hold default (`$0\t = {..}`,
+                                    // root case, made before the body) names
+                                    // the temp that drains into them.  A
+                                    // whole-array reset `s <= (others =>
+                                    // ...)` gives ONE temp over every element
+                                    // (`$0\s[0]` = {s[2] s[1] s[0]}); a loop's
+                                    // `s(k) <= s(k-1)` resolved to the element
+                                    // wire and drove the register a second
+                                    // time (#2121).
+                                    target_sig = redirect_via_hold_default(target_sig);
                                 }
                             }
                             

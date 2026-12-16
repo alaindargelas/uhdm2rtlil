@@ -2105,6 +2105,7 @@ struct UhdmImporter {
     void emit_comb_assign(RTLIL::SigSpec lhs, RTLIL::SigSpec rhs, RTLIL::Process* proc);
     bool dyn_new_element_assigns(const UHDM::assignment* a,
                                  std::vector<std::pair<RTLIL::SigSpec, RTLIL::SigSpec>>& out);
+    RTLIL::SigSpec redirect_via_hold_default(const RTLIL::SigSpec& sig);
     RTLIL::SigSpec map_to_temp_wire(RTLIL::SigSpec sig);
     void fold_whole_array_writes_onto_elements(std::vector<AssignedSignal>& assigned_signals);
     // `\arr[k]` per-element alias wire of a flat unpacked array `\arr` (both
