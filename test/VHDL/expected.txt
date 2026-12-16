@@ -62,31 +62,6 @@ GhdlSynthCob/synth/synth179/repro2.cob.vhdl read-fail repro2.cob.vhdl:26: unsupp
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_01.vhd read-fail ap_a_fg_a_01.vhd:106: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_09.vhd read-fail ap_a_fg_a_09.vhd:46: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVests/vhdl-93/billowitch/compliant/tc1974.vhd read-fail Could not find wire 'na' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc849.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc850.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc852.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc853.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc854.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc855.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc856.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc857.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc858.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc859.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc860.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc861.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc862.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc863.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc864.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc866.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc867.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc868.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc869.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc870.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc871.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc872.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/compliant/tc873.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/disputed/tc851.vhd read-fail Could not find wire 'sin2' for bit select
-GhdlVests/vhdl-93/billowitch/disputed/tc865.vhd read-fail Could not find wire 'sin2' for bit select
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1041.vhd read-fail Could not find wire 'k' for bit select
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1068.vhd read-fail Could not find wire 'str' for bit select
 GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_01.cob.vhd read-fail ap_a_fg_a_01.cob.vhd:106: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
@@ -105,10 +80,6 @@ NvcRegress/regress/issue810.vhd timeout yosys
 NvcRegress/regress/issue843.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegress/regress/issue877.vhd read-fail issue877.vhd:27.13-27.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
 NvcRegress/regress/protected6.vhd read-fail protected6.vhd:33.20-33.25: method 'sum' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is not yet)
-NvcRegress/regress/vests16.vhd read-fail Could not find wire 'sin2' for bit select
-NvcRegress/regress/vests17.vhd read-fail Could not find wire 'sin2' for bit select
-NvcRegress/regress/vests20.vhd read-fail Could not find wire 'sin2' for bit select
-NvcRegress/regress/vests21.vhd read-fail Could not find wire 'sin2' for bit select
 NvcRegressCob/regress/const10.cob.vhd read-fail const10.cob.vhd:24.41-24.47: VHDL subprogram 'get_id' assigns state outside itself (count) in a combinational process, which the reader does not thread through 
 NvcRegressCob/regress/conv20.cob.vhd read-fail Could not find wire 'pi' for bit select
 NvcRegressCob/regress/issue1185.cob.vhd read-fail issue1185.cob.vhd:40.24-40.25: procedural continuous assignment (`force`) in an always block is not synthesizable.

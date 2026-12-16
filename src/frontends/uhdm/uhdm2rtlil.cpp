@@ -4739,6 +4739,77 @@ bool UhdmImporter::type_bindings_differ_from_definition(const module_inst* inst)
     return false;
 }
 
+// A VHDL SIGNAL DECLARED IN A PACKAGE (`package p is signal s : bit_vector(0
+// to 5); end;`) is one signal shared by every design unit that uses it.  It
+// belongs to no module, so a reference found no wire and the read failed
+// ("Could not find wire 'sin2' for bit select", 31 GhdlVests / NvcRegress
+// cases).  When exactly ONE instance of ONE design unit references it, it
+// behaves exactly as a signal of that unit's architecture and is imported as
+// one.  Shared by several units or instances, it would need one wire across
+// the hierarchy, which read_uhdm does not build: that is refused by name
+// (GHDL's synthesis refuses every package signal).
+void UhdmImporter::import_package_signals(const module_inst* m) {
+    if (!m || !uhdm_design || !uhdm_design->GetSerializer()) return;
+    if (!pkg_signal_users_built_) {
+        pkg_signal_users_built_ = true;
+        auto note = [&](BaseClass* o) {
+            auto r = dynamic_cast<const UHDM::ref_obj*>(static_cast<const UHDM::any*>(o));
+            if (!r) return;
+            auto n = dynamic_cast<const UHDM::nets*>(r->Actual_group());
+            if (!n || !n->VpiParent() || n->VpiParent()->UhdmType() != uhdmpackage || !is_vhdl_source(n))
+                return;
+            // An instance's port ACTUAL hangs under the child's port, so
+            // it belongs to the module ABOVE the child.
+            bool via_port = false;
+            for (const UHDM::any* p = r->VpiParent(); p; p = p->VpiParent()) {
+                if (p->UhdmType() == uhdmport) via_port = true;
+                if (p->UhdmType() == uhdmmodule_inst) {
+                    if (via_port) { via_port = false; continue; }
+                    pkg_signal_users_[n].insert(std::string(any_cast<const module_inst*>(p)->VpiDefName()));
+                    return;
+                }
+            }
+        };
+        Serializer* s = uhdm_design->GetSerializer();
+        for (auto t : {uhdmref_obj, uhdmbit_select, uhdmpart_select, uhdmindexed_part_select, uhdmvar_select})
+            s->ForEachObject(t, note);
+    }
+    if (pkg_signal_users_.empty()) return;
+    build_elab_index();
+    const std::string def(m->VpiDefName());
+    for (auto& [n, users] : pkg_signal_users_) {
+        if (!users.count(def)) continue;
+        std::string name(n->VpiName());
+        std::string pkg(n->VpiParent()->VpiName());
+        auto eit = elab_insts_by_def_.find(def);
+        size_t ninst = eit == elab_insts_by_def_.end() ? 0 : eit->second.size();
+        if (users.size() > 1 || ninst > 1) {
+            std::string who;
+            for (auto& u : users) who += (who.empty() ? "" : ", ") + (u.rfind("work@", 0) == 0 ? u.substr(5) : u);
+            log_error("VHDL signal '%s' declared in package '%s' is used by %s%s: a package signal is ONE "
+                      "signal shared by every user, which read_uhdm does not build\n",
+                      name.c_str(), pkg.c_str(), who.c_str(),
+                      users.size() > 1 ? "" : stringf(" (%zu instances)", ninst).c_str());
+        }
+        // Appended to the unit's own nets, so the ordinary net / array
+        // import (memory inference included) sees it as a local signal.
+        Serializer* s = uhdm_design->GetSerializer();
+        auto mm = const_cast<module_inst*>(m);
+        bool have = false;
+        if (n->UhdmType() == uhdmarray_net) {
+            if (!mm->Array_nets()) mm->Array_nets(s->MakeArray_netVec());
+            for (auto x : *mm->Array_nets()) have |= x->VpiName() == n->VpiName();
+            if (!have) mm->Array_nets()->push_back(const_cast<array_net*>(any_cast<const array_net*>(n)));
+        } else if (auto ln = dynamic_cast<const UHDM::net*>(n)) {
+            if (!mm->Nets()) mm->Nets(s->MakeNetVec());
+            for (auto x : *mm->Nets()) have |= x->VpiName() == n->VpiName();
+            if (!have) mm->Nets()->push_back(const_cast<UHDM::net*>(ln));
+        }
+        if (!have)
+            uhdm_trace("UHDM: package signal %s.%s imported as a signal of %s\n", pkg.c_str(), name.c_str(), def.c_str());
+    }
+}
+
 const module_inst* UhdmImporter::find_elab_instance(const module_inst* def) {
     if (!def) return nullptr;
     build_elab_index();
@@ -7588,6 +7659,10 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
             }
         }
     }
+
+    // VHDL signals declared in a package the module reads or writes join
+    // its own nets.
+    import_package_signals(uhdm_module);
 
     // Import nets
     if (uhdm_module->Nets()) {

@@ -1416,6 +1416,13 @@ process an `always`.  Two VHDL shapes need the reader's help:
   `To_bitvector`, float/fixed_pkg `to_sulv` / `to_slv`, ... copy the bits
   of a two-state value; their inlined element-wise bodies returned 0.
   test/vhdl_alias_next_when.
+* **A signal declared in a PACKAGE** is one signal shared by every unit
+  that uses it, and belongs to no module: a reference found no wire.  When
+  ONE instance of ONE unit references it (a port actual counts for the
+  instantiating unit, though it hangs under the child's port), it is
+  appended to that unit's own nets and imported as a local signal;
+  otherwise the read is refused by name (`import_package_signals`).  GHDL's
+  synthesis refuses every package signal (test/vhdl_package_signal).
 * **VHDL libraries** (Surelog #4525): an entity analyzed into a library
   other than `work` (`-map libs.map`, `--work=<lib>`) is the definition
   `<lib>@<entity>`; `work@<entity>` is unchanged.  The reader strips only

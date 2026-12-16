@@ -725,6 +725,11 @@ struct UhdmImporter {
     std::set<std::string> modules_from_definition_;
     bool type_bindings_differ_from_definition(const UHDM::module_inst* inst);
     const UHDM::module_inst* find_elab_instance(const UHDM::module_inst* def);
+    // VHDL signals declared in a PACKAGE, by the definitions that reference
+    // them (import_package_signals).
+    std::map<const UHDM::nets*, std::set<std::string>> pkg_signal_users_;
+    bool pkg_signal_users_built_ = false;
+    void import_package_signals(const UHDM::module_inst* m);
     // The elaborated instance whose CHILD CELLS import_module_hierarchy is
     // creating.  A port actual is imported there with `current_instance`
     // null (the body import has returned), so a type-parameter typespec met
