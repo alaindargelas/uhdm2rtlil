@@ -1,0 +1,9 @@
+# #2106: two vectors whose outputs nvc computes from fixed_pkg itself
+# (a = -0.75, b = 5.5, c = -3, u = 5.5, v = 2.5; then a = 1.5, b = -7, c = 3,
+# u = 3.5, v = 3).
+# The regression's nvc co-sim compares every other cycle as well.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_fixed_pkg_ops
+proc; flatten; opt
+sat -set a 4'b1101 -set b 5'b01011 -set c 3'b101 -set u 4'b1011 -set v 3'b101 -prove s 7'b0010011 -prove d 7'b0011001 -prove e 6'b110001 -prove w 6'b111101 -prove t 3'b011 -prove m 7'b0110111 -verify
+sat -set a 4'b0110 -set b 5'b10010 -set c 3'b011 -set u 4'b0111 -set v 3'b110 -prove s 7'b1101010 -prove d 7'b1011110 -prove e 6'b010010 -prove w 6'b000110 -prove t 3'b010 -prove m 7'b0101010 -verify
