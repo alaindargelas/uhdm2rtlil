@@ -4037,10 +4037,19 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                     // operand's width (`return unsigned(v);`).
                     case vpiCastOp:
                         return ew((*op->Operands())[0]);
+                    // numeric_std's "+" / "-" return the longer operand's
+                    // length, as the bitwise operators do (#2108).
+                    case vpiAddOp: case vpiSubOp:
                     case vpiBitAndOp: case vpiBitOrOp: case vpiBitXorOp: case vpiBitXnorOp: {
                         int m = -1;
                         for (auto o : *op->Operands()) m = std::max(m, ew(o));
                         return m;
+                    }
+                    // A conditional expression (VHDL-2019 `return a when c
+                    // else b;`): its arms' width (#2108).
+                    case vpiConditionOp: {
+                        if (op->Operands()->size() != 3) return -1;
+                        return std::max(ew((*op->Operands())[1]), ew((*op->Operands())[2]));
                     }
                     case vpiConcatOp: {
                         int sum = 0;
