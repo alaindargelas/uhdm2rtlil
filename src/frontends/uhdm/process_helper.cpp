@@ -1351,7 +1351,10 @@ void UhdmImporter::extract_assigned_signals(const any* stmt, std::vector<Assigne
                         // raw `[i * 8+:8]` text (spaces/operators) which is not a
                         // legal RTLIL identifier, so escape_id() below would abort
                         // (degu SoC tcb register/logsize unrolled byte loops).
-                        if (size_t br = full_name.find('['); br != std::string::npos) {
+                        // A VHDL slice of a record field, `o.data(7 downto 4)`,
+                        // arrives the same way with parentheses (GhdlSynth
+                        // issue3096, issue2234 / neorv32 `ctrl.addr_reg_nxt(...)`).
+                        if (size_t br = full_name.find_first_of("[("); br != std::string::npos) {
                             full_name = full_name.substr(0, br);
                             sig.is_part_select = true;
                             // The struct FIELD (`man.req.wdt`) is not itself a
