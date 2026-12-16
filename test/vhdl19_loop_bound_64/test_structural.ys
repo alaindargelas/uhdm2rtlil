@@ -4,19 +4,19 @@ read_uhdm slpp_all/surelog.uhdm
 hierarchy -check -top vhdl19_loop_bound_64
 proc; flatten; opt
 check -assert
-sat -verify -set a 4'b0000 -prove y 4'b0010
-sat -verify -set a 4'b0001 -prove y 4'b0011
-sat -verify -set a 4'b0010 -prove y 4'b0100
-sat -verify -set a 4'b0011 -prove y 4'b0101
-sat -verify -set a 4'b0100 -prove y 4'b0110
-sat -verify -set a 4'b0101 -prove y 4'b0111
-sat -verify -set a 4'b0110 -prove y 4'b1000
-sat -verify -set a 4'b0111 -prove y 4'b1001
-sat -verify -set a 4'b1000 -prove y 4'b1010
-sat -verify -set a 4'b1001 -prove y 4'b1011
-sat -verify -set a 4'b1010 -prove y 4'b1100
-sat -verify -set a 4'b1011 -prove y 4'b1101
-sat -verify -set a 4'b1100 -prove y 4'b1110
-sat -verify -set a 4'b1101 -prove y 4'b1111
-sat -verify -set a 4'b1110 -prove y 4'b0000
-sat -verify -set a 4'b1111 -prove y 4'b0001
+sat -verify -set a 4'b0000 -prove y 4'b0100
+sat -verify -set a 4'b0001 -prove y 4'b0101
+sat -verify -set a 4'b0010 -prove y 4'b0110
+sat -verify -set a 4'b0011 -prove y 4'b0111
+sat -verify -set a 4'b0100 -prove y 4'b1000
+sat -verify -set a 4'b0101 -prove y 4'b1001
+sat -verify -set a 4'b0110 -prove y 4'b1010
+sat -verify -set a 4'b0111 -prove y 4'b1011
+sat -verify -set a 4'b1000 -prove y 4'b1100
+sat -verify -set a 4'b1001 -prove y 4'b1101
+sat -verify -set a 4'b1010 -prove y 4'b1110
+sat -verify -set a 4'b1011 -prove y 4'b1111
+sat -verify -set a 4'b1100 -prove y 4'b0000
+sat -verify -set a 4'b1101 -prove y 4'b0001
+sat -verify -set a 4'b1110 -prove y 4'b0010
+sat -verify -set a 4'b1111 -prove y 4'b0011
