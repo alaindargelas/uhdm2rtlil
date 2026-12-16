@@ -1,0 +1,22 @@
+# A slice of a record field as a target: the read aborted on the slice's
+# text as an identifier.  No doubly-driven field, two vectors, and
+# GHDL's synthesis of the same source.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_record_field_slice_lhs
+proc; opt_clean
+check -assert
+flatten; opt -purge
+sat -verify -set a 4'b1010 -set b 4'b0110 -set sel 1 -prove y 8'b10101100 -prove v 1
+sat -verify -set a 4'b1010 -set b 4'b0110 -set sel 0 -prove y 8'b01101100 -prove v 0
+rename vhdl_record_field_slice_lhs gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_record_field_slice_lhs
+proc; flatten; opt_clean
+rename vhdl_record_field_slice_lhs gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+miter -equiv -flatten -make_assert gold gate miter
+hierarchy -top miter
+sat -verify -prove-asserts miter
