@@ -1,0 +1,8 @@
+# #2146 #2152 #2153 #2154: two vectors whose outputs nvc computed from
+# numeric_std itself (GHDL's synthesis truncates a narrowing signed resize,
+# so it is no reference here); the nvc co-sim compares every other cycle.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_numeric_std_signed_calls
+proc; flatten; opt
+sat -verify -set a 4'b1110 -set b 4'b1001 -set u 4'b0001 -prove gt 0 -prove gtn 0 -prove k 7'b0000110 -prove r 5'b01110 -prove q 3'b011 -prove m 4'b0111
+sat -verify -set a 4'b0111 -set b 4'b0011 -set u 4'b1100 -prove gt 0 -prove gtn 1 -prove k 7'b1101011 -prove r 5'b00101 -prove q 3'b110 -prove m 4'b0011

@@ -248,6 +248,31 @@ bool UhdmImporter::is_expr_signed(const UHDM::expr* e) {
         if (nm == "$signed") return true;
         if (nm == "$unsigned") return false;
     }
+    // A VHDL function call is as signed as the type it RETURNS -- Surelog
+    // binds the overload, so `to_integer(s)` (INTEGER), `to_signed(-3, 3)`
+    // and numeric_std's `resize` / `abs` of a SIGNED are signed, and
+    // `to_unsigned(...)` is not.  Without this every call read unsigned:
+    // `to_integer(s) > to_integer(u)` compared unsigned (#2154), `a *
+    // to_signed(-3, 3)` multiplied +5 (#2146), `abs resize(x, 5)` did
+    // nothing (#2153).
+    if (auto fc = any_cast<const UHDM::func_call*>(e)) {
+        if (is_vhdl_source(fc) && fc->Function() && fc->Function()->Return()) {
+            const UHDM::variables* rv = fc->Function()->Return();
+            const UHDM::typespec* ts = rv->Typespec() ? rv->Typespec()->Actual_typespec() : nullptr;
+            std::string tn;
+            if (rv->Typespec()) tn = std::string(rv->Typespec()->VpiName());
+            if (tn.empty() && ts) tn = std::string(ts->VpiName());
+            std::transform(tn.begin(), tn.end(), tn.begin(), ::tolower);
+            if (tn == "signed" || tn == "unresolved_signed" || tn == "integer" ||
+                tn == "natural" || tn == "positive")
+                return true;
+            if (tn == "unsigned" || tn == "unresolved_unsigned" || tn == "std_logic_vector" ||
+                tn == "std_ulogic_vector")
+                return false;
+            if (ts && dynamic_cast<const UHDM::integer_typespec*>(ts)) return true;
+            if (dynamic_cast<const UHDM::int_typespec*>(ts)) return true;   // a VHDL INTEGER range
+        }
+    }
     // For a vpiCastOp, the cast itself determines signedness — size cast
     // preserves operand signedness, type cast takes the type signedness.
     if (auto op = any_cast<const UHDM::operation*>(e)) {
