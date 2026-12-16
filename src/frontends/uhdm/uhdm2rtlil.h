@@ -178,6 +178,17 @@ static inline int64_t const_as_int64(const RTLIL::Const& c) {
     return (int64_t)u;
 }
 
+// Advance a loop variable by `step`; false when that would leave the
+// int64 range.  With 64-bit VHDL INTEGER bounds, `for i in integer'high to
+// integer'high` runs once and its step then wrapped INT64_MAX to INT64_MIN,
+// still <= the bound: the unroller ran to its 1M-statement limit (VESTs
+// billowitch tc1549).  Leaving the range ends the loop.
+static inline bool loop_step(int64_t& i, int64_t step) {
+    if (step > 0 ? i > INT64_MAX - step : i < INT64_MIN - step) return false;
+    i += step;
+    return true;
+}
+
 // VHDL-2019 INTEGER is 64 bits (LRM 5.2.3.2: at least -2**63 to 2**63-1);
 // SystemVerilog's `int` stays 32 (#2111).
 static constexpr int kVhdlIntegerWidth = 64;

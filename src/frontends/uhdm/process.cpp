@@ -15191,8 +15191,8 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
                             int64_t ni = nv.as_const().as_int(true);
                             if (ni == iv) { fl_iters.clear(); break; }   // no progress
                             iv = ni;
-                        } else {
-                            iv += fl_step;
+                        } else if (!loop_step(iv, fl_step)) {
+                            break;   // the next value is outside int64: done
                         }
                     }
                     fl_after = iv;
@@ -28617,7 +28617,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
                     uhdm_trace("        CaseRule for loop body has `break` — forward "
                         "iteration with live-guarded bodies\n");
                     RTLIL::SigSpec live = RTLIL::SigSpec(RTLIL::State::S1);
-                    for (int64_t i = fl_start; cr_more(i); i += cr_step) {
+                    for (int64_t i = fl_start, cr_go = 1; cr_go && cr_more(i); cr_go = loop_step(i, cr_step)) {
                         loop_values[fl_var] = (int)i;
                         RTLIL::Wire* bw = module->addWire(NEW_ID, 1);
                         case_rule->actions.push_back(
@@ -28664,7 +28664,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
                                          module->And(NEW_ID, live, nb));
                     }
                 } else {
-                    for (int64_t i = fl_start; cr_more(i); i += cr_step) {
+                    for (int64_t i = fl_start, cr_go = 1; cr_go && cr_more(i); cr_go = loop_step(i, cr_step)) {
                         loop_values[fl_var] = (int)i;
                         import_statement_comb(fl_body, case_rule);
                     }
