@@ -49,8 +49,6 @@ mixed_vhdl_unsigned_ports_sv_cmpsel
 vhdl08_fixed_sfixed_mult
 # wrong value: every output is constant 0 (all inputs UNOBS): a=0000 b=0001 gives s=000000 r=000, nvc gives s=000010 r=000
 vhdl08_fixed_ufixed_add
-# wrong value: a=1111 b=1111 s=11 gives y=0001, nvc gives y=1111 (y[3:1] constant 0): a VHDL-2019 conditional expression in a return statement keeps only some arms
-vhdl19_cond_expr_return
 # wrong value: a=0000 b=0010 gives y=0101, nvc gives y=0111: the sum is lost, only the xor "0101" remains (y constant 0101)
 vhdl19_func_return_named
 # check -assert: combinational loop through `v` -- `variable v : std_logic_vector := "1001"; v := v xor a(7 downto 4);` in a process(all) reads v before writing it, so v carries state across activations (nvc); y (the inferred-constraint signal s, #2041) is proved, z has no synthesis oracle (GHDL here has no VHDL-2019 library)
