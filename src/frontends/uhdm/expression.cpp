@@ -8107,12 +8107,23 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                             if (auto act = any_cast<const ref_obj*>(e)->Actual_group())
                                 if (auto ae = dynamic_cast<const expr*>(act))
                                     if (ae->Typespec()) ts = ae->Typespec()->Actual_typespec();
-                        if (!ts) return false;
+                        // An EXPRESSION has no type of its own (`resize(a * b, 5)`):
+                        // it is as signed as its operands make it (#2152).
+                        if (!ts) {
+                            auto ex = dynamic_cast<const expr*>(e);
+                            return ex && is_expr_signed(ex);
+                        }
                         if (auto lt = dynamic_cast<const logic_typespec*>(ts))
                             if (lt->VpiSigned()) return true;
                         return std::string(ts->VpiName()) == "signed";
                     };
+                    // The argument is SELF-determined: `resize(a * b, 5)` resizes
+                    // numeric_std's full 8-bit product, so the assignment's 5-bit
+                    // context must not size the product first (#2152).
+                    int saved_rs_ctx = expression_context_width;
+                    expression_context_width = 0;
                     RTLIL::SigSpec v = import_expression(a0, input_mapping);
+                    expression_context_width = saved_rs_ctx;
                     if (v.empty()) return v;
                     int n = 0;
                     if (func_name == "to_integer") {
