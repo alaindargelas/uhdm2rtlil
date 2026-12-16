@@ -1,0 +1,23 @@
+# A procedure-local variable starts every call at its declaration
+# initializer (#2140): p = '1' xor v(0); q = v xor "1010" (read inside an
+# if arm); s = two calls of add5, each starting again at 5, minus 5.
+# It was never initialised: p was missing and the rest read X.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -top vhdl_proc_local_var_init
+proc; flatten; opt
+sat -verify -set v 4'b0000 -prove p 1'b1 -prove q 4'b1010 -prove s 4'b0101
+sat -verify -set v 4'b0001 -prove p 1'b0 -prove q 4'b1011 -prove s 4'b0110
+sat -verify -set v 4'b0010 -prove p 1'b1 -prove q 4'b1000 -prove s 4'b0111
+sat -verify -set v 4'b0011 -prove p 1'b0 -prove q 4'b1001 -prove s 4'b1000
+sat -verify -set v 4'b0100 -prove p 1'b1 -prove q 4'b1110 -prove s 4'b1001
+sat -verify -set v 4'b0101 -prove p 1'b0 -prove q 4'b1111 -prove s 4'b1010
+sat -verify -set v 4'b0110 -prove p 1'b1 -prove q 4'b1100 -prove s 4'b1011
+sat -verify -set v 4'b0111 -prove p 1'b0 -prove q 4'b1101 -prove s 4'b1100
+sat -verify -set v 4'b1000 -prove p 1'b1 -prove q 4'b0010 -prove s 4'b1101
+sat -verify -set v 4'b1001 -prove p 1'b0 -prove q 4'b0011 -prove s 4'b1110
+sat -verify -set v 4'b1010 -prove p 1'b1 -prove q 4'b0000 -prove s 4'b1111
+sat -verify -set v 4'b1011 -prove p 1'b0 -prove q 4'b0001 -prove s 4'b0000
+sat -verify -set v 4'b1100 -prove p 1'b1 -prove q 4'b0110 -prove s 4'b0001
+sat -verify -set v 4'b1101 -prove p 1'b0 -prove q 4'b0111 -prove s 4'b0010
+sat -verify -set v 4'b1110 -prove p 1'b1 -prove q 4'b0100 -prove s 4'b0011
+sat -verify -set v 4'b1111 -prove p 1'b0 -prove q 4'b0101 -prove s 4'b0100
