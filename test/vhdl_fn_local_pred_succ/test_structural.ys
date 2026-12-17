@@ -1,0 +1,8 @@
+# #2185: T'pred(j) / T'succ(j) where j is a function-local variable.
+# Values from nvc (x = "1100": y = "0011", z = "1001").
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_fn_local_pred_succ
+proc; flatten; opt_clean
+check -assert
+sat -set x 4'b1100 -prove y 4'b0011 -prove z 4'b1001 -verify
+sat -set x 4'b1011 -prove y 4'b1101 -prove z 4'b0111 -verify
