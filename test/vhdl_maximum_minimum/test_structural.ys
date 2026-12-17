@@ -1,0 +1,8 @@
+# #2209: maximum / minimum of two naturals and of an integer_vector.
+# Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_maximum_minimum
+proc; flatten; opt_clean
+check -assert
+sat -set a 7'd100 -set b 7'd0 -set n1 7'h79 -set n2 7'd20 -set n3 7'h4e -prove mx 7'd100 -prove mn 7'd0 -prove vmx 7'd20 -prove vmn 7'h4e -verify
+sat -set a 7'd7 -set b 7'd99 -set n1 7'h7b -set n2 7'h7d -set n3 7'h79 -prove mx 7'd99 -prove mn 7'd7 -prove vmx 7'h7d -prove vmn 7'h79 -verify
