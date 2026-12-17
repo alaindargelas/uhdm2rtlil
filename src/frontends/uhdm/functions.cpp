@@ -192,11 +192,14 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
         }
         return r;
     }
-    if (recursion_depth > 1000) {
-        log_warning("Recursion depth limit exceeded in evaluate_function_call for '%s'\n",
-                    std::string(func_def->VpiName()).c_str());
-        return RTLIL::Const(0, 32);
-    }
+    // A function that recurses without end (`function crc` whose body
+    // calls crc again on every path, GhdlGna bug021): no hardware
+    // implements it, and the call quietly became a constant 0 (#2118).  The
+    // read fails, naming the function, as an unbounded loop does.
+    if (recursion_depth > 1000)
+        log_error("function '%s' recurses without end: more than 1000 nested calls at "
+                  "elaboration, so no hardware implements it\n",
+                  std::string(func_def->VpiName()).c_str());
     recursion_depth++;
 
     std::string func_name = std::string(func_def->VpiName());

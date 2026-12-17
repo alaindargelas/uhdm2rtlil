@@ -2,6 +2,7 @@
 # pass.  A ratchet: run_vhdl_tests.py fails on a case missing here
 # that fails, and on a case listed here that passes.
 # <case> <status> [first error]
+GhdlGna/gna/bug021/tb_cosim.vhd read-fail function 'crc' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1549/ent.vhdl read-fail Could not find wire 'local_tuser' for bit select
 GhdlGna/gna/issue1549/ent2.vhdl read-fail Could not find wire 'local_tuser' for bit select
