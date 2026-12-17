@@ -2091,6 +2091,11 @@ struct UhdmImporter {
     // are the actual's), keyed by its io_decl.  Read by attribute_prefix_range
     // so `v'range` / `v'left` inside the body fold.
     std::map<const UHDM::any*, std::pair<int, int>> unconstrained_formal_range_;
+    // The ELEMENT width of an array formal whose element type is itself
+    // unconstrained (`type t is array (natural range <>) of
+    // std_logic_vector`): the actual's width over its length (#2167).  Keyed
+    // like unconstrained_formal_range_ (formal, alias, constant, variable).
+    std::map<const UHDM::any*, int> unconstrained_formal_elem_w_;
     // While a VHDL protected-type method is inlined: the protected body's
     // variables, aliased in name_map to the object's `t.<member>` state; the
     // function inliner seeds every one with its in-flight value (#2044).
@@ -2103,7 +2108,8 @@ struct UhdmImporter {
     // std_logic_vector`), from its actuals: the widest actual passed to an
     // unconstrained vector formal (#2013).  -1 when the return is
     // constrained, or no such formal exists.
-    int vhdl_unconstrained_return_width(const UHDM::function* f, const std::vector<RTLIL::SigSpec>& args);
+    int vhdl_unconstrained_return_width(const UHDM::function* f, const std::vector<RTLIL::SigSpec>& args,
+                                        const UHDM::tf_call* call = nullptr);
     RTLIL::SigSpec import_attribute_name(const UHDM::attribute_name* an,
                                          const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
     void vhdl_string_select_geometry(const UHDM::any* ag, int total, int& elem_w, int& outer_lo,
@@ -2169,6 +2175,8 @@ struct UhdmImporter {
     RTLIL::SigSpec redirect_via_hold_default(const RTLIL::SigSpec& sig);
     RTLIL::SigSpec map_to_temp_wire(RTLIL::SigSpec sig);
     RTLIL::SigSpec fold_vhdl_array_aggregate(const UHDM::expr* e, const UHDM::typespec* ts);
+    RTLIL::SigSpec vhdl_array_var_slice(const UHDM::part_select* ps, const RTLIL::SigSpec& base,
+                                        const std::map<std::string, RTLIL::SigSpec>* input_mapping);
     void fold_whole_array_writes_onto_elements(std::vector<AssignedSignal>& assigned_signals);
     // `\arr[k]` per-element alias wire of a flat unpacked array `\arr` (both
     // wires exist; import_module alias-connects them) -> the flat wire, with

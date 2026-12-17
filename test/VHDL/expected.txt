@@ -91,7 +91,6 @@ NvcRegressCob/regress/issue1185.cob.vhd read-fail issue1185.cob.vhd:40.24-40.25:
 NvcRegressCob/regress/issue810.cob.vhd timeout yosys
 NvcRegressCob/regress/issue843.cob.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegressCob/regress/issue877.cob.vhd read-fail issue877.cob.vhd:32.13-32.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
-NvcRegressCob/regress/issue932.cob.vhd read-fail Could not find wire 'slv_array_normalized' for bit select
 NvcUnit/elab/signal34.vhd timeout yosys: memory limit
 NvcUnit/lower/issue324.vhd read-fail Could not find wire 'i_words' for bit select
 NvcUnit/parse/issue1610.vhd read-fail Assert `count_id(id) == 0' failed in kernel/rtlil.cc:2777.

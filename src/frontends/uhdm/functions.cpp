@@ -2659,6 +2659,12 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
         explicit FormalRangeScope(std::map<const UHDM::any*, std::pair<int, int>>& r) : ref(r), saved(r) {}
         ~FormalRangeScope() { ref = saved; }
     } formal_range_scope_(unconstrained_formal_range_);
+    struct FormalElemScope {
+        std::map<const UHDM::any*, int>& ref;
+        std::map<const UHDM::any*, int> saved;
+        explicit FormalElemScope(std::map<const UHDM::any*, int>& r) : ref(r), saved(r) {}
+        ~FormalElemScope() { ref = saved; }
+    } formal_elem_scope_(unconstrained_formal_elem_w_);
     // Create a unique process for this function call
     // Using incr_autoidx() for all temp wire numbering instead of local counter
     
@@ -2745,7 +2751,40 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                             bool unconstrained = ult && ult->VpiVector() &&
                                                  (!ult->Ranges() || ult->Ranges()->empty()) &&
                                                  !ult->Elem_typespec() && is_vhdl_source(func_def);
-                            if (unconstrained && args[arg_idx].size() > 0) {
+                            // An ARRAY formal of an unconstrained type
+                            // (`x : t_arr` with `t_arr is array (natural
+                            // range <>) of std_logic_vector`) takes the
+                            // actual's bits, bounds and element width
+                            // (#2167): measured from its type, it was one
+                            // bit per element.
+                            const auto* aat = dynamic_cast<const array_typespec*>(actual_ts);
+                            const any* aact = (fc && fc->Tf_call_args() && arg_idx < (int)fc->Tf_call_args()->size())
+                                                  ? (*fc->Tf_call_args())[arg_idx] : nullptr;
+                            int al0 = 0, ar0 = 0;
+                            bool arr_bound = false;
+                            if (aat && is_vhdl_source(func_def) && (!aat->Ranges() || aat->Ranges()->empty()) &&
+                                args[arg_idx].size() > 0 && aact) {
+                                if (auto ps = dynamic_cast<const part_select*>(aact)) {
+                                    bool sf = force_const_fold;
+                                    force_const_fold = true;
+                                    RTLIL::SigSpec a = ps->Left_range() ? import_expression(ps->Left_range()) : RTLIL::SigSpec();
+                                    RTLIL::SigSpec b = ps->Right_range() ? import_expression(ps->Right_range()) : RTLIL::SigSpec();
+                                    force_const_fold = sf;
+                                    if (a.is_fully_const() && b.is_fully_const() && a.size() && b.size()) {
+                                        al0 = a.as_const().as_int(true);
+                                        ar0 = b.as_const().as_int(true);
+                                        arr_bound = true;
+                                    }
+                                }
+                                if (!arr_bound) arr_bound = attribute_prefix_range(aact, al0, ar0);
+                                int cnt = std::abs(al0 - ar0) + 1;
+                                if (arr_bound && args[arg_idx].size() % cnt != 0) arr_bound = false;
+                            }
+                            if (arr_bound) {
+                                width = args[arg_idx].size();
+                                unconstrained_formal_range_[io_decl] = {al0, ar0};
+                                unconstrained_formal_elem_w_[io_decl] = width / (std::abs(al0 - ar0) + 1);
+                            } else if (unconstrained && args[arg_idx].size() > 0) {
                                 width = args[arg_idx].size();
                                 int l = width - 1, r = 0;
                                 const any* act = (fc && fc->Tf_call_args() && arg_idx < (int)fc->Tf_call_args()->size())
@@ -2926,7 +2965,12 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
             auto fit = input_mapping.find(fname);
             if (aname.empty() || fit == input_mapping.end()) continue;
             const RTLIL::SigSpec fsig = fit->second;
-            const int n = fsig.size();
+            // An array formal's element width (#2167): the alias, or a
+            // constant initialised from the formal, re-indexes ELEMENTS.
+            int few = 1;
+            if (auto fe = unconstrained_formal_elem_w_.find(formal); fe != unconstrained_formal_elem_w_.end())
+                few = fe->second;
+            const int n = fsig.size() / few;
             int l = n - 1, r = 0;
             if (auto fr = unconstrained_formal_range_.find(formal); fr != unconstrained_formal_range_.end()) {
                 l = fr->second.first;
@@ -2938,6 +2982,7 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                 const typespec* ts = alias->Typespec()->Actual_typespec();
                 if (auto lt = dynamic_cast<const logic_typespec*>(ts)) rs = lt->Ranges();
                 else if (auto bt = dynamic_cast<const bit_typespec*>(ts)) rs = bt->Ranges();
+                else if (auto at = dynamic_cast<const array_typespec*>(ts); at && few > 1) rs = at->Ranges();
             }
             if (rs && rs->size() == 1) {
                 const range* r0 = (*rs)[0];
@@ -2952,6 +2997,7 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
             }
             input_mapping[aname] = fsig;
             unconstrained_formal_range_[alias] = {l, r};
+            if (few > 1) unconstrained_formal_elem_w_[alias] = few;
             if (mode_debug)
                 uhdm_trace("UHDM: VHDL alias %s of formal %s, range (%d, %d)\n", aname.c_str(), fname.c_str(), l, r);
         }
@@ -3143,6 +3189,27 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                                 lv->Typespec()->Actual_typespec()))
                             if (lts->VpiVector() && (!lts->Ranges() || lts->Ranges()->empty()))
                                 var_width = result_wire->width;
+            // An ARRAY local initialised from an array formal of
+            // unconstrained ELEMENTS (`variable n : t_arr(0 to x'length - 1)
+            // := x;`, #2167): the element width is the formal's, the
+            // range the local's own.
+            if (auto av = dynamic_cast<const array_var*>(var); av && is_vhdl_source(func_def))
+                if (auto ir = dynamic_cast<const ref_obj*>(av->Expr()))
+                    if (auto fe = unconstrained_formal_elem_w_.find(ir->Actual_group());
+                        fe != unconstrained_formal_elem_w_.end() && av->Ranges() && av->Ranges()->size() == 1) {
+                        const range* r0 = (*av->Ranges())[0];
+                        bool sf = force_const_fold;
+                        force_const_fold = true;
+                        RTLIL::SigSpec ls = r0->Left_expr() ? import_expression(r0->Left_expr(), &input_mapping) : RTLIL::SigSpec();
+                        RTLIL::SigSpec rs = r0->Right_expr() ? import_expression(r0->Right_expr(), &input_mapping) : RTLIL::SigSpec();
+                        force_const_fold = sf;
+                        if (ls.is_fully_const() && rs.is_fully_const() && ls.size() && rs.size()) {
+                            int lv = ls.as_const().as_int(true), rv = rs.as_const().as_int(true);
+                            var_width = (std::abs(lv - rv) + 1) * fe->second;
+                            unconstrained_formal_range_[var] = {lv, rv};
+                            unconstrained_formal_elem_w_[var] = fe->second;
+                        }
+                    }
             local_var_widths[var_name] = var_width;
             if (mode_debug) {
                 uhdm_trace("UHDM: Function %s local variable %s width=%d\n", 
@@ -4180,7 +4247,8 @@ static int vhdl_string_return_width(const UHDM::any* s, UhdmImporter* imp, bool&
 }
 
 int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
-                                                  const std::vector<RTLIL::SigSpec>& args) {
+                                                  const std::vector<RTLIL::SigSpec>& args,
+                                                  const UHDM::tf_call* call) {
     if (!f || !is_vhdl_source(f) || !f->Return() || !f->Return()->Typespec()) return -1;
     if (auto rt = f->Return()->Typespec()->Actual_typespec();
         rt && rt->UhdmType() == UHDM::uhdmstring_typespec) {
@@ -4220,15 +4288,57 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
             // (#2135, `return v(i)` measured as the whole array).
             if (e->VpiType() == vpiBitSelect && f->Io_decls()) {
                 std::string_view bn = any_cast<const UHDM::bit_select*>(e)->VpiName();
-                for (auto io : *f->Io_decls())
+                // A local that renames or copies a formal (`alias n :
+                // t_arr(0 to x'length - 1) is x;`, `constant n : ... := x;`,
+                // `variable n : ... := x;`) selects the formal's elements
+                // (#2167).
+                const UHDM::any* bag = any_cast<const UHDM::bit_select*>(e)->Actual_group();
+                const UHDM::any* init = nullptr;
+                if (auto v = dynamic_cast<const UHDM::variables*>(bag)) init = v->Expr();
+                else if (auto p = dynamic_cast<const UHDM::parameter*>(bag); p && f->Param_assigns())
+                    for (auto pa : *f->Param_assigns())
+                        if (pa->Lhs() == p) init = pa->Rhs();
+                if (auto ir = dynamic_cast<const UHDM::ref_obj*>(init))
+                    if (auto fio = dynamic_cast<const UHDM::io_decl*>(ir->Actual_group())) bn = fio->VpiName();
+                size_t k = 0;
+                for (auto io : *f->Io_decls()) {
                     if (std::string_view(io->VpiName()) == bn && io->Typespec()) {
                         if (auto at = dynamic_cast<const UHDM::array_typespec*>(io->Typespec()->Actual_typespec()))
                             if (at->Elem_typespec() && at->Elem_typespec()->Actual_typespec()) {
-                                int ew = get_width_from_typespec(at->Elem_typespec()->Actual_typespec(), current_instance);
+                                const UHDM::typespec* ets = at->Elem_typespec()->Actual_typespec();
+                                // An unconstrained ELEMENT type: the actual's
+                                // width over the actual's length.
+                                if (is_unconstrained_vector_ts(ets)) {
+                                    const UHDM::any* act = (call && call->Tf_call_args() && k < call->Tf_call_args()->size())
+                                                               ? (*call->Tf_call_args())[k] : nullptr;
+                                    int al = 0, ar = 0;
+                                    bool have = false;
+                                    if (auto ps = dynamic_cast<const UHDM::part_select*>(act)) {
+                                        bool sf = force_const_fold;
+                                        force_const_fold = true;
+                                        RTLIL::SigSpec a = ps->Left_range() ? import_expression(ps->Left_range()) : RTLIL::SigSpec();
+                                        RTLIL::SigSpec b = ps->Right_range() ? import_expression(ps->Right_range()) : RTLIL::SigSpec();
+                                        force_const_fold = sf;
+                                        if (a.is_fully_const() && b.is_fully_const() && a.size() && b.size()) {
+                                            al = a.as_const().as_int(true);
+                                            ar = b.as_const().as_int(true);
+                                            have = true;
+                                        }
+                                    } else if (act) {
+                                        have = attribute_prefix_range(act, al, ar);
+                                    }
+                                    int cnt = std::abs(al - ar) + 1;
+                                    if (have && k < args.size() && args[k].size() > 0 && args[k].size() % cnt == 0)
+                                        return args[k].size() / cnt;
+                                    return -1;
+                                }
+                                int ew = get_width_from_typespec(ets, current_instance);
                                 if (ew > 0) return ew;
                             }
                         break;
                     }
+                    k++;
+                }
             }
             // A literal (`'0'`, `"01"`) is as wide as it is written.
             if (auto c = dynamic_cast<const UHDM::constant*>(e)) {
@@ -4375,7 +4485,7 @@ RTLIL::Process* UhdmImporter::generate_process_for_context(const FunctionCallCon
     if (ctx.func_def && ctx.func_def->Return()) {
         width = get_width(ctx.func_def->Return(), current_instance);
     }
-    if (int uw = vhdl_unconstrained_return_width(ctx.func_def, ctx.arguments); uw > 0)
+    if (int uw = vhdl_unconstrained_return_width(ctx.func_def, ctx.arguments, ctx.call_site); uw > 0)
         width = uw;
     
     RTLIL::Wire* result_wire = module->addWire(RTLIL::escape_id(result_wire_name), width);

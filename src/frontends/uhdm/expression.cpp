@@ -8605,7 +8605,7 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     }
                 }
 
-                if (int uw = vhdl_unconstrained_return_width(func_def, args); uw > 0)
+                if (int uw = vhdl_unconstrained_return_width(func_def, args, fc); uw > 0)
                     ret_width = uw;
 
                 // Check if all arguments are constants - if they are, we can evaluate at compile time
@@ -8752,8 +8752,18 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 // imported args (resolved against the caller's mapping above).
                 bool top_level_call =
                     (input_mapping == nullptr || input_mapping == &current_comb_values);
+                // A VHDL formal of an unconstrained ARRAY type takes its width
+                // and bounds from the actual (#2167); only
+                // process_function_with_context binds them -- the SSA inliner
+                // measures each formal from its type alone.
+                bool unconstrained_array_formal = false;
+                if (is_vhdl_source(func_def) && func_def->Io_decls())
+                    for (auto io : *func_def->Io_decls())
+                        if (io->Typespec())
+                            if (auto at = dynamic_cast<const array_typespec*>(io->Typespec()->Actual_typespec()))
+                                if (!at->Ranges() || at->Ranges()->empty()) unconstrained_array_formal = true;
                 if (current_comb_process && func_def->Stmt() && top_level_call &&
-                    !has_for_loop(func_def->Stmt())) {
+                    !has_for_loop(func_def->Stmt()) && !unconstrained_array_formal) {
                     uhdm_trace("UHDM: Inlining function %s into combinational process\n", func_name.c_str());
                     return import_func_call_comb(fc, current_comb_process);
                 }
@@ -16667,6 +16677,9 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
             base = input_mapping->at(base_signal_name);
             uhdm_trace("      PartSelect: base '%s' from input_mapping (width=%d)\n",
                 base_signal_name.c_str(), base.size());
+            if (!comb_lhs_keep_base)
+                if (RTLIL::SigSpec es = vhdl_array_var_slice(uhdm_part, base, input_mapping); !es.empty())
+                    return es;
         } else if (uhdm_part->Actual_group() &&
                    uhdm_part->Actual_group()->VpiType() == vpiParameter) {
             // A part-select whose BASE is a parameter — most importantly a
@@ -16782,6 +16795,9 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
                 if (im != input_mapping->end() && im->second.size() == base.size())
                     base = im->second;
             }
+            if (!comb_lhs_keep_base)
+                if (RTLIL::SigSpec es = vhdl_array_var_slice(uhdm_part, base, input_mapping); !es.empty())
+                    return es;
         } else {
             // Try as a parameter (e.g., OUTPUT[15:8] where OUTPUT is a parameter)
             RTLIL::IdString param_id = uid(RTLIL::escape_id(base_signal_name));
@@ -17515,6 +17531,42 @@ const UHDM::parameter* UhdmImporter::find_instance_param_by_name(
     return g != it->second.gen.end() ? g->second : nullptr;
 }
 
+// A slice of a VHDL ARRAY variable (`v(1 to 3)` of `t_arr(0 to 3)(7 downto
+// 0)`) selects ELEMENTS, the element at the left bound at the low end
+// (#2167): cut as bits, `v(1 to 3)` was 3 bits.  Empty when `ps` is not such
+// a slice.
+RTLIL::SigSpec UhdmImporter::vhdl_array_var_slice(const part_select* ps, const RTLIL::SigSpec& base,
+                                                  const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
+    if (!ps || !is_vhdl_source(ps) || !ps->Left_range() || !ps->Right_range()) return RTLIL::SigSpec();
+    auto av = dynamic_cast<const array_var*>(ps->Actual_group());
+    if (!av || !av->Typespec()) return RTLIL::SigSpec();
+    auto at = dynamic_cast<const array_typespec*>(av->Typespec()->Actual_typespec());
+    if (!at || !at->Ranges() || at->Ranges()->size() != 1) return RTLIL::SigSpec();
+    const range* r0 = (*at->Ranges())[0];
+    if (!r0->Left_expr() || !r0->Right_expr()) return RTLIL::SigSpec();
+    bool sf = force_const_fold;
+    force_const_fold = true;
+    RTLIL::SigSpec al = import_expression(r0->Left_expr(), input_mapping);
+    RTLIL::SigSpec ar = import_expression(r0->Right_expr(), input_mapping);
+    RTLIL::SigSpec sl = import_expression(ps->Left_range(), input_mapping);
+    RTLIL::SigSpec sr = import_expression(ps->Right_range(), input_mapping);
+    force_const_fold = sf;
+    if (!al.is_fully_const() || !ar.is_fully_const() || !sl.is_fully_const() || !sr.is_fully_const() ||
+        !al.size() || !ar.size() || !sl.size() || !sr.size())
+        return RTLIL::SigSpec();
+    int l = al.as_const().as_int(true), r = ar.as_const().as_int(true);
+    int a = sl.as_const().as_int(true), b = sr.as_const().as_int(true);
+    int n = std::abs(l - r) + 1;
+    if (n <= 0 || base.size() % n != 0 || base.size() <= n) return RTLIL::SigSpec();
+    int ew = base.size() / n;
+    int pa = l <= r ? a - l : l - a, pb = l <= r ? b - l : l - b;
+    int lo = std::min(pa, pb), hi = std::max(pa, pb);
+    if (lo < 0 || hi >= n) return RTLIL::SigSpec();
+    uhdm_trace("      PartSelect: VHDL array %s(%d, %d) -> elements %d..%d of %d bits\n",
+               std::string(ps->VpiName()).c_str(), a, b, lo, hi, ew);
+    return base.extract(lo * ew, (hi - lo + 1) * ew);
+}
+
 // A VHDL aggregate of a one-dimensional ARRAY type, folded to a constant in
 // the variable layout (the element at the range's left bound at the LOW
 // end): positional choices, integer-keyed choices and `others`.  Empty when
@@ -17832,6 +17884,32 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
             const int n = std::abs(l - r) + 1;
             RTLIL::SigSpec fbase = input_mapping->at(signal_name);
             RTLIL::SigSpec fidx = import_expression(any_cast<const expr*>(uhdm_bit->VpiIndex()), input_mapping);
+            // An ARRAY of unconstrained elements (#2167): k selects a whole
+            // element, laid out the variable way -- the element at the LEFT
+            // bound at the low end.
+            int few = 0;
+            if (auto fe = unconstrained_formal_elem_w_.find(uhdm_bit->Actual_group());
+                fe != unconstrained_formal_elem_w_.end())
+                few = fe->second;
+            if (few > 0 && fbase.size() == n * few && fidx.size() > 0) {
+                fbase = mapped_inflight(fbase);
+                if (fidx.is_fully_const()) {
+                    int k = fidx.as_const().as_int(true);
+                    int pos = l <= r ? k - l : l - k;
+                    if (pos >= 0 && pos < n) return fbase.extract(pos * few, few);
+                    return RTLIL::SigSpec(RTLIL::State::Sx, few);
+                }
+                if (module) {
+                    RTLIL::SigSpec idx32 = fidx;
+                    idx32.extend_u0(32, false);
+                    RTLIL::SigSpec off = l <= r ? module->Sub(NEW_ID, idx32, RTLIL::Const(l, 32), true)
+                                                : module->Sub(NEW_ID, RTLIL::Const(l, 32), idx32, true);
+                    off = module->Mul(NEW_ID, off, RTLIL::Const(few, 32), true);
+                    RTLIL::SigSpec y = module->addWire(NEW_ID, few);
+                    module->addShiftx(NEW_ID, fbase, off, y, true);
+                    return y;
+                }
+            }
             if (fbase.size() == n && fidx.size() > 0) {
                 if (fidx.is_fully_const()) {
                     int k = fidx.as_const().as_int(true);
