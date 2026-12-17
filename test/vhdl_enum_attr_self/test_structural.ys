@@ -1,0 +1,12 @@
+# #2145: no loop, and each select computes its value (from the source:
+# y = pos of l after pred (c='1') / succ (c='0'), clamped at the ends;
+# z = pos(sel) / 2 + 1).  The nvc co-sim compares random vectors.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_enum_attr_self
+proc; flatten; opt
+check -assert
+sat -verify -set sel 2'b11 -set c 1 -prove y 2'b10 -prove z 2'b10
+sat -verify -set sel 2'b00 -set c 1 -prove y 2'b00 -prove z 2'b01
+sat -verify -set sel 2'b01 -set c 0 -prove y 2'b10 -prove z 2'b01
+sat -verify -set sel 2'b11 -set c 0 -prove y 2'b11 -prove z 2'b10
+sat -verify -set sel 2'b10 -set c 1 -prove y 2'b01 -prove z 2'b10
