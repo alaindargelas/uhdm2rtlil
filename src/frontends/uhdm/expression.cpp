@@ -2263,6 +2263,18 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                             RTLIL::SigSpec idx32 = index_sig;
                             idx32.extend_u0(32, false);
                             RTLIL::SigSpec shamt = idx32;
+                            // A VHDL local with a known index range, as on
+                            // the constant path above: `rv(inidx) := ..` on
+                            // an ASCENDING `std_logic_vector(15 to 20)` is
+                            // bit right - inidx, not inidx (#2183).
+                            if (auto fr = unconstrained_formal_range_.find(bs->Actual_group());
+                                fr != unconstrained_formal_range_.end() && element_width == 1 &&
+                                std::abs(fr->second.first - fr->second.second) + 1 == bw) {
+                                const int l = fr->second.first, r = fr->second.second;
+                                idx32 = l >= r ? module->Sub(NEW_ID, idx32, RTLIL::Const(r, 32), false)
+                                               : module->Sub(NEW_ID, RTLIL::Const(r, 32), idx32, false);
+                                shamt = idx32;
+                            }
                             if (element_width > 1)
                                 shamt = module->Mul(NEW_ID, idx32,
                                     RTLIL::Const(element_width, 32), false);
@@ -17631,6 +17643,34 @@ void UhdmImporter::vhdl_string_select_geometry(const UHDM::any* ag, int total, i
     packed_dim = true;
 }
 
+// A VHDL `bit_vector(0 to 3)` formal or local: a bit_typespec, whose range
+// bitselect_outer_dim does not read (its other callers assume a descending
+// range).  For a variable `v(j)` on the formal-read path, which handles an
+// ascending range, without it the read took the MIRRORED element (#2183).
+void UhdmImporter::vhdl_bit_vector_select_geometry(const UHDM::any* ag, int total, int& elem_w, int& outer_lo,
+                                                   int& outer_hi, bool& packed_dim) {
+    if (!ag || !is_vhdl_source(ag)) return;
+    const ref_typespec* rt = nullptr;
+    if (auto e = dynamic_cast<const expr*>(ag)) rt = e->Typespec();
+    else if (auto io = dynamic_cast<const io_decl*>(ag)) rt = io->Typespec();
+    auto bt = rt ? dynamic_cast<const bit_typespec*>(rt->Actual_typespec()) : nullptr;
+    if (!bt || !bt->Ranges() || bt->Ranges()->size() != 1) return;
+    const range* r0 = (*bt->Ranges())[0];
+    if (!r0->Left_expr() || !r0->Right_expr()) return;
+    bool sf = force_const_fold;
+    force_const_fold = true;
+    RTLIL::SigSpec l = import_expression(r0->Left_expr());
+    RTLIL::SigSpec r = import_expression(r0->Right_expr());
+    force_const_fold = sf;
+    if (!l.is_fully_const() || !r.is_fully_const() || !l.size() || !r.size()) return;
+    int li = l.as_const().as_int(true), ri = r.as_const().as_int(true);
+    if (std::abs(li - ri) + 1 != total) return;
+    elem_w = 1;
+    outer_lo = std::min(li, ri);
+    outer_hi = li < ri ? -1 : std::max(li, ri);
+    packed_dim = true;
+}
+
 RTLIL::SigSpec UhdmImporter::import_bit_select(const bit_select* uhdm_bit, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     // A module-level dynamic array / queue that nothing ever populates holds
     // no element: every read returns the element default (see
@@ -18960,8 +19000,10 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                     bool packed_dim = false;
                     const UHDM::any* ag = uhdm_bit->Actual_group();
                     if (!ag) ag = find_enclosing_tf_decl(uhdm_bit, signal_name);
-                    if (ag)
-                        bitselect_outer_dim(ag, it->second.size(), elem_w, outer_lo, &outer_hi, &packed_dim);
+                    if (!(ag && bitselect_outer_dim(ag, it->second.size(), elem_w, outer_lo, &outer_hi,
+                                                    &packed_dim)))
+                        vhdl_bit_vector_select_geometry(ag, it->second.size(), elem_w, outer_lo, outer_hi,
+                                                        packed_dim);
                     vhdl_string_select_geometry(ag, it->second.size(), elem_w, outer_lo, outer_hi, packed_dim);
                     // An ASCENDING formal range (`input [1:7] cw`) puts index
                     // `lo` at the TOP: `cw[1]` is the MSB.  Read as if
@@ -18992,8 +19034,11 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                     bool packed_dim = false;
                     const UHDM::any* ag = uhdm_bit->Actual_group();
                     if (!ag) ag = find_enclosing_tf_decl(uhdm_bit, signal_name);
-                    if (ag)
+                    bool have_dim = ag &&
                         bitselect_outer_dim(ag, it->second.size(), elem_w, outer_lo, &outer_hi, &packed_dim);
+                    if (!have_dim)
+                        vhdl_bit_vector_select_geometry(ag, it->second.size(), elem_w, outer_lo, outer_hi,
+                                                        packed_dim);
                     vhdl_string_select_geometry(ag, it->second.size(), elem_w, outer_lo, outer_hi, packed_dim);
                     if (elem_w <= 0 || elem_w > it->second.size()) elem_w = 1;
                     int iw = std::max(GetSize(index), 32);
@@ -19859,6 +19904,17 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                 }
             }
         }
+    }
+
+    // No typespec named the range, but the WIRE carries it: a VHDL
+    // `bit_vector(0 to 3)` (a bit_typespec, which none of the lookups above
+    // read) is an `upto` wire, and `x(k)` shifted from bit 0 -- `x(0)` read
+    // the RIGHTMOST element (std_logic_vector, a logic_typespec, was right).
+    if (element_width <= 1 && outer_left < 0 && outer_right < 0 && wire &&
+        (wire->upto || wire->start_offset > 0) && base.size() == wire->width) {
+        int lo = wire->start_offset, hi = wire->start_offset + wire->width - 1;
+        outer_left = wire->upto ? lo : hi;
+        outer_right = wire->upto ? hi : lo;
     }
 
     // Same rule as the constant-index path: ONE index into an array of N
