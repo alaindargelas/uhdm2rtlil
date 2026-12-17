@@ -1,0 +1,9 @@
+# #2213: 'range / 'low / 'high of an unconstrained bit_vector formal.
+# Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_fn_unconstrained_bitvec_range
+proc; flatten; opt_clean
+check -assert
+sat -set s 4'b0000 -set f 0 -prove any1 1 -prove cnt 3'd4 -verify
+sat -set s 4'b1111 -set f 0 -prove any1 0 -prove cnt 3'd0 -verify
+sat -set s 4'b0110 -set f 1 -prove any1 1 -prove cnt 3'd2 -verify
