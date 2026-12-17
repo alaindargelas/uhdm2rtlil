@@ -15987,18 +15987,47 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                 }
             }
             // A VHDL formal of an UNCONSTRAINED ARRAY type (`constant tuser :
-            // tuser_array_t` with `std_logic_array_t(open)(...)`, an array of
-            // records with unconstrained fields) has no width of its own, and
-            // nothing above sizes it from the actual: measured from its type it
-            // was one bit, every element read X and the procedure's asserts
-            // folded to false (GhdlGna issue1549).  Refuse it rather than
-            // import a wrong body.
-            if (is_vhdl_source(task_def) && io->Typespec())
+            // tuser_array_t` with `std_logic_array_t(open)(...)`) takes its
+            // width, bounds and element width from the actual, as the
+            // unconstrained vector formal above does: measured from its type
+            // it was one bit, every element read X and the procedure's
+            // asserts folded to false (GhdlGna issue1549).  An element RECORD
+            // with an unconstrained field is refused rather than imported
+            // with a wrong body.
+            if (args && arg_idx < (int)args->size() && is_vhdl_source(task_def) && io->Typespec())
                 if (auto fat = dynamic_cast<const array_typespec*>(io->Typespec()->Actual_typespec());
-                    fat && (!fat->Ranges() || fat->Ranges()->empty()))
-                    log_error("%s:%d: procedure '%s': formal '%s' is of an unconstrained array type; not supported\n",
-                              [&] { std::string f(io->VpiFile()); auto sl = f.rfind('/'); return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(), (int)io->VpiLineNo(),
-                              std::string(task_def->VpiName()).c_str(), param_name.c_str());
+                    fat && (!fat->Ranges() || fat->Ranges()->empty())) {
+                    auto fail = [&](const char* why) {
+                        log_error("%s:%d: procedure '%s': formal '%s' is of an unconstrained array type%s; not supported\n",
+                                  [&] { std::string f(io->VpiFile()); auto sl = f.rfind('/'); return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(),
+                                  (int)io->VpiLineNo(), std::string(task_def->VpiName()).c_str(), param_name.c_str(), why);
+                    };
+                    const typespec* ets = fat->Elem_typespec() ? fat->Elem_typespec()->Actual_typespec() : nullptr;
+                    if (auto rst = dynamic_cast<const struct_typespec*>(ets); rst && rst->Members())
+                        for (auto mb : *rst->Members()) {
+                            const typespec* mts = mb->Typespec() ? mb->Typespec()->Actual_typespec() : nullptr;
+                            auto mat = dynamic_cast<const array_typespec*>(mts);
+                            if (!mts || is_unconstrained_vector_ts(mts) || (mat && (!mat->Ranges() || mat->Ranges()->empty())))
+                                fail(" over records with an unconstrained field");
+                        }
+                    const any* act = (*args)[arg_idx];
+                    int aw = 0;
+                    if (auto ae = dynamic_cast<const expr*>(act)) {
+                        RTLIL::SigSpec probe = mapped_select_actual(ae);
+                        if (probe.empty()) probe = import_expression(ae, outer_mapping);
+                        aw = probe.size();
+                    }
+                    // An actual whose width is not known keeps the type's
+                    // measure (fixed_pkg's report_sfixed(arg) testbench
+                    // procedures read fine that way).
+                    if (aw > 0) width = aw;
+                    int al = 0, ar = 0;
+                    if (aw > 0 && attribute_prefix_range(act, al, ar) && aw % (std::abs(al - ar) + 1) == 0) {
+                        unconstrained_formal_range_[io] = {al, ar};
+                        int ew = aw / (std::abs(al - ar) + 1);
+                        if (ew > 1) unconstrained_formal_elem_w_[io] = ew;
+                    }
+                }
             if (width <= 0) width = 16;
 
             // Create the task wire with nosync attribute
