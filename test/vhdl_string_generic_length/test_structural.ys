@@ -1,0 +1,8 @@
+# #2181: S'length / S(S'left) of a string generic, per instance.
+# Values from nvc: x = 00 gives l1=03 c1=78 l2=02 c2=61.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_string_generic_length
+proc; flatten; opt_clean
+check -assert
+sat -set x 8'h00 -prove l1 8'h03 -prove c1 8'h78 -prove l2 8'h02 -prove c2 8'h61 -verify
+sat -set x 8'h0f -prove l1 8'h12 -prove c1 8'h77 -prove l2 8'h11 -prove c2 8'h6e -verify

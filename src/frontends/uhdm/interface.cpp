@@ -1560,6 +1560,8 @@ std::string UhdmImporter::iface_cfg_suffix(const module_inst* uhdm_module) {
             const UHDM::typespec* ts = rt ? rt->Actual_typespec() : nullptr;
             if (!ts) continue;
             int w = get_width_from_typespec(ts, uhdm_module);
+            if (w <= 1)
+                if (int lw = vhdl_literal_actual_width(port); lw > 1) w = lw;
             widths += "|" + std::string(port->VpiName()) + ":" + std::to_string(w);
         }
         if (!widths.empty()) cfg += "$vhdlports" + widths;

@@ -17288,6 +17288,12 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
 // range from 0 ascending, its length that of its value.  False when the
 // range is not known here.
 bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& right) {
+    if (!prefix || !attribute_prefix_range_active_.insert(prefix).second) return false;
+    struct ActiveGuard {
+        std::set<const any*>& s;
+        const any* p;
+        ~ActiveGuard() { s.erase(p); }
+    } active_guard{attribute_prefix_range_active_, prefix};
     const any* pre = prefix;
     if (auto r = dynamic_cast<const ref_obj*>(pre))
         if (r->Actual_group()) pre = r->Actual_group();
@@ -17308,6 +17314,7 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
     }
     const VectorOfrange* rs = nullptr;
     bool unconstrained_vector = false;
+    bool unconstrained_string = false;
     if (auto lt = dynamic_cast<const logic_typespec*>(ts)) {
         rs = lt->Ranges();
         unconstrained_vector = lt->VpiVector() && (!rs || rs->empty()) && !lt->Elem_typespec();
@@ -17325,6 +17332,7 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
         // A constrained VHDL string (`string(1 to 5)`, or a string port
         // sized by its actual) carries its index range (UHDM #1285).
         rs = st->Ranges();
+        unconstrained_string = !rs || rs->empty();
     }
     if (rs && !rs->empty()) {
         const range* r0 = (*rs)[0];
@@ -17347,7 +17355,45 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
         int ew = 1;
         if (scope_param_value(any_cast<const parameter*>(pre), v, left, right, ew)) return true;
     }
-    if (unconstrained_vector && dynamic_cast<const parameter*>(pre)) {
+    // An UNCONSTRAINED entity PORT (`p : std_logic_vector`, `s : string`)
+    // takes its bounds from each instance's actual (LRM 6.5.6.3); the
+    // architecture body is imported from the definition, where the type has
+    // no range, so `p'length` read 0 (#2173).  The module being imported is
+    // the per-instance variant (`$vhdlports`, #2056), whose port wire has
+    // the actual's width; the bounds are the actual's when it has a known
+    // range of that length, else the index subtype's: natural (0 to n-1)
+    // for a vector, positive (1 to n) for a string.
+    if ((unconstrained_vector || unconstrained_string) && module &&
+        (pre->UhdmType() == uhdmlogic_net || pre->UhdmType() == uhdmport ||
+         pre->UhdmType() == uhdmbit_var || pre->UhdmType() == uhdmlogic_var ||
+         pre->UhdmType() == uhdmstring_var)) {
+        std::string nm(pre->VpiName());
+        RTLIL::Wire* pw = nm.empty() ? nullptr : module->wire(uid(RTLIL::escape_id(nm)));
+        if (pw && (pw->port_input || pw->port_output) && pw->width > 0 &&
+            (!unconstrained_string || pw->width % 8 == 0)) {
+            int n = unconstrained_string ? pw->width / 8 : pw->width;
+            if (auto inst = dynamic_cast<const module_inst*>(current_instance); inst && inst->Ports())
+                for (auto p : *inst->Ports()) {
+                    if (std::string_view(p->VpiName()) != nm || !p->High_conn()) continue;
+                    const any* hc = p->High_conn();
+                    if (hc == prefix || hc == pre) break;
+                    int al = 0, ar = 0;
+                    if (hc->UhdmType() != uhdmconstant && attribute_prefix_range(hc, al, ar) &&
+                        std::abs(al - ar) + 1 == n) {
+                        left = al;
+                        right = ar;
+                        return true;
+                    }
+                    break;
+                }
+            left = unconstrained_string ? 1 : 0;
+            right = left + n - 1;
+            return true;
+        }
+    }
+    // ... and an unconstrained STRING generic or constant (`S : string :=
+    // "ab"`, #2181): 8 bits per character, indexed 1 to n (positive).
+    if ((unconstrained_vector || unconstrained_string) && dynamic_cast<const parameter*>(pre)) {
         auto pexpr = dynamic_cast<const expr*>(prefix);
         if (!pexpr) return false;
         bool sf = force_const_fold;
@@ -17379,6 +17425,12 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
         }
         force_const_fold = sf;
         if (!v.is_fully_const() || v.size() == 0) return false;
+        if (unconstrained_string) {
+            if (v.size() % 8 != 0) return false;
+            left = 1;
+            right = v.size() / 8;
+            return true;
+        }
         left = 0;
         right = v.size() - 1;
         return true;
@@ -18591,6 +18643,29 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                                 }
                             }
                         }
+                    }
+                    // A VHDL STRING generic or constant (`S : string :=
+                    // "xyz"`): 8-bit characters indexed 1 to n, S(1) the
+                    // leftmost -- `S(S'left)` read bit 1 of the value (#2181).
+                    if (elem_w == 1 && total >= 8 && total % 8 == 0 && is_vhdl_source(param) &&
+                        param->Typespec() && param->Typespec()->Actual_typespec() &&
+                        param->Typespec()->Actual_typespec()->UhdmType() == uhdmstring_typespec) {
+                        int sl = 1, sr = total / 8;
+                        auto sts = any_cast<const UHDM::string_typespec*>(param->Typespec()->Actual_typespec());
+                        if (sts->Ranges() && sts->Ranges()->size() == 1) {
+                            auto r0 = (*sts->Ranges())[0];
+                            RTLIL::SigSpec ls = r0->Left_expr() ? import_expression(r0->Left_expr()) : RTLIL::SigSpec();
+                            RTLIL::SigSpec rs2 = r0->Right_expr() ? import_expression(r0->Right_expr()) : RTLIL::SigSpec();
+                            if (ls.is_fully_const() && rs2.is_fully_const() && ls.size() && rs2.size() &&
+                                std::abs(ls.as_int() - rs2.as_int()) + 1 == total / 8) {
+                                sl = ls.as_int();
+                                sr = rs2.as_int();
+                            }
+                        }
+                        elem_w = 8;
+                        outer_low = std::min(sl, sr);
+                        outer_high = std::max(sl, sr);
+                        outer_ascending = sl < sr;
                     }
                     (void)packed_multidim;
                     if (index.is_fully_const()) {

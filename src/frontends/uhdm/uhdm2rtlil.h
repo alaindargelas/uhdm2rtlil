@@ -2086,6 +2086,10 @@ struct UhdmImporter {
     RTLIL::SigSpec import_part_select(const UHDM::part_select* uhdm_part, const UHDM::scope* inst = nullptr, const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
     void apply_block_local_range(RTLIL::Wire* w, const UHDM::any* var);
     bool attribute_prefix_range(const UHDM::any* prefix, int& left, int& right);
+    // Prefixes whose range is being computed: a cyclic constant (Surelog
+    // binds `constant e : string := alias.c` back to itself, GhdlGna
+    // issue2473) re-enters through the value fold and must not recurse.
+    std::set<const UHDM::any*> attribute_prefix_range_active_;
     // The index range an UNCONSTRAINED formal (`v : std_logic_vector`) takes
     // from its actual for the call being inlined (VHDL: the formal's bounds
     // are the actual's), keyed by its io_decl.  Read by attribute_prefix_range
@@ -2112,6 +2116,7 @@ struct UhdmImporter {
                                         const UHDM::tf_call* call = nullptr);
     RTLIL::SigSpec import_attribute_name(const UHDM::attribute_name* an,
                                          const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
+    int vhdl_literal_actual_width(const UHDM::port* uhdm_port);
     void vhdl_string_select_geometry(const UHDM::any* ag, int total, int& elem_w, int& outer_lo,
                                      int& outer_hi, bool& packed_dim);
     RTLIL::SigSpec import_bit_select(const UHDM::bit_select* uhdm_bit, const UHDM::scope* inst = nullptr, const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
