@@ -15413,6 +15413,23 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
     // Check if this is a function input parameter
     if (input_mapping) {
         auto it = input_mapping->find(ref_name);
+        // A block-local that HIDES a same-named variable of the enclosing
+        // process (a VHDL-2019 sequential block's `variable v : integer`
+        // inside a process with its own `v`, #2216) has a renamed wire
+        // (`v$2`) and its writes are recorded under that name; the bare name
+        // is the OUTER variable's in-flight value.  The reference is bound
+        // to its variable, so take that variable's own wire name.
+        if (input_mapping == &current_comb_values && uhdm_ref->Actual_group() && is_vhdl_source(uhdm_ref)) {
+            auto bw = block_local_var_wire_.find(uhdm_ref->Actual_group());
+            if (bw != block_local_var_wire_.end() && bw->second) {
+                std::string wn = bw->second->name.str();
+                if (!wn.empty() && wn[0] == '\\') wn = wn.substr(1);
+                if (wn != ref_name) {
+                    it = input_mapping->find(wn);
+                    if (it == input_mapping->end()) return RTLIL::SigSpec(bw->second);
+                }
+            }
+        }
         // A block-local declared by a SECOND always_comb under a name an
         // earlier block already used gets a renamed wire (`shift$2`), and
         // its blocking writes are recorded under that wire name — while a
