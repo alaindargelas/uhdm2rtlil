@@ -1433,6 +1433,10 @@ struct UhdmImporter {
     pool<RTLIL::Module*> preexisting_modules_;
     void finalize_unwritten_ff_holds();
     void drop_init_procs_driven_by_instances();
+    // VHDL modules, for tie_undriven_vhdl_inits() (#2132).
+    std::set<RTLIL::Module*> vhdl_modules_;
+    void stamp_vhdl_array_element_inits(const UHDM::module_inst* m);
+    void tie_undriven_vhdl_inits();
     // Per-module comb signals PROVEN write-before-read on every path of
     // their always_comb (definite-assignment prescan) — their held value is
     // never observed in-process, so threading-mux fallback legs reading the

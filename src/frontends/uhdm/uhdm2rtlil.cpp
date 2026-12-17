@@ -1223,6 +1223,9 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
     drop_init_procs_driven_by_instances();
 
     finalize_two_state_ties();
+    // A VHDL signal's bits that nothing drives keep their initial value
+    // (after the \init stamps above).
+    tie_undriven_vhdl_inits();
     uhdm_trace("UHDM: Finished import_design\n");
     log_flush();
 
@@ -4739,6 +4742,162 @@ bool UhdmImporter::type_bindings_differ_from_definition(const module_inst* inst)
     return false;
 }
 
+// A VHDL ARRAY signal with an initial value (`signal s : arr_t := (others =>
+// "01")`) whose elements became per-element wires `\s[k]` (constant-index
+// accesses only; a memory takes it as a $meminit, #2102): each element wire
+// takes its own value as \init (#2132).  The aggregate folds as one constant
+// whose FIRST element, at the range's LEFT bound, is at the MSB end.
+void UhdmImporter::stamp_vhdl_array_element_inits(const module_inst* m) {
+    if (!m || !module || !is_vhdl_source(m)) return;
+    vhdl_modules_.insert(module);
+    if (!m->Array_nets()) return;
+    for (auto an : *m->Array_nets()) {
+        auto ie = dynamic_cast<const UHDM::expr*>(an->Expr());
+        if (!ie) continue;
+        // The range is the net's, or (VHDL) its array type's.
+        const UHDM::VectorOfrange* rgs = an->Ranges();
+        if ((!rgs || rgs->empty()) && an->Typespec())
+            if (auto at = dynamic_cast<const UHDM::array_typespec*>(an->Typespec()->Actual_typespec()))
+                rgs = at->Ranges();
+        if (!rgs || rgs->size() != 1) continue;
+        std::string name(an->VpiName());
+        if (module->memories.count(uid(RTLIL::escape_id(name)))) continue;
+        auto r = (*rgs)[0];
+        if (!r->Left_expr() || !r->Right_expr()) continue;
+        bool sf = force_const_fold; force_const_fold = true;
+        RTLIL::SigSpec ls = import_expression(r->Left_expr());
+        RTLIL::SigSpec rs = import_expression(r->Right_expr());
+        force_const_fold = sf;
+        if (!ls.is_fully_const() || !rs.is_fully_const()) continue;
+        int left = ls.as_const().as_int(true), right = rs.as_const().as_int(true);
+        int size = std::abs(left - right) + 1, dir = left <= right ? 1 : -1;
+        RTLIL::Wire* e0 = module->wire(uid(RTLIL::escape_id(name + "[" + std::to_string(left) + "]")));
+        if (!e0) continue;
+        int width = e0->width;
+        // Each element is imported on its own, at the element width and
+        // under the element's own type, which sizes and orders a RECORD
+        // element's fields (`(others => (a => '0', b => '1'))`): folded as
+        // one pattern, the record type was taken for the whole array's.
+        const UHDM::typespec* ets = nullptr;
+        if (an->Typespec())
+            if (auto at = dynamic_cast<const UHDM::array_typespec*>(an->Typespec()->Actual_typespec()))
+                if (at->Elem_typespec()) ets = at->Elem_typespec()->Actual_typespec();
+        auto elem_value = [&](const UHDM::expr* e) -> RTLIL::SigSpec {
+            int saved = expression_context_width;
+            const UHDM::typespec* saved_ts = expression_context_typespec;
+            expression_context_width = width;
+            expression_context_typespec = ets;
+            RTLIL::SigSpec v = import_expression(e);
+            expression_context_width = saved;
+            expression_context_typespec = saved_ts;
+            if (!v.is_fully_const()) return RTLIL::SigSpec();
+            if (v.size() < width) v.extend_u0(width); else if (v.size() > width) v = v.extract(0, width);
+            return v;
+        };
+        std::vector<RTLIL::SigSpec> elems(size);   // by position k from the LEFT bound
+        auto op = dynamic_cast<const UHDM::operation*>(ie);
+        if (op && op->VpiOpType() == vpiAssignmentPatternOp && op->Operands()) {
+            RTLIL::SigSpec others;
+            int pos = 0;
+            for (auto o : *op->Operands()) {
+                if (auto tp = dynamic_cast<const UHDM::tagged_pattern*>(o)) {
+                    std::string nm(tp->VpiName());
+                    if (nm.empty() && tp->Typespec() && tp->Typespec()->Actual_typespec())
+                        nm = std::string(tp->Typespec()->Actual_typespec()->VpiName());
+                    auto pe = dynamic_cast<const UHDM::expr*>(tp->Pattern());
+                    if (!pe) continue;
+                    if (nm == "default") { others = elem_value(pe); continue; }
+                    if (nm.empty() || !(isdigit((unsigned char)nm[0]) || nm[0] == '-')) { elems.clear(); break; }
+                    int k = (int)((std::strtol(nm.c_str(), nullptr, 10) - left) * dir);
+                    if (k >= 0 && k < size) elems[k] = elem_value(pe);
+                    continue;
+                }
+                if (pos < size) elems[pos] = elem_value(any_cast<const UHDM::expr*>(o));
+                pos++;
+            }
+            for (auto& e : elems) if (e.empty()) e = others;
+        } else {
+            // Not an aggregate (a constant name): one folded value, the
+            // LEFT element at its MSB end.
+            int saved = expression_context_width;
+            expression_context_width = width * size;
+            RTLIL::SigSpec iv = import_expression(ie);
+            expression_context_width = saved;
+            if (!iv.is_fully_const() || iv.size() != width * size) continue;
+            for (int k = 0; k < size; k++) elems[k] = iv.extract((size - 1 - k) * width, width);
+        }
+        for (int k = 0; k < (int)elems.size(); k++) {
+            if (elems[k].size() != width) continue;
+            RTLIL::Wire* w = module->wire(uid(RTLIL::escape_id(name + "[" + std::to_string(left + k * dir) + "]")));
+            if (!w || w->width != width || w->attributes.count(ID::init)) continue;
+            w->attributes[ID::init] = elems[k].as_const();
+            uhdm_trace("UHDM: VHDL array %s(%d): initial value %s\n", name.c_str(), left + k * dir,
+                       log_signal(elems[k]));
+        }
+    }
+}
+
+// A VHDL signal keeps its initial value for as long as nothing assigns it
+// (#2132): `signal s : slv(1 downto 0) := "01"` with only s(1) written has
+// s(0) = '1' for ever, and an array element no statement writes is its
+// initial value.  An \init on an undriven wire is not a driver, so such bits
+// read X.  After every module is built (instance cells included), each
+// undriven bit of a VHDL module's \init wire is tied to its \init.  A bit is
+// driven when its SigMap class holds a process write, a cell output (EVERY
+// bit of a user-module cell, whose port directions are unknown before
+// hierarchy), an input port or a constant; a connection is followed to its
+// source, which is the bit that is tied.
+void UhdmImporter::tie_undriven_vhdl_inits() {
+    for (RTLIL::Module* mod : vhdl_modules_) {
+        bool live = false;
+        for (auto dm : design->modules()) live |= dm == mod;
+        if (!live) continue;
+        SigMap sm(mod);
+        pool<RTLIL::SigBit> driven;
+        auto mark = [&](const RTLIL::SigSpec& s) { for (auto b : sm(s)) if (b.wire) driven.insert(b); };
+        std::function<void(const RTLIL::CaseRule*)> walk = [&](const RTLIL::CaseRule* cr) {
+            for (auto& a : cr->actions) mark(a.first);
+            for (auto sw : cr->switches) for (auto c : sw->cases) walk(c);
+        };
+        for (auto& [pn, p] : mod->processes) {
+            walk(&p->root_case);
+            for (auto sy : p->syncs) for (auto& a : sy->actions) mark(a.first);
+        }
+        for (auto c : mod->cells())
+            for (auto& [port, sig] : c->connections())
+                if (ustr(c->type)[0] != '$' || yosys_celltypes.cell_output(c->type, port)) mark(sig);
+        for (auto w : mod->wires()) if (w->port_input) mark(RTLIL::SigSpec(w));
+        dict<RTLIL::SigBit, RTLIL::SigBit> src;   // connection LHS bit -> RHS bit
+        for (auto& [l, r] : mod->connections())
+            for (int i = 0; i < l.size(); i++) src[l[i]] = r[i];
+        std::vector<RTLIL::Wire*> cand;
+        for (auto w : mod->wires())
+            if (w->attributes.count(ID::init) && !w->port_input && ustr(w->name)[0] == '\\') cand.push_back(w);
+        int tied = 0;
+        pool<RTLIL::SigBit> done;
+        for (auto w : cand) {
+            RTLIL::Const init = w->attributes.at(ID::init);
+            for (int i = 0; i < w->width && i < init.size(); i++) {
+                if (init[i] != RTLIL::State::S0 && init[i] != RTLIL::State::S1) continue;
+                RTLIL::SigBit b(w, i);
+                RTLIL::SigBit c = sm(b);
+                if (mode_debug)
+                    uhdm_trace("UHDM:   init bit %s[%d]: class %s driven=%d\n", log_id(w->name), i,
+                               log_signal(c), c.wire ? (int)driven.count(c) : -1);
+                if (!c.wire || driven.count(c)) continue;
+                for (int guard = 0; src.count(b) && guard < 64; guard++) b = src.at(b);
+                if (!b.wire || (b.wire->port_input) || done.count(b)) continue;
+                done.insert(b);
+                mod->connect(b, RTLIL::SigSpec(init[i]));
+                tied++;
+            }
+        }
+        if (tied)
+            uhdm_trace("UHDM: %s: %d undriven VHDL signal bits tied to their initial value\n",
+                       log_id(mod->name), tied);
+    }
+}
+
 // A VHDL SIGNAL DECLARED IN A PACKAGE (`package p is signal s : bit_vector(0
 // to 5); end;`) is one signal shared by every design unit that uses it.  It
 // belongs to no module, so a reference found no wire and the read failed
@@ -8181,6 +8340,7 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
         }
         uhdm_trace("UHDM: Finished importing all array_nets\n");
     }
+    stamp_vhdl_array_element_inits(uhdm_module);
     
     // Import interface instances
     if (module) {

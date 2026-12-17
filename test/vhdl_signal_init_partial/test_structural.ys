@@ -1,0 +1,12 @@
+# #2132: proved from the netlist's own init (sat -seq honours \init;
+# anything without one is undefined).  Values from nvc on the source:
+# v = "01" with only v(1) written, s = ("10", "01") with only s(0)
+# written, rr(0) = ('0', '1') with only rr(0).a written.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_signal_init_partial
+proc; opt_clean
+check -assert
+sat -seq 1 -set-init-undef -set d 2'b10 -prove q 2'b11 -prove p 2'b11 -prove r 2'b00 -verify
+sat -seq 1 -set-init-undef -set d 2'b01 -prove q 2'b00 -prove p 2'b11 -prove r 2'b11 -verify
+sat -seq 2 -prove-skip 1 -set-init-undef -set d 2'b10 -prove q 2'b11 -prove p 2'b11 -prove r 2'b10 -verify
+sat -seq 2 -prove-skip 1 -set-init-undef -set d 2'b01 -prove q 2'b10 -prove p 2'b00 -prove r 2'b11 -verify
