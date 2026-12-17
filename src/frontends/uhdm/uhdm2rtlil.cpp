@@ -4747,6 +4747,134 @@ bool UhdmImporter::type_bindings_differ_from_definition(const module_inst* inst)
 // accesses only; a memory takes it as a $meminit, #2102): each element wire
 // takes its own value as \init (#2132).  The aggregate folds as one constant
 // whose FIRST element, at the range's LEFT bound, is at the MSB end.
+bool UhdmImporter::vhdl_implicit_default(const UHDM::typespec* ts, int width, RTLIL::Const& out, int depth) {
+    if (!ts || width <= 0 || depth > 16) return false;
+    auto const_of = [&](const UHDM::expr* e, int64_t& v) {
+        if (!e) return false;
+        bool sf = force_const_fold; force_const_fold = true;
+        RTLIL::SigSpec x = import_expression(e);
+        force_const_fold = sf;
+        if (!x.is_fully_const() || !x.is_fully_def() || x.size() == 0) return false;
+        RTLIL::Const c = x.as_const();
+        v = 0;
+        for (int i = 0; i < 64; i++)
+            if (c[std::min(i, c.size() - 1)] == RTLIL::State::S1) v |= (int64_t)1 << i;
+        return true;
+    };
+    auto from_int = [&](int64_t v) {
+        RTLIL::Const c(RTLIL::State::S0, width);
+        for (int i = 0; i < width; i++) c.set(i, ((v >> std::min(i, 63)) & 1) ? RTLIL::State::S1 : RTLIL::State::S0);
+        return c;
+    };
+    switch (ts->UhdmType()) {
+    case UHDM::uhdmlogic_typespec:
+        // std_ulogic's 'left is 'U': nothing to tie.
+        out = RTLIL::Const(RTLIL::State::Sx, width);
+        return true;
+    case UHDM::uhdmbit_typespec:
+    case UHDM::uhdmenum_typespec:
+        // '0', the first enumeration literal (position 0), FALSE.
+        out = RTLIL::Const(RTLIL::State::S0, width);
+        return true;
+    case UHDM::uhdmint_typespec:
+    case UHDM::uhdminteger_typespec: {
+        const UHDM::VectorOfrange* rs = nullptr;
+        if (auto it = dynamic_cast<const UHDM::int_typespec*>(ts)) rs = it->Ranges();
+        // integer'low at the width the reader gives an integer (64 bits, as
+        // integer'low itself reads): the standard type's own bound does not
+        // fold (-2**63 overflows), and an unranged field has none.
+        int64_t left = width >= 64 ? INT64_MIN : -((int64_t)1 << (width - 1));
+        if (width < 64 && rs && !rs->empty() && !const_of((*rs)[0]->Left_expr(), left)) return false;
+        out = from_int(left);
+        return true;
+    }
+    case UHDM::uhdmstruct_typespec: {
+        // A record: its fields, the FIRST at the MSB end.
+        auto st = any_cast<const UHDM::struct_typespec*>(ts);
+        if (!st->Members()) return false;
+        std::vector<RTLIL::Const> parts;
+        int total = 0;
+        for (auto mb : *st->Members()) {
+            const UHDM::typespec* mts = mb->Typespec() ? mb->Typespec()->Actual_typespec() : nullptr;
+            int mw = mts ? get_width_from_typespec(mts, current_instance) : 0;
+            RTLIL::Const mc;
+            if (mw <= 0 || !vhdl_implicit_default(mts, mw, mc, depth + 1)) return false;
+            parts.push_back(mc);
+            total += mw;
+        }
+        if (total != width) return false;
+        out = RTLIL::Const();
+        std::vector<RTLIL::State> bits;
+        for (auto it = parts.rbegin(); it != parts.rend(); ++it)
+            for (int i = 0; i < it->size(); i++) bits.push_back((*it)[i]);
+        out = RTLIL::Const(bits);
+        return true;
+    }
+    case UHDM::uhdmarray_typespec: {
+        // Every element alike: the element's value, repeated.
+        auto at = any_cast<const UHDM::array_typespec*>(ts);
+        const UHDM::typespec* ets = at->Elem_typespec() ? at->Elem_typespec()->Actual_typespec() : nullptr;
+        int ew = ets ? get_width_from_typespec(ets, current_instance) : 0;
+        RTLIL::Const ec;
+        if (ew <= 0 || width % ew != 0 || !vhdl_implicit_default(ets, ew, ec, depth + 1)) return false;
+        std::vector<RTLIL::State> bits;
+        for (int k = 0; k < width / ew; k++)
+            for (int i = 0; i < ew; i++) bits.push_back(ec[i]);
+        out = RTLIL::Const(bits);
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+// A VHDL signal declared WITHOUT an initial value starts at its type's
+// implicit one (LRM 6.4.2.3, #2170): `signal s : rec_array(1 to 4)` is
+// (others => (x => "000", y => integer'low)), and read never assigned it
+// stays that.  The value is recorded as the private uhdm_vhdl_implicit_init
+// on the signal's wire and its per-element wires; tie_undriven_vhdl_inits
+// ties the bits nothing drives to it and drops the attribute.
+void UhdmImporter::stamp_vhdl_implicit_inits(const module_inst* m) {
+    if (!m || !module || !is_vhdl_source(m)) return;
+    const RTLIL::IdString attr = uid("\\uhdm_vhdl_implicit_init");
+    auto stamp = [&](RTLIL::Wire* w, const RTLIL::Const& v) {
+        if (!w || w->port_input || w->port_output || w->attributes.count(ID::init) || w->width != v.size()) return;
+        bool any_def = false;
+        for (int i = 0; i < v.size(); i++) any_def |= v[i] == RTLIL::State::S0 || v[i] == RTLIL::State::S1;
+        if (any_def) w->attributes[attr] = v;
+    };
+    auto visit = [&](const UHDM::any* n, const UHDM::ref_typespec* rt, const UHDM::any* init) {
+        if (init || !rt || !rt->Actual_typespec()) return;
+        std::string name(n->VpiName());
+        if (name.empty() || module->memories.count(uid(RTLIL::escape_id(name)))) return;
+        const UHDM::typespec* ts = rt->Actual_typespec();
+        if (RTLIL::Wire* w = module->wire(uid(RTLIL::escape_id(name)))) {
+            RTLIL::Const v;
+            if (vhdl_implicit_default(ts, w->width, v)) stamp(w, v);
+        }
+        // An array signal's per-element wires `name[i]`.
+        if (auto at = dynamic_cast<const UHDM::array_typespec*>(ts)) {
+            const UHDM::typespec* ets = at->Elem_typespec() ? at->Elem_typespec()->Actual_typespec() : nullptr;
+            int ew = ets ? get_width_from_typespec(ets, current_instance) : 0;
+            RTLIL::Const ev;
+            if (ew <= 0 || !vhdl_implicit_default(ets, ew, ev)) return;
+            std::string pfx = name + "[";
+            for (auto w : module->wires()) {
+                std::string wn = ustr(w->name);
+                if (wn.size() > pfx.size() + 2 && wn.compare(1, pfx.size(), pfx) == 0 && wn.back() == ']' &&
+                    wn.find('[', pfx.size() + 1) == std::string::npos)
+                    stamp(w, ev);
+            }
+        }
+    };
+    if (m->Nets())
+        for (auto n : *m->Nets())
+            visit(n, n->Typespec(), n->Expr());
+    if (m->Array_nets())
+        for (auto an : *m->Array_nets())
+            visit(an, an->Typespec(), an->Expr());
+}
+
 void UhdmImporter::stamp_vhdl_array_element_inits(const module_inst* m) {
     if (!m || !module || !is_vhdl_source(m)) return;
     vhdl_modules_.insert(module);
@@ -4875,19 +5003,32 @@ void UhdmImporter::tie_undriven_vhdl_inits() {
         }
         for (auto c : mod->cells())
             for (auto& [port, sig] : c->connections())
-                if (ustr(c->type)[0] != '$' || yosys_celltypes.cell_output(c->type, port)) mark(sig);
+                // A USER cell drives through any port: its directions are not
+                // known before hierarchy.  A parameterised child is a
+                // `$paramod\\<name>...` cell, not an internal cell type: the
+                // test is whether yosys knows the type, not its first
+                // character (a boolean driven by an SV child's output was
+                // tied to FALSE beside it, mixlang_vhd_sv_addk_reg).
+                if (!yosys_celltypes.cell_known(c->type) || yosys_celltypes.cell_output(c->type, port)) mark(sig);
         for (auto w : mod->wires()) if (w->port_input) mark(RTLIL::SigSpec(w));
         dict<RTLIL::SigBit, RTLIL::SigBit> src;   // connection LHS bit -> RHS bit
         for (auto& [l, r] : mod->connections())
             for (int i = 0; i < l.size(); i++) src[l[i]] = r[i];
+        // A signal declared without an initial value carries its type's
+        // implicit one in uhdm_vhdl_implicit_init (#2170): tied the same
+        // way, but it never becomes an \init.
+        const RTLIL::IdString implicit_attr = uid("\\uhdm_vhdl_implicit_init");
         std::vector<RTLIL::Wire*> cand;
         for (auto w : mod->wires())
-            if (w->attributes.count(ID::init) && !w->port_input && ustr(w->name)[0] == '\\') cand.push_back(w);
+            if ((w->attributes.count(ID::init) || w->attributes.count(implicit_attr)) && !w->port_input &&
+                ustr(w->name)[0] == '\\')
+                cand.push_back(w);
         int tied = 0;
         pool<RTLIL::SigBit> done;
         std::vector<RTLIL::SigBit> uninit;
         for (auto w : cand) {
-            RTLIL::Const init = w->attributes.at(ID::init);
+            const bool implicit = !w->attributes.count(ID::init);
+            RTLIL::Const init = w->attributes.at(implicit ? implicit_attr : ID::init);
             for (int i = 0; i < w->width && i < init.size(); i++) {
                 if (init[i] != RTLIL::State::S0 && init[i] != RTLIL::State::S1) continue;
                 RTLIL::SigBit b(w, i);
@@ -4905,11 +5046,12 @@ void UhdmImporter::tie_undriven_vhdl_inits() {
                 // the constant carry one: another wire tied to the same
                 // constant with the opposite init (a $check enable) is then
                 // a "Conflicting init values" error in proc_dlatch.
-                uninit.push_back(RTLIL::SigBit(w, i));
+                if (!implicit) uninit.push_back(RTLIL::SigBit(w, i));
                 uninit.push_back(b);
                 tied++;
             }
         }
+        for (auto w : mod->wires()) w->attributes.erase(implicit_attr);
         for (auto ub : uninit) {
             auto it = ub.wire->attributes.find(ID::init);
             if (it == ub.wire->attributes.end()) continue;
@@ -8368,6 +8510,7 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
         uhdm_trace("UHDM: Finished importing all array_nets\n");
     }
     stamp_vhdl_array_element_inits(uhdm_module);
+    stamp_vhdl_implicit_inits(uhdm_module);
     
     // Import interface instances
     if (module) {
@@ -9449,7 +9592,7 @@ void UhdmImporter::finalize_two_state_ties()
         if (!w) continue;
         bool in_user_cell = false;
         for (auto* cell : mod->cells()) {
-            if (cell->type.begins_with("$")) continue;
+            if (yosys_celltypes.cell_known(cell->type)) continue;   // `$paramod\\...` is a user cell
             for (auto& conn : cell->connections())
                 for (auto& c : conn.second.chunks())
                     if (c.wire == w) in_user_cell = true;
@@ -9472,7 +9615,7 @@ void UhdmImporter::finalize_two_state_ties()
         // INPUT only reads the net (inout3: `q0 => q0` into sdram's `in`).
         bool in_user_cell = false;
         for (auto* cell : mod->cells()) {
-            if (cell->type.begins_with("$")) continue;
+            if (yosys_celltypes.cell_known(cell->type)) continue;   // `$paramod\\...` is a user cell
             RTLIL::Module* child = design->module(cell->type);
             for (auto& conn : cell->connections()) {
                 bool touches = false;

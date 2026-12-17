@@ -1455,6 +1455,14 @@ struct UhdmImporter {
     // VHDL modules, for tie_undriven_vhdl_inits() (#2132).
     std::set<RTLIL::Module*> vhdl_modules_;
     void stamp_vhdl_array_element_inits(const UHDM::module_inst* m);
+    // The implicit initial value of a VHDL object of type `ts` (LRM
+    // 6.4.2.3: T'left of every scalar), `width` bits laid out as the reader
+    // lays out the type; false when the type is not one it knows (#2170).
+    bool vhdl_implicit_default(const UHDM::typespec* ts, int width, RTLIL::Const& out, int depth = 0);
+    // A VHDL signal declared without an initial value: its implicit one,
+    // for tie_undriven_vhdl_inits only (never an \init: a register keeps
+    // its power-up value X).
+    void stamp_vhdl_implicit_inits(const UHDM::module_inst* m);
     void tie_undriven_vhdl_inits();
     // Per-module comb signals PROVEN write-before-read on every path of
     // their always_comb (definite-assignment prescan) — their held value is
