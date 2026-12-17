@@ -1,0 +1,20 @@
+# #2168: one $check per unrolled iteration, each asserting a(i) = '0'.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_proc_loop_assert
+proc; opt_clean
+check -assert
+select -assert-count 3 t:$check
+# the assertions hold for a = "000" ...
+design -save d
+chformal -lower
+sat -set a 3'b000 -prove-asserts -verify
+# ... and each one excludes its own bit: as assumptions, a = 001 / 010 /
+# 100 is contradictory, so even a WRONG value of y "proves" (y is really
+# not a).
+chformal -assert2assume
+sat -set-assumes -set a 3'b001 -prove y 3'b111 -verify
+sat -set-assumes -set a 3'b010 -prove y 3'b111 -verify
+sat -set-assumes -set a 3'b100 -prove y 3'b111 -verify
+design -load d
+delete t:$check
+sat -set a 3'b101 -prove y 3'b010 -verify

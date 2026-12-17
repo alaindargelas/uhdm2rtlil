@@ -375,7 +375,10 @@ static RTLIL::Cell* build_check_cell(UhdmImporter* self,
                                      const UHDM::expr* expr,
                                      const std::string& flavor,
                                      RTLIL::Wire*& enable_wire) {
-    RTLIL::SigSpec condition = self->import_expression(expr);
+    // Inside an inlined procedure's loop the formals are reached through the
+    // bridged task mapping: imported without it, `assert v(i) = '0'` on a
+    // formal `v` failed the read with "Could not find wire 'v'" (#2168).
+    RTLIL::SigSpec condition = self->import_expression(expr, self->bridged_task_mapping_);
     // $check's A port is a 1-bit boolean.  import_expression can yield a wider
     // value — e.g. a plain struct-parameter field used directly as the
     // condition (`assert (Cfg.AxiIdWidth)`) that Surelog/ExprEval folds to a
@@ -17361,6 +17364,16 @@ void UhdmImporter::inline_task_body_comb(const any* stmt, RTLIL::Process* proc,
                 import_tf_call_comb(tcall, callee, proc, &task_mapping);
             else
                 log_warning("Call statement in task body has no callee definition\n");
+            break;
+        }
+        case vpiImmediateAssert: {
+            // An assertion in a procedure body is one of the design's
+            // properties (#2168): it was dropped as an unsupported statement.
+            // Its condition reads the formals through the task mapping.
+            auto saved_btm = bridged_task_mapping_;
+            bridged_task_mapping_ = &task_mapping;
+            import_statement_comb(stmt, proc);
+            bridged_task_mapping_ = saved_btm;
             break;
         }
         case vpiReturn:
