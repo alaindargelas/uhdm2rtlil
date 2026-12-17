@@ -4084,7 +4084,7 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
         }
     }
     if (uhdm_expr->UhdmType() == uhdmattribute_name) {
-        RTLIL::SigSpec v = import_attribute_name(any_cast<const attribute_name*>(uhdm_expr));
+        RTLIL::SigSpec v = import_attribute_name(any_cast<const attribute_name*>(uhdm_expr), input_mapping);
         if (v.size()) return v;
         log_warning("Unsupported expression type: %s ('%s)\n",
                     UhdmName(uhdm_expr->UhdmType()).c_str(),
@@ -17329,7 +17329,11 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
 // (`i := av'left; while av'low <= i <= av'high; i := i + (av'ascending ? 1 :
 // -1)`), so without them every such loop imported with EMPTY bounds and ran
 // once at i = 0.  An empty SigSpec when the attribute or range is unknown.
-RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an) {
+// The argument of 'pos / 'val / 'succ / 'pred / 'leftof / 'rightof is read
+// through `input_mapping`, the in-flight values of the enclosing process or
+// inlined body: `l := t'pred(l)` read l's FINAL wire, a loop (#2145).
+RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an,
+                                                   const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     if (!an || !an->Prefix()) return RTLIL::SigSpec();
     std::string attr(an->VpiName());
     int l = 0, r = 0;
@@ -17339,7 +17343,7 @@ RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an) {
     // integer and 'val narrows n to T's width.
     if ((attr == "pos" || attr == "val") && an->Arguments() && an->Arguments()->size() == 1) {
         const expr* arg = (*an->Arguments())[0];
-        RTLIL::SigSpec v = import_expression(arg);
+        RTLIL::SigSpec v = import_expression(arg, input_mapping);
         if (v.empty()) return v;
         const UHDM::any* pts = an->Prefix();
         if (auto rt = dynamic_cast<const ref_typespec*>(pts)) pts = rt->Actual_typespec();
@@ -17365,7 +17369,7 @@ RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an) {
     // integer range 7 downto 0`).
     if ((attr == "succ" || attr == "pred" || attr == "leftof" || attr == "rightof") &&
         an->Arguments() && an->Arguments()->size() == 1) {
-        RTLIL::SigSpec v = import_expression((*an->Arguments())[0]);
+        RTLIL::SigSpec v = import_expression((*an->Arguments())[0], input_mapping);
         if (v.empty()) return v;
         bool up = attr == "succ";
         if (attr == "leftof" || attr == "rightof") {
