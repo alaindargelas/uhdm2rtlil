@@ -4955,14 +4955,14 @@ void UhdmImporter::stamp_vhdl_array_element_inits(const module_inst* m) {
             }
             for (auto& e : elems) if (e.empty()) e = others;
         } else {
-            // Not an aggregate (a constant name): one folded value, the
-            // LEFT element at its MSB end.
+            // Not an aggregate (a constant name, a slice of one): one value
+            // in the signal layout, the LEFT element at its LSB end (#2193).
             int saved = expression_context_width;
             expression_context_width = width * size;
             RTLIL::SigSpec iv = import_expression(ie);
             expression_context_width = saved;
             if (!iv.is_fully_const() || iv.size() != width * size) continue;
-            for (int k = 0; k < size; k++) elems[k] = iv.extract((size - 1 - k) * width, width);
+            for (int k = 0; k < size; k++) elems[k] = iv.extract(k * width, width);
         }
         for (int k = 0; k < (int)elems.size(); k++) {
             if (elems[k].size() != width) continue;
