@@ -2209,6 +2209,7 @@ struct UhdmImporter {
     RTLIL::SigSpec redirect_via_hold_default(const RTLIL::SigSpec& sig);
     RTLIL::SigSpec map_to_temp_wire(RTLIL::SigSpec sig);
     RTLIL::SigSpec fold_vhdl_array_aggregate(const UHDM::expr* e, const UHDM::typespec* ts);
+    bool vhdl_signed_elem(const UHDM::any* pattern, const UHDM::expr* e, const RTLIL::SigSpec& v);
     RTLIL::SigSpec vhdl_array_const_signal_layout(const UHDM::ref_obj* ro, const RTLIL::SigSpec& v);
     RTLIL::SigSpec vhdl_array_param_slice(const UHDM::part_select* ps, const RTLIL::SigSpec& base);
     RTLIL::SigSpec vhdl_array_var_slice(const UHDM::part_select* ps, const RTLIL::SigSpec& base,

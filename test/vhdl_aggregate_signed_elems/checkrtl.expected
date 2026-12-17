@@ -1,0 +1,19 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 2
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. vhdl_aggregate_signed_elems.iv [127:11]  [unused]  dut.vhd:15.10-15.12
+        wire is never used (117 bits) [same net as \n [10], \e1 [10] and 324 more]
+    2. vhdl_aggregate_signed_elems.iv [191:139]  [unused]  dut.vhd:15.10-15.12
+        wire is never used (53 bits) [same net as \n [10], \e1 [10] and 324 more]
+
+Summary
+  rule           violations   waived
+  unused                  2        0
+  total                   2        0
+==== end of checkrtl report ====
