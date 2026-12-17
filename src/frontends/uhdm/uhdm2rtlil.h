@@ -850,6 +850,8 @@ struct UhdmImporter {
         std::vector<RTLIL::SigSpec> pending_sites;
     };
     std::vector<LoopFrame> loop_frames_;
+    // A VHDL function-local ARRAY's static range (#2205): left, right.
+    std::map<const UHDM::any*, std::pair<int, int>> vhdl_local_array_range_;
     // A labelled `next` / `exit` of an ENCLOSING loop; false (nothing done)
     // when it targets the innermost loop or no frame carries its label.
     bool emit_labelled_loop_escape(const UHDM::any* stmt, RTLIL::CaseRule* parent);
