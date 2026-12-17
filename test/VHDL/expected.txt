@@ -4,9 +4,9 @@
 # <case> <status> [first error]
 GhdlGna/gna/bug021/tb_cosim.vhd read-fail function 'crc' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
-GhdlGna/gna/issue1549/ent.vhdl read-fail Could not find wire 'local_tuser' for bit select
-GhdlGna/gna/issue1549/ent2.vhdl read-fail Could not find wire 'local_tuser' for bit select
-GhdlGna/gna/issue1549/ent3.vhdl read-fail Could not find wire 'local_tuser' for bit select
+GhdlGna/gna/issue1549/ent.vhdl read-fail ent.vhdl:42: procedure 'handle_data_array': formal 'data' is of an unconstrained array type; not supported
+GhdlGna/gna/issue1549/ent2.vhdl read-fail ent2.vhdl:30: procedure 'handle_data_array': formal 'data' is of an unconstrained array type; not supported
+GhdlGna/gna/issue1549/ent3.vhdl read-fail ent3.vhdl:18: procedure 'write_data': formal 'tuser' is of an unconstrained array type; not supported
 GhdlGna/gna/issue1914/tb_delayline-orig.vhdl read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
 GhdlGna/gna/issue2166/sram.vhdl read-fail MemoryGenericPkg.vhd:1463.12-1463.44: method 'memread' of protected-type variable 'memorystore': only a PROCESS variable of a protected type is supported (a sha
 GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Signal taps[1] not found in module
@@ -14,8 +14,6 @@ GhdlGna/gna/issue2598/test.vhdl read-fail test.vhdl:41: unsupported VHDL clocked
 GhdlGna/gna/issue2654/orig.vhdl read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
 GhdlGna/gna/issue2691/synchro_tb.vhdl read-fail integer_vector_ptr_pkg-body-2002p.vhd:335.12-335.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is s
 GhdlGna/gna/issue2727/tb_bug_orig.vhdl read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
-GhdlGna/gna/issue3110/issue.vhdl read-fail Could not find wire 'v' for bit select
-GhdlGna/gna/issue3110/issue2.vhdl read-fail Could not find wire 'v' for bit select
 GhdlGna/gna/issue563/counter.vhdl read-fail counter.vhdl:18: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGna/gna/issue816/test.vhdl read-fail integer_vector_ptr_pkg-body-2002p.vhd:320.12-320.43: method 'length' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type i
 GhdlGnaCob/gna/bug0141/LFSR_segfault.cob.vhdl read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
@@ -73,7 +71,7 @@ GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_09.cob.vhd read-fail ap_a_fg_a
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_08_fg_08_04.cob.vhd read-fail VHDL signal 'clock_phase1' declared in package 'clock_pkg' is used by bus_sequencer, io_controller: a package signal is ONE sig
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1974.cob.vhd read-fail Could not find wire 'na' for bit select
 IeeeVhdlPackages/testbench/test_fp32.vhdl read-fail Could not find wire 'mvl9_to_char' for bit select
-NvcRegress/regress/assign8.vhd read-fail Could not find wire 'x' for bit select
+NvcRegress/regress/assign8.vhd read-fail assign8.vhd:16: procedure local 'x' is sized by its formals and its range does not fold to a non-null constant range under this call; not supported
 NvcRegress/regress/const10.vhd read-fail const10.vhd:15.41-15.47: VHDL subprogram 'get_id' assigns state outside itself (count) in a combinational process, which the reader does not thread through yet 
 NvcRegress/regress/conv20.vhd read-fail Could not find wire 'pi' for bit select
 NvcRegress/regress/elab35.vhd read-fail Could not find wire 'ram_init' for bit select

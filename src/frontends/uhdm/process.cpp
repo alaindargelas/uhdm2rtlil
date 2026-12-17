@@ -15986,6 +15986,19 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                     }
                 }
             }
+            // A VHDL formal of an UNCONSTRAINED ARRAY type (`constant tuser :
+            // tuser_array_t` with `std_logic_array_t(open)(...)`, an array of
+            // records with unconstrained fields) has no width of its own, and
+            // nothing above sizes it from the actual: measured from its type it
+            // was one bit, every element read X and the procedure's asserts
+            // folded to false (GhdlGna issue1549).  Refuse it rather than
+            // import a wrong body.
+            if (is_vhdl_source(task_def) && io->Typespec())
+                if (auto fat = dynamic_cast<const array_typespec*>(io->Typespec()->Actual_typespec());
+                    fat && (!fat->Ranges() || fat->Ranges()->empty()))
+                    log_error("%s:%d: procedure '%s': formal '%s' is of an unconstrained array type; not supported\n",
+                              [&] { std::string f(io->VpiFile()); auto sl = f.rfind('/'); return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(), (int)io->VpiLineNo(),
+                              std::string(task_def->VpiName()).c_str(), param_name.c_str());
             if (width <= 0) width = 16;
 
             // Create the task wire with nosync attribute
@@ -16234,6 +16247,56 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
         for (auto var : *task_def->Variables()) {
             std::string var_name = std::string(var->VpiName());
             int width = get_width(var, current_instance);
+            // A VHDL array local sized by the procedure's FORMALS
+            // (`variable x : integer_vector(1 to xl);`): its bounds are
+            // constants only under this call's mapping.  Measured without
+            // it, `xl` fabricated a 1-bit module wire, the local kept a
+            // default width and every read of it was X (NvcRegress
+            // assign8).  A range that does not fold, or folds to a null
+            // range -- UHDM's range carries no direction, so `1 to 0` cannot
+            // be told from `1 downto 0` --, is refused rather than guessed.
+            if (auto av = dynamic_cast<const array_var*>(var); av && is_vhdl_source(task_def) && av->Ranges()) {
+                std::function<bool(const any*)> names_formal = [&](const any* e) -> bool {
+                    if (!e) return false;
+                    if (auto ro = dynamic_cast<const ref_obj*>(e))
+                        return dynamic_cast<const io_decl*>(ro->Actual_group()) != nullptr;
+                    if (auto an = dynamic_cast<const attribute_name*>(e)) return names_formal(an->Prefix());
+                    if (auto op = dynamic_cast<const operation*>(e); op && op->Operands())
+                        for (auto o : *op->Operands())
+                            if (names_formal(o)) return true;
+                    return false;
+                };
+                bool by_formal = false;
+                for (auto r : *av->Ranges())
+                    if (names_formal(r->Left_expr()) || names_formal(r->Right_expr())) by_formal = true;
+                if (by_formal) {
+                    const auto* at = av->Typespec() ? dynamic_cast<const array_typespec*>(av->Typespec()->Actual_typespec()) : nullptr;
+                    const typespec* ets = (at && at->Elem_typespec()) ? at->Elem_typespec()->Actual_typespec() : nullptr;
+                    int ew = ets ? get_width_from_typespec(ets, current_instance) : 0;
+                    bool sized = false;
+                    if (ew > 0 && av->Ranges()->size() == 1) {
+                        const range* r0 = (*av->Ranges())[0];
+                        bool sf = force_const_fold;
+                        force_const_fold = true;
+                        RTLIL::SigSpec ls = import_expression(r0->Left_expr(), &task_mapping);
+                        RTLIL::SigSpec rs = import_expression(r0->Right_expr(), &task_mapping);
+                        force_const_fold = sf;
+                        if (ls.is_fully_const() && rs.is_fully_const() && ls.size() && rs.size()) {
+                            int lv = ls.as_const().as_int(true), rv = rs.as_const().as_int(true);
+                            if (lv <= rv) {
+                                width = (rv - lv + 1) * ew;
+                                unconstrained_formal_range_[var] = {lv, rv};
+                                if (ew > 1) unconstrained_formal_elem_w_[var] = ew;
+                                sized = true;
+                            }
+                        }
+                    }
+                    if (!sized)
+                        log_error("%s:%d: procedure local '%s' is sized by its formals and its range does not fold "
+                                  "to a non-null constant range under this call; not supported\n",
+                                  [&] { std::string f(var->VpiFile()); auto sl = f.rfind('/'); return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(), (int)var->VpiLineNo(), var_name.c_str());
+                }
+            }
             if (width <= 0) width = 16;
 
             // Skip if already in task_mapping (from IO decls)
