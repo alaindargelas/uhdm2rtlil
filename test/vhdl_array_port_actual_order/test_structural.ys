@@ -1,0 +1,8 @@
+# #2221: every instance reads its actual in element order.  The top port di is
+# published element 0 at the MSB.  Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_array_port_actual_order
+proc; flatten; opt_clean
+check -assert
+sat -set di 24'h030201 -set in0 8'h0a -set in1 8'h0b -set in2 8'h0c -prove y1 24'h030201 -prove y2 24'h0a0b0c -prove y3 24'h0a0b0c -verify
+sat -set di 24'h112233 -set in0 8'h44 -set in1 8'h55 -set in2 8'h66 -prove y1 24'h112233 -prove y2 24'h445566 -prove y3 24'h445566 -verify
