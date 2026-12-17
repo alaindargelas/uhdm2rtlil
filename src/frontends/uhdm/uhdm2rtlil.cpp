@@ -9671,6 +9671,12 @@ void UhdmImporter::finalize_two_state_ties()
             if (registered) break;
         }
         if (registered) w->attributes[ID::init] = value;
+        // Not a register, but only PARTLY written (`mc.a <= d1;` of a record
+        // signal `mc := (x"00", x"5a", 4)`, #2210): the bits nothing writes
+        // hold the initial value.  tie_undriven_vhdl_inits ties exactly those
+        // through the attribute it uses for implicit values, which never
+        // becomes an \init.
+        else w->attributes[uid("\\uhdm_vhdl_implicit_init")] = value;
     }
     vhdl_init_attr_candidates_.clear();
 }
