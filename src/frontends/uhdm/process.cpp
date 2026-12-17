@@ -133,6 +133,22 @@ bool UhdmImporter::is_expr_signed(const UHDM::expr* e) {
     // ref_obj, so without this early-out they'd fall into the ref_obj branch
     // below and inherit the base's sign — `FifoDepth[ADDR_DEPTH-1:0] - 1`
     // (cva6_fifo_v3 wrap compare) sign-extended 1'b1 to -1 and folded to -2.
+    // VHDL has no such rule: `iv(1)` of an integer_vector is an INTEGER, as
+    // signed as the element type.  Read as unsigned, `iv(1) = n` zero-extended
+    // a narrow negative n (#2191).
+    if (e->VpiType() == vpiBitSelect && is_vhdl_source(e))
+        if (auto ag = any_cast<const UHDM::bit_select*>(e)->Actual_group()) {
+            const UHDM::ref_typespec* rt = nullptr;
+            if (auto an = dynamic_cast<const UHDM::array_net*>(ag)) rt = an->Typespec();
+            else if (auto av = dynamic_cast<const UHDM::array_var*>(ag)) rt = av->Typespec();
+            else if (auto io = dynamic_cast<const UHDM::io_decl*>(ag)) rt = io->Typespec();
+            else if (auto ex = dynamic_cast<const UHDM::expr*>(ag)) rt = ex->Typespec();
+            if (auto at = rt ? dynamic_cast<const UHDM::array_typespec*>(rt->Actual_typespec()) : nullptr)
+                if (at->Elem_typespec())
+                    if (auto et = at->Elem_typespec()->Actual_typespec())
+                        if (et->UhdmType() == uhdmint_typespec || et->UhdmType() == uhdminteger_typespec)
+                            return is_typespec_signed(et);
+        }
     switch (e->VpiType()) {
         case vpiPartSelect:
         case vpiBitSelect:

@@ -1,0 +1,10 @@
+# #2191: narrow signed integers in aggregates keep their sign.  Values from
+# nvc: (v, w, n) = (-43, 7, -5) -> rx -43, ry 7, e1 = e3 = -5, same false;
+# (12, -100, 12) -> 12, -100, 12, 12, false; (1, -5, -5) -> 1, -5, -5, -5, true.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_aggregate_signed_elems
+proc; flatten; opt_clean
+check -assert
+sat -set v 8'hd5 -set w 8'h07 -set n 11'h7fb -prove rx 8'hd5 -prove ry 8'h07 -prove e1 11'h7fb -prove e3 11'h7fb -prove same 0 -verify
+sat -set v 8'h0c -set w 8'h9c -set n 11'h00c -prove rx 8'h0c -prove ry 8'h9c -prove e1 11'h00c -prove e3 11'h00c -prove same 0 -verify
+sat -set v 8'h01 -set w 8'hfb -set n 11'h7fb -prove rx 8'h01 -prove ry 8'hfb -prove e1 11'h7fb -prove e3 11'h7fb -prove same 1 -verify

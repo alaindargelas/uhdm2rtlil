@@ -11027,7 +11027,9 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                     else
                         v = defval;
                     if (mw > 0) {
-                        if (v.size() < mw) v.extend_u0(mw);
+                        if (v.size() < mw)
+                            v.extend_u0(mw, vhdl_signed_elem(uhdm_op, nt != named_tags.end() ? nt->second
+                                                                                  : any_cast<const expr*>(deftp->Pattern()), v));
                         else if (v.size() > mw) v = v.extract(0, mw);
                     }
                     result.append(v);
@@ -11066,6 +11068,15 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                     ats = expression_context_typespec;
                 if (ats) {
                     tw = get_width_from_typespec(ats, inst);
+                    // A VHDL ARRAY target (`iv <= (others => n)` on an
+                    // integer_vector): its elements are the element type,
+                    // not bits -- the fill replicated bit 0 of n (#2191).
+                    if (auto vat = dynamic_cast<const UHDM::array_typespec*>(ats);
+                        vat && is_vhdl_source(uhdm_op) && vat->Elem_typespec() &&
+                        vat->Elem_typespec()->Actual_typespec()) {
+                        int w = get_width_from_typespec(vat->Elem_typespec()->Actual_typespec(), inst);
+                        if (w > 1 && tw > 0 && tw % w == 0) ew = w;
+                    }
                     if (auto pt = dynamic_cast<const UHDM::packed_array_typespec*>(ats)) {
                         if (pt->Elem_typespec() && pt->Elem_typespec()->Actual_typespec()) {
                             int w = get_width_from_typespec(
@@ -11090,6 +11101,26 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                     }
                 }
                 if (tw <= 0) tw = expression_context_width;
+                // A VHDL ARRAY target named directly (`iv <= (others => n)`,
+                // iv an integer_vector array net): the fill's elements are
+                // the element type, not bits -- it replicated bit 0 of n
+                // (#2191).
+                if (ew == 1 && !ats && tw > 0 && is_vhdl_source(uhdm_op) && uhdm_op->VpiParent()) {
+                    const UHDM::any* par = uhdm_op->VpiParent();
+                    const UHDM::any* lhs = nullptr;
+                    if (par->UhdmType() == uhdmcont_assign) lhs = any_cast<const UHDM::cont_assign*>(par)->Lhs();
+                    else if (par->UhdmType() == uhdmassignment) lhs = any_cast<const UHDM::assignment*>(par)->Lhs();
+                    const UHDM::ref_typespec* lrt = nullptr;
+                    if (auto r = dynamic_cast<const UHDM::ref_obj*>(lhs); r && r->UhdmType() == uhdmref_obj) {
+                        if (auto an = dynamic_cast<const UHDM::array_net*>(r->Actual_group())) lrt = an->Typespec();
+                        else if (auto av = dynamic_cast<const UHDM::array_var*>(r->Actual_group())) lrt = av->Typespec();
+                    }
+                    if (auto vat = lrt ? dynamic_cast<const UHDM::array_typespec*>(lrt->Actual_typespec()) : nullptr)
+                        if (vat->Elem_typespec() && vat->Elem_typespec()->Actual_typespec()) {
+                            int w = get_width_from_typespec(vat->Elem_typespec()->Actual_typespec(), inst);
+                            if (w > 1 && tw % w == 0) ew = w;
+                        }
+                }
                 // A row of a packed array of TYPED elements (enum / typedef'd
                 // vector): its elements are the leaf type, not bits
                 // (Surelog#2100: `'{default: PARALLEL}` on a row of a
@@ -11174,7 +11205,8 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                         ew = defval.size();
                 }
                 if (tw > 0 && ew > 0 && tw % ew == 0) {
-                    if (defval.size() < ew) defval.extend_u0(ew);
+                    if (defval.size() < ew)
+                        defval.extend_u0(ew, vhdl_signed_elem(uhdm_op, any_cast<const expr*>(deftp->Pattern()), defval));
                     else if (defval.size() > ew) defval = defval.extract(0, ew);
                     RTLIL::SigSpec result;
                     for (int i = 0; i < tw / ew; i++) result.append(defval);
@@ -11452,7 +11484,7 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                                 expression_context_width = ew;
                                 RTLIL::SigSpec v = import_expression(ve, input_mapping);
                                 expression_context_width = saved_ctx;
-                                if (v.size() < ew) v.extend_u0(ew); else if (v.size() > ew) v = v.extract(0, ew);
+                                if (v.size() < ew) v.extend_u0(ew, vhdl_signed_elem(uhdm_op, ve, v)); else if (v.size() > ew) v = v.extract(0, ew);
                                 if (nm == "default") { defval = v; have_def = true; continue; }
                                 int pos;
                                 if (!nm.empty()) { long k = std::strtol(nm.c_str(), nullptr, 10); pos = asc ? (k - li) : (li - k); }
@@ -11535,7 +11567,7 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                         RTLIL::SigSpec v = import_expression(e, input_mapping);
                         expression_context_typespec = saved_ts;
                         expression_context_width = saved_ctx;
-                        if (mw[i] > 0) { if (v.size() > mw[i]) v = v.extract(0, mw[i]); else if (v.size() < mw[i]) v.extend_u0(mw[i]); }
+                        if (mw[i] > 0) { if (v.size() > mw[i]) v = v.extract(0, mw[i]); else if (v.size() < mw[i]) v.extend_u0(mw[i], vhdl_signed_elem(uhdm_op, e, v)); }
                         return v;
                     };
                     int pos = 0;
@@ -11666,7 +11698,7 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 expression_context_width = saved_ctx;
                 if (field_w > 0) {
                     if (val.size() > field_w) val = val.extract(0, field_w);
-                    else if (val.size() < field_w) val.extend_u0(field_w);
+                    else if (val.size() < field_w) val.extend_u0(field_w, vhdl_signed_elem(uhdm_op, field_expr, val));
                 }
                 if (mode_debug)
                     uhdm_trace("UHDM: AssignmentPatternOp field size=%d\n", val.size());
@@ -17869,6 +17901,16 @@ RTLIL::SigSpec UhdmImporter::vhdl_array_param_slice(const part_select* ps, const
 // value in the signal layout, empty when `ro` is not such a constant.  The
 // element selects of a constant (import_bit_select's parameter path) read
 // the folded value itself and are not affected.
+// Is a VHDL aggregate element `e` (value `v`) a SIGNED integer narrower than
+// its element type?  `r <= (v, 0)` with `v : integer range -100 to 100` (an
+// 8-bit signed port) and a 64-bit `integer` field: zero-extended, -43 read
+// 213 (#2191).  VHDL only.
+bool UhdmImporter::vhdl_signed_elem(const UHDM::any* pattern, const UHDM::expr* e, const RTLIL::SigSpec& v) {
+    if (!pattern || !is_vhdl_source(pattern)) return false;
+    if (v.is_wire() && v.as_wire()->is_signed) return true;
+    return e && is_expr_signed(e);
+}
+
 RTLIL::SigSpec UhdmImporter::vhdl_array_const_signal_layout(const ref_obj* ro, const RTLIL::SigSpec& v) {
     if (!ro || !v.is_fully_const() || !is_vhdl_source(ro)) return RTLIL::SigSpec();
     auto prm = dynamic_cast<const parameter*>(ro->Actual_group());
