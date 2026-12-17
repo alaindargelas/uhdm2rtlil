@@ -1,0 +1,8 @@
+# #2205: unconstrained bit_vector / integer_vector returns of a local.
+# Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_fn_return_local_vectors
+proc; flatten; opt_clean
+check -assert
+sat -set a 3'b101 -set n 7'd10 -prove y 3'b101 -prove e1 8'd11 -prove e3 8'd13 -verify
+sat -set a 3'b010 -set n 7'd100 -prove y 3'b010 -prove e1 8'd101 -prove e3 8'd103 -verify

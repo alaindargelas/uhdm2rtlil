@@ -3187,6 +3187,22 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                                 unconstrained_formal_range_[var] = {lv, rv};
                             }
                         }
+            // A VHDL ARRAY local with a static range of its own
+            // (`variable rv : integer_vector(1 to 3)`): its range, for element
+            // writes, which are laid out from the LEFT bound at the low end
+            // (#2205: rv(1) landed in slot 1 and rv(3) past the end).
+            if (is_vhdl_source(func_def) && var->UhdmType() == uhdmarray_var &&
+                !unconstrained_formal_range_.count(var))
+                if (auto av = any_cast<const array_var*>(var); av && av->Ranges() && av->Ranges()->size() == 1) {
+                    const range* r0 = (*av->Ranges())[0];
+                    if (r0->Left_expr() && r0->Right_expr() && r0->Left_expr()->UhdmType() == uhdmconstant &&
+                        r0->Right_expr()->UhdmType() == uhdmconstant) {
+                        RTLIL::SigSpec ls = import_expression(r0->Left_expr(), nullptr);
+                        RTLIL::SigSpec rs = import_expression(r0->Right_expr(), nullptr);
+                        if (ls.is_fully_const() && rs.is_fully_const() && ls.size() && rs.size())
+                            vhdl_local_array_range_[var] = {ls.as_const().as_int(true), rs.as_const().as_int(true)};
+                    }
+                }
             // A STRUCT / enum / packed-array-typed local (var->UhdmType() is
             // struct_var / enum_var / packed_array_var, none handled above)
             // fell through to the default width 1, so every field write and the
@@ -4292,7 +4308,10 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
         int w = vhdl_string_return_width(f->Stmt(), this, ok);
         return ok && w > 0 ? w : -1;
     }
-    if (!is_unconstrained_vector_ts(f->Return()->Typespec()->Actual_typespec())) return -1;
+    // ... or of an unconstrained ARRAY type (`return integer_vector`, #2205).
+    const auto* ret_arr = dynamic_cast<const UHDM::array_typespec*>(f->Return()->Typespec()->Actual_typespec());
+    const bool ret_unc_array = ret_arr && (!ret_arr->Ranges() || ret_arr->Ranges()->empty());
+    if (!is_unconstrained_vector_ts(f->Return()->Typespec()->Actual_typespec()) && !ret_unc_array) return -1;
     // What it RETURNS, when that is a constrained variable declared OUTSIDE
     // the function (a process variable, a protected body's state) seen
     // through bitwise operators: `return not r;` with `r :
@@ -4418,6 +4437,21 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                 for (const UHDM::any* p = a->VpiParent(); p; p = p->VpiParent())
                     if (dynamic_cast<const UHDM::task_func*>(p)) { local = true; break; }
                 auto ex = dynamic_cast<const UHDM::expr*>(a);
+                // A local ARRAY with a static range of its own
+                // (`variable rv : integer_vector(1 to 3)`, the range on the
+                // array_var): `return rv;` was one element (#2205).
+                if (auto av = dynamic_cast<const UHDM::array_var*>(a); av && local && ret_unc_array) {
+                    bool st = av->Ranges() && !av->Ranges()->empty();
+                    if (st)
+                        for (auto rg : *av->Ranges())
+                            if (!rg->Left_expr() || !rg->Right_expr() ||
+                                rg->Left_expr()->UhdmType() != UHDM::uhdmconstant ||
+                                rg->Right_expr()->UhdmType() != UHDM::uhdmconstant)
+                                st = false;
+                    if (!st) return -1;
+                    int g = get_width(a, current_instance);
+                    return g > 0 ? g : -1;
+                }
                 if (local && (!ex || !ex->Typespec() ||
                               !vhdl_static_range_ts(ex->Typespec()->Actual_typespec())))
                     return -1;

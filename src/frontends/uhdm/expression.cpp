@@ -2178,6 +2178,14 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                                 if (std::abs(l - r) + 1 == base_sig.size())
                                     offset = l >= r ? idx - r : r - idx;
                             }
+                            // A VHDL ARRAY local: the element at the LEFT
+                            // bound is at the low end (#2205).
+                            if (auto ar = vhdl_local_array_range_.find(bs->Actual_group());
+                                ar != vhdl_local_array_range_.end() && element_width >= 1) {
+                                const int l = ar->second.first, r = ar->second.second;
+                                if ((std::abs(l - r) + 1) * element_width == base_sig.size())
+                                    offset = (l <= r ? idx - l : l - idx) * element_width;
+                            }
                             RTLIL::SigSpec bit_rhs = rhs_sig;
                             if (offset >= 0 && offset + element_width <= base_sig.size()) {
                                 // SSA-rename the local on a constant element
@@ -2273,6 +2281,14 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                                 const int l = fr->second.first, r = fr->second.second;
                                 idx32 = l >= r ? module->Sub(NEW_ID, idx32, RTLIL::Const(r, 32), false)
                                                : module->Sub(NEW_ID, RTLIL::Const(r, 32), idx32, false);
+                                shamt = idx32;
+                            }
+                            if (auto ar = vhdl_local_array_range_.find(bs->Actual_group());
+                                ar != vhdl_local_array_range_.end() && element_width >= 1 &&
+                                (std::abs(ar->second.first - ar->second.second) + 1) * element_width == bw) {
+                                const int l = ar->second.first, r = ar->second.second;
+                                idx32 = l <= r ? module->Sub(NEW_ID, idx32, RTLIL::Const(l, 32), false)
+                                               : module->Sub(NEW_ID, RTLIL::Const(l, 32), idx32, false);
                                 shamt = idx32;
                             }
                             if (element_width > 1)
