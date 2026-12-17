@@ -36,7 +36,8 @@ begin
     end if;
   end process;
   cnt <= std_logic_vector(cnt_r);
-  ovf <= '1' when cnt_r = (cnt_r'range => '1') else '0';
+  -- (W - 1 downto 0 => '1'), not (others => '1'): issue #2178.
+  ovf <= '1' when cnt_r = (W - 1 downto 0 => '1') else '0';
 end architecture;
 
 library ieee;

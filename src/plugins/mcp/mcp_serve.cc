@@ -514,7 +514,9 @@ static json tool_load(Server &S, const json &a)
 	S.design_valid = false;
 	S.load_failed = true;
 	S.call("design -reset");
-	std::string outdir = S.tmpfile("rev" + std::to_string(S.revision + 1));
+	// One Surelog output directory for the session: its parse cache makes a
+	// reload of the same sources faster.
+	std::string outdir = S.tmpfile("surelog");
 	if (!uhdm.empty()) {
 		std::vector<std::string> cmd = {"read_uhdm"};
 		if (arg_bool(a, "allow_undefined_modules", false))
@@ -789,6 +791,7 @@ struct McpServePass : public Pass {
 
 	Server S;
 	FILE *proto = nullptr;
+	bool own_workdir = false;
 	std::string out_path;
 
 	void send(const json &msg)
@@ -952,7 +955,8 @@ struct McpServePass : public Pass {
 				   {"serverInfo", {{"name", "uhdm2rtlil"}, {"version", SERVER_VERSION}}},
 				   {"instructions",
 				    "Netlist-side view of a SystemVerilog / VHDL / mixed design, as yosys RTLIL. Start with 'load'; then "
-				    "'modules', 'module', 'hierarchy', 'checkrtl', 'select', 'drivers', 'loads'. src fields are file:line.col."}});
+				    "navigate (modules, module, hierarchy, select, drivers, loads), check (checkrtl), analyze or simulate. "
+				    "Every src is an absolute file:line.col; every result carries the design revision."}});
 			return;
 		}
 		if (method == "ping") {
@@ -1049,6 +1053,7 @@ struct McpServePass : public Pass {
 			if (mkdtemp(buf.data()) == nullptr)
 				log_cmd_error("mcp_serve: cannot create a scratch directory from %s\n", tmpl);
 			S.workdir = buf.data();
+			own_workdir = true;
 		} else
 			mkdir(S.workdir.c_str(), 0755);
 		load_companions();
@@ -1079,6 +1084,8 @@ struct McpServePass : public Pass {
 		dup2(proto_fd, 1);
 		fclose(proto);
 		proto = nullptr;
+		if (own_workdir)
+			remove_directory(S.workdir);
 	}
 } McpServePass;
 

@@ -734,6 +734,10 @@ static bool try_client(const std::string& sockpath, const Options& o) {
 // main
 // ----------------------------------------------------------------------------
 
+// The MCP server of the yosys plugin (src/plugins/mcp) includes this file for
+// its model and loader, with VCD_MCP_NO_MAIN defined.
+#ifndef VCD_MCP_NO_MAIN
+
 static void usage() {
     fprintf(stderr,
         "usage: vcd-mcp <vcd> [--serve] [--sock PATH] [--no-server]\n"
@@ -791,3 +795,4 @@ int main(int argc, char** argv) {
     fwrite(out.data(), 1, out.size(), stdout);
     return 0;
 }
+#endif  // VCD_MCP_NO_MAIN

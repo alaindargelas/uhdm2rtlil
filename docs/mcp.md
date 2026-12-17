@@ -5,7 +5,9 @@
 An LLM client (Claude Code, or any MCP client) uses it to read a
 SystemVerilog, VHDL or mixed design through Surelog and `read_uhdm`, run the
 `checkrtl` checker, and query the elaborated RTLIL: modules, ports, the
-instance tree, selections and cones, the drivers and loads of a signal.
+instance tree, selections and cones, the drivers and loads of a signal,
+undriven and multiply driven nets, clocks, resets, flip-flops and memories,
+small formal queries, a simulation and its waveform.
 
 It is the **netlist side**. Source-level navigation, editing and incremental
 recompilation belong to Surelog's own MCP server (`surelog-mcp`); every
@@ -199,6 +201,134 @@ registers are flip-flop cells.
               "src": "/.../cnt.vhd:22.3-31.15"}], "after": "proc (on a copy)"}
 ```
 
+### undriven, multidriven
+
+Both work on a copy after `proc` and, by default, `flatten` (`flatten:
+false` keeps one answer per module), then `opt_clean`.
+
+`undriven` lists the nets that are read and have no driver. Each is classed by
+the `uhdm_src_lhs` attribute `read_uhdm` puts on every wire the source assigns:
+
+- `dropped_driver`: the source assigns the net, the netlist has no driver: a
+  reader defect, worth an issue;
+- `never_assigned`: nothing in the source assigns it: the RTL leaves it
+  undriven (CLAUDE.md lists such cases in real cores).
+
+`class` lists only one of them. `multidriven` lists the nets with more than
+one driver, and names the drivers.
+
+```json
+{}
+```
+```json
+{"revision": 1, "dropped_driver": 0, "never_assigned": 1, "total": 1,
+ "nets": [{"module": "mx_sv_top", "signal": "u_vh.hole", "bits": 4, "src": "/.../cnt.vhd:20.10-20.14",
+           "class": "never_assigned"}], "after": "proc; flatten; opt_clean (on a copy)"}
+```
+
+### clocks_resets
+
+The top-level clock and reset inputs, found on the flip-flops
+(`extract_clocks_resets`, on a flattened copy), and the clock and reset
+domains that checkrtl traces to their roots, with their flip-flop counts.
+
+```json
+{"revision": 1,
+ "top_ports": {"clocks": [{"name": "clk", "src": "/.../mx_sv_top.sv:4.22-4.25"}],
+               "resets": [{"name": "rst_n", "active": "low", "src": "/.../mx_sv_top.sv:4.27-4.32"}]},
+ "domains": {"flip_flop_bits": 8,
+             "clocks": [{"name": "clk", "bits": 8, "gated_bits": 0, "divided_bits": 0, "memory_write_ports": 1, ...}],
+             "resets": [{"name": "rst_n", "type": "asynchronous", "bits": 4, "active_low_bits": 4, ...}],
+             "unknown_clock_bits": 0, "no_reset_bits": 4}}
+```
+
+### stat, flops, memories
+
+`stat {module?, synth?, flatten?}` gives yosys `stat` for a module and its
+hierarchy; with `synth: true` it is the count after `synth -top` on a copy.
+`flops {module?, flatten?}` lists the flip-flops and latches after `proc` on
+a copy: Q, width, cell type, clock edge, asynchronous and synchronous reset
+with value, enable, init. `memories` lists the memories with their read and
+write ports and clocks.
+
+```json
+{"revision": 1, "total": 2, "bits": 8,
+ "flops": [{"module": "$paramod\\vh_cnt\\w=...", "q": "cnt_r", "width": 4, "type": "$adff",
+            "clock": "posedge clk", "async_reset": {"signal": "rst_n", "active": "low", "value": "0"},
+            "src": "/.../cnt.vhd:22.3-31.15"}, ...]}
+```
+
+### eval, sat_prove
+
+Small formal queries with yosys `sat`, on a copy of one module after `proc;
+flatten; memory_collect; memory_map; async2sync; dffunmap` (`clk2fflogic:
+true` models asynchronous resets exactly instead). Signals are named as in
+the flattened module (`u_vh.cnt_r`); values are integers or Verilog constants.
+
+| argument | |
+|---|---|
+| `set` | constraints on every step, `{"en": 1, "d": "4'b1010"}` |
+| `set_at` | constraints on one step, `{"2:en": 0}` |
+| `seq` | steps (default 1) |
+| `set_init_zero` | registers start at 0 (default true; false: a free initial state) |
+| `show` | signals whose values are returned, one per step |
+| `timeout` | seconds (default 30) |
+
+`eval` returns `sat` with the values, or `unsatisfiable`.
+`sat_prove` takes `prove` (`{"ovf": 0}`), `prove_asserts`, `prove_skip`
+(do not check the first N steps), `tempinduct` (every reachable state, by
+temporal induction up to `seq` steps, default 20), and returns `proven`,
+`proven_bounded`, `failed` with a `counterexample`, `inconclusive` or
+`timeout`.
+
+```json
+{"set": {"rst_n": 1, "en": 1}, "show": ["cnt", "par"], "seq": 4}
+```
+```json
+{"revision": 1, "result": "sat", "steps": 4,
+ "values": {"cnt": ["4'b0000", "4'b0001", "4'b0010", "4'b0011"], "par": ["1'b0", "1'b1", "1'b1", "1'b0"]}}
+```
+```json
+{"prove": {"cnt": 3}, "set": {"rst_n": 1, "en": 1}, "seq": 3}
+```
+```json
+{"revision": 1, "result": "failed", "counterexample": {"cnt": ["4'b0000", "4'b0001", "4'b0010"]}, ...}
+```
+
+### sim and the waveform tools
+
+`sim {clock?, reset?, reset_active_low?, reset_cycles?, cycles?, set?, vcd?}`
+simulates the design (yosys `sim`, on a flattened copy) and writes a VCD;
+`set` holds inputs at a value for the whole run, the others are `x`.
+
+The waveform tools read any VCD, with the indexed loader of
+`tools/vcd_mcp.cpp` (each file is parsed once and kept while it does not
+change). A signal is a full hierarchical name, a substring of one, or
+`re:<regex>`. Times are in the VCD's own units.
+
+| tool | |
+|---|---|
+| `vcd_list {vcd, pattern?}` | the signals, with width and number of changes; when the trace is of the loaded design, each with the `src` of its wire |
+| `vcd_signal {vcd, signals, from?, to?}` | the value changes in a window, in time order, and the values at `from` |
+| `vcd_values {vcd, signals, at}` | the values at one time |
+| `vcd_changed {vcd, pattern?, from?, to?}` | the signals that change in a window, by first change |
+
+```json
+{"vcd": "/.../sim_rev1.vcd", "pattern": "cnt"}
+```
+```json
+{"revision": 1, "total": 3,
+ "signals": [{"name": "mx_sv_top.cnt", "width": 4, "kind": "wire", "changes": 8, "src": "/.../mx_sv_top.sv:6.25-6.28"},
+             {"name": "mx_sv_top.u_vh.cnt_r", "width": 4, "kind": "reg", "changes": 8, "src": "/.../cnt.vhd:19.10-19.15"}, ...]}
+```
+
+### run
+
+Only with `mcp_serve -allow-run`: runs any yosys command on the live design
+and returns its log. A command that changes the design (the number of
+modules, cells, wires, processes or connections) starts a new revision;
+`new_revision: true` forces one.
+
 ### revisions
 
 The revisions of the session, with what made each one.
@@ -216,6 +346,12 @@ both directions (an SV top over a VHDL child, a VHDL top over an SV child) by
 | checkrtl, checkrtl_rules | yes | yes | yes | yes |
 | select | yes | yes | yes | yes |
 | drivers, loads | yes | yes | yes | yes |
+| undriven, multidriven | yes | yes | yes | yes |
+| clocks_resets | yes | yes | yes | yes |
+| stat, flops, memories | yes | yes | yes | yes |
+| eval, sat_prove | yes | yes | yes | yes |
+| sim, vcd_list, vcd_signal, vcd_values, vcd_changed | yes | yes | yes | yes |
+| run | yes | yes | yes | yes |
 
 ## Limitations
 
@@ -230,4 +366,14 @@ both directions (an SV top over a VHDL child, a VHDL top over an SV child) by
   include, a `-f` file list) keeps its base name.
 - **One design.** The server works on one design at a time, the one `load`
   made.
+- **Formal queries are on one flattened module**, with asynchronous resets
+  made synchronous unless `clk2fflogic`, and are bounded by `timeout`. A
+  `proven` without `tempinduct` holds for the `seq` steps checked, not for
+  every state.
+- **`sim` drives only the clock, the reset and `set`**; other inputs are `x`.
+- **VCD times** are the file's raw units; its `$timescale` is not applied.
+- **Reader defects** show through every tool, since they work on what
+  `read_uhdm` produced: a VHDL aggregate compared with a vector,
+  `x = (others => '1')`, is read as `x = 1`
+  ([#2178](https://github.com/chipsalliance/uhdm2rtlil/issues/2178)).
 - **yosys must run with `-q`**, or its banner precedes the protocol on stdout.

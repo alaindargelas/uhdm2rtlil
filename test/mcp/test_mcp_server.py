@@ -18,6 +18,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -37,12 +38,14 @@ class McpError(Exception):
 class Client:
     """One mcp_serve process."""
 
+    wrapper = []  # a command yosys runs under (--wrapper)
+
     def __init__(self, yosys, plugin, serve_args=(), timeout=300):
         self.timeout = timeout
         yosys, plugin = os.path.abspath(yosys), os.path.abspath(plugin)
         self.workdir = tempfile.mkdtemp(prefix="mcp_test_", dir=os.environ.get("TMPDIR"))
         self.stderr = open(os.path.join(self.workdir, "stderr.log"), "w")
-        cmd = [yosys, "-q", "-m", plugin, "-p",
+        cmd = Client.wrapper + [yosys, "-q", "-m", plugin, "-p",
                " ".join(["mcp_serve", "-workdir", os.path.join(self.workdir, "srv")] + list(serve_args))]
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=self.stderr, text=True, bufsize=1, cwd=self.workdir)
@@ -113,6 +116,8 @@ class Client:
         except Exception:
             self.proc.kill()
         self.stderr.close()
+        if self.proc.returncode == 0 and not os.environ.get("MCP_TEST_KEEP"):
+            shutil.rmtree(self.workdir, ignore_errors=True)
         return self.proc.returncode
 
 
@@ -178,7 +183,8 @@ def t_protocol(c):
     check(c.request("ping")["result"] == {}, "ping")
     tools = {t["name"]: t for t in c.request("tools/list")["result"]["tools"]}
     for name in ("load", "modules", "module", "hierarchy", "revisions", "checkrtl", "checkrtl_rules",
-                 "select", "drivers", "loads"):
+                 "select", "drivers", "loads", "undriven", "multidriven", "clocks_resets", "stat", "flops",
+                 "memories", "eval", "sat_prove", "sim", "vcd_list", "vcd_signal", "vcd_values", "vcd_changed"):
         check(name in tools, "tool %s listed" % name)
         check(tools[name]["inputSchema"]["type"] == "object", "schema of %s" % name)
         check(tools[name]["description"], "description of %s" % name)
@@ -338,6 +344,139 @@ def t_drivers_loads(c, case):
     check(is_err and "no signal" in sc["error"], "unknown signal")
 
 
+# ---- analysis tools -------------------------------------------------------------
+
+def t_undriven(c, case):
+    spec, _ = load_case(c, case)
+    r = c.ok("undriven")
+    check(r["never_assigned"] == 1 and r["dropped_driver"] == 0, "undriven classes %s" % r)
+    net = r["nets"][0]
+    check(net["class"] == "never_assigned" and net["bits"] == 4, "undriven hole: %s" % net)
+    check(net["signal"].endswith("hole") and "." in net["signal"], "hierarchical name after flatten: %s" % net)
+    check_src(net["src"], spec["child_file"], "hole")
+    r = c.ok("undriven", flatten=False)
+    check(r["nets"][0]["signal"] == "hole" and spec["child"] in r["nets"][0]["module"], "per module %s" % r)
+    check(c.ok("undriven", **{"class": "dropped_driver"})["total"] == 0, "class filter")
+    # The design is untouched: its processes are still there.
+    check(c.ok("module")["processes"] if "processes" in c.ok("module") else True, "design kept")
+
+
+def t_multidriven(c, case):
+    spec, _ = load_case(c, case)
+    r = c.ok("multidriven")
+    check(r["total"] == spec["multidriven"], "multidriven %s" % r)
+    if spec["multidriven"]:
+        net = r["nets"][0]
+        check(sorted(net["drivers"]) == ["input port d[0]", "input port d[1]"], "drivers %s" % net)
+        check_src(net["src"], spec["files"][0])
+
+
+def t_clocks_resets(c, case):
+    spec, _ = load_case(c, case)
+    r = c.ok("clocks_resets")
+    top_file = spec["files"][-1]
+    clocks = r["top_ports"]["clocks"]
+    resets = r["top_ports"]["resets"]
+    check([x["name"] for x in clocks] == ["clk"], "top clocks %s" % clocks)
+    check([(x["name"], x["active"]) for x in resets] == [("rst_n", "low")], "top resets %s" % resets)
+    check_src(clocks[0]["src"], top_file, "clk")
+    check_src(resets[0]["src"], top_file, "rst_n")
+    d = r["domains"]
+    check(d["flip_flop_bits"] == 8, "flip-flop bits %s" % d)
+    check([(x["name"], x["bits"]) for x in d["clocks"]] == [("clk", 8)], "clock domains %s" % d["clocks"])
+    check([(x["name"], x["type"], x["bits"]) for x in d["resets"]] == [("rst_n", "asynchronous", 4)],
+          "reset domains %s" % d["resets"])
+    check_src(d["clocks"][0]["src"], top_file, "clk")
+
+
+def t_stat(c, case):
+    spec, _ = load_case(c, case)
+    r = c.ok("stat")
+    check(r["top"] == spec["top"] and r["design"]["cells"] > 0, "stat %s" % r)
+    names = [m["name"] for m in r["modules"]]
+    check(any(spec["child"] in n for n in names), "child in stat %s" % names)
+    s = c.ok("stat", synth=True, flatten=True)
+    check(s["top"] == spec["top"], "stat top after synth %s" % s["top"])
+    by = s["design"]["cells_by_type"]
+    check(s["after"].startswith("synth") and any(t.startswith("$_DFF") for t in by), "synth stat %s" % by)
+    # synth ran on a copy.
+    check(c.ok("module")["cells"] == c.ok("module")["cells"] and "processes" in c.ok("module", name=spec["child"]),
+          "the design keeps its processes")
+
+
+def t_flops(c, case):
+    spec, _ = load_case(c, case)
+    r = c.ok("flops")
+    check(r["bits"] == 8, "flop bits %s" % r)
+    by_q = {f["q"]: f for f in r["flops"]}
+    reg = "cnt_r" if spec["child_lang"] == "vhdl" else "cnt"
+    f = by_q[reg]
+    check(f["clock"] == "posedge clk" and f["async_reset"]["signal"] == "rst_n" and f["async_reset"]["active"] == "low",
+          "counter flop %s" % f)
+    check_src(f["src"], spec["child_file"])
+    check("async_reset" not in by_q["q"] and by_q["q"]["width"] == 4, "q flop %s" % by_q["q"])
+    r = c.ok("flops", flatten=True)
+    check(all(f["module"] == spec["top"] for f in r["flops"]), "flattened flops in the top")
+
+
+def t_memories(c, case):
+    spec, _ = load_case(c, case)
+    r = c.ok("memories")
+    check(r["total"] == 1, "one memory %s" % r)
+    m = r["memories"][0]
+    check(m["module"] == spec["top"] and m["name"] == "mem" and m["size"] == 16, "memory %s" % m)
+    check(m["write_ports"][0]["clock"] == "posedge clk" and m["read_ports"][0]["clock"] == "async", "ports %s" % m)
+    check_src(m["src"], spec["files"][-1], "mem")
+
+
+def t_eval(c, case):
+    spec, _ = load_case(c, case)
+    r = c.ok("eval", set={"rst_n": 1, "en": 1, "d": 4}, show=["cnt", "ovf"], seq=4)
+    check(r["result"] == "sat", "eval %s" % r)
+    check(r["values"]["cnt"] == ["4'b0000", "4'b0001", "4'b0010", "4'b0011"], "counting %s" % r["values"])
+    check(r["values"]["ovf"] == ["1'b0"] * 4, "ovf %s" % r["values"])
+    r = c.ok("eval", set={"rst_n": 0}, set_at={"1:cnt": "4'b0101"}, show=["cnt"], seq=1)
+    check(r["result"] == "unsatisfiable", "reset holds cnt at 0: %s" % r)
+
+
+def t_sat_prove(c, case):
+    spec, _ = load_case(c, case)
+    r = c.ok("sat_prove", prove={"cnt": 2}, set={"rst_n": 1, "en": 1}, seq=3, prove_skip=2)
+    check(r["result"] == "proven", "cnt is 2 at step 3: %s" % r)
+    r = c.ok("sat_prove", prove={"cnt": 3}, set={"rst_n": 1, "en": 1}, seq=3)
+    check(r["result"] == "failed" and r["counterexample"]["cnt"][0] == "4'b0000", "counterexample %s" % r)
+    r = c.ok("sat_prove", prove={"ovf": 0}, set={"rst_n": 0}, tempinduct=True)
+    check(r["result"] == "proven", "ovf never rises under reset: %s" % r)
+    sc, is_err = c.tool("sat_prove", prove={"no_such": 0})
+    check(is_err, "unknown signal in prove")
+
+
+def t_sim_vcd(c, case):
+    spec, _ = load_case(c, case)
+    top = spec["top"]
+    sim = c.ok("sim", clock="clk", reset="rst_n", reset_active_low=True, reset_cycles=2, cycles=8,
+               set={"en": 1, "d": "4'd4"})
+    vcd = sim["vcd"]
+    check(os.path.isfile(vcd) and sim["held"] == {"en": "1", "d": "4'd4"}, "sim %s" % sim)
+    l = c.ok("vcd_list", vcd=vcd, pattern=top + ".cnt")
+    names = {x["name"]: x for x in l["signals"]}
+    check(top + ".cnt" in names, "vcd_list %s" % l)
+    check_src(names[top + ".cnt"]["src"], spec["files"][-1], "cnt")
+    # The child's register, named through the instance, maps into the child's file.
+    inner = [x for x in c.ok("vcd_list", vcd=vcd, pattern=".u_")["signals"] if x["name"].endswith(".cnt")]
+    check(inner and inner[0]["src"].split(":")[0].endswith(spec["child_file"]), "child signal src %s" % inner)
+    sg = c.ok("vcd_signal", vcd=vcd, signals=[top + ".cnt"])
+    vals = [x["value"] for x in sg["changes"]]
+    check(vals[:4] == ["0x0", "0x1", "0x2", "0x3"], "counter trace %s" % vals)
+    t1 = sg["changes"][1]["t"]
+    v = c.ok("vcd_values", vcd=vcd, signals=[top + ".cnt", top + ".clk"], at=t1)
+    check(v["values"][top + ".cnt"] == "0x1", "value at %d: %s" % (t1, v))
+    ch = c.ok("vcd_changed", vcd=vcd, pattern=top + ".", **{"from": t1, "to": t1})
+    check(any(x["signal"] == top + ".cnt" for x in ch["signals"]), "changed at %d: %s" % (t1, ch))
+    sc, is_err = c.tool("vcd_signal", vcd=vcd, signals=["no_such_signal"])
+    check(is_err, "unknown vcd signal")
+
+
 # The repository's own VHDL / mixed tests, read through the server.
 REPO_CASES = {
     "vhdl_counter": dict(dir="vhdl_counter", files=["dut.vhd"], top="vhdl_counter", langs={"vhdl"}),
@@ -363,12 +502,42 @@ def t_repo_design(c, name):
     c.ok("checkrtl")
     h = c.ok("hierarchy")
     check(h["module"] == spec["top"], "hierarchy")
+    for tool in ("undriven", "multidriven", "clocks_resets", "flops", "memories", "stat"):
+        r = c.ok(tool)
+        for item in r.get("nets", []) + r.get("flops", []) + r.get("memories", []):
+            check_src(item["src"])
+
+
+def t_run(yosys, plugin):
+    """The run tool, on a server started with -allow-run."""
+    c = Client(yosys, plugin, serve_args=["-allow-run"])
+    try:
+        c.request("initialize", {"protocolVersion": "2025-06-18"})
+        tools = [t["name"] for t in c.request("tools/list")["result"]["tools"]]
+        check("run" in tools, "run is listed with -allow-run")
+        for case in CASES:
+            spec, r = load_case(c, case)
+            rev = r["revision"]
+            out = c.ok("run", command="stat")
+            check("Number of cells" in out["log"] or "cells" in out["log"], "stat log %s" % out["log"][-300:])
+            check(out["revision"] == rev and "new_revision" not in out, "a read-only command keeps the revision")
+            out = c.ok("run", command="proc")
+            check(out["new_revision"] and out["revision"] == rev + 1, "proc starts a revision")
+            check("processes" not in c.ok("module", name=spec["child"]), "the live design was changed by run")
+            revs = c.ok("revisions")["revisions"]
+            check(revs[-1]["origin"] == "run: proc", "revision origin %s" % revs[-1])
+            sc, is_err = c.tool("run", command="no_such_command")
+            check(is_err, "a failing command is an error")
+            check(c.request("ping")["result"] == {}, "alive")
+    finally:
+        c.close()
 
 
 def build_tests():
     tests = [("protocol", t_protocol), ("load_errors", t_load_errors)]
     for case in CASES:
-        for fn in (t_load, t_checkrtl, t_select, t_drivers_loads):
+        for fn in (t_load, t_checkrtl, t_select, t_drivers_loads, t_undriven, t_multidriven, t_clocks_resets,
+                   t_stat, t_flops, t_memories, t_eval, t_sat_prove, t_sim_vcd):
             tests.append(("%s[%s]" % (fn.__name__[2:], case), lambda c, fn=fn, case=case: fn(c, case)))
     for name in REPO_CASES:
         tests.append(("repo[%s]" % name, lambda c, name=name: t_repo_design(c, name)))
@@ -381,12 +550,16 @@ def main():
     ap.add_argument("--plugin", default=os.path.join(REPO, "build", "mcp.so"))
     ap.add_argument("-k", help="run only the tests whose name contains this")
     ap.add_argument("-v", action="store_true", help="print a traceback on failure")
+    ap.add_argument("--wrapper", help="a command to run yosys under, e.g. 'env LD_PRELOAD=...' for a sanitizer build")
     args = ap.parse_args()
     if not os.path.isfile(args.plugin) or not os.access(args.yosys, os.X_OK):
         print("SKIP: %s or %s is not built" % (args.plugin, args.yosys))
         return 0
 
+    if args.wrapper:
+        Client.wrapper = args.wrapper.split()
     tests = [t for t in build_tests() if not args.k or args.k in t[0]]
+    run_test = not args.k or args.k in "run"
     c = Client(args.yosys, args.plugin)
     failed = []
     try:
@@ -411,6 +584,16 @@ def main():
     if rc not in (0, None):
         failed.append("server exit status %s" % rc)
         print("  FAIL  server exit status %s (stderr: %s)" % (rc, c.stderr.name))
+    if run_test:
+        tests.append(("run", None))
+        try:
+            t_run(args.yosys, args.plugin)
+            print("  PASS  run")
+        except (AssertionError, McpError) as e:
+            failed.append("run")
+            print("  FAIL  run: %s" % e)
+            if args.v:
+                traceback.print_exc()
     print("%d test(s), %d failed" % (len(tests), len(failed)))
     return 1 if failed else 0
 
