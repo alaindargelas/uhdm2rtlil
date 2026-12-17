@@ -611,6 +611,8 @@ bool UhdmImporter::vhdl_eval_param_expr(const any* e, bool& v) {
 
 void UhdmImporter::import_process(const process_stmt* uhdm_process) {
     VhdlParamEval vhdl_param_eval(this);
+    if (is_vhdl_source(uhdm_process) && uhdm_design)
+        rewrite_vhdl_block_var_inits(uhdm_process->Stmt(), uhdm_design->GetSerializer(), true);
     // A VHDL clocked process with statements AFTER its edge `if` (GHDL dff04:
     // `if rising_edge(clk) then q <= d; end if; r <= q + 1;`): the statements
     // outside the edge are combinational.  Import it as two processes -- the
@@ -8203,6 +8205,77 @@ static bool vhdl_cofactor_edge_process(const process_stmt* p, UHDM::Serializer* 
 // part_select it reached them as a constant slice, the bounds folded with
 // `cnt` read as 0, and every write landed in the lowest slot.  Rewrite each
 // such assignment target in place, once per process.
+// A variable of a VHDL-2019 sequential BLOCK inside a process (`b1: block
+// is variable w : integer := 7; begin ... end block;`) is elaborated on
+// EVERY entry to the block (LRM 11.8), so it starts at its initial value each
+// time; it is not a process variable, whose initial value is given once.
+// Surelog hands the block over as a nested named begin whose variable carries
+// the value in vpiExpr, which the importer reads only as a static \init.
+// Prepend `w := 7;` to the block's statements, once per block (#2217).
+void UhdmImporter::rewrite_vhdl_block_var_inits(const any* st, UHDM::Serializer* ser, bool top) {
+    if (!st || !ser) return;
+    switch (st->UhdmType()) {
+    case uhdmbegin:
+    case uhdmnamed_begin: {
+        auto sc = any_cast<const UHDM::scope*>(st);
+        const VectorOfany* v = st->UhdmType() == uhdmbegin ? any_cast<const UHDM::begin*>(st)->Stmts()
+                                                           : any_cast<const named_begin*>(st)->Stmts();
+        if (v)
+            for (auto x : *v) rewrite_vhdl_block_var_inits(x, ser, false);
+        if (top || !sc->Variables() || !vhdl_block_var_init_done_.insert(st).second) return;
+        VectorOfany* inits = nullptr;
+        for (auto var : *sc->Variables()) {
+            auto ini = dynamic_cast<const expr*>(var->Expr());
+            if (!ini || var->VpiName().empty()) continue;
+            if (!inits) inits = ser->MakeAnyVec();
+            UHDM::ref_obj* lhs = ser->MakeRef_obj();
+            lhs->VpiName(var->VpiName());
+            lhs->VpiFullName(var->VpiFullName());
+            lhs->Actual_group(const_cast<UHDM::variables*>(var));
+            lhs->VpiParent(const_cast<any*>(st));
+            lhs->VpiFile(var->VpiFile()); lhs->VpiLineNo(var->VpiLineNo()); lhs->VpiColumnNo(var->VpiColumnNo());
+            lhs->VpiEndLineNo(var->VpiEndLineNo()); lhs->VpiEndColumnNo(var->VpiEndColumnNo());
+            UHDM::assignment* asg = ser->MakeAssignment();
+            asg->Lhs(lhs);
+            asg->Rhs(const_cast<expr*>(ini));
+            asg->VpiOpType(vpiAssignmentOp);
+            asg->VpiBlocking(true);
+            asg->VpiParent(const_cast<any*>(st));
+            asg->VpiFile(var->VpiFile()); asg->VpiLineNo(var->VpiLineNo()); asg->VpiColumnNo(var->VpiColumnNo());
+            asg->VpiEndLineNo(var->VpiEndLineNo()); asg->VpiEndColumnNo(var->VpiEndColumnNo());
+            inits->push_back(asg);
+        }
+        if (!inits) return;
+        if (v) for (auto x : *v) inits->push_back(x);
+        if (st->UhdmType() == uhdmbegin) const_cast<UHDM::begin*>(any_cast<const UHDM::begin*>(st))->Stmts(inits);
+        else const_cast<named_begin*>(any_cast<const named_begin*>(st))->Stmts(inits);
+        return;
+    }
+    case uhdmevent_control:
+        rewrite_vhdl_block_var_inits(any_cast<const event_control*>(st)->Stmt(), ser, top);
+        return;
+    case uhdmif_stmt:
+        rewrite_vhdl_block_var_inits(any_cast<const if_stmt*>(st)->VpiStmt(), ser, false);
+        return;
+    case uhdmif_else:
+        rewrite_vhdl_block_var_inits(any_cast<const if_else*>(st)->VpiStmt(), ser, false);
+        rewrite_vhdl_block_var_inits(any_cast<const if_else*>(st)->VpiElseStmt(), ser, false);
+        return;
+    case uhdmcase_stmt:
+        if (auto items = any_cast<const case_stmt*>(st)->Case_items())
+            for (auto ci : *items) rewrite_vhdl_block_var_inits(ci->Stmt(), ser, false);
+        return;
+    case uhdmfor_stmt:
+        rewrite_vhdl_block_var_inits(any_cast<const for_stmt*>(st)->VpiStmt(), ser, false);
+        return;
+    case uhdmwhile_stmt:
+        rewrite_vhdl_block_var_inits(any_cast<const while_stmt*>(st)->VpiStmt(), ser, false);
+        return;
+    default:
+        return;
+    }
+}
+
 void UhdmImporter::rewrite_vhdl_variable_slice_writes(const any* st, UHDM::Serializer* ser) {
     if (!st || !ser) return;
     switch (st->UhdmType()) {

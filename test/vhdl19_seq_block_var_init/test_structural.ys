@@ -1,0 +1,13 @@
+# #2217: w reads its initial value 7 before its write (y1 = a + 7), and the
+# clocked block's c restarts at 3 on every edge (q = a + 3, never an
+# accumulation).  Values from nvc 1.23.1 --std=2019.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl19_seq_block_var_init
+proc; flatten; opt
+check -assert
+sat -verify -seq 1 -set a 4'd0 -prove y1 4'd7 -prove y2 4'd5
+sat -verify -seq 1 -set a 4'd1 -prove y1 4'd8 -prove y2 4'd4
+sat -verify -seq 1 -set a 4'd4 -prove y1 4'd11 -prove y2 4'd1
+sat -verify -seq 1 -set a 4'd15 -prove y1 4'd6 -prove y2 4'd10
+sat -verify -seq 3 -set-at 1 a 4'd4 -set-at 2 a 4'd1 -prove-skip 2 -prove q 4'd4
+sat -verify -seq 3 -set-at 1 a 4'd15 -set-at 2 a 4'd4 -prove-skip 2 -prove q 4'd7
