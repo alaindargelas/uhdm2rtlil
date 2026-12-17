@@ -1,0 +1,8 @@
+# #2195: `b and d` applies the scalar b to every element of d.
+# Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_scalar_array_logical
+proc; flatten; opt_clean
+check -assert
+sat -set b 1 -set d 8'h07 -prove c1 8'h07 -prove c2 8'hff -prove c3 8'hf8 -prove c4 8'hf8 -verify
+sat -set b 0 -set d 8'h5a -prove c1 8'h00 -prove c2 8'h5a -prove c3 8'h5a -prove c4 8'hff -verify
