@@ -8610,6 +8610,40 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 // (a NATURAL / INTEGER one to the vector's length), compared
                 // as the vector type; their bodies (TO_01, 'left checks) are
                 // not inlined.
+                // The REDUCTION form of an array of a scalar type (`maximum(v)`
+                // for `v : integer_vector`, VHDL-2008 5.3.2.4): the largest /
+                // smallest element, each compared as its element type (#2209).
+                if (!func_def && fc->Tf_call_args() && fc->Tf_call_args()->size() == 1 &&
+                    (func_name == "maximum" || func_name == "minimum") && module) {
+                    auto a0 = any_cast<const expr*>((*fc->Tf_call_args())[0]);
+                    const UHDM::ref_typespec* art = nullptr;
+                    if (auto r = dynamic_cast<const ref_obj*>(a0)) {
+                        if (auto an = dynamic_cast<const array_net*>(r->Actual_group())) art = an->Typespec();
+                        else if (auto av = dynamic_cast<const array_var*>(r->Actual_group())) art = av->Typespec();
+                        else if (auto io = dynamic_cast<const io_decl*>(r->Actual_group())) art = io->Typespec();
+                        else if (auto e = dynamic_cast<const expr*>(r->Actual_group())) art = e->Typespec();
+                    }
+                    auto at = art ? dynamic_cast<const array_typespec*>(art->Actual_typespec()) : nullptr;
+                    const typespec* ets = (at && at->Elem_typespec()) ? at->Elem_typespec()->Actual_typespec() : nullptr;
+                    int ew = ets ? get_width_from_typespec(ets, current_instance) : 0;
+                    RTLIL::SigSpec arr = import_expression(a0, input_mapping);
+                    if (ew > 0 && arr.size() >= ew && arr.size() % ew == 0) {
+                        const bool esg = is_typespec_signed(ets);
+                        const bool mx = func_name == "maximum";
+                        RTLIL::SigSpec best = arr.extract(0, ew);
+                        for (int k = 1; k < arr.size() / ew; k++) {
+                            RTLIL::SigSpec e = arr.extract(k * ew, ew);
+                            RTLIL::SigSpec keep = module->addWire(NEW_ID);
+                            if (mx) module->addGe(NEW_ID, best, e, keep, esg);
+                            else module->addLe(NEW_ID, best, e, keep, esg);
+                            RTLIL::Wire* o = module->addWire(NEW_ID, ew);
+                            o->is_signed = esg;
+                            module->addMux(NEW_ID, e, best, keep, o);
+                            best = RTLIL::SigSpec(o);
+                        }
+                        return best;
+                    }
+                }
                 if (ieee_native && fc->Tf_call_args() && fc->Tf_call_args()->size() == 2 &&
                     (func_name == "maximum" || func_name == "minimum")) {
                     auto args = fc->Tf_call_args();
@@ -8637,8 +8671,20 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     for (int i = 0; i < 2; i++)
                         if (!func_def || !scalar[i]) w = std::max(w, v[i].size());
                     if (w == 0) return RTLIL::SigSpec();
+                    // The predefined one of a scalar subtype (unbound): each
+                    // operand by its OWN sign, one bit wider, compared signed
+                    // -- a NATURAL range 0 to 100 is a 7-bit unsigned port,
+                    // and read as signed 100 was negative: maximum(100, 0)
+                    // gave 0 (#2209).
+                    bool own_sign[2] = {sgn, sgn};
+                    if (!func_def) {
+                        for (int i = 0; i < 2; i++)
+                            own_sign[i] = (v[i].is_wire() && v[i].as_wire()->is_signed) ||
+                                          is_expr_signed(any_cast<const expr*>((*args)[i]));
+                        w += 1;
+                    }
                     for (int i = 0; i < 2; i++) {
-                        const bool ext_signed = (func_def && scalar[i]) ? true : sgn;
+                        const bool ext_signed = (func_def && scalar[i]) ? true : own_sign[i];
                         if (v[i].size() > w) v[i] = v[i].extract(0, w);
                         else v[i].extend_u0(w, ext_signed);
                     }
