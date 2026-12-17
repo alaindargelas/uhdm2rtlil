@@ -353,6 +353,71 @@ bool UhdmImporter::stmt_contains_return(const UHDM::any* s, int depth) {
     }
 }
 
+// The label of a loop statement (`rows : for r in ...`), empty for an
+// unlabelled loop.
+static std::string_view loop_stmt_label(const UHDM::any* s) {
+    if (auto a = dynamic_cast<const UHDM::atomic_stmt*>(s)) return a->VpiName();
+    return {};
+}
+
+// A VHDL `next L` / `exit L` naming a loop OUTSIDE `s` (#2151): it leaves
+// every loop of `s` it sits in, so for the statements around `s` it is a
+// break of their own iteration.  `inner` holds the labels of the loops of
+// `s` entered so far.
+static bool loop_escapes_rec(const UHDM::any* s, std::vector<std::string_view>& inner, int depth) {
+    if (!s || depth > 48) return false;
+    std::string_view lbl;
+    switch (s->UhdmType()) {
+    case UHDM::uhdmbreak_stmt: lbl = any_cast<const UHDM::break_stmt*>(s)->VhpiLoopLabelNameP(); break;
+    case UHDM::uhdmcontinue_stmt: lbl = any_cast<const UHDM::continue_stmt*>(s)->VhpiLoopLabelNameP(); break;
+    default: break;
+    }
+    if (s->UhdmType() == UHDM::uhdmbreak_stmt || s->UhdmType() == UHDM::uhdmcontinue_stmt)
+        return !lbl.empty() && std::find(inner.begin(), inner.end(), lbl) == inner.end();
+    auto seq = [&](const UHDM::VectorOfany* v) {
+        if (v)
+            for (auto c : *v)
+                if (loop_escapes_rec(c, inner, depth + 1)) return true;
+        return false;
+    };
+    switch (s->UhdmType()) {
+    case UHDM::uhdmbegin: return seq(any_cast<const UHDM::begin*>(s)->Stmts());
+    case UHDM::uhdmnamed_begin: return seq(any_cast<const UHDM::named_begin*>(s)->Stmts());
+    case UHDM::uhdmif_stmt: return loop_escapes_rec(any_cast<const UHDM::if_stmt*>(s)->VpiStmt(), inner, depth + 1);
+    case UHDM::uhdmif_else: {
+        auto ie = any_cast<const UHDM::if_else*>(s);
+        return loop_escapes_rec(ie->VpiStmt(), inner, depth + 1) ||
+               loop_escapes_rec(ie->VpiElseStmt(), inner, depth + 1);
+    }
+    case UHDM::uhdmcase_stmt: {
+        auto cs = any_cast<const UHDM::case_stmt*>(s);
+        if (cs->Case_items())
+            for (auto ci : *cs->Case_items())
+                if (auto item = dynamic_cast<const UHDM::case_item*>(ci))
+                    if (loop_escapes_rec(item->Stmt(), inner, depth + 1)) return true;
+        return false;
+    }
+    case UHDM::uhdmfor_stmt:
+    case UHDM::uhdmwhile_stmt:
+    case UHDM::uhdmdo_while: {
+        const UHDM::any* body = nullptr;
+        if (auto f = dynamic_cast<const UHDM::for_stmt*>(s)) body = f->VpiStmt();
+        else if (auto w = dynamic_cast<const UHDM::while_stmt*>(s)) body = w->VpiStmt();
+        else if (auto d = dynamic_cast<const UHDM::do_while*>(s)) body = d->VpiStmt();
+        inner.push_back(loop_stmt_label(s));
+        bool r = loop_escapes_rec(body, inner, depth + 1);
+        inner.pop_back();
+        return r;
+    }
+    default: return false;
+    }
+}
+
+bool vhdl_loop_escapes(const UHDM::any* s) {
+    std::vector<std::string_view> inner;
+    return loop_escapes_rec(s, inner, 0);
+}
+
 bool UhdmImporter::stmt_contains_break(const UHDM::any* s, int depth) {
     if (!s || depth > 48) return false;
     switch (s->UhdmType()) {
@@ -391,7 +456,12 @@ bool UhdmImporter::stmt_contains_break(const UHDM::any* s, int depth) {
             }
         return false;
     }
-    // A nested loop's `break` leaves THAT loop, not this one.
+    // A nested loop's `break` leaves THAT loop, not this one -- unless it
+    // is a labelled `next` / `exit` of a loop outside it (#2151).
+    case uhdmfor_stmt:
+    case uhdmwhile_stmt:
+    case uhdmdo_while:
+        return vhdl_loop_escapes(s);
     default: return false;
     }
 }

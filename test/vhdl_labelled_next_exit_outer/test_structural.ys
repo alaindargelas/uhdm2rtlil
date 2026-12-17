@@ -1,0 +1,16 @@
+# #2151: labelled next / exit of the OUTER loop.  Values from nvc (all 64
+# inputs checked there; these ten cover every row breaking at each cell).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_labelled_next_exit_outer
+proc; opt_clean
+check -assert
+sat -set m 6'd0 -prove clean 2'd3 -prove upto 2'd3 -prove cells 3'd6 -verify
+sat -set m 6'd1 -prove clean 2'd2 -prove upto 2'd0 -prove cells 3'd1 -verify
+sat -set m 6'd2 -prove clean 2'd2 -prove upto 2'd0 -prove cells 3'd2 -verify
+sat -set m 6'd4 -prove clean 2'd2 -prove upto 2'd1 -prove cells 3'd3 -verify
+sat -set m 6'd5 -prove clean 2'd1 -prove upto 2'd0 -prove cells 3'd1 -verify
+sat -set m 6'd8 -prove clean 2'd2 -prove upto 2'd1 -prove cells 3'd4 -verify
+sat -set m 6'd16 -prove clean 2'd2 -prove upto 2'd2 -prove cells 3'd5 -verify
+sat -set m 6'd20 -prove clean 2'd1 -prove upto 2'd1 -prove cells 3'd3 -verify
+sat -set m 6'd32 -prove clean 2'd2 -prove upto 2'd2 -prove cells 3'd6 -verify
+sat -set m 6'd48 -prove clean 2'd2 -prove upto 2'd2 -prove cells 3'd5 -verify
