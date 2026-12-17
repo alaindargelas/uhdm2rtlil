@@ -9559,7 +9559,7 @@ void UhdmImporter::note_vhdl_net_initial_values(const UHDM::module_inst* uhdm_mo
         auto nn = dynamic_cast<const UHDM::nets*>(n);
         if (!nn || !nn->Expr()) continue;
         RTLIL::Wire* w = module->wire(RTLIL::escape_id(std::string(nn->VpiName())));
-        if (!w || (w->port_input && !w->port_output)) continue;   // an inout is both
+        if (!w) continue;
         int saved_ctx = expression_context_width;
         expression_context_width = w->width;
         RTLIL::SigSpec v = import_expression(nn->Expr());
@@ -9567,6 +9567,14 @@ void UhdmImporter::note_vhdl_net_initial_values(const UHDM::module_inst* uhdm_mo
         if (v.empty() || !v.is_fully_const()) continue;
         RTLIL::Const c = v.as_const();
         if (c.size() != w->width) c.resize(w->width, RTLIL::State::S0);
+        // An `in` port's default is the value of an instance that leaves it
+        // unassociated (omitted, or `=> open`; LRM 6.5.6.3, #2214): the
+        // \defaultvalue hierarchy substitutes, as for a SystemVerilog input
+        // default.  An input is otherwise driven from outside.
+        if (w->port_input && !w->port_output) {   // an inout is both
+            if (c.is_fully_def()) w->attributes[ID::defaultvalue] = c;
+            continue;
+        }
         if (w->attributes.count(uid(RTLIL::escape_id("uhdm_src_lhs")))) {
             // Its power-up value -- but only a REGISTER has one: an `\init` on
             // a net a constant or a concurrent assignment drives is rejected by
