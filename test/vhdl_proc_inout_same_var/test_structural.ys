@@ -1,0 +1,10 @@
+# #2139 #2142: no loop; y = not a(0) xor b(0), e = (a(1) and cin) xor b(1),
+# s = a + b + cin (a 4-bit ripple adder through the procedure).  The nvc
+# co-sim compares random vectors.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_proc_inout_same_var
+proc; flatten; opt
+check -assert
+sat -verify -set a 4'b1011 -set b 4'b0110 -set cin 1 -prove y 0 -prove e 0 -prove s 5'b10010
+sat -verify -set a 4'b1111 -set b 4'b0001 -set cin 0 -prove y 1 -prove e 0 -prove s 5'b10000
+sat -verify -set a 4'b0100 -set b 4'b0011 -set cin 1 -prove y 0 -prove e 1 -prove s 5'b01000
