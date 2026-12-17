@@ -1,0 +1,11 @@
+# #2192: 'leftof / 'pred / 'succ of an 11-bit signed integer keep its sign.
+# Values from nvc (ok holds for every n in -1000 to 1000; outside the range,
+# which a port of that subtype never holds, 1023'rightof overflows 11 bits).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_leftof_narrow_signed
+proc; opt_clean
+check -assert
+sat -set n 0 -prove ok 1 -prove lo 11'h7ff -prove pr 11'h7ff -prove sc 11'h001 -verify
+sat -set n 11'h418 -prove ok 1 -prove lo 11'h417 -prove pr 11'h417 -prove sc 11'h419 -verify
+sat -set n 11'h3e8 -prove ok 1 -prove lo 11'h3e7 -prove pr 11'h3e7 -prove sc 11'h3e9 -verify
+sat -set n 11'h7ff -prove ok 1 -prove lo 11'h7fe -prove sc 11'h000 -verify
