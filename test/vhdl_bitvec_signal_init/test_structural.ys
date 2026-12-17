@@ -1,0 +1,7 @@
+# #2218: s2 := "1100" holds for ever.  Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_bitvec_signal_init
+proc; flatten; opt_clean
+check -assert
+sat -set a 4'b0000 -prove y 4'b1100 -prove z 4'b1010 -verify
+sat -set a 4'b1111 -prove y 4'b0011 -prove z 4'b0101 -verify
