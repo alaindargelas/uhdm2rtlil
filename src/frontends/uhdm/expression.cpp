@@ -14459,6 +14459,11 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                             unconstrained_vector = lts->VpiVector() &&
                                 (!lts->Ranges() || lts->Ranges()->empty()) &&
                                 !lts->Elem_typespec();
+                        } else if (ts->UhdmType() == uhdmbit_typespec) {
+                            // `bit_vector(s)`: the bit-typed twin (#2187).
+                            auto bts = any_cast<const bit_typespec*>(ts);
+                            unconstrained_vector = bts->VpiVector() &&
+                                (!bts->Ranges() || bts->Ranges()->empty());
                         } else if (ts->UhdmType() == uhdmarray_typespec && is_vhdl_source(uhdm_op)) {
                             // A user ARRAY type with no index constraint --
                             // float_pkg's `UNRESOLVED_float is array (integer

@@ -1,0 +1,8 @@
+# #2187: bit_vector(s) of a bit_vector(1 to 3) keeps all three bits.
+# Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_bitvec_conversion
+proc; flatten; opt_clean
+check -assert
+sat -set bv 3'b110 -prove a_o 3'b110 -prove b_o 4'b1101 -verify
+sat -set bv 3'b011 -prove a_o 3'b011 -prove b_o 4'b0111 -verify
