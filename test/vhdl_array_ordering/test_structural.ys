@@ -1,0 +1,19 @@
+# #2208: integer_vector ordering is lexicographic from the left element,
+# each element signed; v < (0 => c) holds only when a < c (v is longer); z is
+# descending, so its left element z(1) = c is compared first.
+# Values from nvc 1.23.1 --std=2008.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_array_ordering
+proc; flatten; opt
+check -assert
+sat -verify -set a 4'd0 -set b 4'd0 -set c 4'd0 -set d 4'd0 -prove lt_o 1'b0 -prove le_o 1'b1 -prove gt_o 1'b0 -prove ge_o 1'b1 -prove pfx_o 1'b0 -prove dsc_o 1'b0
+sat -verify -set a 4'd1 -set b 4'd2 -set c 4'd1 -set d 4'd3 -prove lt_o 1'b1 -prove le_o 1'b1 -prove gt_o 1'b0 -prove ge_o 1'b0 -prove pfx_o 1'b0 -prove dsc_o 1'b0
+sat -verify -set a 4'd1 -set b 4'd3 -set c 4'd1 -set d 4'd2 -prove lt_o 1'b0 -prove le_o 1'b0 -prove gt_o 1'b1 -prove ge_o 1'b1 -prove pfx_o 1'b0 -prove dsc_o 1'b1
+sat -verify -set a 4'd13 -set b 4'd5 -set c 4'd2 -set d 4'd8 -prove lt_o 1'b1 -prove le_o 1'b1 -prove gt_o 1'b0 -prove ge_o 1'b0 -prove pfx_o 1'b1 -prove dsc_o 1'b0
+sat -verify -set a 4'd2 -set b 4'd8 -set c 4'd13 -set d 4'd5 -prove lt_o 1'b0 -prove le_o 1'b0 -prove gt_o 1'b1 -prove ge_o 1'b1 -prove pfx_o 1'b0 -prove dsc_o 1'b1
+sat -verify -set a 4'd15 -set b 4'd0 -set c 4'd15 -set d 4'd0 -prove lt_o 1'b0 -prove le_o 1'b1 -prove gt_o 1'b0 -prove ge_o 1'b1 -prove pfx_o 1'b0 -prove dsc_o 1'b0
+sat -verify -set a 4'd4 -set b 4'd4 -set c 4'd5 -set d 4'd8 -prove lt_o 1'b1 -prove le_o 1'b1 -prove gt_o 1'b0 -prove ge_o 1'b0 -prove pfx_o 1'b1 -prove dsc_o 1'b0
+sat -verify -set a 4'd8 -set b 4'd7 -set c 4'd8 -set d 4'd8 -prove lt_o 1'b0 -prove le_o 1'b0 -prove gt_o 1'b1 -prove ge_o 1'b1 -prove pfx_o 1'b0 -prove dsc_o 1'b1
+sat -verify -set a 4'd7 -set b 4'd8 -set c 4'd8 -set d 4'd7 -prove lt_o 1'b0 -prove le_o 1'b0 -prove gt_o 1'b1 -prove ge_o 1'b1 -prove pfx_o 1'b0 -prove dsc_o 1'b1
+sat -verify -set a 4'd3 -set b 4'd1 -set c 4'd3 -set d 4'd1 -prove lt_o 1'b0 -prove le_o 1'b1 -prove gt_o 1'b0 -prove ge_o 1'b1 -prove pfx_o 1'b0 -prove dsc_o 1'b0
+sat -verify -set a 4'd14 -set b 4'd6 -set c 4'd14 -set d 4'd15 -prove lt_o 1'b0 -prove le_o 1'b0 -prove gt_o 1'b1 -prove ge_o 1'b1 -prove pfx_o 1'b0 -prove dsc_o 1'b1

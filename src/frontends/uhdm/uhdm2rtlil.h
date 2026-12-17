@@ -1351,6 +1351,11 @@ struct UhdmImporter {
     // (-1 outside one): `item.index`.
     int reduction_item_index_ = -1;
     bool unpacked_decl_geometry(const UHDM::any* decl, int& n, int& ew, bool& asc);
+    bool vhdl_array_ordering_elems(const UHDM::any* e, int& ew, bool& sgn,
+                                   const std::map<std::string, RTLIL::SigSpec>* input_mapping,
+                                   std::vector<RTLIL::SigSpec>& out);
+    bool vhdl_array_ordering(const UHDM::operation* op,
+                             const std::map<std::string, RTLIL::SigSpec>* input_mapping, RTLIL::SigSpec& out);
     bool param_assign_is_override(const UHDM::module_inst* inst, const std::string& pname, const UHDM::any* rhs);
     void import_while_stmt_comb(const UHDM::while_stmt* ws, RTLIL::CaseRule* case_rule);
     void import_do_while_stmt_comb(const UHDM::do_while* dw, RTLIL::CaseRule* case_rule,
