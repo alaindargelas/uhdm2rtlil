@@ -2751,6 +2751,12 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                             bool unconstrained = ult && ult->VpiVector() &&
                                                  (!ult->Ranges() || ult->Ranges()->empty()) &&
                                                  !ult->Elem_typespec() && is_vhdl_source(func_def);
+                            // ... and a `bit_vector` one (a bit_typespec):
+                            // `for i in str'range` did not run (#2213).
+                            if (auto ubt = dynamic_cast<const bit_typespec*>(actual_ts);
+                                ubt && ubt->VpiVector() && (!ubt->Ranges() || ubt->Ranges()->empty()) &&
+                                is_vhdl_source(func_def))
+                                unconstrained = true;
                             // An ARRAY formal of an unconstrained type
                             // (`x : t_arr` with `t_arr is array (natural
                             // range <>) of std_logic_vector`) takes the
