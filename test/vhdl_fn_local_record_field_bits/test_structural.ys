@@ -1,0 +1,7 @@
+# #2207: field / field-bit writes of a function-local record.  Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_fn_local_record_field_bits
+proc; flatten; opt_clean
+check -assert
+sat -set m 4'b0011 -prove y1 4'b1100 -prove y2 4'b0111 -prove y3 4'b1100 -verify
+sat -set m 4'b1110 -prove y1 4'b0001 -prove y2 4'b1010 -prove y3 4'b0001 -verify

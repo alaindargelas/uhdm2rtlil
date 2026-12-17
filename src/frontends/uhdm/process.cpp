@@ -17927,8 +17927,12 @@ bool UhdmImporter::tf_local_lhs(const UHDM::any* lhs_expr, RTLIL::SigSpec& lhs_o
         mem_hp = any_cast<const UHDM::hier_path*>(lhs_expr);
         auto pe = mem_hp ? mem_hp->Path_elems() : nullptr;
         if (!pe || pe->size() < 2) return false;
-        for (auto el : *pe)
-            if (el->UhdmType() != uhdmref_obj) return false;
+        // The LAST element may be a bit of the field (`r.f(i) := '1'` on a
+        // VHDL function-local record, #2207), handled below.
+        for (size_t k = 0; k < pe->size(); k++)
+            if ((*pe)[k]->UhdmType() != uhdmref_obj &&
+                !(k + 1 == pe->size() && k > 0 && (*pe)[k]->UhdmType() == uhdmbit_select))
+                return false;
         nm = std::string((*pe)[0]->VpiName());
     } else {
         nm = std::string(lhs_expr->VpiName());
@@ -17976,6 +17980,37 @@ bool UhdmImporter::tf_local_lhs(const UHDM::any* lhs_expr, RTLIL::SigSpec& lhs_o
             !calculate_struct_member_offset(ts, member_path, current_instance, off, w) ||
             w <= 0 || off < 0 || off + w > cur.size())
             return false;
+        // A bit of the field: a constant index into its declared range.
+        if (auto tbs = dynamic_cast<const UHDM::bit_select*>(pe.back())) {
+            if (pe.size() != 2 || !tbs->VpiIndex()) return false;
+            auto st = dynamic_cast<const UHDM::struct_typespec*>(ts);
+            const UHDM::typespec* fts = nullptr;
+            if (st && st->Members())
+                for (auto m : *st->Members())
+                    if (m->VpiName() == tbs->VpiName() && m->Typespec()) fts = m->Typespec()->Actual_typespec();
+            auto flt = dynamic_cast<const UHDM::logic_typespec*>(fts);
+            auto fbt = dynamic_cast<const UHDM::bit_typespec*>(fts);
+            const UHDM::VectorOfrange* frs = flt ? flt->Ranges() : fbt ? fbt->Ranges() : nullptr;
+            if (!frs || frs->size() != 1) return false;
+            bool sf = force_const_fold;
+            force_const_fold = true;
+            RTLIL::SigSpec fl = import_expression((*frs)[0]->Left_expr());
+            RTLIL::SigSpec fr = import_expression((*frs)[0]->Right_expr());
+            RTLIL::SigSpec ix = import_expression(any_cast<const expr*>(tbs->VpiIndex()), &current_comb_values);
+            force_const_fold = sf;
+            if (!fl.is_fully_const() || !fr.is_fully_const() || !ix.is_fully_const() || !fl.size() ||
+                !fr.size() || !ix.size())
+                return false;
+            int l = fl.as_const().as_int(true), r = fr.as_const().as_int(true), i = ix.as_const().as_int(true);
+            if (std::abs(l - r) + 1 != w) return false;
+            int bit = l >= r ? i - r : r - i;   // the RIGHT bound at the LSB
+            if (bit < 0 || bit >= w) return false;
+            lhs_out = cur.extract(off + bit, 1);
+            if (mode_debug)
+                uhdm_trace("    tf_local_lhs: %s.%s(%d) -> bit %d of the mapped local\n", nm.c_str(),
+                           std::string(tbs->VpiName()).c_str(), i, off + bit);
+            return true;
+        }
         lhs_out = cur.extract(off, w);
         if (mode_debug)
             uhdm_trace("    tf_local_lhs: %s.%s -> [%d+:%d] of the mapped formal\n",

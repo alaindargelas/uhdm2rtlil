@@ -2533,6 +2533,11 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                     std::string base_name = std::string((*pe)[0]->VpiName());
                     std::string field_name = std::string((*pe)[1]->VpiName());
                     // Base signal: a mapped local/param, or the return wire.
+                    // A function-LOCAL record not written yet has no mapping:
+                    // create it, as a select write does (`r.f := k;` on
+                    // `variable r : rec_t`, #2207 -- the write was dropped).
+                    if (!input_mapping.count(base_name) && base_name != func_name)
+                        func_local_base_for_select(base_name, input_mapping, func_call_context, local_var_widths);
                     RTLIL::SigSpec base_sig;
                     auto bit = input_mapping.find(base_name);
                     if (bit != input_mapping.end())
@@ -17547,6 +17552,29 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
         const any* p;
         ~ActiveGuard() { s.erase(p); }
     } active_guard{attribute_prefix_range_active_, prefix};
+    // A FIELD of a record object (`r.f'range`, #2207): the field's own type.
+    if (auto hp = dynamic_cast<const hier_path*>(prefix); hp && hp->Path_elems() && hp->Path_elems()->size() >= 2) {
+        auto& pe = *hp->Path_elems();
+        std::string mpath;
+        for (size_t k = 1; k < pe.size(); k++) {
+            if (pe[k]->UhdmType() != uhdmref_obj) return false;
+            if (k > 1) mpath += ".";
+            mpath += std::string(pe[k]->VpiName());
+        }
+        const typespec* bts = nullptr;
+        if (auto r0 = dynamic_cast<const ref_obj*>(pe[0]))
+            if (auto ag = r0->Actual_group()) {
+                const ref_typespec* rt = nullptr;
+                if (auto e = dynamic_cast<const expr*>(ag)) rt = e->Typespec();
+                else if (auto io = dynamic_cast<const io_decl*>(ag)) rt = io->Typespec();
+                if (rt) bts = rt->Actual_typespec();
+            }
+        int off = 0, w = 0;
+        const typespec* fts = nullptr;
+        if (!bts || !calculate_struct_member_offset(bts, mpath, current_instance, off, w, &fts) || !fts)
+            return false;
+        return attribute_prefix_range(fts, left, right);
+    }
     const any* pre = prefix;
     if (auto r = dynamic_cast<const ref_obj*>(pre))
         if (r->Actual_group()) pre = r->Actual_group();
