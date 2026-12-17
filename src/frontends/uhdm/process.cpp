@@ -17852,6 +17852,17 @@ const UHDM::any* UhdmImporter::return_guarded_rest(const UHDM::any* if_node, UHD
     const any* cont = then_ret ? else_st : then_st;
     if (cont) v->push_back(const_cast<any*>(cont));
     for (size_t k = idx + 1; k < stmts->size(); k++) v->push_back((*stmts)[k]);
+    // A SECOND `if (c) return;` among those statements (#2220): the arm
+    // importer that runs `rest` knows nothing of `return`, so guard it here.
+    for (size_t j = 0; j + 1 < v->size(); j++) {
+        const any* sj = (*v)[j];
+        if (sj->VpiType() != vpiIf && sj->VpiType() != vpiIfElse) continue;
+        if (const any* g = return_guarded_rest(sj, v, j)) {
+            v->resize(j);
+            v->push_back(const_cast<any*>(g));
+            break;
+        }
+    }
     rest->Stmts(v);
     rest->VpiParent(const_cast<any*>(if_node->VpiParent()));
     UHDM::if_else* ie = ser->MakeIf_else();
