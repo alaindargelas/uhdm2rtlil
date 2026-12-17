@@ -1222,6 +1222,7 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
     // that driver because instance cells are created after the body.
     drop_init_procs_driven_by_instances();
 
+    repoint_unpacked_port_twin_cells();
     finalize_two_state_ties();
     // A VHDL signal's bits that nothing drives keep their initial value
     // (after the \init stamps above).
@@ -3780,6 +3781,8 @@ void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool 
                                 expression_context_width = port_actual_context_width(high_conn, cell, port_name);
                                 conn = import_expression(high_conn);
                                 expression_context_width = saved_pc;
+                                if (RTLIL::SigSpec pw_ = vhdl_piecewise_array_actual(port, high_conn); !pw_.empty())
+                                    conn = pw_;
                             }
 
                             // Interface-signal connection (`.clk(sub.clk)`):
@@ -9197,6 +9200,41 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
 // module is reversed here to match.  The module keeps its internal elem0@LSB
 // layout (twenty code paths rely on it); only the port face flips, which is the
 // only place read_slang or a Verilator testbench can observe the order.
+// A top module's unpacked-array port presents a REVERSED public face (see
+// below) and keeps its body's layout in the `$unpacked<name>` twin.  An
+// instance whose actual is that port (`u1 : sub port map (d => di)`, #2221)
+// is connected after the reversal and found the public wire by name, so the
+// child read the elements reversed.  Such a connection means the body's
+// layout: repoint it to the twin.
+void UhdmImporter::repoint_unpacked_port_twin_cells() {
+    for (auto mod : design->modules()) {
+        dict<RTLIL::Wire*, RTLIL::Wire*> twin;
+        for (auto w : mod->wires()) {
+            std::string n = ustr(w->name);
+            if (n.rfind("$unpacked\\", 0) != 0) continue;
+            if (RTLIL::Wire* pw = mod->wire(n.substr(9)); pw && (pw->port_input || pw->port_output) && pw->width == w->width)
+                twin[pw] = w;
+        }
+        if (twin.empty()) continue;
+        for (auto cell : mod->cells()) {
+            if (ustr(cell->type)[0] == '$') continue;
+            auto conns = cell->connections();   // a copy: setPort below edits the original
+            for (auto& [port, sig] : conns) {
+                RTLIL::SigSpec ns = sig;
+                bool changed = false;
+                for (int i = 0; i < ns.size(); i++) {
+                    RTLIL::SigBit b = ns[i];
+                    auto it = b.wire ? twin.find(b.wire) : twin.end();
+                    if (it == twin.end()) continue;
+                    ns[i] = RTLIL::SigBit(it->second, b.offset);
+                    changed = true;
+                }
+                if (changed) cell->setPort(port, ns);
+            }
+        }
+    }
+}
+
 void UhdmImporter::reverse_unpacked_array_ports() {
     if (!module) return;
     const RTLIL::IdString A_CNT = uid(RTLIL::escape_id("unpacked_count"));

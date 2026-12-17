@@ -43,6 +43,34 @@ using namespace UHDM;
 // The width of a LITERAL actual (`p => "10101"`) of a VHDL port whose type
 // has no range (`p : std_logic_vector`), else 0.  Surelog sizes the port by a
 // signal actual (its range) but keeps the bare type for a literal one.
+// A VHDL ARRAY port associated in PIECES (`d(0) => s(0), d(1 to 2) => s(1 to
+// 2)`, #2221): Surelog hands the pieces over as one concatenation in
+// association order, which the generic import packs FIRST piece at the MSB
+// end -- but an array's elements run from the left bound at the LOW end, so
+// the formal read its pieces reversed.  Returns the pieces packed from the low
+// end, each kept whole; empty when `hc` is not such an actual.
+RTLIL::SigSpec UhdmImporter::vhdl_piecewise_array_actual(const port* p, const any* hc) {
+    if (!p || !hc || !is_vhdl_source(p)) return RTLIL::SigSpec();
+    auto op = dynamic_cast<const operation*>(hc);
+    // A concatenation, or (as this Surelog hands it over) a POSITIONAL
+    // aggregate of the pieces.
+    if (!op || (op->VpiOpType() != vpiConcatOp && op->VpiOpType() != vpiAssignmentPatternOp) ||
+        !op->Operands() || op->Operands()->size() < 2)
+        return RTLIL::SigSpec();
+    for (auto o : *op->Operands())
+        if (o->UhdmType() == uhdmtagged_pattern) return RTLIL::SigSpec();
+    const ref_typespec* rt = p->Typespec();
+    auto at = rt ? dynamic_cast<const array_typespec*>(rt->Actual_typespec()) : nullptr;
+    if (!at) return RTLIL::SigSpec();
+    RTLIL::SigSpec r;
+    for (auto o : *op->Operands()) {
+        RTLIL::SigSpec v = import_expression(any_cast<const expr*>(o));
+        if (v.empty()) return RTLIL::SigSpec();
+        r.append(v);   // append adds at the MSB end: the first piece lands low
+    }
+    return r;
+}
+
 int UhdmImporter::vhdl_literal_actual_width(const port* uhdm_port) {
     if (!uhdm_port || !is_vhdl_source(uhdm_port)) return 0;
     auto c = dynamic_cast<const constant*>(uhdm_port->High_conn());
@@ -4799,6 +4827,8 @@ void UhdmImporter::import_instance(const module_inst* uhdm_inst) {
                                 actual_sig = port_default_pattern_actual(port, pw->width, uhdm_inst);
                         if (actual_sig.empty())
                             actual_sig = import_expression(any_cast<const expr*>(high_conn));
+                        if (RTLIL::SigSpec pw_ = vhdl_piecewise_array_actual(port, high_conn); !pw_.empty())
+                            actual_sig = pw_;
                         expression_context_width = saved_ctx_pc;
                         if (fill_w > 0)
                             uhdm_trace("    Port %s: fill literal sized to the formal (%d bits)\n",
