@@ -45,6 +45,8 @@ GhdlSynth/synth/issue2177/vlm5030_subcircuits.vhd read-fail clock_functions_pack
 GhdlSynth/synth/issue2270/fun.vhdl read-fail fun.vhdl:59.13-59.20: VHDL subprogram 'get_fp3' assigns state outside itself (fp3) in a combinational process, which the reader does not thread through yet (#20
 GhdlSynth/synth/issue2692/spi_slave.vhdl read-fail spi_slave.vhdl:27: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue3166/board.vhdl read-fail board.vhdl:18: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlSynth/synth/issue955/ent1.vhdl read-fail Conflicting init values for signal 1'0 (\reg1[7] [3] = 1'0 != 1'1).
+GhdlSynth/synth/issue955/tb_ent1.vhdl read-fail Conflicting init values for signal 1'0 (\reg1[7] [3] = 1'0 != 1'1).
 GhdlSynth/synth/mem02/dpram8.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/mem02/tb_dpram8.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/synth179/repro2.vhdl read-fail repro2.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
@@ -57,16 +59,19 @@ GhdlSynthCob/synth/issue2177/vlm5030_gl.cob.vhd read-fail clock_functions_pack.v
 GhdlSynthCob/synth/issue2177/vlm5030_subcircuits.cob.vhd read-fail clock_functions_pack.vhd:65: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/issue2692/spi_slave.cob.vhdl read-fail spi_slave.cob.vhdl:33: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/issue3166/board.cob.vhdl read-fail board.cob.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlSynthCob/synth/issue955/tb_ent1.cob.vhdl read-fail Conflicting init values for signal 1'0 (\reg1[7] [3] = 1'0 != 1'1).
 GhdlSynthCob/synth/mem02/tb_dpram8.cob.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/synth179/repro2.cob.vhdl read-fail repro2.cob.vhdl:26: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_01.vhd read-fail ap_a_fg_a_01.vhd:106: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_09.vhd read-fail ap_a_fg_a_09.vhd:46: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlVests/vhdl-93/ashenden/compliant/ch_08_fg_08_04.vhd read-fail VHDL signal 'clock_phase1' declared in package 'clock_pkg' is used by bus_sequencer, io_controller: a package signal is ONE signal sha
 GhdlVests/vhdl-93/billowitch/compliant/tc1974.vhd read-fail Could not find wire 'na' for bit select
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1041.vhd read-fail Could not find wire 'k' for bit select
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1068.vhd read-fail Could not find wire 'str' for bit select
 GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_01.cob.vhd read-fail ap_a_fg_a_01.cob.vhd:106: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_09.cob.vhd read-fail ap_a_fg_a_09.cob.vhd:56: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_fg_04_03.cob.vhd read-fail Could not find wire 'sample_command' for bit select
+GhdlVestsCob/vhdl-93/ashenden/compliant/ch_08_fg_08_04.cob.vhd read-fail VHDL signal 'clock_phase1' declared in package 'clock_pkg' is used by bus_sequencer, io_controller: a package signal is ONE sig
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1974.cob.vhd read-fail Could not find wire 'na' for bit select
 IeeeVhdlPackages/testbench/test_fp32.vhdl read-fail Could not find wire 'mvl9_to_char' for bit select
 NvcRegress/regress/assign8.vhd read-fail Could not find wire 'x' for bit select
@@ -80,6 +85,7 @@ NvcRegress/regress/issue810.vhd timeout yosys
 NvcRegress/regress/issue843.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegress/regress/issue877.vhd read-fail issue877.vhd:27.13-27.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
 NvcRegress/regress/protected6.vhd read-fail protected6.vhd:33.20-33.25: method 'sum' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is not yet)
+NvcRegress/regress/signal11.vhd read-fail VHDL signal 'x' declared in package 'pack' is used by signal11, sub: a package signal is ONE signal shared by every user, which read_uhdm does not build
 NvcRegressCob/regress/const10.cob.vhd read-fail const10.cob.vhd:24.41-24.47: VHDL subprogram 'get_id' assigns state outside itself (count) in a combinational process, which the reader does not thread through 
 NvcRegressCob/regress/conv20.cob.vhd read-fail Could not find wire 'pi' for bit select
 NvcRegressCob/regress/issue1185.cob.vhd read-fail issue1185.cob.vhd:40.24-40.25: procedural continuous assignment (`force`) in an always block is not synthesizable.

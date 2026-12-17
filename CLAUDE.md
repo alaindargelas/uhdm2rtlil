@@ -1671,4 +1671,9 @@ type, so a record element keeps its field order), and
 `tie_undriven_vhdl_inits`, after every module and instance exists, ties
 each undriven bit of a VHDL `\init` wire to its value (drivers through
 SigMap: process writes, cell outputs -- every bit of a user cell --, inputs,
-constants; test/vhdl_signal_init_partial, #2132).
+constants; test/vhdl_signal_init_partial, #2132).  A tied or constant-driven
+bit LOSES its `\init`: every wire tied to one constant shares its SigMap
+class, so a `$check` enable tied to `1'0` with init 1 beside a signal bit
+with init 0 is "Conflicting init values" in proc_dlatch (22 VHDL corpus
+cases).  A PORT array is not stamped: its element wires are numbered from 0
+whatever its range (`array (1 to 8)` has `\p[0..8]`).
