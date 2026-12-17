@@ -140,6 +140,15 @@ bool UhdmImporter::is_expr_signed(const UHDM::expr* e) {
             return false;
         default: break;
     }
+    // VHDL T'succ / T'pred / T'leftof / T'rightof (x) is a value of x's
+    // type: as signed as x (#2192).
+    if (e->UhdmType() == uhdmattribute_name) {
+        auto an = any_cast<const UHDM::attribute_name*>(e);
+        std::string_view at = an->VpiName();
+        if ((at == "succ" || at == "pred" || at == "leftof" || at == "rightof") && an->Arguments() &&
+            an->Arguments()->size() == 1)
+            return is_expr_signed((*an->Arguments())[0]);
+    }
     if (auto c = any_cast<const UHDM::constant*>(e)) {
         std::string_view deco = c->VpiDecompile();
         if (deco.find("'s") != std::string_view::npos) return true;

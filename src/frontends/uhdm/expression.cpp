@@ -17648,8 +17648,19 @@ RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an,
             bool asc = !attribute_prefix_range(an->Prefix(), pl, pr) || pl <= pr;
             up = (attr == "rightof") == asc;
         }
+        // The result keeps the argument's sign: `x'leftof(n)` with `n :
+        // integer range -1000 to 1000` (an 11-bit SIGNED port) was an
+        // unsigned difference, zero-extended in `x'leftof(n) + 1 = n` (#2192).
+        const expr* arg = (*an->Arguments())[0];
+        bool sgn = (v.is_wire() && v.as_wire()->is_signed) || is_expr_signed(arg);
         RTLIL::SigSpec one = RTLIL::Const(1, v.size());
-        return up ? module->Add(NEW_ID, v, one) : module->Sub(NEW_ID, v, one);
+        RTLIL::Wire* res = module->addWire(NEW_ID, v.size());
+        res->is_signed = sgn;
+        if (up)
+            module->addAdd(NEW_ID, v, one, res, sgn);
+        else
+            module->addSub(NEW_ID, v, one, res, sgn);
+        return RTLIL::SigSpec(res);
     }
     if (attr != "left" && attr != "right" && attr != "low" && attr != "high" &&
         attr != "length" && attr != "ascending")
