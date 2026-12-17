@@ -15994,7 +15994,16 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                 RTLIL::SigSpec arg_val;
                 if (auto arg_expr = dynamic_cast<const expr*>(arg)) {
                     arg_val = mapped_select_actual(arg_expr);
-                    if (arg_val.empty()) arg_val = import_expression(arg_expr, outer_mapping);
+                    // The actual's IN-FLIGHT value, as for an inout below: a
+                    // variable written earlier in the process, or by an OUT
+                    // of this very call (`inv(c, c)`, `ha(a(i), c, si, co);
+                    // c := co;` in a loop), read through its final wire fed
+                    // the call's output back into its input -- a logic loop
+                    // (#2139, #2142).
+                    if (arg_val.empty())
+                        arg_val = import_expression(arg_expr,
+                            outer_mapping ? outer_mapping
+                                          : (current_comb_process ? &current_comb_values : nullptr));
                 }
                 // Size the actual to the FORMAL, as the implicit assignment
                 // does in SV: RSD StoreQueue hands the 128-bit
