@@ -1,0 +1,7 @@
+# #2210: mc.b = x"5a" and mc.count = 4 hold while mc.a <= d1.  Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_record_init_partly_written
+proc; flatten; opt_clean
+check -assert
+sat -set d1 8'h00 -set k 4'd0 -prove ya 8'h00 -prove yb 8'h5a -prove yc 5'd4 -verify
+sat -set d1 8'hff -set k 4'd10 -prove ya 8'hff -prove yb 8'ha5 -prove yc 5'd14 -verify

@@ -7,8 +7,8 @@ Resets: 0 asynchronous, 0 synchronous
 Violations: 1
 
   unused: a signal that is driven but never read, or not connected at all
-    1. vhdl_view_block_port.s_axis  [unconnected]  dut.vhd:16.10-16.16
-        2 of 2 array elements are neither driven nor used (4 bits): [0-1]
+    1. vhdl_view_block_port.s_axis  [unused]  dut.vhd:16.10-16.16
+        2 of 2 array elements are driven but never used (4 bits): [0-1]
 
 Summary
   rule           violations   waived
