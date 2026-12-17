@@ -10403,6 +10403,39 @@ static int vhdl_numeric_kind(const UHDM::any* e) {
     return -1;
 }
 
+// numeric_std's `+` / `-` on SIGNED / UNSIGNED is as wide as its widest
+// vector operand, an INTEGER operand being converted to that length
+// (#2182): `unsigned(x) + 5` is x'length bits and wraps.  Sized by the
+// SystemVerilog rule it took the 64-bit literal's width wherever no
+// assignment narrowed it -- inside a comparison, `unsigned(y) = unsigned(x)
+// + 5` compared a sum that never wrapped.  -1 when the rule does not apply
+// (an integer sum, a std_logic_vector operand, a SystemVerilog source).
+static int vhdl_numeric_arith_width(const UHDM::operation* op, const std::vector<RTLIL::SigSpec>& operands) {
+    using namespace UHDM;
+    if (!op || !op->Operands() || op->Operands()->size() != operands.size() || !is_vhdl_source(op))
+        return -1;
+    int w = -1;
+    for (size_t i = 0; i < operands.size(); i++) {
+        const any* o = (*op->Operands())[i];
+        if (vhdl_numeric_kind(o) >= 0) { w = std::max(w, operands[i].size()); continue; }
+        // An integer operand: a decimal literal or an object of an integer type.
+        bool is_int = false;
+        if (auto c = dynamic_cast<const constant*>(o))
+            is_int = c->VpiConstType() == vpiDecConst || c->VpiConstType() == vpiIntConst ||
+                     c->VpiConstType() == vpiUIntConst;
+        else if (auto ex = dynamic_cast<const expr*>(o)) {
+            const typespec* ts = ex->Typespec() ? ex->Typespec()->Actual_typespec() : nullptr;
+            if (!ts)
+                if (auto ro = dynamic_cast<const ref_obj*>(o))
+                    if (auto ae = dynamic_cast<const expr*>(ro->Actual_group()))
+                        if (ae->Typespec()) ts = ae->Typespec()->Actual_typespec();
+            is_int = ts && (ts->UhdmType() == uhdmint_typespec || ts->UhdmType() == uhdminteger_typespec);
+        }
+        if (!is_int) return -1;
+    }
+    return w;
+}
+
 // std_logic_arith's mixed `+` / `-` (UNSIGNED op SIGNED and back, #2077):
 // the result is SIGNED, max(L+1, R) bits wide, the UNSIGNED operand taking
 // one zero bit so it stays non-negative.  numeric_std has no such
@@ -13475,7 +13508,10 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 int result_width = std::max(operands[0].size(), operands[1].size());
                 // A VHDL operator's width is its own (max(L+1, R) here): it
                 // wraps before any enclosing conversion widens it.
-                if (expression_context_width > 0 && !vhdl_mixed) {
+                const int vhdl_w = vhdl_mixed ? -1 : vhdl_numeric_arith_width(uhdm_op, operands);
+                if (vhdl_w > 0) {
+                    result_width = vhdl_w;
+                } else if (expression_context_width > 0 && !vhdl_mixed) {
                     int nonconst_w = 0;
                     for (auto& o : operands)
                         if (!o.is_fully_const()) nonconst_w = std::max(nonconst_w, o.size());
@@ -13564,7 +13600,10 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 // For subtraction, create a sub cell
                 // Use context width from LHS if available (Verilog context-determined sizing)
                 int result_width = std::max(operands[0].size(), operands[1].size());
-                if (expression_context_width > result_width && !vhdl_mixed)
+                // numeric_std's "-": its widest vector operand (#2182).
+                if (int vhdl_w = vhdl_mixed ? -1 : vhdl_numeric_arith_width(uhdm_op, operands); vhdl_w > 0)
+                    result_width = vhdl_w;
+                else if (expression_context_width > result_width && !vhdl_mixed)
                     result_width = expression_context_width;
                 RTLIL::SigSpec result = module->addWire(NEW_ID, result_width);
 

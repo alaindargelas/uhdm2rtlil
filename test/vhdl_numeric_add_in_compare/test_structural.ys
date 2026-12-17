@@ -1,0 +1,11 @@
+# #2182: numeric_std + / - wrap at the vector's width inside a comparison.
+# Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_numeric_add_in_compare
+proc; opt_clean
+check -assert
+# x + 5 wraps to 3; s - 1 wraps from -128 to 127
+sat -set x 8'd254 -set a 8'd3 -set s 8'h80 -prove eq_add 1 -prove eq_sub 0 -prove lt_sub 0 -verify
+# x - 5 wraps from 2 to 253
+sat -set x 8'd2 -set a 8'd253 -set s 8'h00 -prove eq_add 0 -prove eq_sub 1 -prove lt_sub 0 -verify
+sat -set x 8'd10 -set a 8'd15 -set s 8'h05 -prove eq_add 1 -prove eq_sub 0 -prove lt_sub 1 -verify
