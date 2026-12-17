@@ -6223,6 +6223,21 @@ int UhdmImporter::get_width_from_typespec(const UHDM::any* typespec, const UHDM:
         }
 
         // Handle bit_typespec with Range (e.g. `bit [7:0]`): width = range size.
+        // A constrained VHDL string (`string(1 to 5)`, or a string port that
+        // took its actual's subtype) carries its index range: 8 bits per
+        // character.  An unconstrained one falls through as before.
+        if (typespec->UhdmType() == uhdmstring_typespec) {
+            auto str_ts = dynamic_cast<const UHDM::string_typespec*>(typespec);
+            if (str_ts && str_ts->Ranges() && str_ts->Ranges()->size() == 1) {
+                const UHDM::range* r = str_ts->Ranges()->front();
+                if (r->Left_expr() && r->Right_expr()) {
+                    RTLIL::SigSpec ls = import_expression(r->Left_expr());
+                    RTLIL::SigSpec rs = import_expression(r->Right_expr());
+                    if (ls.is_fully_const() && rs.is_fully_const())
+                        return 8 * (std::abs(ls.as_int() - rs.as_int()) + 1);
+                }
+            }
+        }
         if (typespec->UhdmType() == uhdmbit_typespec) {
             auto bit_ts = dynamic_cast<const UHDM::bit_typespec*>(typespec);
             if (bit_ts && bit_ts->Ranges() && !bit_ts->Ranges()->empty()) {

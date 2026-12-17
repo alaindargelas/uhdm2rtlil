@@ -1546,6 +1546,11 @@ std::string UhdmImporter::iface_cfg_suffix(const module_inst* uhdm_module) {
             if (lt && (!lt->Ranges() || lt->Ranges()->empty()) && !lt->Elem_typespec() &&
                 !type_generics.count(std::string(lt->VpiName())))
                 unconstrained.insert(std::string(dp->VpiName()));
+            // A `string` port: its range comes from the actual too.
+            auto st = rt ? dynamic_cast<const UHDM::string_typespec*>(rt->Actual_typespec())
+                         : nullptr;
+            if (st && (!st->Ranges() || st->Ranges()->empty()))
+                unconstrained.insert(std::string(dp->VpiName()));
         }
     if (!unconstrained.empty()) {
         std::string widths;
