@@ -1,0 +1,10 @@
+# #2170: never-assigned signals read their implicit initial values.  Values
+# from nvc: a = 5A gives y2=5A y3=5B y4=5A; a = F0 gives F0 F1 F0.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_implicit_signal_init
+proc; flatten; opt_clean
+check -assert
+sat -set a 8'h5a -prove y2 8'h5a -prove y3 8'h5b -prove y4 8'h5a -verify
+sat -set a 8'hf0 -prove y2 8'hf0 -prove y3 8'hf1 -prove y4 8'hf0 -verify
+# no initial value is invented: the implicit ones are ties, not \init
+select -assert-count 0 a:init
