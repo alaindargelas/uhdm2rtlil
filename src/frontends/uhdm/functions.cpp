@@ -789,13 +789,21 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                         std::string bn = std::string(base_r->VpiName());
                         std::string mpath;
                         bool ok = true;
+                        // The LAST element may be one bit of the field
+                        // (`r.f(i) := '1'`, #2207).
+                        const UHDM::bit_select* tail_bs = nullptr;
                         for (size_t t = 1; t < hp->Path_elems()->size(); t++) {
-                            if ((*hp->Path_elems())[t]->UhdmType() != uhdmref_obj) {
-                                ok = false;
-                                break;
+                            const UHDM::any* el = (*hp->Path_elems())[t];
+                            if (el->UhdmType() != uhdmref_obj) {
+                                if (t + 1 == hp->Path_elems()->size() && el->UhdmType() == uhdmbit_select)
+                                    tail_bs = any_cast<const UHDM::bit_select*>(el);
+                                else {
+                                    ok = false;
+                                    break;
+                                }
                             }
                             if (t > 1) mpath += ".";
-                            mpath += std::string((*hp->Path_elems())[t]->VpiName());
+                            mpath += std::string(el->VpiName());
                         }
                         const UHDM::typespec* bts = nullptr;
                         if (auto ag = base_r->Actual_group()) {
@@ -806,15 +814,33 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                             if (rt) bts = rt->Actual_typespec();
                         }
                         int moff = 0, mw = 0;
+                        const UHDM::typespec* fts = nullptr;
                         if (ok && bts && local_vars.count(bn) &&
                             calculate_struct_member_offset(bts, mpath,
                                                            current_instance,
-                                                           moff, mw) &&
+                                                           moff, mw, &fts) &&
                             mw > 0) {
-                            lhs_name = bn;
-                            lhs_is_range = true;
-                            lhs_range_offset = moff;
-                            lhs_range_width = mw;
+                            if (tail_bs) {
+                                int fl = 0, fr = 0;
+                                RTLIL::Const ix = tail_bs->VpiIndex()
+                                    ? evaluate_single_operand(tail_bs->VpiIndex(), local_vars) : RTLIL::Const();
+                                if (fts && attribute_prefix_range(fts, fl, fr) && std::abs(fl - fr) + 1 == mw &&
+                                    ix.size() > 0 && ix.is_fully_def()) {
+                                    int i = (int)const_as_int64(ix);
+                                    int bit = fl >= fr ? i - fr : fr - i;   // the RIGHT bound at the LSB
+                                    if (bit >= 0 && bit < mw) {
+                                        lhs_name = bn;
+                                        lhs_is_range = true;
+                                        lhs_range_offset = moff + bit;
+                                        lhs_range_width = 1;
+                                    }
+                                }
+                            } else {
+                                lhs_name = bn;
+                                lhs_is_range = true;
+                                lhs_range_offset = moff;
+                                lhs_range_width = mw;
+                            }
                         }
                     }
                 } else if (lhs_type == vpiPartSelect) {
@@ -1979,6 +2005,20 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
         // to_unsigned computed only bit 0 (#2124).
         auto pr = dynamic_cast<const UHDM::ref_obj*>(at->Prefix());
         std::string a(at->VpiName());
+        // A record FIELD prefix (`r.f'range`, #2207): the field type's static
+        // range.  Unsupported, `for i in r.f'range` did not run.
+        int hl = 0, hr = 0;
+        if (at->Prefix() && at->Prefix()->UhdmType() == uhdmhier_path &&
+            (a == "length" || a == "left" || a == "right" || a == "high" || a == "low") &&
+            attribute_prefix_range(at->Prefix(), hl, hr)) {
+            int64_t v = a == "length" ? std::abs(hl - hr) + 1 : a == "left" ? hl : a == "right" ? hr
+                      : a == "high" ? std::max(hl, hr) : std::min(hl, hr);
+            RTLIL::Const c(0, kVhdlIntegerWidth);
+            for (int i = 0; i < kVhdlIntegerWidth; i++)
+                c.set(i, ((uint64_t)v >> i) & 1 ? RTLIL::State::S1 : RTLIL::State::S0);
+            c.flags |= RTLIL::CONST_FLAG_SIGNED;
+            val = c;
+        } else
         if (pr && local_vars.count(std::string(pr->VpiName()))) {
             std::string pn(pr->VpiName());
             int64_t w = local_vars.at(pn).size();
