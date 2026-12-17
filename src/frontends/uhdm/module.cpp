@@ -40,6 +40,25 @@ YOSYS_NAMESPACE_BEGIN
 using namespace UHDM;
 
 // Import a module port
+// The width of a LITERAL actual (`p => "10101"`) of a VHDL port whose type
+// has no range (`p : std_logic_vector`), else 0.  Surelog sizes the port by a
+// signal actual (its range) but keeps the bare type for a literal one.
+int UhdmImporter::vhdl_literal_actual_width(const port* uhdm_port) {
+    if (!uhdm_port || !is_vhdl_source(uhdm_port)) return 0;
+    auto c = dynamic_cast<const constant*>(uhdm_port->High_conn());
+    if (!c || c->VpiSize() <= 1) return 0;
+    const UHDM::ref_typespec* rt = uhdm_port->Typespec();
+    const UHDM::typespec* ts = rt ? rt->Actual_typespec() : nullptr;
+    if (auto lt = dynamic_cast<const logic_typespec*>(ts)) {
+        if (!lt->VpiVector() || (lt->Ranges() && !lt->Ranges()->empty()) || lt->Elem_typespec()) return 0;
+    } else if (auto bt = dynamic_cast<const bit_typespec*>(ts)) {
+        if (!bt->VpiVector() || (bt->Ranges() && !bt->Ranges()->empty())) return 0;
+    } else {
+        return 0;
+    }
+    return c->VpiSize();
+}
+
 void UhdmImporter::import_port(const port* uhdm_port, int positional_idx) {
     std::string portname = std::string(uhdm_port->VpiName());
     int direction = uhdm_port->VpiDirection();
@@ -1268,6 +1287,17 @@ void UhdmImporter::import_port(const port* uhdm_port, int positional_idx) {
             }
         }
     }
+
+    // An UNCONSTRAINED VHDL port whose actual is a LITERAL (`p => "10101"`):
+    // Surelog keeps the bare rangeless type on the instance's port, so it
+    // measured one bit.  The literal is the index subtype's first n values,
+    // natural 0 to n-1, ascending (#2173).
+    if (width <= 1)
+        if (int lw = vhdl_literal_actual_width(uhdm_port); lw > 1) {
+            width = lw;
+            upto = true;
+            start_offset = 0;
+        }
 
     RTLIL::Wire* w = create_wire(portname, width, upto, start_offset);
 

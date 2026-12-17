@@ -1,0 +1,9 @@
+# #2173: p'length / p'left / p'right of an unconstrained port, per instance.
+# Values from nvc at d = 0: q1=05 q2=02 q3=08 r1=04 r3=B4.  Without the fix
+# every attribute read 0 (q1 = q2 = q3 = d).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_unconstrained_port_attr
+proc; flatten; opt_clean
+check -assert
+sat -set d 8'h00 -prove q1 8'h05 -prove q2 8'h02 -prove q3 8'h08 -prove r1 8'h04 -prove r3 8'hb4 -verify
+sat -set d 8'h10 -prove q1 8'h15 -prove q2 8'h12 -prove q3 8'h18 -prove r1 8'h14 -prove r3 8'hc4 -verify
