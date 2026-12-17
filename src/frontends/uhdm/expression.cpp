@@ -6243,6 +6243,13 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                             element_sig = mapped_base_sig.extract(off, elem_w);
                     }
                     if (element_sig.empty()) {
+                        // `tuser(1)(0)` of a VHDL subprogram's ARRAY formal
+                        // (GhdlGna issue1549 ent4..ent8): an assertion over it
+                        // would fold to false.  Refuse it by name.
+                        if (is_vhdl_source(vs) && input_mapping && input_mapping->count(base_name))
+                            log_error("%s:%d: select '%s' of the array formal '%s' is not supported\n",
+                                      [&] { std::string f(vs->VpiFile()); auto sl = f.rfind('/'); return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(),
+                                      (int)vs->VpiLineNo(), element_name.c_str(), base_name.c_str());
                         log_warning("vpiVarSelect: element '%s' not found\n", element_name.c_str());
                         return RTLIL::SigSpec();
                     }
