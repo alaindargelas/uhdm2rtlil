@@ -12770,6 +12770,20 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
     expression_context_width = saved_ctx_for_concat_operands;
     expression_context_unsigned = saved_ctx_unsigned;
 
+    // VHDL-2008 logical operator between a SCALAR and an array (`b and d`,
+    // `d xor b`; LRM 9.2.2): the scalar applies to EVERY element.  Array
+    // operands of a VHDL logical operator have equal lengths, so a one-bit
+    // operand beside a wider one is the scalar; zero-extended it reached
+    // only element 0 (#2195).
+    if (operands.size() == 2 && is_vhdl_source(uhdm_op) &&
+        (op_type == vpiBitAndOp || op_type == vpiBitOrOp || op_type == vpiBitXorOp ||
+         op_type == vpiBitXnorOp || op_type == vpiBitNandOp || op_type == vpiBitNorOp)) {
+        for (int k = 0; k < 2; k++) {
+            int ow = operands[1 - k].size();
+            if (operands[k].size() == 1 && ow > 1) operands[k] = operands[k].repeat(ow);
+        }
+    }
+
     // Check if all operands are constant - if so, we can evaluate the operation
     // But only do this when we're in a function context with loop variables
     bool all_const = true;
