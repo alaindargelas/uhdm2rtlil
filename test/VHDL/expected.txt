@@ -118,8 +118,6 @@ GhdlSynth/synth/issue2339/ecp5pll.vhd read-fail function 'hz2mhz_str' recurses w
 GhdlSynth/synth/issue2339/top_ecp5pll.vhd read-fail function 'hz2mhz_str' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 GhdlSynth/synth/issue2692/spi_slave.vhdl read-fail spi_slave.vhdl:27: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue3166/board.vhdl read-fail board.vhdl:18: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
-GhdlSynth/synth/issue955/ent1.vhdl read-fail Conflicting init values for signal 1'0 (\reg1[7] [3] = 1'0 != 1'1).
-GhdlSynth/synth/issue955/tb_ent1.vhdl read-fail Conflicting init values for signal 1'0 (\reg1[7] [3] = 1'0 != 1'1).
 GhdlSynth/synth/mem02/dpram8.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/mem02/tb_dpram8.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/synth179/repro2.vhdl read-fail repro2.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
@@ -138,7 +136,6 @@ GhdlSynthCob/synth/issue2339/ecp5pll.cob.vhd read-fail function 'hz2mhz_str' rec
 GhdlSynthCob/synth/issue2339/top_ecp5pll.cob.vhd read-fail function 'hz2mhz_str' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 GhdlSynthCob/synth/issue2692/spi_slave.cob.vhdl read-fail spi_slave.cob.vhdl:33: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/issue3166/board.cob.vhdl read-fail board.cob.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
-GhdlSynthCob/synth/issue955/tb_ent1.cob.vhdl read-fail Conflicting init values for signal 1'0 (\reg1[7] [3] = 1'0 != 1'1).
 GhdlSynthCob/synth/mem02/tb_dpram8.cob.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/synth179/repro2.cob.vhdl read-fail repro2.cob.vhdl:26: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_01.vhd read-fail ap_a_fg_a_01.vhd:106: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)

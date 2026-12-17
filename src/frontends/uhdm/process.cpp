@@ -4723,6 +4723,21 @@ void UhdmImporter::import_always_ff(const process_stmt* uhdm_process, RTLIL::Pro
                         RTLIL::SigSpec lhs_spec;
                         if (sig.lhs_expr) {
                             lhs_spec = import_expression(sig.lhs_expr);
+                            // One ELEMENT of a whole-array write: the array
+                            // has no flat wire (extract_assigned_signals
+                            // expanded it), so the LHS imports as the concat
+                            // of every element.  Each element is its own
+                            // register: keyed by the first chunk, all of them
+                            // shared one temp named after element 0 and the
+                            // others were written in the process body
+                            // (`r <= r(1 to 3) & d`, #2164).
+                            if (lhs_spec.chunks().size() > 1)
+                                if (RTLIL::Wire* ew = module->wire(RTLIL::escape_id(sig.name)))
+                                    for (const auto& ch : lhs_spec.chunks())
+                                        if (ch.wire == ew && ch.offset == 0 && ch.width == ew->width) {
+                                            lhs_spec = RTLIL::SigSpec(ew);
+                                            break;
+                                        }
                         } else {
                             // May be generate-scoped (`\gen_x.sig`) — same
                             // resolution as the always_comb variant.
