@@ -11,6 +11,8 @@
 
 #include "mcp.h"
 
+#include <climits>
+
 #include "kernel/log.h"
 
 #include <dlfcn.h>
@@ -321,6 +323,33 @@ std::string Server::module_lang(RTLIL::Module *m) const
 	return "";
 }
 
+std::string Server::module_src(RTLIL::Module *m) const
+{
+	// The src of a $paramod module is its instantiation site (issue #2177).
+	// Its port declarations are in the defining file: report the first of
+	// them there, which is the module / entity header.
+	std::string src = m->get_src_attribute();
+	if (m->name.str().rfind("$paramod", 0) == 0) {
+		std::string best;
+		int best_line = INT_MAX;
+		for (auto id : m->ports) {
+			RTLIL::Wire *w = m->wire(id);
+			std::string ws = w ? w->get_src_attribute() : "";
+			size_t colon = ws.find(':');
+			if (colon == std::string::npos)
+				continue;
+			int line = atoi(ws.c_str() + colon + 1);
+			if (line > 0 && line < best_line) {
+				best_line = line;
+				best = ws.substr(0, ws.find_first_of(".-|", colon));
+			}
+		}
+		if (!best.empty())
+			src = best;
+	}
+	return resolve_src(src);
+}
+
 std::string Server::resolve_src(const std::string &src) const
 {
 	if (src.empty())
@@ -379,6 +408,8 @@ void Server::new_revision(const std::string &origin)
 	r.id = revision;
 	r.origin = origin;
 	r.summary = summarize();
+	if (RTLIL::Module *t = design->top_module())
+		r.top = name_of(t);
 	r.saved = "mcp_rev" + std::to_string(revision);
 	call({"design", "-save", r.saved});
 	revisions[revision] = r;
@@ -470,9 +501,9 @@ static json module_brief(Server &S, RTLIL::Module *m)
 		j["top"] = true;
 	if (m->get_blackbox_attribute())
 		j["blackbox"] = true;
-	std::string src = m->get_src_attribute();
+	std::string src = S.module_src(m);
 	if (!src.empty())
-		j["src"] = S.resolve_src(src);
+		j["src"] = src;
 	j["ports"] = (int)m->ports.size();
 	j["cells"] = (int)m->cells().size();
 	j["instances"] = insts;
@@ -483,7 +514,7 @@ static json module_brief(Server &S, RTLIL::Module *m)
 	return j;
 }
 
-static json tool_load(Server &S, const json &a)
+json tool_load(Server &S, const json &a)
 {
 	std::string cwd = arg_str(a, "cwd");
 	if (cwd.empty()) {

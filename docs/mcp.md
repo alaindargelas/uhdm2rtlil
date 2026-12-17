@@ -72,9 +72,10 @@ is captured and summarized in the result.
 
 ## Revisions
 
-`load` replaces the design and starts a new revision, numbered from 1, and
-saves it (`design -save mcp_rev<N>`; the last `-keep-revisions` are kept).
-`revisions` lists them.
+`load`, `reload` and a `run` that changes the design start a new revision,
+numbered from 1, and save it (`design -save mcp_rev<N>`; the last
+`-keep-revisions`, default 4, are kept). `revisions` lists them; `reload`
+diffs against the previous one, and `compare` checks two for equivalence.
 
 ## Tools
 
@@ -329,6 +330,58 @@ and returns its log. A command that changes the design (the number of
 modules, cells, wires, processes or connections) starts a new revision;
 `new_revision: true` forces one.
 
+### reload
+
+Reads the design again, with the arguments of the last `load` (any given
+here replace them: `files`, `top`, ...), after the sources were edited.
+It starts a revision and reports what changed from the previous one: the
+modules added and removed, and for each changed module its ports and cell
+counts by type. When checkrtl ran on the previous revision it runs again
+with the same arguments, and the findings that are new and gone are listed.
+
+```json
+{"revision": 4, "previous_revision": 3, "top": "mx_sv_top", "languages": {"sv": 1, "vhdl": 1},
+ "diff": {"modules_changed": [{"module": "$paramod\\vh_cnt\\w=...", "lang": "vhdl", "src": "/.../cnt.vhd:10.9-10.12",
+                               "cells": {"$eq": "1 -> 0", "$reduce_or": "0 -> 1"}}]},
+ "checkrtl": {"violations": 2, "previous_violations": 3, "new": [],
+              "gone": [{"rule": "undriven", "module": "$paramod\\vh_cnt\\w=...", "signal": "hole [3:0]",
+                        "src": "/.../cnt.vhd:20.10-20.14", "text": "wire has no driver (4 bits); ..."}]}}
+```
+
+The diff is structural: an edit that keeps every cell count (one constant
+for another) reads `no change in modules, ports or cell counts`; `compare`
+tells whether the function changed.
+
+### compare
+
+Checks two revisions for equivalence: by default the previous saved one
+(`rev_a`) and the current (`rev_b`), their top modules or the `module` named.
+Both are flattened on copies (`proc; flatten; memory_map; async2sync`), and
+their undriven nets made `x`.
+
+- `method: "sat"` (default): a miter of the two, proven with `sat` for `seq`
+  cycles (default 10) from all-zero registers (`equivalent_bounded`), or by
+  temporal induction with `tempinduct: true` (`equivalent`, or
+  `inconclusive` when the induction does not close). A bit that is `x` in
+  `rev_a` is not compared, so giving an undriven net a driver is
+  equivalent, and taking one away is not. `different` comes with the
+  outputs that differ and the inputs, one value per cycle up to the first
+  difference, and the `src` of each output.
+- `method: "equiv"`: `equiv_make` / `equiv_simple` / `equiv_induct`, which
+  pair signals by name: `equivalent` or `not_proven`, with the unproven
+  pairs. `not_proven` is not a proof that they differ.
+
+Revisions whose top ports differ are `ports_differ`, without a proof.
+`timeout` (default 60 s) bounds the solver.
+
+```json
+{"revision": 3, "rev_a": 2, "rev_b": 3, "module_a": "sv_top", "module_b": "sv_top", "method": "sat",
+ "result": "different", "first_difference_step": 3,
+ "differing_outputs": {"ovf": {"rev_a": ["1'b0", "1'b0", "1'b0"], "rev_b": ["1'b0", "1'b0", "1'b1"],
+                               "src": "/.../cnt.sv:27.22-27.25"}},
+ "inputs": {"rst_n": ["1'b0", "1'b1", "1'b1"], "en": ["1'b0", "1'b1", "1'b0"], ...}}
+```
+
 ### revisions
 
 The revisions of the session, with what made each one.
@@ -352,6 +405,7 @@ both directions (an SV top over a VHDL child, a VHDL top over an SV child) by
 | eval, sat_prove | yes | yes | yes | yes |
 | sim, vcd_list, vcd_signal, vcd_values, vcd_changed | yes | yes | yes | yes |
 | run | yes | yes | yes | yes |
+| reload, compare | yes | yes | yes | yes |
 
 ## Limitations
 
@@ -359,8 +413,9 @@ both directions (an SV top over a VHDL child, a VHDL top over an SV child) by
   gives top-level instance cells no `src`, and gives a `$paramod` module the
   location of its instantiation rather than of its definition
   ([#2177](https://github.com/chipsalliance/uhdm2rtlil/issues/2177)). The
-  server takes a module's language from its port declarations, which are
-  right; the module's own `src` is returned as it is.
+  server takes a `$paramod` module's language and `src` from its port
+  declarations, which are in the defining file: its `src` is the first
+  port's line, the module or entity header, not the `module` keyword.
 - **Source paths.** `src` attributes hold base names; the server resolves the
   base names of the files given to `load`. A file reached otherwise (an
   include, a `-f` file list) keeps its base name.

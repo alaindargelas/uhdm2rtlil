@@ -182,7 +182,7 @@ def t_protocol(c):
     c.notify("notifications/initialized")
     check(c.request("ping")["result"] == {}, "ping")
     tools = {t["name"]: t for t in c.request("tools/list")["result"]["tools"]}
-    for name in ("load", "modules", "module", "hierarchy", "revisions", "checkrtl", "checkrtl_rules",
+    for name in ("load", "reload", "compare", "modules", "module", "hierarchy", "revisions", "checkrtl", "checkrtl_rules",
                  "select", "drivers", "loads", "undriven", "multidriven", "clocks_resets", "stat", "flops",
                  "memories", "eval", "sat_prove", "sim", "vcd_list", "vcd_signal", "vcd_values", "vcd_changed"):
         check(name in tools, "tool %s listed" % name)
@@ -233,6 +233,8 @@ def t_load(c, case):
     child = [m for n, m in mods.items() if spec["child"] in n]
     check(len(child) == 1, "one %s module: %s" % (spec["child"], list(mods)))
     check(child[0]["lang"] == spec["child_lang"], "child language %s" % child[0])
+    # Defined in its own file, not where it is instantiated (#2177).
+    check_src(child[0]["src"], spec["child_file"])
     # modules / module / hierarchy
     ml = c.ok("modules", filter="*" + spec["child"] + "*")
     check(ml["total"] == 1, "modules filter")
@@ -533,11 +535,94 @@ def t_run(yosys, plugin):
         c.close()
 
 
+# Source edits for reload / compare, per child file: an equivalent rewrite of
+# ovf, a different one, and a driver for the undriven `hole`.
+EDITS = {
+    "cnt.sv": dict(
+        same=("assign ovf = &cnt;", "assign ovf = (cnt == '1);"),
+        diff=("assign ovf = (cnt == '1);", "assign ovf = |cnt;"),
+        hole=("logic [W-1:0] hole;", "logic [W-1:0] hole;\n  assign hole = '0;")),
+    "cnt.vhd": dict(
+        same=("ovf <= '1' when cnt_r = (W - 1 downto 0 => '1') else '0';",
+              "ovf <= cnt_r(3) and cnt_r(2) and cnt_r(1) and cnt_r(0);"),
+        diff=("ovf <= cnt_r(3) and cnt_r(2) and cnt_r(1) and cnt_r(0);",
+              "ovf <= '1' when cnt_r /= to_unsigned(0, W) else '0';"),
+        hole=("  cnt <= std_logic_vector(cnt_r);",
+              "  cnt <= std_logic_vector(cnt_r);\n  hole <= (others => '0');")),
+}
+
+
+def t_reload_compare(c, case):
+    spec = CASES[case]
+    work = tempfile.mkdtemp(prefix="reload_", dir=c.workdir)
+    for f in spec["files"]:
+        shutil.copy(os.path.join(FIX, f), work)
+    child_file = os.path.join(work, spec["child_file"])
+    edits = EDITS[spec["child_file"]]
+
+    def edit(which):
+        old, new = edits[which]
+        text = open(child_file).read()
+        check(old in text, "edit %s applies to %s" % (which, spec["child_file"]))
+        open(child_file, "w").write(text.replace(old, new))
+
+    r = c.ok("load", files=[os.path.join(work, f) for f in spec["files"]], top=spec["top"])
+    rev0 = r["revision"]
+    c.ok("checkrtl")
+
+    # Nothing changed.
+    r = c.ok("reload")
+    check(r["revision"] == rev0 + 1 and r["previous_revision"] == rev0, "reload revision")
+    check(r["diff"] == "no change in modules, ports or cell counts", "unchanged reload: %s" % r["diff"])
+    check(r["checkrtl"]["new"] == [] and r["checkrtl"]["gone"] == [], "unchanged checkrtl")
+    check(c.ok("compare")["result"] == "equivalent_bounded", "unchanged compare")
+
+    # An equivalent rewrite: the child's cells change, the function does not.
+    edit("same")
+    r = c.ok("reload")
+    check(isinstance(r["diff"], dict), "the edit changes cell counts: %s" % r["diff"])
+    changed = [m for m in r["diff"]["modules_changed"] if spec["child"] in m["module"]]
+    check(changed, "the child is changed: %s" % r["diff"])
+    check(changed[0]["lang"] == spec["child_lang"], "changed module lang %s" % changed[0])
+    check_src(changed[0]["src"], basename=spec["child_file"])
+    cmp = c.ok("compare")
+    check(cmp["result"] == "equivalent_bounded" and cmp["rev_a"] == rev0 + 1, "equivalent rewrite: %s" % cmp)
+    check(c.ok("compare", method="equiv")["result"] == "equivalent", "equiv method")
+    rev_same = r["revision"]
+
+    # A different function: a counterexample on ovf.
+    edit("diff")
+    c.ok("reload")
+    cmp = c.ok("compare")
+    check(cmp["result"] == "different", "different rewrite: %s" % cmp)
+    check(list(cmp["differing_outputs"]) == ["ovf"], "differing outputs %s" % cmp["differing_outputs"])
+    ovf = cmp["differing_outputs"]["ovf"]
+    step = cmp["first_difference_step"]
+    check(len(ovf["rev_a"]) == step and ovf["rev_a"][-1] != ovf["rev_b"][-1], "first difference %s" % ovf)
+    check(all(len(v) == step for v in cmp["inputs"].values()), "inputs up to the difference")
+    check_src(ovf["src"], basename=[f for f in spec["files"] if f != spec["child_file"]][0]
+              if len(spec["files"]) > 1 else spec["files"][0], contains="ovf")
+    check(c.ok("compare", method="equiv")["result"] == "not_proven", "equiv method, different")
+
+    # Driving `hole`: its undriven finding is gone, in the child's language.
+    edit("hole")
+    r = c.ok("reload")
+    gone = [f for f in r["checkrtl"]["gone"] if f["rule"] == "undriven"]
+    check(len(gone) == 1 and "hole" in gone[0]["signal"], "undriven hole gone: %s" % r["checkrtl"])
+    check_src(gone[0]["src"], basename=spec["child_file"], contains="hole")
+    # x in rev_a is not compared: undriven -> 0 is equivalent, 0 -> undriven is not.
+    check(c.ok("compare", rev_a=r["previous_revision"])["result"] == "equivalent_bounded", "x in rev_a")
+    check(c.ok("compare", rev_a=r["revision"], rev_b=r["previous_revision"])["result"] == "different",
+          "x in rev_b")
+    # A revision no longer saved, and one that never was.
+    check(c.tool("compare", rev_a=rev_same + 100)[1], "unknown revision is an error")
+
+
 def build_tests():
     tests = [("protocol", t_protocol), ("load_errors", t_load_errors)]
     for case in CASES:
         for fn in (t_load, t_checkrtl, t_select, t_drivers_loads, t_undriven, t_multidriven, t_clocks_resets,
-                   t_stat, t_flops, t_memories, t_eval, t_sat_prove, t_sim_vcd):
+                   t_stat, t_flops, t_memories, t_eval, t_sat_prove, t_sim_vcd, t_reload_compare):
             tests.append(("%s[%s]" % (fn.__name__[2:], case), lambda c, fn=fn, case=case: fn(c, case)))
     for name in REPO_CASES:
         tests.append(("repo[%s]" % name, lambda c, name=name: t_repo_design(c, name)))

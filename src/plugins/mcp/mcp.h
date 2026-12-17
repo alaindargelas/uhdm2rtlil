@@ -31,6 +31,7 @@ struct Revision {
 	int id = 0;
 	std::string origin;     // "load", "reload", "run: <cmd>"
 	std::string saved;      // `design -save` name, empty once pruned
+	std::string top;        // the top module
 	json summary;           // modules / ports / cells, for the reload diff
 	json checkrtl;          // findings keys of the last checkrtl run, or null
 	json checkrtl_args;     // the arguments of that run
@@ -75,6 +76,8 @@ struct Server {
 	// The language of a source file: "sv", "vhdl" or "".
 	static std::string lang_of_src(const std::string &src);
 	std::string module_lang(RTLIL::Module *m) const;
+	// A module's src, resolved: where it is defined (see module_src()).
+	std::string module_src(RTLIL::Module *m) const;
 
 	// Bumps the revision after the design changed, saves it.
 	void new_revision(const std::string &origin);
@@ -118,5 +121,20 @@ json schema(json properties, std::vector<std::string> required = {});
 
 // Page through `items`: {"total", "offset", "items", "truncated"}.
 json page(const json &items, int offset, int limit, const char *key = "items");
+
+// The WaveJSON of `sat -dump_json`: yosys writes signal names raw, so a
+// flattened private name (`$flatten\u_cnt.$x`) holds a bare backslash that is
+// not a JSON escape.  It writes no escapes of its own, so double them all.
+inline json parse_sat_json(const std::string &text)
+{
+	std::string fixed;
+	fixed.reserve(text.size() + 64);
+	for (char ch : text) {
+		if (ch == '\\')
+			fixed += '\\';
+		fixed += ch;
+	}
+	return json::parse(fixed);
+}
 
 }  // namespace u2rmcp
