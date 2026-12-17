@@ -4773,6 +4773,16 @@ void UhdmImporter::stamp_vhdl_array_element_inits(const module_inst* m) {
         int size = std::abs(left - right) + 1, dir = left <= right ? 1 : -1;
         RTLIL::Wire* e0 = module->wire(uid(RTLIL::escape_id(name + "[" + std::to_string(left) + "]")));
         if (!e0) continue;
+        // A PORT array's element wires are numbered from 0 whatever its
+        // range (`buffer` of `array (1 to 8)` has \p[0..8], two of them
+        // aliased): an element wire past either bound means the numbering
+        // is not the declared range's, and stamping it would give a wire
+        // its neighbour's value.
+        if (RTLIL::Wire* whole = module->wire(uid(RTLIL::escape_id(name))))
+            if (whole->port_input || whole->port_output) continue;
+        if (module->wire(uid(RTLIL::escape_id(name + "[" + std::to_string(left - dir) + "]"))) ||
+            module->wire(uid(RTLIL::escape_id(name + "[" + std::to_string(right + dir) + "]"))))
+            continue;
         int width = e0->width;
         // Each element is imported on its own, at the element width and
         // under the element's own type, which sizes and orders a RECORD
@@ -4875,6 +4885,7 @@ void UhdmImporter::tie_undriven_vhdl_inits() {
             if (w->attributes.count(ID::init) && !w->port_input && ustr(w->name)[0] == '\\') cand.push_back(w);
         int tied = 0;
         pool<RTLIL::SigBit> done;
+        std::vector<RTLIL::SigBit> uninit;
         for (auto w : cand) {
             RTLIL::Const init = w->attributes.at(ID::init);
             for (int i = 0; i < w->width && i < init.size(); i++) {
@@ -4884,13 +4895,29 @@ void UhdmImporter::tie_undriven_vhdl_inits() {
                 if (mode_debug)
                     uhdm_trace("UHDM:   init bit %s[%d]: class %s driven=%d\n", log_id(w->name), i,
                                log_signal(c), c.wire ? (int)driven.count(c) : -1);
-                if (!c.wire || driven.count(c)) continue;
+                if (!c.wire) { uninit.push_back(RTLIL::SigBit(w, i)); continue; }
+                if (driven.count(c)) continue;
                 for (int guard = 0; src.count(b) && guard < 64; guard++) b = src.at(b);
                 if (!b.wire || (b.wire->port_input) || done.count(b)) continue;
                 done.insert(b);
                 mod->connect(b, RTLIL::SigSpec(init[i]));
+                // A constant-driven bit needs no \init, and keeping it makes
+                // the constant carry one: another wire tied to the same
+                // constant with the opposite init (a $check enable) is then
+                // a "Conflicting init values" error in proc_dlatch.
+                uninit.push_back(RTLIL::SigBit(w, i));
+                uninit.push_back(b);
                 tied++;
             }
+        }
+        for (auto ub : uninit) {
+            auto it = ub.wire->attributes.find(ID::init);
+            if (it == ub.wire->attributes.end()) continue;
+            RTLIL::Const iv = it->second;
+            if (ub.offset >= iv.size()) continue;
+            iv.set(ub.offset, RTLIL::State::Sx);
+            if (iv.is_fully_undef()) ub.wire->attributes.erase(ID::init);
+            else ub.wire->attributes[ID::init] = iv;
         }
         if (tied)
             uhdm_trace("UHDM: %s: %d undriven VHDL signal bits tied to their initial value\n",
