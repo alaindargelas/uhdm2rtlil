@@ -1,0 +1,9 @@
+# #2183: element selects of ASCENDING function locals / formals by index.
+# Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_fn_local_ascending_index
+proc; flatten; opt_clean
+check -assert
+sat -set a 6'b110100 -set x 4'b1000 -set k 0 -set s 0 -prove b 6'b001011 -prove c 4'b1000 -prove d 4'b0000 -prove e 1 -verify
+sat -set a 6'b100000 -set x 4'b0110 -set k 3 -set s 1 -prove b 6'b000001 -prove c 4'b0110 -prove d 4'b0111 -prove e 0 -verify
+sat -set a 6'b011001 -set x 4'b0010 -set k 2 -set s 0 -prove b 6'b100110 -prove c 4'b0010 -prove d 4'b0000 -prove e 1 -verify

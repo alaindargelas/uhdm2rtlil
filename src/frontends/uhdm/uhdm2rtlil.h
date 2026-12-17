@@ -2144,6 +2144,8 @@ struct UhdmImporter {
     RTLIL::SigSpec import_attribute_name(const UHDM::attribute_name* an,
                                          const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
     int vhdl_literal_actual_width(const UHDM::port* uhdm_port);
+    void vhdl_bit_vector_select_geometry(const UHDM::any* ag, int total, int& elem_w, int& outer_lo,
+                                         int& outer_hi, bool& packed_dim);
     void vhdl_string_select_geometry(const UHDM::any* ag, int total, int& elem_w, int& outer_lo,
                                      int& outer_hi, bool& packed_dim);
     RTLIL::SigSpec import_bit_select(const UHDM::bit_select* uhdm_bit, const UHDM::scope* inst = nullptr, const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);

@@ -3168,6 +3168,25 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                 }
             }
             
+            // A VHDL `bit_vector(0 to 3)` local (a bit_var over a
+            // bit_typespec): its index range, for its element selects, as for
+            // a std_logic_vector local above -- without it every write
+            // `r(i) := ..` to an ascending one landed on the mirrored bit.
+            if (is_vhdl_source(func_def) && var->UhdmType() == uhdmbit_var)
+                if (auto bv = any_cast<const bit_var*>(var); bv && bv->Typespec())
+                    if (auto bts = dynamic_cast<const bit_typespec*>(bv->Typespec()->Actual_typespec()))
+                        if (bts->Ranges() && bts->Ranges()->size() == 1) {
+                            const range* r0 = (*bts->Ranges())[0];
+                            RTLIL::SigSpec ls = r0->Left_expr() ? import_expression(r0->Left_expr(), nullptr)
+                                                                : RTLIL::SigSpec();
+                            RTLIL::SigSpec rs = r0->Right_expr() ? import_expression(r0->Right_expr(), nullptr)
+                                                                 : RTLIL::SigSpec();
+                            if (ls.is_fully_const() && rs.is_fully_const() && ls.size() && rs.size()) {
+                                int lv = ls.as_const().as_int(true), rv = rs.as_const().as_int(true);
+                                var_width = std::abs(lv - rv) + 1;
+                                unconstrained_formal_range_[var] = {lv, rv};
+                            }
+                        }
             // A STRUCT / enum / packed-array-typed local (var->UhdmType() is
             // struct_var / enum_var / packed_array_var, none handled above)
             // fell through to the default width 1, so every field write and the
