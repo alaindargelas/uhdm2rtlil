@@ -22105,7 +22105,28 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
     // still checks it against the value's width.
     if (auto he = dynamic_cast<const expr*>(head))
         if (he->Typespec() && he->Typespec()->Actual_typespec()) head_rts = he->Typespec();
-    // Only selects follow the head; a record field (ref_obj) is not handled.
+    // A record FIELD of the value (`get_rec.y`, a parameterless function
+    // returning a record, #2206): the field's bits of the head's value.
+    if (head_rts && head_rts->Actual_typespec() &&
+        head_rts->Actual_typespec()->UhdmType() == uhdmstruct_typespec) {
+        std::string mpath;
+        bool fields = true;
+        for (size_t k = 1; k < pe.size() && fields; k++) {
+            if (pe[k]->UhdmType() != uhdmref_obj) fields = false;
+            else mpath += (k > 1 ? "." : "") + std::string(pe[k]->VpiName());
+        }
+        if (fields) {
+            int off = 0, w = 0;
+            if (!calculate_struct_member_offset(head_rts->Actual_typespec(), mpath, current_instance, off, w) ||
+                w <= 0)
+                return false;
+            RTLIL::SigSpec v = import_expression(any_cast<const expr*>(head), input_mapping);
+            if (off < 0 || off + w > v.size()) return false;
+            out = v.extract(off, w);
+            return true;
+        }
+    }
+    // Only selects follow the head otherwise.
     for (size_t k = 1; k < pe.size(); k++) {
         int t = pe[k]->UhdmType();
         if (t != uhdmpart_select && t != uhdmbit_select) return false;

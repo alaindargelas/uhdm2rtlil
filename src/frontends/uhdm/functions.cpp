@@ -684,6 +684,32 @@ int UhdmImporter::declare_function_local(const UHDM::any* var,
     return width;
 }
 
+// An AGGREGATE in a body folded at compile time (`return (x => (5, 6), y =>
+// 7);`, `r := (others => '1');`): the evaluator has no layout for it, and
+// returned 0 (#2206).  Import it as a constant expression against its
+// target's type, with the function's locals as the input mapping.  Empty
+// when the type is unknown or the value does not fold.
+RTLIL::Const UhdmImporter::evaluate_pattern_const(const operation* op, const typespec* ts,
+                                                  const std::map<std::string, RTLIL::Const>& local_vars) {
+    if (!op || op->VpiOpType() != vpiAssignmentPatternOp || !ts) return RTLIL::Const();
+    int w = get_width_from_typespec(ts, current_instance);
+    if (w <= 0) return RTLIL::Const();
+    std::map<std::string, RTLIL::SigSpec> mapping;
+    for (auto& kv : local_vars) mapping[kv.first] = RTLIL::SigSpec(kv.second);
+    const typespec* saved_ts = expression_context_typespec;
+    int saved_w = expression_context_width;
+    bool saved_fold = force_const_fold;
+    expression_context_typespec = ts;
+    expression_context_width = w;
+    force_const_fold = true;
+    RTLIL::SigSpec v = import_expression(op, &mapping);
+    expression_context_typespec = saved_ts;
+    expression_context_width = saved_w;
+    force_const_fold = saved_fold;
+    if (!v.is_fully_const() || v.size() != w) return RTLIL::Const();
+    return v.as_const();
+}
+
 RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                                                   std::map<std::string, RTLIL::Const>& local_vars,
                                                   const std::string& func_name) {
@@ -973,7 +999,19 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
             if (assign->Rhs()) {
                 if (assign->Rhs()->VpiType() == vpiOperation) {
                     const operation* op = any_cast<const operation*>(assign->Rhs());
-                    rhs_value = evaluate_operation_const(op, local_vars);
+                    // A whole-variable aggregate target: its own type lays
+                    // the aggregate out (#2206).
+                    if (op->VpiOpType() == vpiAssignmentPatternOp && !lhs_name.empty() &&
+                        !lhs_is_range && !lhs_is_array_bit && assign->Lhs() &&
+                        assign->Lhs()->VpiType() == vpiRefObj) {
+                        const typespec* lts = nullptr;
+                        if (auto ag = any_cast<const ref_obj*>(assign->Lhs())->Actual_group())
+                            if (auto ve = dynamic_cast<const expr*>(ag); ve && ve->Typespec())
+                                lts = ve->Typespec()->Actual_typespec();
+                        rhs_value = evaluate_pattern_const(op, lts, local_vars);
+                    }
+                    if (rhs_value.size() == 0)
+                        rhs_value = evaluate_operation_const(op, local_vars);
                 } else if (assign->Rhs()->VpiType() == vpiConstant) {
                     const constant* c = any_cast<const constant*>(assign->Rhs());
                     RTLIL::SigSpec sig = import_constant(c);
@@ -1468,11 +1506,23 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
             const return_stmt* rs = any_cast<const return_stmt*>(stmt);
             if (rs && rs->VpiCondition()) {
                 RTLIL::Const v;
-                if (rs->VpiCondition()->VpiType() == vpiOperation)
-                    v = evaluate_operation_const(
-                            any_cast<const operation*>(rs->VpiCondition()), local_vars);
-                else
-                    v = evaluate_single_operand(rs->VpiCondition(), local_vars);
+                if (rs->VpiCondition()->VpiType() == vpiOperation &&
+                    any_cast<const operation*>(rs->VpiCondition())->VpiOpType() == vpiAssignmentPatternOp) {
+                    const function* fd = nullptr;
+                    for (const any* p = rs->VpiParent(); p && !fd; p = p->VpiParent())
+                        fd = dynamic_cast<const function*>(p);
+                    const typespec* rts = nullptr;
+                    if (fd && fd->Return() && fd->Return()->Typespec())
+                        rts = fd->Return()->Typespec()->Actual_typespec();
+                    v = evaluate_pattern_const(any_cast<const operation*>(rs->VpiCondition()), rts, local_vars);
+                }
+                if (v.size() == 0) {
+                    if (rs->VpiCondition()->VpiType() == vpiOperation)
+                        v = evaluate_operation_const(
+                                any_cast<const operation*>(rs->VpiCondition()), local_vars);
+                    else
+                        v = evaluate_single_operand(rs->VpiCondition(), local_vars);
+                }
                 local_vars[func_name] = v;
                 return v;
             }

@@ -1,0 +1,11 @@
+# #2206: get_rec's record aggregate and ones' `(others => '1')` fold to their
+# values (they folded to 0), and `get_rec.y` selects the field of the call's
+# result.  Values from nvc 1.23.1 --std=2008.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_fn_fold_aggregate
+proc; flatten; opt
+check -assert
+sat -verify -set a 4'd0 -set b 4'd0 -prove y 4'b1111 -prove s 5'd1 -prove t 5'd7
+sat -verify -set a 4'd1 -set b 4'd1 -prove y 4'b1110 -prove s 5'd2 -prove t 5'd8
+sat -verify -set a 4'd5 -set b 4'd5 -prove y 4'b1010 -prove s 5'd6 -prove t 5'd12
+sat -verify -set a 4'd15 -set b 4'd15 -prove y 4'b0000 -prove s 5'd16 -prove t 5'd22
