@@ -1,0 +1,7 @@
+# #2170: i starts at integer'low (< 0), b at '0'.  Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_implicit_scalar_init
+proc; flatten; opt_clean
+check -assert
+sat -set a 4'b1010 -prove y1 4'b1010 -prove y2 4'b0101 -verify
+sat -set a 4'b0011 -prove y1 4'b0011 -prove y2 4'b1100 -verify

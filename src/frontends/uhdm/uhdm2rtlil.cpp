@@ -9585,11 +9585,20 @@ void UhdmImporter::note_vhdl_net_initial_values(const UHDM::module_inst* uhdm_mo
 // by the bound `dmidpi`), and a blackbox is a stub, not a design.
 void UhdmImporter::finalize_two_state_ties()
 {
+    // A VHDL signal with an initial value (`signal s2 : bit_vector(3 downto
+    // 0) := "1100"`) holds THAT value when nothing assigns it, not the
+    // 2-state type's 0: its own tie follows (#2218).
+    std::set<std::pair<RTLIL::IdString, RTLIL::IdString>> vhdl_init_tied;
+    for (auto& [mn, wn, v] : vhdl_init_tie_candidates_) vhdl_init_tied.insert({mn, wn});
     for (auto& [mod_name, wire_name] : two_state_tie_candidates_) {
+        if (vhdl_init_tied.count({mod_name, wire_name})) continue;
         RTLIL::Module* mod = design->module(mod_name);
         if (!mod || mod->get_blackbox_attribute()) continue;
         RTLIL::Wire* w = mod->wire(wire_name);
         if (!w) continue;
+        // ... nor one declared WITHOUT an initial value: it holds its type's
+        // implicit one, integer'left for an integer, not 0 (#2170).
+        if (w->attributes.count(uid("\\uhdm_vhdl_implicit_init"))) continue;
         bool in_user_cell = false;
         for (auto* cell : mod->cells()) {
             if (yosys_celltypes.cell_known(cell->type)) continue;   // `$paramod\\...` is a user cell
