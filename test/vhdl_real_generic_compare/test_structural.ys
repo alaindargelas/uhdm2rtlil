@@ -1,0 +1,7 @@
+# #2163: u0 (10, 10.0) equal, not less; u1 (3, 3.5) unequal, less;
+# u2 (4, 3.5) unequal, not less.  An output is `a` or `not a` by that test.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_real_generic_compare
+proc; flatten; opt
+sat -verify -set a 3'b000 -prove q 6'b011100
+sat -verify -set a 3'b111 -prove q 6'b100011

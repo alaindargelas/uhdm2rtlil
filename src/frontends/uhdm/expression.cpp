@@ -10134,6 +10134,26 @@ bool UhdmImporter::try_eval_real(const UHDM::any* e, double& out, bool& saw_real
             if (a && a->UhdmType() == uhdmparameter) {
                 auto p = any_cast<const UHDM::parameter*>(a);
                 std::string v = std::string(p->VpiValue());
+                // A module body is imported from its DEFINITION, whose
+                // generic carries no value: the instance being imported
+                // has it, overrides included (`real(x) /= y`, #2163).
+                if (current_instance && current_instance->Parameters())
+                    for (auto ip : *current_instance->Parameters())
+                        if (ip && ip != p && ip->VpiName() == p->VpiName())
+                            if (auto pp = dynamic_cast<const UHDM::parameter*>(ip))
+                                if (!pp->VpiValue().empty()) { v = std::string(pp->VpiValue()); break; }
+                if (v.empty()) {
+                    // ... or in a param_assign of that instance, or of the
+                    // module that declares it.
+                    for (const UHDM::any* sc : {static_cast<const UHDM::any*>(current_instance), p->VpiParent()})
+                        if (auto mi = dynamic_cast<const UHDM::instance*>(sc))
+                            if (mi->Param_assigns())
+                                for (auto pa : *mi->Param_assigns())
+                                    if (pa && pa->Lhs() && pa->Lhs()->VpiName() == p->VpiName() && pa->Rhs())
+                                        return try_eval_real(pa->Rhs(), out, saw_real, depth + 1);
+                }
+                if (v.empty() && p->Expr())
+                    return try_eval_real(p->Expr(), out, saw_real, depth + 1);
                 if (v.rfind("REAL:", 0) == 0) {
                     try { out = std::stod(v.substr(5)); } catch (...) { return false; }
                     saw_real = true;
@@ -10171,6 +10191,15 @@ bool UhdmImporter::try_eval_real(const UHDM::any* e, double& out, bool& saw_real
                 case vpiDivOp:   if (!arg(0, a) || !arg(1, b) || b == 0.0) return false;
                                  out = saw_real ? a / b : std::trunc(a / b); return true;
                 case vpiPowerOp: if (!arg(0, a) || !arg(1, b)) return false; out = std::pow(a, b); return true;
+                // A comparison over reals (`real(x) /= y` over generics,
+                // #2163): 1 or 0.  Read as bit vectors, real(10) and 10.0
+                // compared unequal.
+                case vpiEqOp:  if (!arg(0, a) || !arg(1, b)) return false; out = a == b; return true;
+                case vpiNeqOp: if (!arg(0, a) || !arg(1, b)) return false; out = a != b; return true;
+                case vpiLtOp:  if (!arg(0, a) || !arg(1, b)) return false; out = a < b;  return true;
+                case vpiLeOp:  if (!arg(0, a) || !arg(1, b)) return false; out = a <= b; return true;
+                case vpiGtOp:  if (!arg(0, a) || !arg(1, b)) return false; out = a > b;  return true;
+                case vpiGeOp:  if (!arg(0, a) || !arg(1, b)) return false; out = a >= b; return true;
                 case vpiCastOp: {
                     // `int'(x)` / `integer'(x)`: real -> integer, rounded.  A
                     // real-typed cast keeps the value.
@@ -10620,6 +10649,9 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
         double rv = 0; bool saw_real = false;
         if (try_eval_real(uhdm_op, rv, saw_real) && saw_real && std::isfinite(rv)) {
             int w = 32;
+            if (op_type == vpiEqOp || op_type == vpiNeqOp || op_type == vpiLtOp ||
+                op_type == vpiLeOp || op_type == vpiGtOp || op_type == vpiGeOp)
+                return RTLIL::SigSpec(rv != 0.0 ? RTLIL::State::S1 : RTLIL::State::S0);
             if (op_type == vpiCastOp && uhdm_op->Typespec() && uhdm_op->Typespec()->Actual_typespec())
                 w = get_width_from_typespec(uhdm_op->Typespec()->Actual_typespec(), current_instance);
             else if (expression_context_width > 0) w = expression_context_width;
