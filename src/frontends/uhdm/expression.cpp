@@ -17266,6 +17266,10 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
         rs = at->Ranges();
     } else if (auto it = dynamic_cast<const int_typespec*>(ts)) {
         rs = it->Ranges();
+    } else if (auto st = dynamic_cast<const string_typespec*>(ts)) {
+        // A constrained VHDL string (`string(1 to 5)`, or a string port
+        // sized by its actual) carries its index range (UHDM #1285).
+        rs = st->Ranges();
     }
     if (rs && !rs->empty()) {
         const range* r0 = (*rs)[0];
