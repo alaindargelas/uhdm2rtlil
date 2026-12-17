@@ -1,0 +1,8 @@
+# #2219: s(1) = b with s(1) := a, a and b 8-bit signed.  Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_intvec_elem_signed_compare
+proc; flatten; opt_clean
+check -assert
+sat -set a 8'hfb -set b 8'hfb -prove e_sig 1 -prove e_var 1 -prove lt 0 -verify
+sat -set a 8'hfb -set b 8'h05 -prove e_sig 0 -prove e_var 0 -prove lt 1 -verify
+sat -set a 8'h05 -set b 8'hfb -prove e_sig 0 -prove e_var 0 -prove lt 0 -verify
