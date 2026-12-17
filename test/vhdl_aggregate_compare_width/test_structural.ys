@@ -1,0 +1,9 @@
+# #2178: `a = (a'range => '1')` compares against all ones.  Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_aggregate_compare_width
+proc; opt_clean
+check -assert
+sat -set a 4'hf -prove y 1 -prove z 1 -prove nz 1 -verify
+sat -set a 4'h1 -prove y 0 -prove z 0 -prove nz 1 -verify
+sat -set a 4'h0 -prove y 0 -prove z 0 -prove nz 0 -verify
+sat -set a 4'h7 -prove y 0 -prove z 0 -prove nz 1 -verify

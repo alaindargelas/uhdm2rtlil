@@ -10070,6 +10070,10 @@ static bool unsized_fill_dominates(const UHDM::any* o) {
     auto op = any_cast<const UHDM::operation*>(o);
     auto ops = op->Operands();
     if (!ops || ops->empty()) return false;
+    // An aggregate with no type of its own (VHDL `a = (others => '1')`,
+    // #2178) takes its width from the context, like an unsized fill: read
+    // as one bit, the comparison was against 1, not all ones.
+    if (op->VpiOpType() == vpiAssignmentPatternOp && !op->Typespec()) return true;
     switch (op->VpiOpType()) {
         case vpiLShiftOp: case vpiRShiftOp:
         case vpiArithLShiftOp: case vpiArithRShiftOp: case vpiPowerOp:
@@ -10917,6 +10921,18 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                     if (auto a = tp->Typespec()->Actual_typespec())
                         if (tn.empty()) tn = std::string(a->VpiName());
                     if (tn == "default") { deftp = tp; break; }
+                    // VHDL `(a'range => '1')` as the ONLY choice covers every
+                    // index of the aggregate, like `others`; Surelog keeps
+                    // its key unexpanded, a string type named "a'range"
+                    // (#2178).  It read as one element.
+                    auto ends = [&](std::string_view sfx) {
+                        return tn.size() > sfx.size() && tn.compare(tn.size() - sfx.size(), sfx.size(), sfx) == 0;
+                    };
+                    if (uhdm_op->Operands()->size() == 1 && is_vhdl_source(uhdm_op) &&
+                        (ends("'range") || ends("'reverse_range"))) {
+                        deftp = tp;
+                        break;
+                    }
                 }
             }
             // Target struct/union typespec — on the op, else on the op's parent
