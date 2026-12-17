@@ -156,6 +156,10 @@ const UHDM::class_defn* vhdl_protected_class_of(const UHDM::any* v);
 bool vhdl_protected_method_object(const UHDM::method_func_call* mc, std::string& obj);
 // process.cpp: drop every earlier write of `target` from cr's switches (later wins).
 void remove_target_from_switches(YOSYS_NAMESPACE_PREFIX RTLIL::CaseRule* cr, const YOSYS_NAMESPACE_PREFIX RTLIL::SigSpec& target);
+// A labelled VHDL `next L` / `exit L` inside `s` naming a loop outside `s`
+// (#2151, expression.cpp).
+bool vhdl_loop_escapes(const UHDM::any* s);
+
 static inline bool is_vhdl_source(const UHDM::any* o) {
     if (!o) return false;
     std::string_view f = o->VpiFile();
@@ -835,6 +839,21 @@ struct UhdmImporter {
     // negation of their OR; the shared flag above cannot serve there, since
     // its final value also includes breaks inside the guarded statements.
     std::vector<RTLIL::SigSpec> current_break_sites;
+    // The live-guarded loops being unrolled, innermost last (#2151): a
+    // labelled VHDL `next L` / `exit L` names one of them.  Each frame holds
+    // the loop's label, its CURRENT iteration's break flag, and the sites
+    // of escapes from a nested loop still to join that iteration's
+    // current_break_sites once the nested loop is done.
+    struct LoopFrame {
+        std::string label;
+        RTLIL::SigSpec break_flag;
+        std::vector<RTLIL::SigSpec> pending_sites;
+    };
+    std::vector<LoopFrame> loop_frames_;
+    // A labelled `next` / `exit` of an ENCLOSING loop; false (nothing done)
+    // when it targets the innermost loop or no frame carries its label.
+    bool emit_labelled_loop_escape(const UHDM::any* stmt, RTLIL::CaseRule* parent);
+    std::string vhdl_loop_label(const UHDM::any* loop);
 
     // When true, suppress current_comb_values read/write so that
     // always_ff body processing uses original register values (NB semantics)

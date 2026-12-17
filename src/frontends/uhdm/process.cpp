@@ -8698,6 +8698,11 @@ static bool body_has_break(const any* stmt) {
     // iterations still run (it never sets the iteration's break flag).
     if (stmt->UhdmType() == uhdmbreak_stmt || stmt->UhdmType() == uhdmcontinue_stmt) return true;
     if (g_return_is_break && type == vpiReturn) return true;
+    // A nested loop holding a labelled `next` / `exit` of THIS loop or one
+    // outside it (#2151): this loop's iterations must be live-guarded too.
+    if (stmt->UhdmType() == uhdmfor_stmt || stmt->UhdmType() == uhdmwhile_stmt ||
+        stmt->UhdmType() == uhdmdo_while)
+        return vhdl_loop_escapes(stmt);
     if (type == vpiBegin) {
         auto b = any_cast<const UHDM::begin*>(stmt);
         if (b->Stmts())
@@ -14476,6 +14481,62 @@ RTLIL::CaseRule* UhdmImporter::break_condition_case(RTLIL::CaseRule* parent, con
     return cs;
 }
 
+// A labelled VHDL `next L` / `exit L` (#2151) inside a nested loop, naming an
+// ENCLOSING loop L: it ends every loop between (their break flags), skips
+// the rest of each of their iterations and of L's (one site flag, queued on
+// each frame and joined to its iteration's current_break_sites when the
+// nested loop is done), and for `exit` ends L as well.  A plain or
+// innermost-targeted `next` / `exit` is left to the ordinary handlers.
+// The label of a VHDL loop (`rows : for r in ...`): Surelog leaves the
+// for_stmt's VpiName empty and names it only in its full name,
+// `work@top.rows` (the outer loop) or `work@top.rows.cols` (one nested in it).
+std::string UhdmImporter::vhdl_loop_label(const any* loop) {
+    // A for_stmt is a SCOPE (not an atomic_stmt): its name lives there.
+    auto sc = dynamic_cast<const UHDM::scope*>(loop);
+    if (!sc) return std::string();
+    if (!sc->VpiName().empty()) return std::string(sc->VpiName());
+    if (!is_vhdl_source(loop)) return std::string();
+    std::string fn(sc->VpiFullName());
+    auto dot = fn.rfind('.');
+    if (dot == std::string::npos || fn.find('@') == std::string::npos || dot < fn.find('@')) return std::string();
+    std::string lbl = fn.substr(dot + 1);
+    // An UNLABELLED loop inside `rows` may carry its parent's name: an
+    // enclosing loop's label is never its own.
+    for (const auto& f : loop_frames_)
+        if (f.label == lbl) return std::string();
+    return lbl;
+}
+
+bool UhdmImporter::emit_labelled_loop_escape(const any* stmt, RTLIL::CaseRule* parent) {
+    std::string_view lbl;
+    if (auto c = dynamic_cast<const UHDM::continue_stmt*>(stmt)) lbl = c->VhpiLoopLabelNameP();
+    else if (auto b = dynamic_cast<const UHDM::break_stmt*>(stmt)) lbl = b->VhpiLoopLabelNameP();
+    if (lbl.empty() || loop_frames_.size() < 2 || !current_comb_process || !parent ||
+        current_break_flag.empty() || loop_frames_.back().label == lbl)
+        return false;
+    int tgt = -1;
+    for (int k = (int)loop_frames_.size() - 2; k >= 0; k--)
+        if (loop_frames_[k].label == lbl) { tgt = k; break; }
+    if (tgt < 0) return false;
+    const bool is_exit = stmt->UhdmType() == uhdmbreak_stmt;
+    RTLIL::CaseRule* at = break_condition_case(parent, stmt);
+    RTLIL::Wire* bs = module->addWire(NEW_ID, 1);
+    current_comb_process->root_case.actions.push_back(
+        RTLIL::SigSig(RTLIL::SigSpec(bs), RTLIL::SigSpec(RTLIL::State::S0)));
+    at->actions.push_back(RTLIL::SigSig(RTLIL::SigSpec(bs), RTLIL::SigSpec(RTLIL::State::S1)));
+    // The innermost loop ends here, and the rest of its iteration is skipped.
+    at->actions.push_back(RTLIL::SigSig(current_break_flag, RTLIL::SigSpec(RTLIL::State::S1)));
+    current_break_sites.push_back(RTLIL::SigSpec(bs));
+    for (int k = tgt + 1; k < (int)loop_frames_.size() - 1; k++) {
+        at->actions.push_back(RTLIL::SigSig(loop_frames_[k].break_flag, RTLIL::SigSpec(RTLIL::State::S1)));
+        loop_frames_[k].pending_sites.push_back(RTLIL::SigSpec(bs));
+    }
+    loop_frames_[tgt].pending_sites.push_back(RTLIL::SigSpec(bs));
+    if (is_exit)
+        at->actions.push_back(RTLIL::SigSig(loop_frames_[tgt].break_flag, RTLIL::SigSpec(RTLIL::State::S1)));
+    return true;
+}
+
 void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* proc) {
     count_process_step();
     if (in_initial_block && initial_unroll_over_budget()) return;
@@ -15299,6 +15360,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
                                           RTLIL::SigSpec(RTLIL::State::S0)));
                         RTLIL::SigSpec saved_bf = current_break_flag;
                         current_break_flag = RTLIL::SigSpec(bw);
+        loop_frames_.push_back({vhdl_loop_label(for_loop), RTLIL::SigSpec(bw), {}});
                         auto saved_sites = current_break_sites;
                         current_break_sites.clear();
                         fl_apply_extras(live);
@@ -15329,8 +15391,14 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
                             bf_eff = module->And(NEW_ID, live,
                                                  RTLIL::SigSpec(bw));
                         }
+                        loop_frames_.pop_back();
                         current_break_flag = saved_bf;
                         current_break_sites = saved_sites;
+                        // Escapes of a nested loop aimed at the enclosing one (#2151).
+                        if (!loop_frames_.empty()) {
+                            for (auto& ps : loop_frames_.back().pending_sites) current_break_sites.push_back(ps);
+                            loop_frames_.back().pending_sites.clear();
+                        }
                         brk_flags.push_back({(int)i, bf_eff});
                         fl_sec_step();
                         RTLIL::SigSpec nb =
@@ -15419,6 +15487,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
             }
             [[fallthrough]];
         case vpiBreak:
+            if (proc && emit_labelled_loop_escape(uhdm_stmt, &proc->root_case)) break;
             // `break` inside an unrolled comb for-loop: record that THIS
             // iteration terminated the loop, so the post-loop value of the
             // loop variable can be built as a priority mux (CVA6 pmp.sv).
@@ -15438,6 +15507,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
             }
             break;
         case vpiContinue:
+            if (proc && emit_labelled_loop_escape(uhdm_stmt, &proc->root_case)) break;
             // `continue` inside an unrolled comb for-loop: skip the REST of
             // this iteration only.  It was a no-op, so the statements after
             // it still ran -- RSD LoadQueue's violation scan
@@ -26074,6 +26144,7 @@ void UhdmImporter::import_symbolic_loop_comb(const any* cond_expr, const any* bo
             RTLIL::SigSig(RTLIL::SigSpec(bw), RTLIL::SigSpec(RTLIL::State::S0)));
         RTLIL::SigSpec saved_bf = current_break_flag;
         current_break_flag = RTLIL::SigSpec(bw);
+        loop_frames_.push_back({vhdl_loop_label(src), RTLIL::SigSpec(bw), {}});
         auto saved_sites = current_break_sites;
         current_break_sites.clear();
 
@@ -26095,8 +26166,20 @@ void UhdmImporter::import_symbolic_loop_comb(const any* cond_expr, const any* bo
         case_rule->switches.push_back(sw);
         thread_comb_if(run, run_case, nullptr, &saved_ccv, &then_ccv, nullptr);
 
+        loop_frames_.pop_back();
+
         current_break_flag = saved_bf;
         current_break_sites = saved_sites;
+
+        // Escapes of a nested loop aimed at the enclosing one (#2151).
+
+        if (!loop_frames_.empty()) {
+
+            for (auto& ps : loop_frames_.back().pending_sites) current_break_sites.push_back(ps);
+
+            loop_frames_.back().pending_sites.clear();
+
+        }
         RTLIL::SigSpec nb = module->Not(NEW_ID, RTLIL::SigSpec(bw));
         live = (run.is_fully_const() && run.as_const().as_bool())
                    ? nb : module->And(NEW_ID, run, nb);
@@ -28918,6 +29001,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
                                           RTLIL::SigSpec(RTLIL::State::S0)));
                         RTLIL::SigSpec saved_bf = current_break_flag;
                         current_break_flag = RTLIL::SigSpec(bw);
+        loop_frames_.push_back({vhdl_loop_label(for_loop), RTLIL::SigSpec(bw), {}});
                         auto saved_sites = current_break_sites;
                         current_break_sites.clear();
                         bool live_const1 =
@@ -28946,8 +29030,14 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
                             bf_eff = module->And(NEW_ID, live,
                                                  RTLIL::SigSpec(bw));
                         }
+                        loop_frames_.pop_back();
                         current_break_flag = saved_bf;
                         current_break_sites = saved_sites;
+                        // Escapes of a nested loop aimed at the enclosing one (#2151).
+                        if (!loop_frames_.empty()) {
+                            for (auto& ps : loop_frames_.back().pending_sites) current_break_sites.push_back(ps);
+                            loop_frames_.back().pending_sites.clear();
+                        }
                         cr_brk_flags.push_back({(int)i, bf_eff});
                         RTLIL::SigSpec nb =
                             module->Not(NEW_ID, RTLIL::SigSpec(bw));
@@ -29562,6 +29652,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
         }
 
         case vpiBreak:
+            if (emit_labelled_loop_escape(uhdm_stmt, case_rule)) break;
             // See the Process* overload: drive this iteration's break flag
             // under the enclosing branch conditions.
             // VHDL's `exit when c` sets both flags only under c.
@@ -29581,6 +29672,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
             }
             break;
         case vpiContinue:
+            if (emit_labelled_loop_escape(uhdm_stmt, case_rule)) break;
             // See the Process* overload: a per-site flag under the enclosing
             // branch conditions, no iteration break flag.
             if (!current_break_flag.empty() && current_comb_process) {
