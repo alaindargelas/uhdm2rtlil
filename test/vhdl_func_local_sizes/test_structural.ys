@@ -6,7 +6,7 @@ rename vhdl_func_local_sizes gate
 design -stash gate
 read_verilog -sv ghdl_ref.v
 hierarchy -check -top vhdl_func_local_sizes
-proc; flatten; opt_clean
+proc; memory; flatten; opt_clean
 rename vhdl_func_local_sizes gold
 design -stash gold
 design -copy-from gold -as gold gold
