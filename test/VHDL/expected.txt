@@ -29,7 +29,6 @@ GhdlGnaCob/gna/issue2598/test.cob.vhdl read-fail test.cob.vhdl:64: unsupported V
 GhdlGnaCob/gna/issue2691/synchro_tb.cob.vhdl read-fail integer_vector_ptr_pkg-body-2002p.vhd:335.12-335.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is s
 GhdlGnaCob/gna/issue317/PoC/src/common/components.use.vhdl read-fail components.vhdl:100: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGnaCob/gna/issue317/PoC/src/common/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
-GhdlGnaCob/gna/issue317/PoC/src/sim/sim_types.use.vhdl read-fail Could not find wire 'seedvector' for bit select
 GhdlGnaCob/gna/issue563/counter.cob.vhdl read-fail counter.cob.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGnaCob/gna/issue816/test.cob.vhdl read-fail integer_vector_ptr_pkg-body-2002p.vhd:320.12-320.43: method 'length' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type i
 GhdlSynth/synth/err01/err_elab01.vhdl read-fail Could not find wire 'mem' for bit select
