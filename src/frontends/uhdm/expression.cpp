@@ -4201,6 +4201,7 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     scalar = !l->VpiVector() && (!l->Ranges() || l->Ranges()->empty()) && !l->Elem_typespec();
                 if (scalar) v = v.extract(0, 1);
             }
+            if (RTLIL::SigSpec r = vhdl_array_const_signal_layout(ro, v); !r.empty()) v = r;
             return v;
         }
         case vpiPartSelect:
@@ -16869,6 +16870,8 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
                 base = RTLIL::SigSpec(module->parameter_default_values.at(p_id));
                 uhdm_trace("      PartSelect: base '%s' from module parameter (width=%d)\n",
                     base_signal_name.c_str(), base.size());
+                if (RTLIL::SigSpec es = vhdl_array_param_slice(uhdm_part, base); !es.empty())
+                    return es;
             } else {
                 std::string vs = std::string(p->VpiValue());
                 int bw = 32;
@@ -17819,6 +17822,73 @@ RTLIL::SigSpec UhdmImporter::vhdl_array_var_slice(const part_select* ps, const R
     uhdm_trace("      PartSelect: VHDL array %s(%d, %d) -> elements %d..%d of %d bits\n",
                std::string(ps->VpiName()).c_str(), a, b, lo, hi, ew);
     return base.extract(lo * ew, (hi - lo + 1) * ew);
+}
+
+// A slice of a VHDL ARRAY CONSTANT (`c(5 to 8)` of `arr_t(0 to 9)` of
+// integers) selects ELEMENTS.  A constant folds with the element at its
+// LEFT bound at the MSB end, and so does the slice.  Cut as bits, it was 4
+// bits of the 640 (#2193).  Empty when `ps` is not such a slice.
+RTLIL::SigSpec UhdmImporter::vhdl_array_param_slice(const part_select* ps, const RTLIL::SigSpec& base) {
+    if (!ps || !is_vhdl_source(ps) || !ps->Left_range() || !ps->Right_range()) return RTLIL::SigSpec();
+    auto prm = dynamic_cast<const parameter*>(ps->Actual_group());
+    if (!prm || !prm->Typespec()) return RTLIL::SigSpec();
+    auto at = dynamic_cast<const array_typespec*>(prm->Typespec()->Actual_typespec());
+    if (!at || !at->Ranges() || at->Ranges()->size() != 1) return RTLIL::SigSpec();
+    const range* r0 = (*at->Ranges())[0];
+    if (!r0->Left_expr() || !r0->Right_expr()) return RTLIL::SigSpec();
+    bool sf = force_const_fold;
+    force_const_fold = true;
+    RTLIL::SigSpec al = import_expression(r0->Left_expr());
+    RTLIL::SigSpec ar = import_expression(r0->Right_expr());
+    RTLIL::SigSpec sl = import_expression(ps->Left_range());
+    RTLIL::SigSpec sr = import_expression(ps->Right_range());
+    force_const_fold = sf;
+    if (!al.is_fully_const() || !ar.is_fully_const() || !sl.is_fully_const() || !sr.is_fully_const() ||
+        !al.size() || !ar.size() || !sl.size() || !sr.size())
+        return RTLIL::SigSpec();
+    int l = al.as_const().as_int(true), r = ar.as_const().as_int(true);
+    int a = sl.as_const().as_int(true), b = sr.as_const().as_int(true);
+    int n = std::abs(l - r) + 1;
+    if (n <= 0 || base.size() % n != 0 || base.size() <= n) return RTLIL::SigSpec();
+    int ew = base.size() / n;
+    int pa = l <= r ? a - l : l - a, pb = l <= r ? b - l : l - b;   // slots from the LEFT
+    int lo = std::min(pa, pb), hi = std::max(pa, pb);
+    if (lo < 0 || hi >= n) return RTLIL::SigSpec();
+    uhdm_trace("      PartSelect: VHDL array constant %s(%d, %d) -> elements %d..%d of %d bits\n",
+               std::string(ps->VpiName()).c_str(), a, b, lo, hi, ew);
+    // In the signal layout, as a whole constant reads (see below).
+    RTLIL::SigSpec out;
+    for (int k = lo; k <= hi; k++) out.append(base.extract((n - 1 - k) * ew, ew));
+    return out;
+}
+
+// A VHDL ARRAY constant read as a whole value, `s <= c` (#2193): the folded
+// constant keeps the element at its LEFT bound at the MSB end, but an array
+// signal or variable keeps it at the LSB end (an aggregate assigned directly
+// is laid out that way), so the copy came out element-reversed.  Returns the
+// value in the signal layout, empty when `ro` is not such a constant.  The
+// element selects of a constant (import_bit_select's parameter path) read
+// the folded value itself and are not affected.
+RTLIL::SigSpec UhdmImporter::vhdl_array_const_signal_layout(const ref_obj* ro, const RTLIL::SigSpec& v) {
+    if (!ro || !v.is_fully_const() || !is_vhdl_source(ro)) return RTLIL::SigSpec();
+    auto prm = dynamic_cast<const parameter*>(ro->Actual_group());
+    if (!prm || !prm->Typespec()) return RTLIL::SigSpec();
+    auto at = dynamic_cast<const array_typespec*>(prm->Typespec()->Actual_typespec());
+    if (!at || !at->Ranges() || at->Ranges()->size() != 1) return RTLIL::SigSpec();
+    const range* r0 = (*at->Ranges())[0];
+    if (!r0->Left_expr() || !r0->Right_expr()) return RTLIL::SigSpec();
+    bool sf = force_const_fold;
+    force_const_fold = true;
+    RTLIL::SigSpec al = import_expression(r0->Left_expr());
+    RTLIL::SigSpec ar = import_expression(r0->Right_expr());
+    force_const_fold = sf;
+    if (!al.is_fully_const() || !ar.is_fully_const() || !al.size() || !ar.size()) return RTLIL::SigSpec();
+    int n = std::abs(al.as_const().as_int(true) - ar.as_const().as_int(true)) + 1;
+    if (n <= 1 || v.size() % n != 0) return RTLIL::SigSpec();
+    int ew = v.size() / n;
+    RTLIL::SigSpec out;
+    for (int k = 0; k < n; k++) out.append(v.extract((n - 1 - k) * ew, ew));
+    return out;
 }
 
 // A VHDL aggregate of a one-dimensional ARRAY type, folded to a constant in

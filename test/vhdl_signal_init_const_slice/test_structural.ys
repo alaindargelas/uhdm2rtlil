@@ -1,0 +1,10 @@
+# #2193: every one of a, b, d, e reads element i of (5, 6, 7, 8).
+# Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_signal_init_const_slice
+proc; flatten; opt_clean
+check -assert
+sat -set i 0 -prove a 4'd5 -prove b 4'd5 -prove d 4'd5 -prove e 4'd5 -verify
+sat -set i 1 -prove a 4'd6 -prove b 4'd6 -prove d 4'd6 -prove e 4'd6 -verify
+sat -set i 2 -prove a 4'd7 -prove b 4'd7 -prove d 4'd7 -prove e 4'd7 -verify
+sat -set i 3 -prove a 4'd8 -prove b 4'd8 -prove d 4'd8 -prove e 4'd8 -verify
