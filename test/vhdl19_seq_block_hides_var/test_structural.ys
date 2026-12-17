@@ -1,0 +1,12 @@
+# #2216: inside block b1, v is the block's 5-bit unsigned (y = 1 + a + 1);
+# after it, v is the process's std_logic again (z = b xor a(0)).
+# Values from nvc 1.23.1 --std=2019.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl19_seq_block_hides_var
+proc; flatten; opt
+check -assert
+sat -verify -set a 4'd0 -set b 1'b0 -prove y 5'd2 -prove z 1'b0
+sat -verify -set a 4'd0 -set b 1'b1 -prove y 5'd2 -prove z 1'b1
+sat -verify -set a 4'd1 -set b 1'b0 -prove y 5'd3 -prove z 1'b1
+sat -verify -set a 4'd4 -set b 1'b1 -prove y 5'd6 -prove z 1'b1
+sat -verify -set a 4'd15 -set b 1'b1 -prove y 5'd17 -prove z 1'b0
