@@ -22,6 +22,25 @@ static std::string finding_key(const json &f)
 	       f.value("range", "") + "|" + (f.value("wire", "").empty() ? f.value("object", "") : "");
 }
 
+// The unwaived findings of a report, keyed for a diff between revisions
+// (reload): key -> a compact finding.
+json checkrtl_index(Server &S, const json &rep)
+{
+	json keys = json::object();
+	for (auto &f : rep["findings"]) {
+		if (f.value("waived", false) || keys.size() >= 5000)
+			continue;
+		json k = {{"rule", f["rule"]}, {"module", f["module"]}};
+		std::string w = f.value("wire", "");
+		k["signal"] = !w.empty() ? (f.value("range", "").empty() ? w : f.value("range", "")) : f.value("object", "");
+		if (!f.value("src", "").empty())
+			k["src"] = S.resolve_src(f["src"]);
+		k["text"] = f["text"];
+		keys[finding_key(f)] = k;
+	}
+	return keys;
+}
+
 // Runs checkrtl with the arguments of a tool call; returns its JSON report.
 json run_checkrtl(Server &S, const json &a)
 {
@@ -67,9 +86,8 @@ static json tool_checkrtl(Server &S, const json &a)
 	int max_pins = arg_int(a, "max_pins", 3);
 
 	json findings = json::array();
-	json keys = json::array();
+	json keys = checkrtl_index(S, rep);
 	for (auto &f : rep["findings"]) {
-		keys.push_back(finding_key(f));
 		if (!include_waived && f.value("waived", false))
 			continue;
 		if (!rule_filter.empty() && f.value("rule", "") != rule_filter)

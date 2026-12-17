@@ -34,9 +34,9 @@ static json tool_select(Server &S, const json &a)
 		bool whole = sel.selected_whole_module(m->name);
 		if (whole && !expand) {
 			json j = {{"module", name_of(m)}, {"kind", "module"}, {"name", name_of(m)}};
-			std::string src = m->get_src_attribute();
+			std::string src = S.module_src(m);
 			if (!src.empty())
-				j["src"] = S.resolve_src(src);
+				j["src"] = src;
 			items.push_back(j);
 			continue;
 		}

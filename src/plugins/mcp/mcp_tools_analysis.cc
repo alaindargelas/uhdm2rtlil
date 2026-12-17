@@ -487,13 +487,13 @@ static RTLIL::Module *sat_prepare(Server &S, const json &a)
 // step, steps 1..`steps`.  A multi-bit signal's wave holds '=' for a new value
 // (taken from "data"), a 1-bit signal's the bit itself; '.' repeats, '4' is a
 // step with no value (the leading step 0 of a sequential problem).
-static json wave_values(const std::string &path, const std::set<std::string> &keep, int steps)
+json wave_values(const std::string &path, const std::set<std::string> &keep, int steps)
 {
 	json out = json::object();
 	std::string text = read_file(path);
 	if (text.empty())
 		return out;
-	json w = json::parse(text);
+	json w = parse_sat_json(text);
 	for (auto &s : w["signal"]) {
 		std::string name = s.value("name", "");
 		if (!keep.empty() && !keep.count(name))
