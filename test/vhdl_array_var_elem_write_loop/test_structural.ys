@@ -1,0 +1,12 @@
+# Each `v(i) := a(...)` in the loop stores a whole 8-bit element.  Without the
+# fix each stored ONE bit (bit i of the flat variable) and y / z read X.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_array_var_elem_write_loop
+proc; opt_clean
+check -assert
+# y = v(1) & v(3) & v(0) & v(2)
+sat -set a 32'h44332211 -prove y 32'h22441133 -verify
+sat -set a 32'hff00a55a -prove y 32'ha5ff5a00 -verify
+# z = the elements xor x"5A", permuted (values from nvc):
+sat -set a 32'h44332211 -prove z 32'h694b1e78 -verify
+sat -set a 32'hff00a55a -prove z 32'h5a00a5ff -verify

@@ -24922,6 +24922,36 @@ void UhdmImporter::import_assignment_comb(const assignment* uhdm_assign, RTLIL::
                         }
                     }
                 }
+                // A VHDL array VARIABLE (`variable w : word_vector(0 to 3)`
+                // with `word_vector is array (integer range <>) of
+                // bit_vector(7 downto 0)`) is an array_var over an
+                // array_typespec, which the walk above does not know: elem_w
+                // stayed 1 and `w(i) := ...` in a loop wrote BIT i (NvcUnit
+                // issue324).  Its LOWEST index sits at the LSB, as the read
+                // path lays it out (`w(2)` of `(3 downto 0)` reads [23:16]),
+                // so the element offset is idx - low, whatever the direction.
+                bool vhdl_av_low_lsb = false;
+                int av_low = 0;
+                if (elem_w <= 1)
+                    if (auto av = dynamic_cast<const UHDM::array_var*>(bs->Actual_group());
+                        av && is_vhdl_source(av) && av->Typespec() && av->Ranges() && av->Ranges()->size() == 1) {
+                        auto at = dynamic_cast<const UHDM::array_typespec*>(av->Typespec()->Actual_typespec());
+                        const range* r0 = (*av->Ranges())[0];
+                        if (at && at->Elem_typespec() && at->Elem_typespec()->Actual_typespec() &&
+                            r0->Left_expr() && r0->Right_expr()) {
+                            int ew = get_width_from_typespec(at->Elem_typespec()->Actual_typespec(), current_instance);
+                            RTLIL::SigSpec l = import_expression(r0->Left_expr());
+                            RTLIL::SigSpec r = import_expression(r0->Right_expr());
+                            if (ew > 1 && l.is_fully_const() && r.is_fully_const()) {
+                                int lv = l.as_const().as_int(), rv = r.as_const().as_int();
+                                if ((std::abs(lv - rv) + 1) * ew == w->width) {
+                                    elem_w = ew;
+                                    av_low = std::min(lv, rv);
+                                    vhdl_av_low_lsb = true;
+                                }
+                            }
+                        }
+                    }
                 if (elem_w < 1) elem_w = 1;
                 // NB: an empty SigSpec reports is_fully_const()==true, so the
                 // size check is essential — without it a non-loop-var (empty
@@ -24934,7 +24964,9 @@ void UhdmImporter::import_assignment_comb(const assignment* uhdm_assign, RTLIL::
                     // end: `u(i) := ...` on VHDL `u(0 to 3)` (or SV
                     // `logic [0:3] u`) is element i from the left.  Taken as
                     // `idx - low` the loop's writes landed mirrored.
-                    if (arr_asc && elem_w > 0 && w->width % elem_w == 0) {
+                    if (vhdl_av_low_lsb) {
+                        off = (idx - av_low) * elem_w;
+                    } else if (arr_asc && elem_w > 0 && w->width % elem_w == 0) {
                         int outer = w->width / elem_w;
                         if (idx >= arr_low && idx < arr_low + outer)
                             off = (arr_low + outer - 1 - idx) * elem_w;

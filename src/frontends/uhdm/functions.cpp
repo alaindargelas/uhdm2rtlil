@@ -2970,6 +2970,19 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
             int few = 1;
             if (auto fe = unconstrained_formal_elem_w_.find(formal); fe != unconstrained_formal_elem_w_.end())
                 few = fe->second;
+            // ... or its type's CONSTRAINED element (`type word_vector is
+            // array (integer range <>) of bit_vector(7 downto 0)`; NvcUnit
+            // issue324: `i_words(0)` was one bit).
+            else if (formal->Typespec())
+                if (auto fat = dynamic_cast<const array_typespec*>(formal->Typespec()->Actual_typespec());
+                    fat && fat->Elem_typespec() && fat->Elem_typespec()->Actual_typespec() &&
+                    !is_unconstrained_vector_ts(fat->Elem_typespec()->Actual_typespec())) {
+                    int ew = get_width_from_typespec(fat->Elem_typespec()->Actual_typespec(), current_instance);
+                    if (ew > 1 && fsig.size() % ew == 0) {
+                        few = ew;
+                        unconstrained_formal_elem_w_[formal] = ew;
+                    }
+                }
             const int n = fsig.size() / few;
             int l = n - 1, r = 0;
             if (auto fr = unconstrained_formal_range_.find(formal); fr != unconstrained_formal_range_.end()) {
@@ -4169,8 +4182,12 @@ RTLIL::SigSpec UhdmImporter::handle_recursive_call(FunctionCallContext& ctx,
 // and parameters -- `unsigned(3 downto 0)`, `std_logic_vector(W-1 downto 0)`,
 // never `unsigned(x'range)` or a bound computed from a formal.
 static bool vhdl_static_range_ts(const UHDM::typespec* ts) {
-    auto lt = dynamic_cast<const UHDM::logic_typespec*>(ts);
-    if (!lt || !lt->Ranges() || lt->Ranges()->empty()) return false;
+    // std_logic_vector / unsigned (logic_typespec) or bit_vector
+    // (bit_typespec): `variable result : bit_vector(DATA_BITS-1 downto 0)`.
+    const UHDM::VectorOfrange* rs = nullptr;
+    if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(ts)) rs = lt->Ranges();
+    else if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(ts)) rs = bt->Ranges();
+    if (!rs || rs->empty()) return false;
     std::function<bool(const UHDM::any*)> st = [&](const UHDM::any* e) -> bool {
         if (!e) return false;
         if (e->UhdmType() == UHDM::uhdmconstant) return true;
@@ -4184,7 +4201,7 @@ static bool vhdl_static_range_ts(const UHDM::typespec* ts) {
         }
         return false;
     };
-    for (auto r : *lt->Ranges())
+    for (auto r : *rs)
         if (!st(r->Left_expr()) || !st(r->Right_expr())) return false;
     return true;
 }
