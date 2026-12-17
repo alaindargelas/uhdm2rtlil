@@ -8697,6 +8697,14 @@ static bool body_has_break(const any* stmt) {
         auto s = any_cast<const if_else*>(stmt);
         return (s->VpiStmt() && body_has_break(s->VpiStmt())) ||
                (s->VpiElseStmt() && body_has_break(s->VpiElseStmt()));
+    } else if (type == vpiCase) {
+        // `case s is when 0 => exit; ...` (VHDL ch_04_fg_04_03, #2166): an
+        // exit in a case ARM was not seen, the loop unrolled without break
+        // flags and the exit did nothing.
+        auto cs = any_cast<const case_stmt*>(stmt);
+        if (cs->Case_items())
+            for (auto ci : *cs->Case_items())
+                if (ci->Stmt() && body_has_break(ci->Stmt())) return true;
     }
     return false;
 }

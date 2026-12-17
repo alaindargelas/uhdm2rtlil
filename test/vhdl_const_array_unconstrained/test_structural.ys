@@ -1,0 +1,15 @@
+# #2166: values from nvc (see dut.vhd).  q = enc(tab(sel)(2)); s = nib(sel)
+# xor nib(i) for each set m(i), i in nib'range = 1 to 3; n_out counts the
+# loop iterations a case-arm exit leaves.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_const_array_unconstrained
+proc; opt_clean
+check -assert
+sat -set sel 2'b01 -set m 4'b0000 -prove q 2'b01 -prove s 4'b0011 -prove n_out 6 -verify
+sat -set sel 2'b01 -set m 4'b1010 -prove q 2'b01 -prove s 4'b1001 -prove n_out 4 -verify
+sat -set sel 2'b10 -set m 4'b0100 -prove q 2'b11 -prove s 4'b0000 -prove n_out 4 -verify
+sat -set sel 2'b10 -set m 4'b1010 -prove q 2'b11 -prove s 4'b1111 -prove n_out 4 -verify
+sat -set sel 2'b11 -set m 4'b0001 -prove q 2'b10 -prove s 4'b1001 -prove n_out 4 -verify
+sat -set sel 2'b11 -set m 4'b0100 -prove q 2'b10 -prove s 4'b1100 -prove n_out 4 -verify
+sat -set sel 2'b01 -set m 4'b0101 -prove q 2'b01 -prove s 4'b0110 -prove n_out 2 -verify
+sat -set sel 2'b00 -set m 4'b0000 -prove q 2'b01 -prove s 4'b0011 -prove n_out 6 -verify
