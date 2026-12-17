@@ -70,7 +70,6 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1041.vhd read-fail
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1068.vhd read-fail Could not find wire 'str' for bit select
 GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_01.cob.vhd read-fail ap_a_fg_a_01.cob.vhd:106: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_09.cob.vhd read-fail ap_a_fg_a_09.cob.vhd:56: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
-GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_fg_04_03.cob.vhd read-fail Could not find wire 'sample_command' for bit select
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_08_fg_08_04.cob.vhd read-fail VHDL signal 'clock_phase1' declared in package 'clock_pkg' is used by bus_sequencer, io_controller: a package signal is ONE sig
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1974.cob.vhd read-fail Could not find wire 'na' for bit select
 IeeeVhdlPackages/testbench/test_fp32.vhdl read-fail Could not find wire 'mvl9_to_char' for bit select

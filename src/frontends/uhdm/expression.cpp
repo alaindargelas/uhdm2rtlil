@@ -17316,6 +17316,14 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
         right = r.as_const().as_int(true);
         return true;
     }
+    // An ARRAY constant of an unconstrained type declared in a process or
+    // subprogram (`constant tab : arr_t := (1 => .., 2 => .., 3 => ..)`):
+    // its range is its value's (#2166).
+    if (dynamic_cast<const array_typespec*>(ts) && dynamic_cast<const parameter*>(pre)) {
+        RTLIL::SigSpec v;
+        int ew = 1;
+        if (scope_param_value(any_cast<const parameter*>(pre), v, left, right, ew)) return true;
+    }
     if (unconstrained_vector && dynamic_cast<const parameter*>(pre)) {
         auto pexpr = dynamic_cast<const expr*>(prefix);
         if (!pexpr) return false;
@@ -17507,6 +17515,81 @@ const UHDM::parameter* UhdmImporter::find_instance_param_by_name(
     return g != it->second.gen.end() ? g->second : nullptr;
 }
 
+// A VHDL aggregate of a one-dimensional ARRAY type, folded to a constant in
+// the variable layout (the element at the range's left bound at the LOW
+// end): positional choices, integer-keyed choices and `others`.  Empty when
+// `e` is not such an aggregate or a choice does not fold (#2166).
+RTLIL::SigSpec UhdmImporter::fold_vhdl_array_aggregate(const expr* e, const typespec* ts) {
+    auto at = dynamic_cast<const array_typespec*>(ts);
+    auto op = dynamic_cast<const operation*>(e);
+    if (!at || !op || op->VpiOpType() != vpiAssignmentPatternOp || !op->Operands() || !at->Ranges() ||
+        at->Ranges()->size() != 1 || !at->Elem_typespec() || !at->Elem_typespec()->Actual_typespec())
+        return RTLIL::SigSpec();
+    const typespec* ets = at->Elem_typespec()->Actual_typespec();
+    const range* r0 = (*at->Ranges())[0];
+    if (!r0->Left_expr() || !r0->Right_expr()) return RTLIL::SigSpec();
+    bool sf = force_const_fold;
+    force_const_fold = true;
+    RTLIL::SigSpec ls = import_expression(r0->Left_expr());
+    RTLIL::SigSpec rs = import_expression(r0->Right_expr());
+    force_const_fold = sf;
+    if (!ls.is_fully_const() || !rs.is_fully_const() || !ls.size() || !rs.size()) return RTLIL::SigSpec();
+    int li = ls.as_const().as_int(true), ri = rs.as_const().as_int(true);
+    int n = std::abs(li - ri) + 1;
+    int ew = get_width_from_typespec(ets, current_instance);
+    if (n <= 0 || n > 65536 || ew <= 0) return RTLIL::SigSpec();
+    std::vector<RTLIL::SigSpec> slot(n);
+    RTLIL::SigSpec others;
+    int pos_i = 0;
+    auto fold = [&](const any* a) -> RTLIL::SigSpec {
+        auto x = dynamic_cast<const expr*>(a);
+        if (!x) return RTLIL::SigSpec();
+        int sw = expression_context_width;
+        const typespec* sts = expression_context_typespec;
+        expression_context_width = ew;
+        expression_context_typespec = ets;
+        bool f = force_const_fold;
+        force_const_fold = true;
+        RTLIL::SigSpec v = import_expression(x);
+        force_const_fold = f;
+        expression_context_width = sw;
+        expression_context_typespec = sts;
+        if (!v.is_fully_const() || v.empty()) return RTLIL::SigSpec();
+        if (v.size() < ew) v.extend_u0(ew);
+        else if (v.size() > ew) v = v.extract(0, ew);
+        return v;
+    };
+    for (auto o : *op->Operands()) {
+        if (auto tp = dynamic_cast<const tagged_pattern*>(o)) {
+            std::string k(tp->VpiName());
+            if (k.empty() && tp->Typespec() && tp->Typespec()->Actual_typespec())
+                k = std::string(tp->Typespec()->Actual_typespec()->VpiName());
+            RTLIL::SigSpec v = fold(tp->Pattern());
+            if (v.empty()) return RTLIL::SigSpec();
+            if (k == "default") { others = v; continue; }
+            char* end = nullptr;
+            long kv = k.empty() ? 0 : std::strtol(k.c_str(), &end, 10);
+            if (k.empty() || *end) return RTLIL::SigSpec();
+            int pos = li <= ri ? (int)(kv - li) : (int)(li - kv);
+            if (pos < 0 || pos >= n) return RTLIL::SigSpec();
+            slot[pos] = v;
+            continue;
+        }
+        RTLIL::SigSpec v = fold(o);
+        if (v.empty() || pos_i >= n) return RTLIL::SigSpec();
+        slot[pos_i++] = v;
+    }
+    RTLIL::SigSpec out;
+    for (int k = 0; k < n; k++) {
+        if (slot[k].empty()) {
+            if (others.empty()) return RTLIL::SigSpec();
+            slot[k] = others;
+        }
+        out.append(slot[k]);   // position 0 first: the LOW end
+    }
+    return out;
+}
+
 // The value and index range of a constant declared in a SCOPE (a VHDL
 // process's or subprogram's `constant L : bit_vector := "110";`): Surelog
 // makes it a parameter of the scope, with its value in a param_assign of
@@ -17525,7 +17608,76 @@ bool UhdmImporter::scope_param_value(const parameter* p, RTLIL::SigSpec& val, in
     {
         bool saved = force_const_fold;
         force_const_fold = true;
-        val = import_expression(rhs);
+        // An ARRAY constant's aggregate is folded element by element, under
+        // the element's own type and width: folded whole, with no type to go
+        // by, an element that is itself an array (`(1 => ('a', 't', others
+        // => other), ...)` of an array of an enumeration) took its own
+        // elements in reverse and its `others` was not sized (#2166).
+        val = RTLIL::SigSpec();
+        if (auto rts = p->Typespec())
+            if (auto at = dynamic_cast<const array_typespec*>(rts->Actual_typespec()))
+                if (auto op = dynamic_cast<const operation*>(rhs))
+                    if (at->Elem_typespec() && at->Elem_typespec()->Actual_typespec() && op->Operands() &&
+                        !op->Operands()->empty()) {
+                        const typespec* ets = at->Elem_typespec()->Actual_typespec();
+                        int w = get_width_from_typespec(ets, current_instance);
+                        bool ok = w > 0;
+                        std::vector<RTLIL::SigSpec> elems;
+                        for (auto o : *op->Operands()) {
+                            if (!ok) break;
+                            const any* e = o;
+                            if (auto tp = dynamic_cast<const tagged_pattern*>(o)) {
+                                std::string k(tp->VpiName());
+                                char* end = nullptr;
+                                if (k.empty() || (std::strtol(k.c_str(), &end, 10), *end)) { ok = false; break; }
+                                e = tp->Pattern();
+                            }
+                            auto ee = dynamic_cast<const expr*>(e);
+                            if (!ee) { ok = false; break; }
+                            int sw = expression_context_width;
+                            const typespec* sts = expression_context_typespec;
+                            expression_context_width = w;
+                            expression_context_typespec = ets;
+                            // An element that is itself an AGGREGATE of an
+                            // array type (`('a', 't', others => other)`) is
+                            // laid out here, the variable way (first element
+                            // at the LOW end): the generic pattern import
+                            // filled it all with its `others` value.
+                            RTLIL::SigSpec v = fold_vhdl_array_aggregate(ee, ets);
+                            bool laid_out = !v.empty();
+                            if (!laid_out) v = import_expression(ee);
+                            expression_context_width = sw;
+                            expression_context_typespec = sts;
+                            if (!v.is_fully_const() || v.size() == 0) {
+                                uhdm_trace("UHDM: scope constant %s: element %d does not fold (%s, w=%d)\n",
+                                           std::string(p->VpiName()).c_str(), (int)elems.size(), log_signal(v), w);
+                                ok = false;
+                                break;
+                            }
+                            if (v.size() < w) v.extend_u0(w);
+                            else if (v.size() > w) v = v.extract(0, w);
+                            // An element that is itself an unpacked array
+                            // (`array (1 to 20) of symbol`) folds in the
+                            // PARAMETER layout, its first element in the high
+                            // bits; the variable it is copied into (`command
+                            // := sample_command(i)`) keeps its first element
+                            // at the LOW end.  Store it the variable way.
+                            if (auto iat = !laid_out ? dynamic_cast<const array_typespec*>(ets) : nullptr)
+                                if (iat->Elem_typespec() && iat->Elem_typespec()->Actual_typespec()) {
+                                    int iw = get_width_from_typespec(iat->Elem_typespec()->Actual_typespec(),
+                                                                     current_instance);
+                                    if (iw > 0 && w % iw == 0 && w > iw) {
+                                        RTLIL::SigSpec rev;
+                                        for (int k = 0; k < w / iw; k++) rev = RTLIL::SigSpec({rev, v.extract(k * iw, iw)});
+                                        v = rev;
+                                    }
+                                }
+                            elems.push_back(v);
+                        }
+                        if (ok)
+                            for (auto it = elems.rbegin(); it != elems.rend(); ++it) val.append(*it);
+                    }
+        if (val.size() == 0) val = import_expression(rhs);
         force_const_fold = saved;
     }
     if (val.size() == 0 || !val.is_fully_const()) return false;
@@ -17570,7 +17722,46 @@ bool UhdmImporter::scope_param_value(const parameter* p, RTLIL::SigSpec& val, in
     if (val.size() % ew != 0) return false;
     if (!have) {
         left = is_string ? 1 : 0;
-        right = left + val.size() / ew - 1;
+        // An unconstrained array type (`array (positive range <>) of ...`)
+        // starts at its INDEX type's left bound: 1 for `positive` (#2166).
+        if (auto rts = p->Typespec())
+            if (auto at = dynamic_cast<const array_typespec*>(rts->Actual_typespec()))
+                if (at->Index_typespecs() && at->Index_typespecs()->size() == 1)
+                    if (auto it = (*at->Index_typespecs())[0]->Actual_typespec()) {
+                        std::string itn(it->VpiName());
+                        if (itn == "positive") left = 1;
+                        else if (itn == "natural") left = 0;
+                        else if (auto ii = dynamic_cast<const int_typespec*>(it))
+                            if (ii->Ranges() && ii->Ranges()->size() == 1 && (*ii->Ranges())[0]->Left_expr()) {
+                                bool sf = force_const_fold;
+                                force_const_fold = true;
+                                RTLIL::SigSpec lb = import_expression((*ii->Ranges())[0]->Left_expr());
+                                force_const_fold = sf;
+                                if (lb.is_fully_const() && lb.size()) left = lb.as_const().as_int(true);
+                            }
+                    }
+        int n = val.size() / ew;
+        // A NAMED aggregate (`(1 => a, 2 => b, 3 => c)`) gives the bounds
+        // itself: its choices, listed in ascending order and contiguous, are
+        // the range.  Anything else keeps the index type's left bound.
+        if (auto op = dynamic_cast<const operation*>(rhs))
+            if (op->Operands() && (int)op->Operands()->size() == n && n > 0) {
+                std::vector<int> keys;
+                for (auto o : *op->Operands()) {
+                    auto tp = dynamic_cast<const tagged_pattern*>(o);
+                    if (!tp) { keys.clear(); break; }
+                    std::string k(tp->VpiName());
+                    char* end = nullptr;
+                    long v = k.empty() ? 0 : std::strtol(k.c_str(), &end, 10);
+                    if (k.empty() || *end) { keys.clear(); break; }
+                    keys.push_back((int)v);
+                }
+                bool contiguous = !keys.empty();
+                for (size_t i = 1; contiguous && i < keys.size(); i++)
+                    contiguous = keys[i] == keys[i - 1] + 1;
+                if (contiguous) left = keys.front();
+            }
+        right = left + n - 1;
     }
     return true;
 }

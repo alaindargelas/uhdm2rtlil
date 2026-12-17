@@ -2168,6 +2168,7 @@ struct UhdmImporter {
     RTLIL::SigSpec import_fixed_operand(const UHDM::any* x, const std::map<std::string, RTLIL::SigSpec>* input_mapping);
     RTLIL::SigSpec redirect_via_hold_default(const RTLIL::SigSpec& sig);
     RTLIL::SigSpec map_to_temp_wire(RTLIL::SigSpec sig);
+    RTLIL::SigSpec fold_vhdl_array_aggregate(const UHDM::expr* e, const UHDM::typespec* ts);
     void fold_whole_array_writes_onto_elements(std::vector<AssignedSignal>& assigned_signals);
     // `\arr[k]` per-element alias wire of a flat unpacked array `\arr` (both
     // wires exist; import_module alias-connects them) -> the flat wire, with
