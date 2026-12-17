@@ -1800,6 +1800,8 @@ struct UhdmImporter {
     bool variable_window(const UHDM::expr* le, const UHDM::expr* re, const UHDM::expr*& lo_core, long long& lo_c,
                          long long& width);
     void rewrite_vhdl_variable_slice_writes(const UHDM::any* stmt, UHDM::Serializer* ser);
+    RTLIL::Const evaluate_pattern_const(const UHDM::operation* op, const UHDM::typespec* ts,
+                                        const std::map<std::string, RTLIL::Const>& local_vars);
     void rewrite_vhdl_block_var_inits(const UHDM::any* stmt, UHDM::Serializer* ser, bool top);
     std::set<const UHDM::any*> vhdl_block_var_init_done_;
     bool same_uhdm_expr(const UHDM::any* a, const UHDM::any* b);
