@@ -1,5 +1,5 @@
 # Top-level Makefile for uhdm2rtlil
-.PHONY: all debug test test-read-sv test-all test-cores test-cva6 test-yosys frontends test-matrix clean plugin install help checkout checkout-dev require-tests
+.PHONY: all debug test test-read-sv test-mcp test-all test-cores test-cva6 test-yosys frontends test-matrix clean plugin install help checkout checkout-dev require-tests
 
 # Use bash as the default shell
 SHELL := /usr/bin/env bash
@@ -93,8 +93,14 @@ test-read-sv: require-tests all
 	@echo "Testing read_sv command..."
 	@cd test && ./test_read_sv.sh
 
+# The MCP server plugin (src/plugins/mcp, docs/mcp.md): a scripted JSON-RPC
+# session over SystemVerilog, VHDL and mixed designs.
+test-mcp: require-tests all
+	@echo "Testing the mcp_serve plugin..."
+	@python3 test/mcp/test_mcp_server.py
+
 # Test target - runs our internal tests only
-test: require-tests all test-read-sv
+test: require-tests all test-read-sv test-mcp
 	@echo "Running tests..."
 	@cd build && make test
 
@@ -226,7 +232,8 @@ help:
 	@echo "  debug      - Build in Debug mode"
 	@echo "  plugin     - Build and show plugin location"
 	@echo "  test-read-sv - Smoke-test the read_sv command (in-process Surelog)"
-	@echo "  test       - Run internal tests only (includes test-read-sv)"
+	@echo "  test-mcp   - Test the mcp_serve plugin (MCP server) on SV / VHDL / mixed designs"
+	@echo "  test       - Run internal tests only (includes test-read-sv, test-mcp)"
 	@echo "  test-all   - Run all tests (internal + Yosys + CVA6 equivalence)"
 	@echo "  test-cva6  - Run the CVA6 per-module equivalence suite (vendored CVA6 RTL)"
 	@echo "  test-yosys - Run Yosys tests only"
