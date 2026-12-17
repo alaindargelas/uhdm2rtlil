@@ -86,6 +86,7 @@ reference are in [docs/getting_started.md](docs/getting_started.md).
 | [Test catalog](docs/test-cases.md) | every internal test, incl. the UHDM-only list |
 | [sv-tests coverage](docs/sv_tests_coverage.md) | chipsalliance/sv-tests per test: read_uhdm vs read_verilog vs read_slang |
 | [What `read_slang` cannot read](docs/slang_unsupported.md) · [incomplete test cases](docs/incomplete_testcases.md) | the reference frontend's failures with reproduce recipes; tests no frontend can be judged on |
+| [MCP server](docs/mcp.md) | `mcp_serve`: the netlist and `checkrtl` as tools for an LLM client |
 | [To do: cores and IP to bring under the sweeps](docs/todo.md) | what is not swept yet, what blocks each, and how it would be swept |
 
 ## checkrtl: an RTL checker
@@ -117,6 +118,20 @@ yosys -m build/uhdm2rtlil.so -m build/checkrtl.so \
 See the [checkrtl README](src/plugins/checkrtl/README.md), which has the rule
 table, an [example report](src/plugins/checkrtl/docs/example.md) and one page
 per group of rules.
+
+## mcp_serve: an MCP server on the netlist
+
+`build/mcp.so` runs a [Model Context Protocol](https://modelcontextprotocol.io)
+server inside yosys, so that an LLM client can read a SystemVerilog, VHDL or
+mixed design, run `checkrtl` and query the elaborated netlist (modules, ports,
+instance tree, selections and cones, drivers and loads), each object with its
+source location:
+
+```bash
+claude mcp add uhdm2rtlil -- $PWD/out/current/bin/yosys -q -m $PWD/build/mcp.so -p mcp_serve
+```
+
+See [docs/mcp.md](docs/mcp.md) for the tools.
 
 ## Supported core IP
 

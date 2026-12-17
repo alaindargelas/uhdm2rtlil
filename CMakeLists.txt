@@ -393,6 +393,32 @@ add_custom_target(test-checkrtl
     DEPENDS checkrtl uhdm2rtlil surelog-bin
     COMMENT "Running checkrtl tests")
 
+# Yosys plugin: mcp_serve, a Model Context Protocol server running inside
+# yosys (docs/mcp.md).  `yosys -q -m build/mcp.so -p mcp_serve` loads
+# uhdm2rtlil.so, checkrtl.so and extract_clocks_resets.so from its own
+# directory when their commands are missing.  Built like checkrtl, against the
+# INSTALLED yosys binary (see extract_clocks_resets above); it also compiles in
+# tools/vcd_mcp.cpp for its waveform tools, and uses the nlohmann JSON header
+# vendored by Surelog.
+set(MCP_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src/plugins/mcp)
+file(GLOB MCP_SOURCES CONFIGURE_DEPENDS ${MCP_DIR}/*.cc)
+set(MCP_SO ${CMAKE_CURRENT_BINARY_DIR}/mcp.so)
+add_custom_command(
+    OUTPUT ${MCP_SO}
+    COMMAND ${YOSYS_CONFIG} --build ${MCP_SO} ${MCP_SOURCES} -Wall -Werror
+            -Wno-maybe-uninitialized -Wno-unused-function ${PLUGIN_OPT_FLAGS}
+            -I${CMAKE_CURRENT_SOURCE_DIR}/third_party/Surelog/third_party/json/single_include
+    DEPENDS ${MCP_SOURCES} ${MCP_DIR}/mcp.h ${CMAKE_CURRENT_SOURCE_DIR}/tools/vcd_mcp.cpp
+            yosys ${INSTALL_DIR}/bin/yosys
+    COMMENT "Building mcp_serve Yosys plugin"
+)
+add_custom_target(mcp ALL DEPENDS ${MCP_SO})
+add_custom_target(test-mcp
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/mcp/test_mcp_server.py
+            --yosys ${INSTALL_DIR}/bin/yosys --plugin ${MCP_SO}
+    DEPENDS mcp uhdm2rtlil checkrtl extract_clocks_resets
+    COMMENT "Running the mcp_serve tests")
+
 # ---------------------------------------------------------------------------
 # vcd-mcp: indexed VCD inspector for the co-sim internal-probe flow.
 #

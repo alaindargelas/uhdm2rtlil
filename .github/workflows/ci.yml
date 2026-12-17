@@ -137,6 +137,12 @@ jobs:
       run: |
         make test-read-sv
 
+    # The MCP server plugin (mcp_serve): a scripted JSON-RPC session over
+    # SystemVerilog, VHDL and mixed designs (test/mcp/test_mcp_server.py).
+    - name: Test mcp_serve plugin
+      run: |
+        make test-mcp
+
     # The REGRESSION GATE lives in .github/workflows/regression-sharded.yml,
     # which triggers on the same events and runs the SAME `run_all_tests.sh
     # --all` corpus across 12 shards — plus CVA6, which this job had to skip.
