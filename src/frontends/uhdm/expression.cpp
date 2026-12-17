@@ -10785,9 +10785,118 @@ RTLIL::SigSpec UhdmImporter::vhdl_array_aggregate_actual(const UHDM::expr* arg, 
     return out;
 }
 
+// The elements, LEFT to right, of one operand of a VHDL array ordering
+// (see import_operation, #2208): an array object (its geometry from the
+// declaration), or an aggregate, positional or with integer choices, at
+// the element width `ew` the object side gives.
+bool UhdmImporter::vhdl_array_ordering_elems(const any* e, int& ew, bool& sgn,
+                                             const std::map<std::string, RTLIL::SigSpec>* input_mapping,
+                                             std::vector<RTLIL::SigSpec>& out) {
+    if (auto ref = dynamic_cast<const ref_obj*>(e); ref && ref->VpiType() == vpiRefObj) {
+        int n = 0, w = 0;
+        bool asc = false;
+        const any* decl = ref->Actual_group();
+        if (!unpacked_decl_geometry(decl, n, w, asc) || (ew && w != ew)) return false;
+        RTLIL::SigSpec arr = import_expression(ref, input_mapping);
+        if (arr.size() != n * w) return false;
+        ew = w;
+        if (auto de = dynamic_cast<const expr*>(decl); de && de->Typespec())
+            if (auto at = dynamic_cast<const array_typespec*>(de->Typespec()->Actual_typespec()))
+                if (at->Elem_typespec())
+                    if (auto et = at->Elem_typespec()->Actual_typespec())
+                        sgn = is_vhdl_integer_ts(et) || is_typespec_signed(et);
+        // The lowest index is at the LSB: an ascending array's left element
+        // is there, a descending one's at the MSB.
+        for (int k = 0; k < n; k++)
+            out.push_back(arr.extract((asc ? k : n - 1 - k) * w, w));
+        return true;
+    }
+    auto agg = dynamic_cast<const operation*>(e);
+    if (!agg || agg->VpiOpType() != vpiAssignmentPatternOp || !agg->Operands() || ew <= 0) return false;
+    std::vector<std::pair<int64_t, const expr*>> items;
+    bool named = false, positional = false;
+    for (auto o : *agg->Operands()) {
+        if (!o) return false;
+        if (auto tp = dynamic_cast<const tagged_pattern*>(o)) {
+            // `(0 => a - 1)`: an integer choice.  The aggregate's type is
+            // the other operand's unconstrained base type, whose index
+            // subtype (natural, for integer_vector) ascends.
+            std::string nm(tp->VpiName());
+            char* endp = nullptr;
+            long long idx = nm.empty() ? 0 : std::strtoll(nm.c_str(), &endp, 10);
+            if (nm.empty() || !endp || *endp || !tp->Pattern()) return false;
+            items.push_back({idx, any_cast<const expr*>(tp->Pattern())});
+            named = true;
+        } else {
+            items.push_back({(int64_t)items.size(), any_cast<const expr*>(o)});
+            positional = true;
+        }
+    }
+    if (named && positional) return false;
+    if (named) std::stable_sort(items.begin(), items.end(),
+                                [](const auto& a, const auto& b) { return a.first < b.first; });
+    int saved_ctx = expression_context_width;
+    expression_context_width = ew;
+    for (auto& it : items) {
+        RTLIL::SigSpec v = import_expression(it.second, input_mapping);
+        // Extend by the VALUE's own sign (a `natural range 0 to 100` port is
+        // 7 bits that zero-extend, `a - 1` a signed result), as the signal
+        // assignment of the same aggregate does.
+        if (v.size() < ew) v.extend_u0(ew, v.is_wire() && v.as_wire()->is_signed);
+        else if (v.size() > ew) v = v.extract(0, ew);
+        out.push_back(v);
+    }
+    expression_context_width = saved_ctx;
+    return !out.empty();
+}
+
+bool UhdmImporter::vhdl_array_ordering(const operation* op,
+                                       const std::map<std::string, RTLIL::SigSpec>* input_mapping,
+                                       RTLIL::SigSpec& out) {
+    auto& ops = *op->Operands();
+    // The object side first: it gives the element width and type.
+    int first = dynamic_cast<const ref_obj*>(ops[0]) ? 0 : 1;
+    if (!dynamic_cast<const ref_obj*>(ops[first])) return false;
+    int ew = 0;
+    bool sgn = false;
+    std::vector<RTLIL::SigSpec> el[2];
+    if (!vhdl_array_ordering_elems(ops[first], ew, sgn, input_mapping, el[first])) return false;
+    if (!vhdl_array_ordering_elems(ops[1 - first], ew, sgn, input_mapping, el[1 - first])) return false;
+    // lt(x, y): x orders before y.
+    auto lt = [&](const std::vector<RTLIL::SigSpec>& x, const std::vector<RTLIL::SigSpec>& y) {
+        size_t m = std::min(x.size(), y.size());
+        RTLIL::SigSpec prefix_eq = RTLIL::State::S1;   // every element so far equal
+        RTLIL::SigSpec res = RTLIL::State::S0;
+        for (size_t k = 0; k < m; k++) {
+            RTLIL::SigSpec l = module->Lt(NEW_ID, x[k], y[k], sgn);
+            res = module->Or(NEW_ID, res, module->And(NEW_ID, prefix_eq, l));
+            prefix_eq = module->And(NEW_ID, prefix_eq, module->Eq(NEW_ID, x[k], y[k]));
+        }
+        if (x.size() < y.size()) res = module->Or(NEW_ID, res, prefix_eq);
+        return res;
+    };
+    int t = op->VpiOpType();
+    if (t == vpiLtOp) out = lt(el[0], el[1]);
+    else if (t == vpiGtOp) out = lt(el[1], el[0]);
+    else if (t == vpiLeOp) out = module->LogicNot(NEW_ID, lt(el[1], el[0]));
+    else out = module->LogicNot(NEW_ID, lt(el[0], el[1]));
+    return true;
+}
+
 RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     int op_type = uhdm_op->VpiOpType();
 
+    // The predefined ORDERING operators of a one-dimensional VHDL array of
+    // a scalar type (`v < (a + 1, b)` on an integer_vector, LRM 9.2.3) are
+    // lexicographic: element by element from the LEFT, each element
+    // compared as its own type, and a proper prefix orders before the
+    // longer array.  The packed bits compared as one unsigned number
+    // instead, and the two operands were not even laid out alike (#2208).
+    if ((op_type == vpiLtOp || op_type == vpiLeOp || op_type == vpiGtOp || op_type == vpiGeOp) &&
+        is_vhdl_source(uhdm_op) && uhdm_op->Operands() && uhdm_op->Operands()->size() == 2) {
+        RTLIL::SigSpec lex;
+        if (vhdl_array_ordering(uhdm_op, input_mapping, lex)) return lex;
+    }
     // `p = ("101", "010")` / `p /= (b, a)` with `p` a VHDL ARRAY of
     // vectors (#2137): the aggregate imports as a concatenation, element 0
     // at the MSB, while the array keeps its LOWEST index at the LSB.  Lay
