@@ -1,0 +1,20 @@
+==== checkrtl report ====
+
+Clocks: 1 domain, 4 flip-flop bits
+  clk                          4 flip-flop bits (4 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   4 flip-flop bits
+
+Violations: 1
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. vhdl_signal_init_partial.rr[1] [1:0]  [unused]  dut.vhd:21.10-21.12
+        wire is driven but never used (2 bits); driven by: constant in connect \rr[1] [0] = 1'1;
+        constant in connect \rr[1] [1] = 1'0
+
+Summary
+  rule           violations   waived
+  unused                  1        0
+  total                   1        0
+==== end of checkrtl report ====

@@ -1663,4 +1663,12 @@ A mixed test keeps its SystemVerilog top and Verilator.
 
 The first run found what the formal gates could not see: read_uhdm drops
 VHDL INITIAL VALUES (`signal s : t := ...`, process `variable v := ...`) --
-the miters start both sides at zero (-set-init-zero).
+the miters start both sides at zero (-set-init-zero).  A signal only PARTLY written
+keeps its initial value in the bits, elements and fields nothing assigns:
+`stamp_vhdl_array_element_inits` gives each per-element wire of an array
+signal its own `\init` (laid out element by element, under the element's
+type, so a record element keeps its field order), and
+`tie_undriven_vhdl_inits`, after every module and instance exists, ties
+each undriven bit of a VHDL `\init` wire to its value (drivers through
+SigMap: process writes, cell outputs -- every bit of a user cell --, inputs,
+constants; test/vhdl_signal_init_partial, #2132).
