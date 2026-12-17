@@ -1,0 +1,7 @@
+# #2214: an unassociated `in` port reads its default x"10".  Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_in_port_default
+proc; flatten; opt_clean
+check -assert
+sat -set a 8'h00 -set c 8'h0f -prove y1 8'h10 -prove y2 8'h10 -prove y3 8'h0f -verify
+sat -set a 8'hff -set c 8'h0f -prove y1 8'hef -prove y2 8'hef -prove y3 8'hf0 -verify

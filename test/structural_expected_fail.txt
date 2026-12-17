@@ -49,8 +49,6 @@ mixed_vhdl_unsigned_ports_sv_cmpsel
 vhdl19_inferred_constraint
 
 # ---- mixed-language type binding campaign (mixif_*, 2026-12-13) -----------
-# wrong value: SV '.en()' on a VHDL input declared 'en : in std_logic := '1'': the VHDL port default is not applied, en stays undriven, q is constant X (co_audit CONST q=x); expected the accumulator of d
-mixif_open_port_default
 
 # ---- mixed-language cross-module references and overrides (mixxref_*, 2026-12-13) --
 # SV -> VHDL -> SV hierarchies: defparams, chained parameter / generic
