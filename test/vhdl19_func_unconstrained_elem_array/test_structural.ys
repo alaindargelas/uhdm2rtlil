@@ -1,0 +1,7 @@
+# #2167: y0..y3 select a0..a3 through the re-indexed locals (values from nvc).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl19_func_unconstrained_elem_array
+proc; opt_clean
+check -assert
+sat -set a0 8'h10 -set a1 8'h21 -set a2 8'h32 -set a3 8'h43 -prove y0 8'h10 -prove y1 8'h21 -prove y2 8'h32 -prove y3 8'h43 -verify
+sat -prove y0 a0 -prove y1 a1 -prove y2 a2 -prove y3 a3 -verify
