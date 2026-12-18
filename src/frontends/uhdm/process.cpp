@@ -18366,6 +18366,120 @@ RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::P
         }
     }
 
+    // A VHDL function's formals are constants, and a function-local constant
+    // or variable may be sized or initialised from them (`constant rv :
+    // myarray(25 to 25 + size - 1) := (others => init)`, #2226).  The range
+    // is measured by get_width_from_typespec, which takes no value map, so
+    // the constant-valued formals go into the function's parameter frame
+    // (import_ref_obj consults it first), and each per-call constant
+    // FuncParamBind left unbound is evaluated here against the actuals.
+    // Before: `size` and `init` were unknown module signals (fabricated
+    // 1-bit wires) and the result was wrong.
+    if (is_vhdl_source(func_def)) {
+        if (!fpb_bind_.pushed) {
+            func_param_binds_.push_back({});
+            fpb_bind_.pushed = true;
+        }
+        auto& frame = func_param_binds_.back();
+        if (io_decls)
+            for (auto io_any : *io_decls) {
+                std::string n(io_any->VpiName());
+                auto it = func_mapping.find(n);
+                if (it != func_mapping.end() && it->second.is_fully_const() && !frame.count(n))
+                    frame[n] = it->second;
+            }
+        if (func_def->Param_assigns())
+            for (auto pa : *func_def->Param_assigns()) {
+                auto lp = dynamic_cast<const UHDM::parameter*>(pa->Lhs());
+                auto rhs = dynamic_cast<const UHDM::expr*>(pa->Rhs());
+                if (!lp || !rhs) continue;
+                std::string n(lp->VpiName());
+                if (n.empty() || frame.count(n)) continue;
+                // An alias of a formal is a renaming, not a value.
+                if (auto r = dynamic_cast<const UHDM::ref_obj*>(rhs);
+                    r && dynamic_cast<const UHDM::io_decl*>(r->Actual_group()))
+                    continue;
+                const UHDM::typespec* ts = lp->Typespec() ? lp->Typespec()->Actual_typespec() : nullptr;
+                int w = ts ? get_width_from_typespec(ts, current_instance) : 0;
+                const UHDM::typespec* saved_ts = expression_context_typespec;
+                int saved_w = expression_context_width;
+                if (w > 0) {
+                    expression_context_typespec = ts;
+                    expression_context_width = w;
+                }
+                RTLIL::SigSpec v = import_expression(rhs, &func_mapping);
+                expression_context_typespec = saved_ts;
+                expression_context_width = saved_w;
+                if (v.empty()) continue;
+                if (w > 0 && v.size() != w) {
+                    if (v.size() < w) v.extend_u0(w, is_expr_signed(rhs));
+                    else v = v.extract(0, w);
+                }
+                frame[n] = v;
+                func_mapping[n] = v;
+            }
+        // An unconstrained-array return whose every `return` names one of
+        // those locals is as wide as that local (`return rv;`).  Measured
+        // before the formals were bound, it was one element.
+        auto fdef = dynamic_cast<const UHDM::function*>(func_def);
+        const UHDM::typespec* rts = (fdef && fdef->Return() && fdef->Return()->Typespec())
+                                        ? fdef->Return()->Typespec()->Actual_typespec() : nullptr;
+        auto rat = dynamic_cast<const UHDM::array_typespec*>(rts);
+        if (rts && ((rat && (!rat->Ranges() || rat->Ranges()->empty())) || is_unconstrained_vector_ts(rts)) &&
+            vhdl_unconstrained_return_width(fdef, arg_values) <= 0) {
+            int lw = 0;
+            bool ok = true;
+            std::function<void(const UHDM::any*, int)> walk = [&](const UHDM::any* st, int d) {
+                if (!st || !ok || d > 64) return;
+                switch (st->VpiType()) {
+                case vpiBegin: case vpiNamedBegin:
+                    if (auto b = dynamic_cast<const UHDM::scope*>(st)) {
+                        const UHDM::VectorOfany* ss = nullptr;
+                        if (auto bg = dynamic_cast<const UHDM::begin*>(st)) ss = bg->Stmts();
+                        else if (auto nb = dynamic_cast<const UHDM::named_begin*>(st)) ss = nb->Stmts();
+                        (void)b;
+                        if (ss) for (auto x : *ss) walk(x, d + 1);
+                    }
+                    return;
+                case vpiIf: walk(any_cast<const UHDM::if_stmt*>(st)->VpiStmt(), d + 1); return;
+                case vpiIfElse: {
+                    auto ie = any_cast<const UHDM::if_else*>(st);
+                    walk(ie->VpiStmt(), d + 1);
+                    walk(ie->VpiElseStmt(), d + 1);
+                    return;
+                }
+                case vpiCase:
+                    if (auto cs = any_cast<const UHDM::case_stmt*>(st); cs->Case_items())
+                        for (auto ci : *cs->Case_items()) walk(any_cast<const UHDM::case_item*>(ci)->Stmt(), d + 1);
+                    return;
+                case vpiReturn: {
+                    auto r = dynamic_cast<const UHDM::ref_obj*>(any_cast<const UHDM::return_stmt*>(st)->VpiCondition());
+                    int w = -1;
+                    if (r && r->VpiType() == vpiRefObj) {
+                        auto fit = frame.find(std::string(r->VpiName()));
+                        if (fit != frame.end()) w = fit->second.size();
+                        else if (auto v = dynamic_cast<const UHDM::variables*>(r->Actual_group()))
+                            w = get_width(v, current_instance);
+                    }
+                    if (w <= 0 || (lw && w != lw)) ok = false;
+                    else lw = w;
+                    return;
+                }
+                case vpiFor: case vpiWhile: case vpiRepeat: case vpiForever: case vpiDoWhile:
+                    ok = false;   // a return inside a loop: leave it alone
+                    return;
+                default:
+                    return;
+                }
+            };
+            walk(func_def->Stmt(), 0);
+            if (ok && lw > ret_width) {
+                uhdm_trace("    unconstrained return of %s sized by its local: %d bits\n", call_name.c_str(), lw);
+                ret_width = lw;
+            }
+        }
+    }
+
     // Create result wire (nosync)
     std::string result_wire_name = context + ".$result";
     RTLIL::Wire* result_wire = module->addWire(RTLIL::escape_id(result_wire_name), ret_width);

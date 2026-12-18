@@ -4124,9 +4124,29 @@ UhdmImporter::FuncParamBind::FuncParamBind(UhdmImporter* i, const UHDM::task_fun
                         if (names_formal(a, d + 1)) return true;
                 return false;
             }
+            // An aggregate element: `(others => init)` (#2226).
+            if (auto tp = dynamic_cast<const UHDM::tagged_pattern*>(e))
+                return names_formal(tp->Pattern(), d + 1);
             return false;
         };
+        // ... or whose SUBTYPE does: `constant rv : myarray(25 to 25 + size
+        // - 1)` measures by the call's `size` (#2226).
+        std::function<bool(const UHDM::typespec*, int)> ts_names_formal =
+            [&](const UHDM::typespec* ts, int d) -> bool {
+            if (!ts || d > 8) return false;
+            const UHDM::VectorOfrange* rs = nullptr;
+            const UHDM::ref_typespec* elem = nullptr;
+            if (auto at = dynamic_cast<const UHDM::array_typespec*>(ts)) { rs = at->Ranges(); elem = at->Elem_typespec(); }
+            else if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(ts)) { rs = lt->Ranges(); elem = lt->Elem_typespec(); }
+            else if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(ts)) rs = bt->Ranges();
+            if (rs)
+                for (auto r : *rs)
+                    if (names_formal(r->Left_expr(), 0) || names_formal(r->Right_expr(), 0)) return true;
+            return elem && ts_names_formal(elem->Actual_typespec(), d + 1);
+        };
         if (names_formal(rhs, 0)) continue;
+        if (auto lp = dynamic_cast<const UHDM::parameter*>(pa->Lhs()))
+            if (lp->Typespec() && ts_names_formal(lp->Typespec()->Actual_typespec(), 0)) continue;
         RTLIL::SigSpec v = imp->import_expression(rhs);
         if (v.size() > 0 && v.is_fully_const())
             m[std::string(pa->Lhs()->VpiName())] = v;
