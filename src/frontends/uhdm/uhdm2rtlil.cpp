@@ -5052,27 +5052,46 @@ void UhdmImporter::check_sim_only_writes() {
             wires(r, rw);
             edge(lw, rw);
         }
+        // A process action's target depends on its own value and on the
+        // conditions of the switches it sits under, not on everything the
+        // process reads (#2248: `dbg <= r.all; z <= a;` in one process made
+        // the allocator reach the output `z`).  A value threaded through a
+        // wire the process also writes is followed through that wire's own
+        // actions.
         for (auto& [name, proc] : m->processes) {
-            pool<RTLIL::Wire*> lhs, rhs;
-            std::function<void(const RTLIL::CaseRule*)> walk_case = [&](const RTLIL::CaseRule* cr) {
-                for (auto& cmp : cr->compare) wires(cmp, rhs);
-                for (auto& [l, r] : cr->actions) { wires(l, lhs); wires(r, rhs); }
-                for (auto sw : cr->switches) {
-                    wires(sw->signal, rhs);
-                    for (auto c : sw->cases) walk_case(c);
-                }
-            };
-            walk_case(&proc->root_case);
+            std::function<void(const RTLIL::CaseRule*, pool<RTLIL::Wire*>)> walk_case =
+                [&](const RTLIL::CaseRule* cr, pool<RTLIL::Wire*> cond) {
+                    for (auto& cmp : cr->compare) wires(cmp, cond);
+                    for (auto& [l, r] : cr->actions) {
+                        pool<RTLIL::Wire*> lw, rw = cond;
+                        wires(l, lw);
+                        wires(r, rw);
+                        edge(lw, rw);
+                    }
+                    for (auto sw : cr->switches) {
+                        pool<RTLIL::Wire*> c2 = cond;
+                        wires(sw->signal, c2);
+                        for (auto c : sw->cases) walk_case(c, c2);
+                    }
+                };
+            walk_case(&proc->root_case, {});
             for (auto sy : proc->syncs) {
-                wires(sy->signal, rhs);
-                for (auto& [l, r] : sy->actions) { wires(l, lhs); wires(r, rhs); }
+                pool<RTLIL::Wire*> trig;
+                wires(sy->signal, trig);
+                for (auto& [l, r] : sy->actions) {
+                    pool<RTLIL::Wire*> lw, rw = trig;
+                    wires(l, lw);
+                    wires(r, rw);
+                    edge(lw, rw);
+                }
                 for (auto& mw : sy->mem_write_actions) {
-                    wires(mw.address, rhs);
-                    wires(mw.data, rhs);
-                    wires(mw.enable, rhs);
+                    pool<RTLIL::Wire*> rw = trig;
+                    wires(mw.address, rw);
+                    wires(mw.data, rw);
+                    wires(mw.enable, rw);
+                    for (auto w : rw) sink(RTLIL::SigSpec(w));
                 }
             }
-            edge(lhs, rhs);
         }
         for (auto w : m->wires()) if (w->port_output) sink(RTLIL::SigSpec(w));
         while (!todo.empty()) {
@@ -5094,6 +5113,16 @@ void UhdmImporter::check_sim_only_writes() {
                       w.src.c_str(), w.procedure.c_str(), w.signal.c_str());
     }
     sim_only_writes_.clear();
+    for (auto& v : sim_only_values_) {
+        bool alive = false;
+        for (auto dm : design->modules()) alive |= dm == v.mod;   // never dereference a removed module
+        if (!alive) continue;
+        RTLIL::Wire* wire = v.mod->wire(v.wire);
+        if (wire && live(v.mod).count(wire))
+            log_error("%s: %s is simulation-only state, but the design reads the value it computes "
+                      "(#2248)\n", v.src.c_str(), v.construct.c_str());
+    }
+    sim_only_values_.clear();
 }
 
 void UhdmImporter::tie_undriven_vhdl_inits() {

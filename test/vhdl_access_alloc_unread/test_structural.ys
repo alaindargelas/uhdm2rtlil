@@ -1,0 +1,10 @@
+# #2248: the allocator feeds only the unread signal dbg; z = a + 1 (mod 16).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_access_alloc_unread
+proc; flatten; opt
+check -assert
+sat -verify -set a 4'd0 -prove z 4'd1
+sat -verify -set a 4'd1 -prove z 4'd2
+sat -verify -set a 4'd7 -prove z 4'd8
+sat -verify -set a 4'd14 -prove z 4'd15
+sat -verify -set a 4'd15 -prove z 4'd0

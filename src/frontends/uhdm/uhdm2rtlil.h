@@ -1141,6 +1141,12 @@ struct UhdmImporter {
     bool sim_state_call_ = false;
     struct SimOnlyWrite { RTLIL::Module* mod; std::string signal, procedure, src; };
     std::vector<SimOnlyWrite> sim_only_writes_;
+    // A value of simulation-only state imported as an X placeholder wire
+    // (an access-type allocator / dereference, #2248): `wire` is its name.
+    struct SimOnlyValue { RTLIL::Module* mod; std::string wire, construct, src; };
+    std::vector<SimOnlyValue> sim_only_values_;
+    RTLIL::SigSpec sim_only_placeholder(int width, const std::string& construct, const UHDM::any* src);
+    bool vhdl_access_object(const UHDM::any* o);
     void check_sim_only_writes();
     // Constant an inlined function's SSA / local wire was assigned, read in
     // its place while a while loop is unrolled (#2149): the condition folds
