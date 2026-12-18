@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_integer_wide_operand
+proc
+flatten
+opt
+sat -set b 5 -set bx 1099511627776 -prove bd -1099511627771 -prove bs 1099511627781 -verify
+sat -set b 15 -set bx 0 -prove bd 15 -prove bs 15 -verify

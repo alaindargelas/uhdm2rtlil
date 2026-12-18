@@ -1,0 +1,12 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_integer_subtype_arith
+proc
+flatten
+opt
+# INTEGER arithmetic over narrow subtypes (#2265): abs(-128) = 128, a
+# difference of naturals is negative, and a 4-bit signed operand keeps its sign.
+sat -set s -128 -prove ab 128 -verify
+sat -set a 0 -set b 15 -prove df -15 -verify
+sat -set a 0 -set b 15 -set s -14 -prove lt 1 -verify
+sat -set sa -8 -set b 14 -prove ss 7 -prove sd -22 -verify
+sat -set sa -6 -set b 2 -prove sd -8 -verify

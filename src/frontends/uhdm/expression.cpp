@@ -12871,6 +12871,13 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
         return RTLIL::SigSpec();
     }
 
+    // VHDL: the operators of an integer subtype are those of INTEGER (LRM
+    // 5.2.3), whatever the width the subtype's range gives its value.
+    if (is_vhdl_source(uhdm_op)) {
+        RTLIL::SigSpec r = import_vhdl_integer_op(uhdm_op, input_mapping);
+        if (!r.empty()) return r;
+    }
+
     if (mode_debug)
         uhdm_trace("    Importing operation: %d\n", op_type);
     
@@ -31205,6 +31212,133 @@ bool UhdmImporter::vhdl_access_object(const UHDM::any* o) {
         if (auto rt = io->Typespec())
             if (auto t = rt->Actual_typespec()) return t->UhdmType() == uhdmaccess_typespec;
     return false;
+}
+
+// An expression of a VHDL INTEGER type: a name declared with an integer
+// subtype (`integer range 0 to 15` arrives as a narrow logic_typespec named
+// after, or aliasing, the integer type), an integer literal, or an
+// arithmetic operation over such.
+bool UhdmImporter::vhdl_integer_typed(const UHDM::any* o) {
+    if (!o || !is_vhdl_source(o)) return false;
+    auto ts_integer = [&](const UHDM::typespec* ts) -> bool {
+        for (int depth = 0; ts && depth < 8; depth++) {
+            if (ts->UhdmType() == uhdmint_typespec || ts->UhdmType() == uhdminteger_typespec) return true;
+            if (ts->UhdmType() != uhdmlogic_typespec) return false;
+            if (any_cast<const UHDM::logic_typespec*>(ts)->Elem_typespec()) return false;
+            std::string n(ts->VpiName());
+            std::transform(n.begin(), n.end(), n.begin(), ::tolower);
+            if (n == "integer" || n == "natural" || n == "positive") return true;
+            ts = ts->Typedef_alias() ? ts->Typedef_alias()->Actual_typespec() : nullptr;
+        }
+        return false;
+    };
+    if (auto c = any_cast<const UHDM::constant*>(o)) {
+        int ct = c->VpiConstType();
+        std::string_view d = c->VpiDecompile();
+        if (ct != vpiIntConst && ct != vpiUIntConst && ct != vpiDecConst) return false;
+        if (d.empty() || d.find_first_of("'\".#_eExX") != std::string_view::npos) return false;
+        return true;
+    }
+    if (auto r = any_cast<const UHDM::ref_obj*>(o)) {
+        const UHDM::any* a = r->Actual_group();
+        const UHDM::ref_typespec* rt = nullptr;
+        if (auto io = dynamic_cast<const UHDM::io_decl*>(a)) rt = io->Typespec();
+        else if (auto e = dynamic_cast<const UHDM::expr*>(a)) rt = e->Typespec();
+        return rt && ts_integer(rt->Actual_typespec());
+    }
+    if (auto op = any_cast<const UHDM::operation*>(o)) {
+        switch (op->VpiOpType()) {
+            case vpiAddOp: case vpiSubOp: case vpiMultOp: case vpiDivOp: case vpiModOp:
+            case vpiVhdlModOp: case vpiMinusOp: case vpiPlusOp: case vpiAbsOp:
+                break;
+            default:
+                return false;
+        }
+        if (!op->Operands() || op->Operands()->empty()) return false;
+        for (auto x : *op->Operands())
+            if (!vhdl_integer_typed(x)) return false;
+        return true;
+    }
+    return false;
+}
+
+// An arithmetic or relational operation over VHDL integer-typed values: each
+// operand is extended by its OWN sign (a `natural range 0 to 15` value is a
+// 4-bit unsigned, an `integer range -128 to 127` one an 8-bit signed) to at
+// least INTEGER's 32 bits, and the operation is done SIGNED there.  At the
+// operands' own width, abs(-128) of the 8-bit value was -128 and the
+// difference of two naturals was unsigned (#2265).  Empty when the operation
+// is not one of these, or when no operand is narrower than 32 bits (the
+// generic path already handles a full INTEGER).
+RTLIL::SigSpec UhdmImporter::import_vhdl_integer_op(const UHDM::operation* op,
+        const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
+    int t = op->VpiOpType();
+    bool rel = false;
+    switch (t) {
+        case vpiAddOp: case vpiSubOp: case vpiMultOp: case vpiDivOp: case vpiModOp:
+        case vpiVhdlModOp: case vpiMinusOp: case vpiAbsOp:
+            break;
+        case vpiLtOp: case vpiLeOp: case vpiGtOp: case vpiGeOp: case vpiEqOp: case vpiNeqOp:
+            rel = true;
+            break;
+        default:
+            return RTLIL::SigSpec();
+    }
+    if (!op->Operands() || op->Operands()->empty() || op->Operands()->size() > 2) return RTLIL::SigSpec();
+    const bool unary = op->Operands()->size() == 1;
+    if (unary != (t == vpiMinusOp || t == vpiAbsOp)) return RTLIL::SigSpec();
+    for (auto x : *op->Operands())
+        if (!vhdl_integer_typed(x)) return RTLIL::SigSpec();
+    std::vector<RTLIL::SigSpec> v;
+    std::vector<bool> sg;
+    int saved_ctx = expression_context_width;
+    expression_context_width = 0;
+    bool narrow = false;
+    for (auto x : *op->Operands()) {
+        RTLIL::SigSpec s = import_expression(any_cast<const expr*>(x), input_mapping);
+        if (s.empty()) { expression_context_width = saved_ctx; return RTLIL::SigSpec(); }
+        bool signd = (s.is_wire() && s.as_wire()->is_signed) || is_expr_signed(any_cast<const expr*>(x));
+        // An integer literal is a two's complement value at its own width.
+        if (x->UhdmType() == uhdmconstant) signd = true;
+        if (s.size() < 32 && !s.is_fully_const()) narrow = true;
+        v.push_back(s);
+        sg.push_back(signd);
+    }
+    expression_context_width = saved_ctx;
+    if (!narrow) return RTLIL::SigSpec();
+    int w = 32;
+    for (auto& s : v) w = std::max(w, s.size());
+    for (size_t i = 0; i < v.size(); i++) v[i].extend_u0(w, sg[i]);
+    if (rel) {
+        RTLIL::SigSpec y = module->addWire(NEW_ID);
+        switch (t) {
+            case vpiLtOp: module->addLt(NEW_ID, v[0], v[1], y, true); break;
+            case vpiLeOp: module->addLe(NEW_ID, v[0], v[1], y, true); break;
+            case vpiGtOp: module->addGt(NEW_ID, v[0], v[1], y, true); break;
+            case vpiGeOp: module->addGe(NEW_ID, v[0], v[1], y, true); break;
+            case vpiEqOp: module->addEq(NEW_ID, v[0], v[1], y, true); break;
+            default:      module->addNe(NEW_ID, v[0], v[1], y, true); break;
+        }
+        return y;
+    }
+    RTLIL::Wire* y = module->addWire(NEW_ID, w);
+    y->is_signed = true;
+    switch (t) {
+        case vpiAddOp: module->addAdd(NEW_ID, v[0], v[1], y, true); break;
+        case vpiSubOp: module->addSub(NEW_ID, v[0], v[1], y, true); break;
+        case vpiMultOp: module->addMul(NEW_ID, v[0], v[1], y, true); break;
+        case vpiDivOp: module->addDiv(NEW_ID, v[0], v[1], y, true); break;
+        case vpiModOp: module->addMod(NEW_ID, v[0], v[1], y, true); break;       // rem
+        case vpiVhdlModOp: module->addModFloor(NEW_ID, v[0], v[1], y, true); break;
+        case vpiMinusOp: module->addNeg(NEW_ID, v[0], y, true); break;
+        default: {                                                             // abs
+            RTLIL::SigSpec n = module->addWire(NEW_ID, w);
+            module->addNeg(NEW_ID, v[0], n, true);
+            module->addMux(NEW_ID, v[0], n, v[0][w - 1], y);
+            break;
+        }
+    }
+    return y;
 }
 
 YOSYS_NAMESPACE_END
