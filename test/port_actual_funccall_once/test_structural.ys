@@ -1,0 +1,6 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top port_actual_funccall_once
+# Each call is imported ONCE: one $eq for is6 and one $add for inc, and no
+# dead copies (#2262).  Without the fix there are two of each.
+select -assert-count 1 port_actual_funccall_once/t:$eq
+select -assert-count 1 port_actual_funccall_once/t:$add
