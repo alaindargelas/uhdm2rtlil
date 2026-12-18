@@ -3,6 +3,8 @@
 # that fails, and on a case listed here that passes.
 # <case> <status> [first error]
 GhdlGna/gna/bug021/tb_cosim.vhd read-fail function 'crc' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
+GhdlGna/gna/bug094/entb.vhdl read-fail entb.vhdl:13.7-13.8: shared variable 'v' declared in package 'pkgb' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
+GhdlGna/gna/bug094/topb.vhdl read-fail entb.vhdl:13.7-13.8: shared variable 'v' declared in package 'pkgb' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1549/ent.vhdl read-fail ent.vhdl:42: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
 GhdlGna/gna/issue1549/ent2.vhdl read-fail ent2.vhdl:30: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
@@ -59,6 +61,7 @@ GhdlGnaCob/gna/bug019/PoC/src/common/config.use.vhdl read-fail Could not find wi
 GhdlGnaCob/gna/bug021/tb_cosim.cob.vhd read-fail function 'crc' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 GhdlGnaCob/gna/bug035/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
 GhdlGnaCob/gna/bug037/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
+GhdlGnaCob/gna/bug094/topb.cob.vhdl read-fail entb.vhdl:13.7-13.8: shared variable 'v' declared in package 'pkgb' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 GhdlGnaCob/gna/issue1549/ent6.cob.vhdl read-fail ent6.cob.vhdl:30: select 'c[1]' of the array formal 'c' is not supported
 GhdlGnaCob/gna/issue1549/ent7.cob.vhdl read-fail ent7.cob.vhdl:34: select 'c[0]' of the array formal 'c' is not supported
 GhdlGnaCob/gna/issue1549/ent8.cob.vhdl read-fail ent8.cob.vhdl:37: select 'c[0]' of the array formal 'c' is not supported
@@ -142,6 +145,7 @@ NvcRegress/regress/conv21.vhd read-fail Could not find wire 'xx' for bit select
 NvcRegress/regress/elab31.vhd read-fail elab31.vhd:33.22-33.31: method 'next_id' of protected-type variable 'p': only a PROCESS variable of a protected type is supported (a shared variable is not yet) (#2252)
 NvcRegress/regress/elab35.vhd read-fail Could not find wire 'ram_init' for bit select
 NvcRegress/regress/issue1185.vhd read-fail issue1185.vhd:77.24-77.25: procedural continuous assignment (`force`) in an always block is not synthesizable.
+NvcRegress/regress/issue469.vhd read-fail issue469.vhd:28.9-28.19: shared variable 'shared_var' declared in package 'test_pkg' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 NvcRegress/regress/issue615.vhd timeout yosys: memory limit
 NvcRegress/regress/issue726.vhd read-fail issue726.vhd:79.25-79.65: method 'get_val' of protected-type variable 'shared_config': only a PROCESS variable of a protected type is supported (a shared variab (#2252)
 NvcRegress/regress/issue810.vhd timeout yosys
@@ -150,6 +154,7 @@ NvcRegress/regress/issue877.vhd read-fail issue877.vhd:27.13-27.26: procedural c
 NvcRegress/regress/protected6.vhd read-fail protected6.vhd:33.20-33.25: method 'sum' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is not yet)
 NvcRegress/regress/protected7.vhd read-fail protected7.vhd:30.23-30.39: method 'next_id' of protected-type variable 'id_alloc': only a PROCESS variable of a protected type is supported (a shared variable  (#2252)
 NvcRegress/regress/protected8.vhd read-fail protected8.vhd:35.5-35.29: method 'increment' of protected-type variable 'v': only a PROCESS variable of a protected type is supported (a shared variable is not
+NvcRegress/regress/shared1.vhd read-fail shared1.vhd:39.9-39.16: shared variable 'pglobal' declared in package 'p' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 NvcRegress/regress/signal11.vhd read-fail VHDL signal 'x' declared in package 'pack' is used by signal11, sub: a package signal is ONE signal shared by every user, which read_uhdm does not build
 NvcRegressCob/regress/alias15.cob.vhd read-fail alias15.cob.vhd:36.18-36.24: method 'get' of protected-type variable 'pt': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
 NvcRegressCob/regress/attr15.cob.vhd read-fail attr15.cob.vhd:35: select 'x[1]' of the array formal 'x' is not supported
@@ -173,6 +178,7 @@ NvcRegressCob/regress/protected12.cob.vhd read-fail protected12.cob.vhd:61.17-61
 NvcRegressCob/regress/protected2.cob.vhd read-fail protected2.cob.vhd:60.17-60.24: method 'value' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
 NvcRegressCob/regress/protected3.cob.vhd read-fail protected3.cob.vhd:52.17-52.24: method 'value' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
 NvcRegressCob/regress/protected8.cob.vhd read-fail protected8.cob.vhd:42.5-42.29: method 'increment' of protected-type variable 'v': only a PROCESS variable of a protected type is supported (a shared variable is
+NvcRegressCob/regress/shared1.cob.vhd read-fail shared1.cob.vhd:49.9-49.16: shared variable 'pglobal' declared in package 'p' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 NvcUnit/elab/signal34.vhd timeout yosys: memory limit
 NvcUnit/parse/issue1610.vhd read-fail Assert `count_id(id) == 0' failed in kernel/rtlil.cc:2777.
 NvcUnit/parse/seq.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls

@@ -1,0 +1,1 @@
+shared variable 'stop_limit' declared in package 'p' is one object shared by every process
