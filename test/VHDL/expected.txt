@@ -190,6 +190,8 @@ NvcUnitCob/parse/issue1610.cob.vhd read-fail Assert `count_id(id) == 0' failed i
 NvcUnitCob/parse/seq.cob.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 NvcUnitCob/perf/dyn_agg.cob.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 NvcUnitCob/simp/allsens.cob.vhd read-fail Found logic loop through $mux cell `\allsens.$procmux$233' (allsens.cob.vhd:64.18-64.21|allsens.cob.vhd:63.9-68.18).
+Vhdl2019Cob/nvc/gensub4.cob.vhd read-fail function 'fact_int' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
+Vhdl2019Cob/nvc/protected12.cob.vhd read-fail protected12.cob.vhd:49.23-49.29: method 'get' of protected-type variable 'c2': only a PROCESS variable of a protected type is supported (a shared variable is no
 VhdlCompliance/vhdl_2008/tb_aggregate.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 VhdlCompliance/vhdl_2008/tb_array_scalar.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 VhdlCompliance/vhdl_2008/tb_bit_string_literals.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
