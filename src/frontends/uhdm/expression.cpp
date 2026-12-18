@@ -9895,6 +9895,20 @@ int UhdmImporter::self_determined_width(const UHDM::any* node,
     // cycles, miter cex at 6 steps).
     if (auto c = any_cast<const constant*>(node))
         return context_operand_width(c, input_mapping);
+    // A FUNCTION CALL is not side-effect-free to import: inlining it builds
+    // the body's logic, and the caller imports the operand again at the
+    // context width, so the probe's copy stayed in the netlist, read by
+    // nothing (`.s(pk::f(sm) | m)` on an input port, #2262).  Its width is
+    // its return type's.  A VHDL function may return an unconstrained type
+    // sized by its arguments: that one is still measured by importing.
+    if (auto fc = any_cast<const func_call*>(node)) {
+        if (auto f = fc->Function())
+            if (f->Return() && !is_vhdl_source(f)) {
+                const UHDM::scope* width_inst = current_scope ? current_scope : current_instance;
+                int w = get_width(f->Return(), width_inst);
+                if (w > 0) return w;
+            }
+    }
     // Leaf (ref / net / var / constant / select): width of the imported value.
     // For these, import_expression resolves to an existing wire or a Const and
     // creates no new logic, so this is side-effect-free.
