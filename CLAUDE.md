@@ -307,6 +307,18 @@ reported as an UNEXPECTED SUCCESS, so the entry must be removed in the same
 commit that fixes the bug.  Every entry states why it fails and what was
 already ruled out.
 
+### Refusal Tests — `expect_read_error.txt`
+
+A test whose design read_uhdm must REJECT ships `test/<t>/expect_read_error.txt`.
+Its first line is an extended regex.  The test passes only if `uhdm_path.log`
+holds an `ERROR: ` line matching that regex and no netlist was written.
+Accepting the design is the failure.  Use it when the correct answer is a clean
+read error, not a netlist: e.g. `vhdl_function_endless_recursion`, or
+`vhdl_sim_state_proc_*_read`, where skipping a simulation-only procedure would
+drop a signal the design reads.  Pair such a test with a passing twin
+(`vhdl_sim_state_proc_unread`), so the check cannot pass by refusing
+everything.
+
 ### Signedness Handling
 
 - **Net signedness**: Check both `logic_typespec->VpiSigned()` AND `uhdm_net->VpiSigned()` directly (Surelog may set it on either)

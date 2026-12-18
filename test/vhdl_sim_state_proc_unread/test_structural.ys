@@ -1,0 +1,8 @@
+# #2222: the skipped procedure writes only the unread signal ids; z = a + 1
+# is kept.  Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_sim_state_proc_unread
+proc; flatten; opt_clean
+check -assert
+sat -set a 4'd4 -prove z 5'd5 -verify
+sat -set a 4'd15 -prove z 5'd16 -verify

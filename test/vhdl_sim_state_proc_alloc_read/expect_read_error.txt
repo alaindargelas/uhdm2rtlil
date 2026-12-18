@@ -1,0 +1,1 @@
+procedure 'take' uses simulation-only state .* but the design reads the signal 'z' it writes
