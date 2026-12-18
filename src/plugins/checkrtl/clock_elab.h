@@ -1812,17 +1812,22 @@ struct DesignCdc::Elab {
 			sdc_crossing_ends.insert({ci, end_net});
 		if (generated_family && exception.empty())
 			return true;
+		// Anything else is related only by being timed, which is what rule
+		// `sdc` asks the file to declare.  Rule rstsync asks whether the
+		// constraints RELATE the clocks: two primary clocks the file never
+		// relates are asynchronous by default, as in any CDC / RDC check,
+		// and a reset released in one and used in the other crosses
+		// (issue #2260).
+		if (!count)
+			return false;
 		if (cf < 0 || ct < 0 || cf == ct)
 			return false;
 		// Signals cross from cf to ct (whatever covers it): a clock cut
 		// between clocks that exchange nothing matches nothing.
-		if (count)
-			sdc_crossed.insert({cf, ct});
+		sdc_crossed.insert({cf, ct});
 		if (exception.empty())
 			exception = find_exception();
 		if (!exception.empty()) {
-			if (!count)
-				return false;
 			// From static registers only (written under reset alone, or
 			// declared quasi-static), the crossing never carries a change
 			// once the design runs: the exception is right.
@@ -1836,8 +1841,6 @@ struct DesignCdc::Elab {
 				  SdcUnsafeCrossing{ci, bit, cf, ct, wants("cdc") ? dc.findings_.size() : SIZE_MAX});
 			return false;
 		}
-		if (!count)
-			return true;
 		SdcPair &pair = sdc_pairs[{cf, ct}];
 		if (pair.crossings++ == 0) {
 			pair.ci = ci;

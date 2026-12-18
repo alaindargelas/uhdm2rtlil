@@ -1,0 +1,19 @@
+# Issue #2260: two primary clocks the constraints do not relate are
+# asynchronous for rstsync, as with no constraints and as when the file
+# declares them asynchronous.  (#2236 counted every clock pair it times as
+# synchronous, which dropped this crossing.)
+#   plain : create_clock on each, nothing else: 1 rstsync.
+#   async : set_clock_groups -asynchronous ca / cb: 1 rstsync.
+#   none  : no constraints: 1 rstsync.
+read_verilog -sv sdc_unrelated_rstsync.sv
+checkrtl_models
+hierarchy -check -top sdc_unrelated_rstsync
+proc
+flatten
+opt_expr
+opt_clean
+opt_dff
+opt_clean
+checkrtl -rule cdc -rule rstsync -rule sdc -cdc-attr none -sdc sdc_unrelated.sdc -expect rstsync 1
+checkrtl -rule rstsync -cdc-attr none -sdc sdc_unrelated_async.sdc -expect rstsync 1
+checkrtl -rule rstsync -cdc-attr none -expect rstsync 1
