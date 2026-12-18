@@ -1,0 +1,23 @@
+# #2225: a case on a bit select of a procedure formal (concurrent call) and
+# of a function formal (from a process).  Every input value; n / w come
+# from nvc 1.23.1 --std=2019.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_case_formal_bit_select
+proc; flatten; opt
+check -assert
+sat -verify -set sel 4'b0000 -prove n 3'b000 -prove w 3'b110
+sat -verify -set sel 4'b0001 -prove n 3'b001 -prove w 3'b110
+sat -verify -set sel 4'b0010 -prove n 3'b001 -prove w 3'b101
+sat -verify -set sel 4'b0011 -prove n 3'b010 -prove w 3'b101
+sat -verify -set sel 4'b0100 -prove n 3'b001 -prove w 3'b100
+sat -verify -set sel 4'b0101 -prove n 3'b010 -prove w 3'b100
+sat -verify -set sel 4'b0110 -prove n 3'b010 -prove w 3'b011
+sat -verify -set sel 4'b0111 -prove n 3'b011 -prove w 3'b011
+sat -verify -set sel 4'b1000 -prove n 3'b001 -prove w 3'b011
+sat -verify -set sel 4'b1001 -prove n 3'b010 -prove w 3'b011
+sat -verify -set sel 4'b1010 -prove n 3'b010 -prove w 3'b010
+sat -verify -set sel 4'b1011 -prove n 3'b011 -prove w 3'b010
+sat -verify -set sel 4'b1100 -prove n 3'b010 -prove w 3'b001
+sat -verify -set sel 4'b1101 -prove n 3'b011 -prove w 3'b001
+sat -verify -set sel 4'b1110 -prove n 3'b011 -prove w 3'b000
+sat -verify -set sel 4'b1111 -prove n 3'b100 -prove w 3'b000
