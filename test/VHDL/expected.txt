@@ -10,7 +10,6 @@ GhdlGna/gna/issue1549/ent3.vhdl read-fail ent3.vhdl:24: select 'tuser[1]' of the
 GhdlGna/gna/issue1549/ent4.vhdl read-fail ent4.vhdl:19: select 'tuser[1]' of the array formal 'tuser' is not supported
 GhdlGna/gna/issue1549/ent5.vhdl read-fail ent5.vhdl:16: select 'c[1]' of the array formal 'c' is not supported
 GhdlGna/gna/issue1833/test.vhdl read-fail test.vhdl:40.13-40.24: method 'inc' of protected-type variable 'tcnt': only a PROCESS variable of a protected type is supported (a shared variable is not yet) ( (#2252)
-GhdlGna/gna/issue1914/tb_delayline-orig.vhdl read-fail tb_delayline-orig.vhdl:20.5-20.43: procedure 'test_runner_setup' uses simulation-only state (an allocator or a shared variable) and is skipped, but the design r (#2253)
 GhdlGna/gna/issue2/repro.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGna/gna/issue2/repro2.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGna/gna/issue2/sortnet_BitonicSort.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
@@ -65,7 +64,6 @@ GhdlGnaCob/gna/issue1549/ent7.cob.vhdl read-fail ent7.cob.vhdl:34: select 'c[0]'
 GhdlGnaCob/gna/issue1549/ent8.cob.vhdl read-fail ent8.cob.vhdl:37: select 'c[0]' of the array formal 'c' is not supported
 GhdlGnaCob/gna/issue18/integer_ambig.cob.vhdl read-fail integer_ambig.cob.vhdl:20.17-20.31: method 'foo' of protected-type variable 'fee': only a PROCESS variable of a protected type is supported (a shared variable i (#2252)
 GhdlGnaCob/gna/issue1833/test.cob.vhdl read-fail test.cob.vhdl:46.13-46.24: method 'inc' of protected-type variable 'tcnt': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
-GhdlGnaCob/gna/issue1914/tb_delayline-orig.cob.vhdl read-fail tb_delayline-orig.cob.vhdl:27.5-27.43: procedure 'test_runner_setup' uses simulation-only state (an allocator or a shared variable) and is skipped, but the desi (#2253)
 GhdlGnaCob/gna/issue2/repro.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGnaCob/gna/issue2/repro2.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGnaCob/gna/issue2/sortnet_BitonicSort.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported

@@ -1,0 +1,1 @@
+procedure 'setup' uses simulation-only state .* but the design reads the signal 'runner' it writes
