@@ -1,0 +1,9 @@
+# #2229: objects of a physical type, sized from the range of the type.
+# Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_physical_type
+proc; flatten; opt_clean
+check -assert
+sat -prove check_1 1 -prove check_2 1 -prove check_3 1 -verify
+sat -set n 10'd1000 -prove m 64'd1000000 -prove md 64'hfffffffffffe7960 -prove mv 64'd1000000 -verify
+sat -set n 10'd7 -prove m 64'd7000 -prove md 64'hfffffffffffffd44 -prove mv 64'd7000 -verify
