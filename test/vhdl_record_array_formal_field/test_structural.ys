@@ -1,0 +1,19 @@
+# #2228: set(idx).lo / .hi of an unconstrained array-of-records formal,
+# under a loop index (ascending and descending actuals) and under a
+# formal index.  Values from nvc 1.23.1 --std=2019.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_record_array_formal_field
+proc; flatten; opt
+check -assert
+sat -verify -set x 9'b000000000 -set y 9'b000000000 -prove hit 1'b0 -prove ix 3'b111 -prove jx 3'b111 -prove span 6'b000101
+sat -verify -set x 9'b001100011 -set y 9'b000001010 -prove hit 1'b0 -prove ix 3'b111 -prove jx 3'b011 -prove span 6'b101001
+sat -verify -set x 9'b001100100 -set y 9'b000110001 -prove hit 1'b1 -prove ix 3'b000 -prove jx 3'b011 -prove span 6'b101000
+sat -verify -set x 9'b010010101 -set y 9'b000110010 -prove hit 1'b1 -prove ix 3'b000 -prove jx 3'b011 -prove span 6'b110011
+sat -verify -set x 9'b010010110 -set y 9'b000111100 -prove hit 1'b1 -prove ix 3'b000 -prove jx 3'b011 -prove span 6'b000101
+sat -verify -set x 9'b011001000 -set y 9'b000111101 -prove hit 1'b1 -prove ix 3'b000 -prove jx 3'b010 -prove span 6'b101000
+sat -verify -set x 9'b011001001 -set y 9'b001011010 -prove hit 1'b1 -prove ix 3'b001 -prove jx 3'b010 -prove span 6'b000110
+sat -verify -set x 9'b110010000 -set y 9'b001011011 -prove hit 1'b1 -prove ix 3'b001 -prove jx 3'b111 -prove span 6'b101000
+sat -verify -set x 9'b110010001 -set y 9'b100101100 -prove hit 1'b0 -prove ix 3'b111 -prove jx 3'b001 -prove span 6'b000110
+sat -verify -set x 9'b111111111 -set y 9'b100110001 -prove hit 1'b0 -prove ix 3'b111 -prove jx 3'b001 -prove span 6'b110011
+sat -verify -set x 9'b010101111 -set y 9'b100110010 -prove hit 1'b1 -prove ix 3'b000 -prove jx 3'b111 -prove span 6'b000110
+sat -verify -set x 9'b100101100 -set y 9'b000110111 -prove hit 1'b1 -prove ix 3'b001 -prove jx 3'b011 -prove span 6'b101000
