@@ -22016,6 +22016,12 @@ const UHDM::module_inst* UhdmImporter::top_module_named(const std::string& name)
 RTLIL::SigSpec UhdmImporter::import_xmr_read(const hier_path* uhdm_hier) {
     if (uhdm_hier->Path_elems() && uhdm_hier->Path_elems()->size() >= 2) {
         auto& xpe = *uhdm_hier->Path_elems();
+        // A path headed by a select of a subprogram FORMAL (`set(k).lo`,
+        // #2228) is never a hierarchical reference; importing its index here,
+        // with no value map, made the formal `k` an unknown module signal.
+        if (auto bs0 = dynamic_cast<const bit_select*>(xpe[0]);
+            bs0 && dynamic_cast<const io_decl*>(bs0->Actual_group()))
+            return RTLIL::SigSpec();
         // A DOWNWARD XMR read `inst0.inst1.….sig` — every element a bare
         // ref_obj.  Two elements is the common `inst.sig`; deeper chains
         // (ibex RVFI's cs_registers_i.mcycle_counter_i.counter_val_o,
@@ -24712,6 +24718,54 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
             fpart = any_cast<const part_select*>(pe_ef[1]);
             field = std::string(fpart->VpiName());
         }
+        // A field of an element of a VHDL ARRAY-OF-RECORDS FORMAL (`set :
+        // recs_t`, `set(idx).lo`, #2228): the formal is mapped to its actual's
+        // bits, laid out like the formal bit-select path does (the element at
+        // the LEFT bound at the low end), and the record is the formal type's
+        // element.  None of the module-signal geometry below applies, and the
+        // read fell through to "Could not resolve struct member access".
+        if (!field.empty() && !fbit && !fpart && bs0->VpiIndex() && input_mapping && is_vhdl_source(bs0))
+            if (auto fio = dynamic_cast<const io_decl*>(bs0->Actual_group());
+                fio && fio->Typespec() && fio->VpiDirection() == vpiInput)
+                if (auto fit = input_mapping->find(base); fit != input_mapping->end())
+                    if (auto fat = dynamic_cast<const array_typespec*>(fio->Typespec()->Actual_typespec());
+                        fat && fat->Elem_typespec() && fat->Elem_typespec()->Actual_typespec() &&
+                        fat->Elem_typespec()->Actual_typespec()->UhdmType() == uhdmstruct_typespec) {
+                        const UHDM::typespec* ets = fat->Elem_typespec()->Actual_typespec();
+                        int ew = get_width_from_typespec(ets, inst);
+                        int off = 0, mw = 0;
+                        RTLIL::SigSpec fsig = mapped_inflight(fit->second);
+                        if (ew > 0 && fsig.size() >= ew && fsig.size() % ew == 0 &&
+                            calculate_struct_member_offset(ets, field, inst, off, mw) && mw > 0 &&
+                            off + mw <= ew) {
+                            const int n = fsig.size() / ew;
+                            int l = 0, r = n - 1;
+                            if (auto fr = unconstrained_formal_range_.find(fio);
+                                fr != unconstrained_formal_range_.end() &&
+                                std::abs(fr->second.first - fr->second.second) + 1 == n) {
+                                l = fr->second.first;
+                                r = fr->second.second;
+                            }
+                            RTLIL::SigSpec idx = import_expression(bs0->VpiIndex(), input_mapping);
+                            if (idx.size() > 0 && idx.is_fully_const()) {
+                                int k = idx.as_const().as_int(true);
+                                int pos = l <= r ? k - l : l - k;
+                                if (pos < 0 || pos >= n) return RTLIL::SigSpec(RTLIL::State::Sx, mw);
+                                return fsig.extract(pos * ew + off, mw);
+                            }
+                            if (idx.size() > 0 && module) {
+                                RTLIL::SigSpec i32 = idx;
+                                i32.extend_u0(32, is_expr_signed(any_cast<const expr*>(bs0->VpiIndex())));
+                                RTLIL::SigSpec pos = l <= r ? module->Sub(NEW_ID, i32, RTLIL::Const(l, 32), true)
+                                                            : module->Sub(NEW_ID, RTLIL::Const(l, 32), i32, true);
+                                RTLIL::SigSpec sh = module->Mul(NEW_ID, pos, RTLIL::Const(ew, 32), true);
+                                if (off) sh = module->Add(NEW_ID, sh, RTLIL::Const(off, 32), true);
+                                RTLIL::Wire* y = module->addWire(NEW_ID, mw);
+                                module->addShiftx(NEW_ID, fsig, sh, y, true);
+                                return RTLIL::SigSpec(y);
+                            }
+                        }
+                    }
         if (!field.empty() && !base.empty() && bs0->VpiIndex() &&
             !module->wire(RTLIL::escape_id(base + "." + field))) {
             int low = expanded_array_low(base);
