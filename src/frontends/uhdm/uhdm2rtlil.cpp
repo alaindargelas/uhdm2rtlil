@@ -4771,6 +4771,13 @@ bool UhdmImporter::vhdl_implicit_default(const UHDM::typespec* ts, int width, RT
     };
     switch (ts->UhdmType()) {
     case UHDM::uhdmlogic_typespec:
+        // A range-constrained integer (`integer range 3 to 9`) is a narrow
+        // vector whose vpiTypedefAlias is the int_typespec of the subtype,
+        // which carries the bounds (#2224): its 'left, 3.
+        if (auto alias = ts->Typedef_alias())
+            if (auto it = dynamic_cast<const UHDM::int_typespec*>(alias->Actual_typespec()))
+                if (it->Ranges() && !it->Ranges()->empty())
+                    return vhdl_implicit_default(it, width, out, depth + 1);
         // std_ulogic's 'left is 'U': nothing to tie.
         out = RTLIL::Const(RTLIL::State::Sx, width);
         return true;
