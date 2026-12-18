@@ -9,6 +9,8 @@ GhdlGna/gna/issue1549/ent2.vhdl read-fail ent2.vhdl:30: procedure 'handle_data_a
 GhdlGna/gna/issue1549/ent3.vhdl read-fail ent3.vhdl:24: select 'tuser[1]' of the array formal 'tuser' is not supported
 GhdlGna/gna/issue1549/ent4.vhdl read-fail ent4.vhdl:19: select 'tuser[1]' of the array formal 'tuser' is not supported
 GhdlGna/gna/issue1549/ent5.vhdl read-fail ent5.vhdl:16: select 'c[1]' of the array formal 'c' is not supported
+GhdlGna/gna/issue1833/test.vhdl read-fail test.vhdl:40.13-40.24: method 'inc' of protected-type variable 'tcnt': only a PROCESS variable of a protected type is supported (a shared variable is not yet) ( (#2252)
+GhdlGna/gna/issue1914/tb_delayline-orig.vhdl read-fail tb_delayline-orig.vhdl:20.5-20.43: procedure 'test_runner_setup' uses simulation-only state (an allocator or a shared variable) and is skipped, but the design r (#2253)
 GhdlGna/gna/issue2/repro.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGna/gna/issue2/repro2.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGna/gna/issue2/sortnet_BitonicSort.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
@@ -52,6 +54,7 @@ GhdlGna/gna/issue317/my_config.vhdl read-fail sortnet_tb.pkg.vhdl:120: select 'd
 GhdlGna/gna/issue317/my_project.vhdl read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGna/gna/issue563/counter.vhdl read-fail counter.vhdl:18: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGna/gna/issue816/test.vhdl read-fail integer_vector_ptr_pkg-body-2002p.vhd:320.12-320.43: method 'length' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type i
+GhdlGna/gna/lsp27/mwe.vhdl read-fail mwe.vhdl:66.13-66.28: method 'reset' of protected-type variable 'shrd_cnt': only a PROCESS variable of a protected type is supported (a shared variable is not y (#2252)
 GhdlGnaCob/gna/bug0141/LFSR_segfault.cob.vhdl read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 GhdlGnaCob/gna/bug019/PoC/src/common/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
 GhdlGnaCob/gna/bug021/tb_cosim.cob.vhd read-fail function 'crc' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
@@ -60,6 +63,9 @@ GhdlGnaCob/gna/bug037/config.use.vhdl read-fail Could not find wire 'my_dev' for
 GhdlGnaCob/gna/issue1549/ent6.cob.vhdl read-fail ent6.cob.vhdl:30: select 'c[1]' of the array formal 'c' is not supported
 GhdlGnaCob/gna/issue1549/ent7.cob.vhdl read-fail ent7.cob.vhdl:34: select 'c[0]' of the array formal 'c' is not supported
 GhdlGnaCob/gna/issue1549/ent8.cob.vhdl read-fail ent8.cob.vhdl:37: select 'c[0]' of the array formal 'c' is not supported
+GhdlGnaCob/gna/issue18/integer_ambig.cob.vhdl read-fail integer_ambig.cob.vhdl:20.17-20.31: method 'foo' of protected-type variable 'fee': only a PROCESS variable of a protected type is supported (a shared variable i (#2252)
+GhdlGnaCob/gna/issue1833/test.cob.vhdl read-fail test.cob.vhdl:46.13-46.24: method 'inc' of protected-type variable 'tcnt': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
+GhdlGnaCob/gna/issue1914/tb_delayline-orig.cob.vhdl read-fail tb_delayline-orig.cob.vhdl:27.5-27.43: procedure 'test_runner_setup' uses simulation-only state (an allocator or a shared variable) and is skipped, but the desi (#2253)
 GhdlGnaCob/gna/issue2/repro.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGnaCob/gna/issue2/repro2.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGnaCob/gna/issue2/sortnet_BitonicSort.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
@@ -67,6 +73,8 @@ GhdlGnaCob/gna/issue2/sortnet_BitonicSort_tb.cob.vhdl read-fail sortnet_BitonicS
 GhdlGnaCob/gna/issue2/sortnet_OddEvenSort_tb.cob.vhdl read-fail sortnet_OddEvenSort_tb.cob.vhdl:103: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGnaCob/gna/issue2166/sram.cob.vhdl read-fail MemoryGenericPkg.vhd:1463.12-1463.44: method 'memread' of protected-type variable 'memorystore': only a PROCESS variable of a protected type is supported (a sha
 GhdlGnaCob/gna/issue2437/tapped_delay_line.cob.vhdl read-fail Signal taps[1] not found in module
+GhdlGnaCob/gna/issue2510/repro2.cob.vhdl read-fail repro2.cob.vhdl:56.24-56.30: method 'get' of protected-type variable 'sh': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
+GhdlGnaCob/gna/issue2510/repro3.cob.vhdl read-fail repro3.cob.vhdl:60.24-60.30: method 'get' of protected-type variable 'sh': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
 GhdlGnaCob/gna/issue2598/test.cob.vhdl read-fail test.cob.vhdl:64: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGnaCob/gna/issue317/OSVVM/TextUtilPkg.use.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGnaCob/gna/issue317/PoC/src/common/components.use.vhdl read-fail components.vhdl:100: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
@@ -90,6 +98,7 @@ GhdlSynth/synth/err01/err_elab02.vhdl read-fail Could not find wire 'mem' for bi
 GhdlSynth/synth/issue1069/ram41.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue1069/tb_ram41.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue1074/blinky.vhdl read-fail blinky.vhdl:21: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlSynth/synth/issue1244/ram_protected_sharedvar.vhd read-fail ram_protected_sharedvar.vhd:99.24-99.39: method 'read' of protected-type variable 'ram': only a PROCESS variable of a protected type is supported (a shared vari (#2252)
 GhdlSynth/synth/issue1324/st.vhdl read-fail st.vhdl:13.40-13.41: VHDL subprogram 'f' assigns state outside itself (cnt) in a combinational process, which the reader does not thread through yet (#2044)
 GhdlSynth/synth/issue2037/crc_entity_draft.vhd read-fail crc_entity_draft.vhd:36.17-36.27: VHDL subprogram 'initcrc4' assigns state outside itself (crcreg) in a process the reader cannot thread it through yet (an asyn
 GhdlSynth/synth/issue2049/engine.vhdl timeout yosys
@@ -132,30 +141,45 @@ NvcRegress/regress/const10.vhd read-fail const10.vhd:15.41-15.47: VHDL subprogra
 NvcRegress/regress/conv14.vhd read-fail conv14.vhd:12: select 'x[1]' of the array formal 'x' is not supported
 NvcRegress/regress/conv20.vhd read-fail Could not find wire 'pi' for bit select
 NvcRegress/regress/conv21.vhd read-fail Could not find wire 'xx' for bit select
+NvcRegress/regress/elab31.vhd read-fail elab31.vhd:33.22-33.31: method 'next_id' of protected-type variable 'p': only a PROCESS variable of a protected type is supported (a shared variable is not yet) (#2252)
 NvcRegress/regress/elab35.vhd read-fail Could not find wire 'ram_init' for bit select
 NvcRegress/regress/issue1185.vhd read-fail issue1185.vhd:77.24-77.25: procedural continuous assignment (`force`) in an always block is not synthesizable.
 NvcRegress/regress/issue615.vhd timeout yosys: memory limit
+NvcRegress/regress/issue726.vhd read-fail issue726.vhd:79.25-79.65: method 'get_val' of protected-type variable 'shared_config': only a PROCESS variable of a protected type is supported (a shared variab (#2252)
 NvcRegress/regress/issue810.vhd timeout yosys
 NvcRegress/regress/issue843.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegress/regress/issue877.vhd read-fail issue877.vhd:27.13-27.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
 NvcRegress/regress/protected6.vhd read-fail protected6.vhd:33.20-33.25: method 'sum' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is not yet)
+NvcRegress/regress/protected7.vhd read-fail protected7.vhd:30.23-30.39: method 'next_id' of protected-type variable 'id_alloc': only a PROCESS variable of a protected type is supported (a shared variable  (#2252)
 NvcRegress/regress/protected8.vhd read-fail protected8.vhd:35.5-35.29: method 'increment' of protected-type variable 'v': only a PROCESS variable of a protected type is supported (a shared variable is not
 NvcRegress/regress/signal11.vhd read-fail VHDL signal 'x' declared in package 'pack' is used by signal11, sub: a package signal is ONE signal shared by every user, which read_uhdm does not build
+NvcRegressCob/regress/alias15.cob.vhd read-fail alias15.cob.vhd:36.18-36.24: method 'get' of protected-type variable 'pt': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
 NvcRegressCob/regress/attr15.cob.vhd read-fail attr15.cob.vhd:35: select 'x[1]' of the array formal 'x' is not supported
 NvcRegressCob/regress/bounds38.cob.vhd read-fail bounds38.cob.vhd:25: select 'x[1]' of the array formal 'x' is not supported
 NvcRegressCob/regress/const10.cob.vhd read-fail const10.cob.vhd:24.41-24.47: VHDL subprogram 'get_id' assigns state outside itself (count) in a combinational process, which the reader does not thread through 
 NvcRegressCob/regress/conv20.cob.vhd read-fail Could not find wire 'pi' for bit select
 NvcRegressCob/regress/conv21.cob.vhd read-fail Could not find wire 'xx' for bit select
+NvcRegressCob/regress/elab31.cob.vhd read-fail elab31.cob.vhd:36.22-36.31: method 'next_id' of protected-type variable 'p': only a PROCESS variable of a protected type is supported (a shared variable is not  (#2252)
+NvcRegressCob/regress/genpack8.cob.vhd read-fail genpack8.cob.vhd:85.17-85.38: method 'value' of protected-type variable 'var': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
 NvcRegressCob/regress/ieee7.cob.vhd read-fail function 'to_sulv' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 NvcRegressCob/regress/issue1185.cob.vhd read-fail issue1185.cob.vhd:40.24-40.25: procedural continuous assignment (`force`) in an always block is not synthesizable.
+NvcRegressCob/regress/issue141.cob.vhd read-fail issue141.cob.vhd:56.17-56.31: method 'get_value' of protected-type variable 'prot': only a PROCESS variable of a protected type is supported (a shared variable  (#2252)
+NvcRegressCob/regress/issue726.cob.vhd read-fail issue726.cob.vhd:87.25-87.65: method 'get_val' of protected-type variable 'shared_config': only a PROCESS variable of a protected type is supported (a shared va (#2252)
+NvcRegressCob/regress/issue750.cob.vhd read-fail issue750.cob.vhd:71.17-71.26: method 'get' of protected-type variable 'pt': only a PROCESS variable of a protected type is supported (a shared variable is not y (#2252)
 NvcRegressCob/regress/issue810.cob.vhd timeout yosys
 NvcRegressCob/regress/issue843.cob.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegressCob/regress/issue877.cob.vhd read-fail issue877.cob.vhd:32.13-32.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
+NvcRegressCob/regress/issue943.cob.vhd read-fail issue943.cob.vhd:64.9-64.19: method 'put' of protected-type variable 'sv': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
+NvcRegressCob/regress/protected1.cob.vhd read-fail protected1.cob.vhd:49.17-49.24: method 'value' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
+NvcRegressCob/regress/protected12.cob.vhd read-fail protected12.cob.vhd:61.17-61.23: method 'sum' of protected-type variable 'sv': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
+NvcRegressCob/regress/protected2.cob.vhd read-fail protected2.cob.vhd:60.17-60.24: method 'value' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
+NvcRegressCob/regress/protected3.cob.vhd read-fail protected3.cob.vhd:52.17-52.24: method 'value' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
 NvcRegressCob/regress/protected8.cob.vhd read-fail protected8.cob.vhd:42.5-42.29: method 'increment' of protected-type variable 'v': only a PROCESS variable of a protected type is supported (a shared variable is
 NvcUnit/elab/signal34.vhd timeout yosys: memory limit
 NvcUnit/parse/issue1610.vhd read-fail Assert `count_id(id) == 0' failed in kernel/rtlil.cc:2777.
 NvcUnit/parse/seq.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 NvcUnit/perf/dyn_agg.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
+NvcUnit/sem/protected.vhd read-fail protected.vhd:116.9-116.24: method 'increment' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
 NvcUnit/simp/allsens.vhd read-fail Found logic loop through $mux cell `\allsens.$procmux$233' (allsens.vhd:58.18-58.21|allsens.vhd:57.9-62.18).
 NvcUnitCob/elab/signal34.cob.vhd timeout yosys: memory limit
 NvcUnitCob/parse/issue1610.cob.vhd read-fail Assert `count_id(id) == 0' failed in kernel/rtlil.cc:2777.
@@ -163,3 +187,4 @@ NvcUnitCob/parse/seq.cob.vhd read-fail UHDM: Exception in process import: proces
 NvcUnitCob/perf/dyn_agg.cob.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 NvcUnitCob/simp/allsens.cob.vhd read-fail Found logic loop through $mux cell `\allsens.$procmux$233' (allsens.cob.vhd:64.18-64.21|allsens.cob.vhd:63.9-68.18).
 Vhdl2019Cob/nvc/gensub4.cob.vhd read-fail function 'fact_int' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
+VhdlSynthKeepSignalWrite read-fail dut.vhd:63.21-63.37: procedure 'take_new' uses simulation-only state (an allocator or a shared variable) and is skipped, but the design reads the signal 'z1' it (intended: #2222 refuses a skipped procedure whose write the design reads)
