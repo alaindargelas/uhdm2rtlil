@@ -3,6 +3,7 @@
 # that fails, and on a case listed here that passes.
 # <case> <status> [first error]
 GhdlGna/gna/bug021/tb_cosim.vhd read-fail function 'crc' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
+GhdlGna/gna/bug037/arith_addw_tb.vhdl read-fail sim_simulation.v08.vhdl:122.3-122.37: method 'initialize' of protected-type variable 'globalsimulationstatus': only a PROCESS variable of a protected type is su
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1549/ent.vhdl read-fail ent.vhdl:42: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
 GhdlGna/gna/issue1549/ent2.vhdl read-fail ent2.vhdl:30: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
@@ -65,6 +66,7 @@ GhdlGnaCob/gna/bug0141/LFSR_segfault.cob.vhdl read-fail UHDM: Exception in proce
 GhdlGnaCob/gna/bug019/PoC/src/common/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
 GhdlGnaCob/gna/bug021/tb_cosim.cob.vhd read-fail function 'crc' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 GhdlGnaCob/gna/bug035/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
+GhdlGnaCob/gna/bug037/arith_addw_tb.cob.vhdl read-fail sim_simulation.v08.vhdl:122.3-122.37: method 'initialize' of protected-type variable 'globalsimulationstatus': only a PROCESS variable of a protected type is su
 GhdlGnaCob/gna/bug037/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
 GhdlGnaCob/gna/issue1549/ent6.cob.vhdl read-fail ent6.cob.vhdl:30: select 'c[1]' of the array formal 'c' is not supported
 GhdlGnaCob/gna/issue1549/ent7.cob.vhdl read-fail ent7.cob.vhdl:34: select 'c[0]' of the array formal 'c' is not supported
@@ -166,6 +168,7 @@ NvcRegress/regress/issue810.vhd timeout yosys
 NvcRegress/regress/issue843.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegress/regress/issue877.vhd read-fail issue877.vhd:27.13-27.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
 NvcRegress/regress/protected6.vhd read-fail protected6.vhd:33.20-33.25: method 'sum' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is not yet)
+NvcRegress/regress/protected8.vhd read-fail protected8.vhd:35.5-35.29: method 'increment' of protected-type variable 'v': only a PROCESS variable of a protected type is supported (a shared variable is not
 NvcRegress/regress/signal11.vhd read-fail VHDL signal 'x' declared in package 'pack' is used by signal11, sub: a package signal is ONE signal shared by every user, which read_uhdm does not build
 NvcRegressCob/regress/attr15.cob.vhd read-fail attr15.cob.vhd:35: select 'x[1]' of the array formal 'x' is not supported
 NvcRegressCob/regress/bounds38.cob.vhd read-fail bounds38.cob.vhd:25: select 'x[1]' of the array formal 'x' is not supported
@@ -178,6 +181,7 @@ NvcRegressCob/regress/issue315.cob.vhd read-fail function 'set_info' recurses wi
 NvcRegressCob/regress/issue810.cob.vhd timeout yosys
 NvcRegressCob/regress/issue843.cob.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegressCob/regress/issue877.cob.vhd read-fail issue877.cob.vhd:32.13-32.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
+NvcRegressCob/regress/protected8.cob.vhd read-fail protected8.cob.vhd:42.5-42.29: method 'increment' of protected-type variable 'v': only a PROCESS variable of a protected type is supported (a shared variable is
 NvcUnit/elab/issue315.vhd read-fail function 'set_info' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 NvcUnit/elab/issue864.vhd read-fail function 'from_file' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 NvcUnit/elab/signal34.vhd timeout yosys: memory limit
@@ -191,7 +195,6 @@ NvcUnitCob/parse/seq.cob.vhd read-fail UHDM: Exception in process import: proces
 NvcUnitCob/perf/dyn_agg.cob.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 NvcUnitCob/simp/allsens.cob.vhd read-fail Found logic loop through $mux cell `\allsens.$procmux$233' (allsens.cob.vhd:64.18-64.21|allsens.cob.vhd:63.9-68.18).
 Vhdl2019Cob/nvc/gensub4.cob.vhd read-fail function 'fact_int' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-Vhdl2019Cob/nvc/protected12.cob.vhd read-fail protected12.cob.vhd:49.23-49.29: method 'get' of protected-type variable 'c2': only a PROCESS variable of a protected type is supported (a shared variable is no
 VhdlCompliance/vhdl_2008/tb_aggregate.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 VhdlCompliance/vhdl_2008/tb_array_scalar.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 VhdlCompliance/vhdl_2008/tb_bit_string_literals.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it

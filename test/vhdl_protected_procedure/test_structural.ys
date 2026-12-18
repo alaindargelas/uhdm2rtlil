@@ -1,0 +1,14 @@
+# #2200: protected-type procedures (with and without an argument, in `if`
+# arms and at the root) and a process procedure with an argument in an arm.
+# One SAT step is one rising edge of clk; the p / s values after each edge
+# come from nvc 1.23.1 --std=2019.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_protected_procedure
+proc; flatten; opt
+check -assert
+sat -verify -seq 2 -set-init-zero -prove-skip 1 -set-at 1 e 1'1 -set-at 1 f 1'1 -set-at 1 d 4'b0011 -prove p 8'h05 -prove s 8'h03
+sat -verify -seq 3 -set-init-zero -prove-skip 2 -set-at 1 e 1'1 -set-at 1 f 1'1 -set-at 1 d 4'b0011 -set-at 2 e 1'1 -set-at 2 f 1'0 -set-at 2 d 4'b0000 -prove p 8'h07 -prove s 8'h03
+sat -verify -seq 4 -set-init-zero -prove-skip 3 -set-at 1 e 1'1 -set-at 1 f 1'1 -set-at 1 d 4'b0011 -set-at 2 e 1'1 -set-at 2 f 1'0 -set-at 2 d 4'b0000 -set-at 3 e 1'0 -set-at 3 f 1'1 -set-at 3 d 4'b0101 -prove p 8'h0D -prove s 8'h08
+sat -verify -seq 5 -set-init-zero -prove-skip 4 -set-at 1 e 1'1 -set-at 1 f 1'1 -set-at 1 d 4'b0011 -set-at 2 e 1'1 -set-at 2 f 1'0 -set-at 2 d 4'b0000 -set-at 3 e 1'0 -set-at 3 f 1'1 -set-at 3 d 4'b0101 -set-at 4 e 1'1 -set-at 4 f 1'1 -set-at 4 d 4'b1111 -prove p 8'h1E -prove s 8'h17
+sat -verify -seq 6 -set-init-zero -prove-skip 5 -set-at 1 e 1'1 -set-at 1 f 1'1 -set-at 1 d 4'b0011 -set-at 2 e 1'1 -set-at 2 f 1'0 -set-at 2 d 4'b0000 -set-at 3 e 1'0 -set-at 3 f 1'1 -set-at 3 d 4'b0101 -set-at 4 e 1'1 -set-at 4 f 1'1 -set-at 4 d 4'b1111 -set-at 5 e 1'0 -set-at 5 f 1'0 -set-at 5 d 4'b0010 -prove p 8'h1F -prove s 8'h17
+sat -verify -seq 7 -set-init-zero -prove-skip 6 -set-at 1 e 1'1 -set-at 1 f 1'1 -set-at 1 d 4'b0011 -set-at 2 e 1'1 -set-at 2 f 1'0 -set-at 2 d 4'b0000 -set-at 3 e 1'0 -set-at 3 f 1'1 -set-at 3 d 4'b0101 -set-at 4 e 1'1 -set-at 4 f 1'1 -set-at 4 d 4'b1111 -set-at 5 e 1'0 -set-at 5 f 1'0 -set-at 5 d 4'b0010 -set-at 6 e 1'1 -set-at 6 f 1'0 -set-at 6 d 4'b1001 -prove p 8'h21 -prove s 8'h17

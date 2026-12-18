@@ -1679,6 +1679,23 @@ void UhdmImporter::extract_assigned_signals(const any* stmt, std::vector<Assigne
             }
             break;
         }
+        case vpiMethodTaskCall: {
+            // A procedure of a VHDL protected object writes `<obj>.<member>`
+            // (a nested object's `<obj>.<member>.<inner>`, #2200).
+            std::set<std::string> ow;
+            vhdl_outer_vars_written(stmt, ow, true);
+            std::string scope = get_current_gen_scope();
+            for (auto& n : ow) {
+                std::string key = scope.empty() ? n : scope + "." + n;
+                if (!name_map.count(key)) continue;
+                AssignedSignal os;
+                os.name = key;
+                os.lhs_expr = nullptr;
+                os.is_part_select = false;
+                signals.push_back(os);
+            }
+            break;
+        }
         case vpiTaskCall: {
             // For task calls, we only extract:
             // 1. Output parameter targets (caller's arguments for output params)
