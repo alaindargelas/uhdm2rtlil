@@ -1551,6 +1551,20 @@ std::string UhdmImporter::iface_cfg_suffix(const module_inst* uhdm_module) {
                          : nullptr;
             if (st && (!st->Ranges() || st->Ranges()->empty()))
                 unconstrained.insert(std::string(dp->VpiName()));
+            // A `bit_vector` port, and an UNCONSTRAINED ARRAY port (`s : in
+            // rec_array`, `array (natural range <>) of rec_t`): sized by the
+            // actual too, or the instance measured one bit / one element
+            // (#2212).
+            auto bt = rt ? dynamic_cast<const UHDM::bit_typespec*>(rt->Actual_typespec())
+                         : nullptr;
+            if (bt && bt->VpiVector() && (!bt->Ranges() || bt->Ranges()->empty()) &&
+                !type_generics.count(std::string(bt->VpiName())))
+                unconstrained.insert(std::string(dp->VpiName()));
+            auto at = rt ? dynamic_cast<const UHDM::array_typespec*>(rt->Actual_typespec())
+                         : nullptr;
+            if (at && (at->VhpiIsUnconstrainedP() || !at->Ranges() || at->Ranges()->empty()) &&
+                !type_generics.count(std::string(at->VpiName())))
+                unconstrained.insert(std::string(dp->VpiName()));
         }
     if (!unconstrained.empty()) {
         std::string widths;

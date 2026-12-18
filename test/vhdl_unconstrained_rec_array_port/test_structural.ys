@@ -1,0 +1,10 @@
+# #2212: an unconstrained array-of-records port and an unconstrained
+# bit_vector port are sized by their actuals (one element / one bit before),
+# so s(1), s(s'high), s'length and b(b'high) read the right bits.  Values
+# from nvc 1.23.1 --std=2019.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_unconstrained_rec_array_port
+proc; flatten; opt
+check -assert
+sat -verify -set x0 8'h12 -set x1 8'h34 -set x3 8'h56 -set va 4'b1001 -set b 4'b1010 -prove d0 8'h12 -prove d1 8'h34 -prove dh 8'h52 -prove v 4'b1001 -prove y 2'b01
+sat -verify -set x0 8'hff -set x1 8'h00 -set x3 8'ha5 -set va 4'b0111 -set b 4'b0110 -prove d0 8'hff -prove d1 8'h00 -prove dh 8'ha1 -prove v 4'b0111 -prove y 2'b10
