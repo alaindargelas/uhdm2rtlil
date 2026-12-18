@@ -1,0 +1,9 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_char_minmax_unsigned
+proc
+flatten
+opt
+# character'val(238) is LARGER than 'm' (109): positions are unsigned (#2266).
+sat -set e_i 238 -set f_i 109 -prove lo 109 -prove hi 238 -prove lt 0 -verify
+sat -set e_i 109 -set f_i 238 -prove lo 109 -prove lt 1 -verify
+sat -set e_i 255 -set f_i 0 -prove lo 0 -prove hi 255 -verify

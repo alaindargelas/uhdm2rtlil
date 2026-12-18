@@ -1,0 +1,6 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top sv_byte_signed_compare
+proc
+opt
+# -1 < 1 and min(-1, 1) = -1: a byte is signed (#2266 must not reach SV).
+sat -set a -1 -set b 1 -prove lt 1 -prove mn -1 -prove wide 9'h1ff -verify

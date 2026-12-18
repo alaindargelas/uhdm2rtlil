@@ -214,8 +214,13 @@ bool UhdmImporter::is_expr_signed(const UHDM::expr* e) {
                 case UHDM::uhdminteger_typespec:
                 case UHDM::uhdmshort_int_typespec:
                 case UHDM::uhdmlong_int_typespec:
-                case UHDM::uhdmbyte_typespec:
                     return true;
+                case UHDM::uhdmbyte_typespec:
+                    // VHDL's CHARACTER arrives as a byte_typespec, but it is an
+                    // ENUMERATION: positions 0 to 255, unsigned.  Read as a
+                    // signed byte, minimum(e, 'm') sign-extended e and took
+                    // character'val(238) as the smaller (#2266).
+                    return !is_vhdl_source(ts) && !is_vhdl_source(e);
                 default:
                     return false;
             }
