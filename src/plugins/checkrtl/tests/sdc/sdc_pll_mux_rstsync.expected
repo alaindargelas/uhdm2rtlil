@@ -1,0 +1,47 @@
+==== checkrtl report ====
+
+Clocks: 3 domains, 8 flip-flop bits
+  c0                           4 flip-flop bits (4 on the clock itself)
+  c1                           2 flip-flop bits (2 on the clock itself)
+  {c0, c1}                     2 flip-flop bits (0 on the clock itself, 2 on a gated clock)
+      clock gate enable computed from register u_mux.s0
+      clock gate enable computed from register u_mux.s1
+
+Resets: 1 asynchronous, 0 synchronous
+  rst_in                       3 flip-flop bits (asynchronous, active high)
+  (no reset)                   5 flip-flop bits
+
+Constraints: sdc_pll_mux.sdc
+  3 clocks, 0 case-analysis bits (0 nets constant)
+
+Violations: 0
+
+Summary
+  rule           violations   waived
+  total                   0        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 3 domains, 8 flip-flop bits
+  c0                           4 flip-flop bits (4 on the clock itself)
+  c1                           2 flip-flop bits (2 on the clock itself)
+  {c0, c1}                     2 flip-flop bits (0 on the clock itself, 2 on a gated clock)
+      clock gate enable computed from register u_mux.s0
+      clock gate enable computed from register u_mux.s1
+
+Resets: 1 asynchronous, 0 synchronous
+  rst_in                       3 flip-flop bits (asynchronous, active high)
+  (no reset)                   5 flip-flop bits
+
+Violations: 1
+
+  rstsync: an asynchronous reset that reaches flip-flops without a reset synchronizer of their clock
+    1. sdc_pll_mux_rstsync.q  [unsynchronized]  sdc_pll_mux_rstsync.sv:22.18-22.19
+        asynchronous reset rst_in is generated in clock {c0, c1} and resets 1 flip-flop bit of clock
+        c0 without a reset synchronizer in that clock; this is the first of them
+
+Summary
+  rule           violations   waived
+  rstsync                 1        0
+  total                   1        0
+==== end of checkrtl report ====

@@ -156,8 +156,12 @@ void rstsync_instance(Elab &e, uint32_t ci, const ElabLaunch &clocks)
 				continue;
 			const std::vector<DomainId> &launched = e.sets[clocks.set[control]];
 			std::vector<DomainId> generating;
+			// A clock the constraints time as synchronous to this one (one
+			// family: a PLL output and a multiplexer of its outputs) does
+			// not cross: the release is a timed path, as rule cdc takes it
+			// (issue #2236).
 			for (DomainId d : launched)
-				if (d != clock)
+				if (d != clock && !(e.sdc_bound && e.sdc_related(d, clock, ci, reg.q, false, false)))
 					generating.push_back(d);
 			if (launched.empty())
 				generating.push_back(kNoDomain); // from outside the design

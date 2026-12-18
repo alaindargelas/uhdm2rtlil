@@ -1,0 +1,18 @@
+# Issue #2236: a mux of two outputs of one PLL is synchronous to them for
+# rstsync too, not only for cdc / cdcdup / reconv (#1964, #2001).
+#   mux  : the generated clocks of sdc_pll_mux.sdc on the mux output: the
+#          reset released in cm reaches a flop of c0 through a timed path:
+#          0 rstsync, 0 cdc.
+#   none : no constraints, so c0 and {c0, c1} are asynchronous: the reset
+#          is unsynchronized in c0 (1 rstsync), as before.
+read_verilog -sv sdc_pll_mux_rstsync.sv
+checkrtl_models
+hierarchy -check -top sdc_pll_mux_rstsync
+proc
+flatten
+opt_expr
+opt_clean
+opt_dff
+opt_clean
+checkrtl -rule cdc -rule rstsync -cdc-attr none -sdc sdc_pll_mux.sdc -expect cdc 0 -expect rstsync 0
+checkrtl -rule rstsync -cdc-attr none -expect rstsync 1

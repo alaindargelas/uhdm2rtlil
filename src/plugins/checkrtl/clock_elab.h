@@ -1751,8 +1751,10 @@ struct DesignCdc::Elab {
 	}
 
 	// True when both domains are clocks of the constraints and nothing
-	// declares them asynchronous; the crossing is then counted for `sdc`.
-	bool sdc_related(DomainId from, DomainId to, uint32_t ci, BitId bit, bool unsynchronized)
+	// declares them asynchronous; the crossing is then counted for `sdc`
+	// -- unless `count` is false: a question only (rule rstsync), which
+	// leaves what rule `sdc` reports alone.
+	bool sdc_related(DomainId from, DomainId to, uint32_t ci, BitId bit, bool unsynchronized, bool count = true)
 	{
 		if (from == kNoDomain || to == kNoDomain || from >= sdc_domain_clock.size() || to >= sdc_domain_clock.size())
 			return false;
@@ -1806,17 +1808,21 @@ struct DesignCdc::Elab {
 			return true;
 		// A crossing ends here (whatever times it): a path cut to this
 		// register is about a crossing.
-		sdc_crossing_ends.insert({ci, end_net});
+		if (count)
+			sdc_crossing_ends.insert({ci, end_net});
 		if (generated_family && exception.empty())
 			return true;
 		if (cf < 0 || ct < 0 || cf == ct)
 			return false;
 		// Signals cross from cf to ct (whatever covers it): a clock cut
 		// between clocks that exchange nothing matches nothing.
-		sdc_crossed.insert({cf, ct});
+		if (count)
+			sdc_crossed.insert({cf, ct});
 		if (exception.empty())
 			exception = find_exception();
 		if (!exception.empty()) {
+			if (!count)
+				return false;
 			// From static registers only (written under reset alone, or
 			// declared quasi-static), the crossing never carries a change
 			// once the design runs: the exception is right.
@@ -1830,6 +1836,8 @@ struct DesignCdc::Elab {
 				  SdcUnsafeCrossing{ci, bit, cf, ct, wants("cdc") ? dc.findings_.size() : SIZE_MAX});
 			return false;
 		}
+		if (!count)
+			return true;
 		SdcPair &pair = sdc_pairs[{cf, ct}];
 		if (pair.crossings++ == 0) {
 			pair.ci = ci;
