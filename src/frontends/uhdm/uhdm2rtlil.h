@@ -1866,6 +1866,8 @@ struct UhdmImporter {
                                  const std::string& name);
     void import_always_comb(const UHDM::process_stmt* uhdm_process, RTLIL::Process* yosys_proc);
     void import_always(const UHDM::process_stmt* uhdm_process, RTLIL::Process* yosys_proc);
+    bool vhdl_process_reads_signal(const UHDM::any* body);
+    void vhdl_once_process_drivers(RTLIL::Process* proc);
     void import_initial(const UHDM::process_stmt* uhdm_process, RTLIL::Process* yosys_proc);
     bool import_initial_assoc_eval(const UHDM::process_stmt* uhdm_process);
     void import_initial_sync(const UHDM::process_stmt* uhdm_process, RTLIL::Process* yosys_proc);

@@ -1,0 +1,13 @@
+# #2247: two process (all) that read no signal run once: their variables
+# start at their initial values (a literal and an aggregate) and the
+# signals they assign are constants (2311, 245; nvc 1.23.1 --std=2019).
+# A sensitive process (all) beside them keeps the ordinary lowering.
+# check -assert gates the combinational loop the old lowering built.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_process_all_once
+proc; flatten; opt
+check -assert
+sat -verify -set a 16'b0000000000000000 -set b 8'b00000000 -prove o1 16'b0000100100000111 -prove o2 8'b11110101 -prove o3 8'b11110100
+sat -verify -set a 16'b0001001000110100 -set b 8'b01011010 -prove o1 16'b0001101100110011 -prove o2 8'b10101111 -prove o3 8'b10101110
+sat -verify -set a 16'b1111111111111111 -set b 8'b11111111 -prove o1 16'b1111011011111000 -prove o2 8'b00001010 -prove o3 8'b11110101
+sat -verify -set a 16'b1000000000000001 -set b 8'b10000000 -prove o1 16'b1000100100000110 -prove o2 8'b01110101 -prove o3 8'b01110100
