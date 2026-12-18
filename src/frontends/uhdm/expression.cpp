@@ -16723,6 +16723,7 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
                 uhdm_trace("    ref_obj '%s' is an enclosing for-loop variable; "
                     "resolved by loop_values during the unroll\n", ref_name.c_str());
         } else {
+            refuse_vhdl_package_shared_variable(uhdm_ref->Actual_group(), uhdm_ref);
             log_warning("Reference to unknown signal: %s\n", ref_name.c_str());
         }
     }
@@ -19635,6 +19636,7 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                 return out;
             }
         }
+        refuse_vhdl_package_shared_variable(uhdm_bit->Actual_group(), uhdm_bit);
         log_error("Could not find wire '%s' for bit select\n", signal_name.c_str());
     }
     
@@ -30968,6 +30970,23 @@ int UhdmImporter::packed_array_leaf_width(const UHDM::typespec* ts, const UHDM::
         return 0;
     int lw = get_width_from_typespec(leaf, inst);
     return lw > 1 ? lw : 0;
+}
+
+// A SHARED VARIABLE declared in a VHDL PACKAGE (`shared variable stop_limit :
+// cnt_arr;`, #2256) is one object shared by every process of every unit that
+// uses it, written through package subprograms.  It belongs to no module, so
+// a reference found no wire: the read failed on "Could not find wire" for a
+// select, and a bare reference fabricated a 1-bit wire with only a warning.
+// read_uhdm does not build such cross-process state (a shared protected
+// variable is refused the same way, #2044; GHDL's synthesis rejects a
+// non-protected shared variable): refuse it by name.
+void UhdmImporter::refuse_vhdl_package_shared_variable(const UHDM::any* actual, const UHDM::any* where) {
+    auto v = dynamic_cast<const UHDM::variables*>(actual);
+    if (!v || !v->VpiParent() || v->VpiParent()->UhdmType() != UHDM::uhdmpackage || !is_vhdl_source(v)) return;
+    log_error("%s: shared variable '%s' declared in package '%s' is one object shared by every process "
+              "that uses it, which read_uhdm does not build (#2256)\n",
+              where ? get_src_attribute(where).c_str() : "", std::string(v->VpiName()).c_str(),
+              std::string(v->VpiParent()->VpiName()).c_str());
 }
 
 YOSYS_NAMESPACE_END
