@@ -10774,7 +10774,7 @@ RTLIL::SigSpec UhdmImporter::vhdl_array_aggregate_actual(const UHDM::expr* arg, 
     for (auto o : *agg->Operands()) {
         if (!o || o->UhdmType() == uhdmtagged_pattern) { expression_context_width = saved_ctx; return RTLIL::SigSpec(); }
         RTLIL::SigSpec v = import_expression(any_cast<const UHDM::expr*>(o), input_mapping);
-        if (v.size() < ew) v.extend_u0(ew);
+        if (v.size() < ew) v.extend_u0(ew, vhdl_signed_elem(agg, any_cast<const UHDM::expr*>(o), v));
         else if (v.size() > ew) v = v.extract(0, ew);
         elems.push_back(v);
     }
@@ -10926,7 +10926,10 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             expression_context_width = ew;
             for (auto o : *agg->Operands()) {
                 RTLIL::SigSpec v = import_expression(any_cast<const UHDM::expr*>(o), input_mapping);
-                if (v.size() < ew) v.extend_u0(ew);
+                // A signed element narrower than the element type (`v3 =
+                // (a, a, a)`, a : integer range -1000 to 1000) sign-extends
+                // (#2226), as the aggregate assignment paths do (#2191).
+                if (v.size() < ew) v.extend_u0(ew, vhdl_signed_elem(agg, any_cast<const UHDM::expr*>(o), v));
                 else if (v.size() > ew) v = v.extract(0, ew);
                 elems.push_back(v);
             }
