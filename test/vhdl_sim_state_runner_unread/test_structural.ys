@@ -1,0 +1,10 @@
+# #2253: the skipped bookkeeping leaves the delay line intact: o is i
+# one clock later.  No `check -assert`: the testbench's report and
+# assertion still read runner, which the skipped setup leaves undriven.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_sim_state_runner_unread
+proc; flatten; opt
+delete t:$check t:$print
+select -assert-count 1 t:$dff
+sat -seq 2 -set-at 1 i 8'h5a -prove-skip 1 -prove o 8'h5a -verify
+sat -seq 2 -set-at 1 i 8'h01 -prove-skip 1 -prove o 8'h01 -verify

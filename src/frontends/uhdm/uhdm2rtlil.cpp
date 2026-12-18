@@ -5001,40 +5001,94 @@ void UhdmImporter::stamp_vhdl_array_element_inits(const module_inst* m) {
 // when nothing in the design reads the signals it writes.  A signal that is
 // a port, or that a cell, a connection or a process reads, fails the read.
 void UhdmImporter::check_sim_only_writes() {
-    std::map<RTLIL::Module*, pool<RTLIL::Wire*>> read;
-    auto readers = [&](RTLIL::Module* m) -> pool<RTLIL::Wire*>& {
-        auto it = read.find(m);
-        if (it != read.end()) return it->second;
-        pool<RTLIL::Wire*>& r = read[m];
-        auto add = [&](const RTLIL::SigSpec& sig) {
-            for (auto& c : sig.chunks()) if (c.wire) r.insert(c.wire);
+    // A skipped simulation-only procedure (#2222) is only bookkeeping when
+    // nothing in the DESIGN sees what it writes.  "The design" is the
+    // backward cone of the module's sinks -- its output ports, the inputs of
+    // child instances and of memory writes -- not every reader: VUnit's
+    // `runner` is read by the watchdog call and the test process, which
+    // drive nothing the design sees (#2253).  Reports and assertions are not
+    // sinks: they are no hardware, and in RTLIL a $check no longer says which
+    // process it came from.  A process is conservative: every signal it
+    // reads feeds every signal it assigns.
+    std::map<RTLIL::Module*, pool<RTLIL::Wire*>> live_of;
+    auto live = [&](RTLIL::Module* m) -> pool<RTLIL::Wire*>& {
+        auto it = live_of.find(m);
+        if (it != live_of.end()) return it->second;
+        dict<RTLIL::Wire*, pool<RTLIL::Wire*>> feeds;   // wire -> wires it is computed from
+        pool<RTLIL::Wire*>& seen = live_of[m];
+        std::vector<RTLIL::Wire*> todo;
+        auto wires = [](const RTLIL::SigSpec& sig, pool<RTLIL::Wire*>& out) {
+            for (auto& c : sig.chunks()) if (c.wire) out.insert(c.wire);
         };
-        for (auto c : m->cells())
-            for (auto& [port, sig] : c->connections())
-                if (!yosys_celltypes.cell_known(c->type) || !yosys_celltypes.cell_output(c->type, port)) add(sig);
-        for (auto& [l, rr] : m->connections()) add(rr);
-        std::function<void(const RTLIL::CaseRule*)> walk_case = [&](const RTLIL::CaseRule* cr) {
-            for (auto& cmp : cr->compare) add(cmp);
-            for (auto& [l, rr] : cr->actions) add(rr);
-            for (auto sw : cr->switches) {
-                add(sw->signal);
-                for (auto c : sw->cases) walk_case(c);
+        auto sink = [&](const RTLIL::SigSpec& sig) {
+            pool<RTLIL::Wire*> ws;
+            wires(sig, ws);
+            for (auto w : ws) if (seen.insert(w).second) todo.push_back(w);
+        };
+        auto edge = [&](const pool<RTLIL::Wire*>& to, const pool<RTLIL::Wire*>& from) {
+            for (auto t : to) for (auto f : from) feeds[t].insert(f);
+        };
+        for (auto c : m->cells()) {
+            pool<RTLIL::Wire*> in, out;
+            const bool known = yosys_celltypes.cell_known(c->type);
+            for (auto& [port, sig] : c->connections()) {
+                if (!known) { sink(sig); continue; }   // a child instance: its ports reach the design
+                if (yosys_celltypes.cell_output(c->type, port)) wires(sig, out);
+                else wires(sig, in);
             }
-        };
+            if (!known) continue;
+            // A report or an assertion is no hardware: one over bookkeeping
+            // (a testbench's `assert runner ...`) does not make it a design
+            // read.  Any other cell without an output ($memwr, ...) is a sink.
+            if (c->type.in(ID($print), ID($check), ID($assert), ID($assume), ID($cover), ID($live),
+                           ID($fair)))
+                continue;
+            if (out.empty()) for (auto w : in) sink(RTLIL::SigSpec(w));
+            else edge(out, in);
+        }
+        for (auto& [l, r] : m->connections()) {
+            pool<RTLIL::Wire*> lw, rw;
+            wires(l, lw);
+            wires(r, rw);
+            edge(lw, rw);
+        }
         for (auto& [name, proc] : m->processes) {
+            pool<RTLIL::Wire*> lhs, rhs;
+            std::function<void(const RTLIL::CaseRule*)> walk_case = [&](const RTLIL::CaseRule* cr) {
+                for (auto& cmp : cr->compare) wires(cmp, rhs);
+                for (auto& [l, r] : cr->actions) { wires(l, lhs); wires(r, rhs); }
+                for (auto sw : cr->switches) {
+                    wires(sw->signal, rhs);
+                    for (auto c : sw->cases) walk_case(c);
+                }
+            };
             walk_case(&proc->root_case);
             for (auto sy : proc->syncs) {
-                add(sy->signal);
-                for (auto& [l, rr] : sy->actions) add(rr);
+                wires(sy->signal, rhs);
+                for (auto& [l, r] : sy->actions) { wires(l, lhs); wires(r, rhs); }
+                for (auto& mw : sy->mem_write_actions) {
+                    wires(mw.address, rhs);
+                    wires(mw.data, rhs);
+                    wires(mw.enable, rhs);
+                }
             }
+            edge(lhs, rhs);
         }
-        return r;
+        for (auto w : m->wires()) if (w->port_output) sink(RTLIL::SigSpec(w));
+        while (!todo.empty()) {
+            RTLIL::Wire* w = todo.back();
+            todo.pop_back();
+            auto it = feeds.find(w);
+            if (it == feeds.end()) continue;
+            for (auto f : it->second) if (seen.insert(f).second) todo.push_back(f);
+        }
+        return seen;
     };
     for (auto& w : sim_only_writes_) {
         if (!w.mod || !design->module(w.mod->name)) continue;
         RTLIL::Wire* wire = w.mod->wire(uid(RTLIL::escape_id(w.signal)));
         if (!wire) continue;
-        if (wire->port_output || wire->port_input || readers(w.mod).count(wire))
+        if (wire->port_output || wire->port_input || live(w.mod).count(wire))
             log_error("%s: procedure '%s' uses simulation-only state (an allocator or a shared "
                       "variable) and is skipped, but the design reads the signal '%s' it writes\n",
                       w.src.c_str(), w.procedure.c_str(), w.signal.c_str());
