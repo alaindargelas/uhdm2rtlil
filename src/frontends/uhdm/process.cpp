@@ -26611,7 +26611,13 @@ void UhdmImporter::import_cond_loop_comb(const UHDM::any* cond_expr, const UHDM:
 // single bit and every count above 1 fell into the default arm.
 int UhdmImporter::case_context_width(const case_stmt* cs) {
     if (!cs || !cs->VpiCondition()) return 0;
-    int w = context_operand_width(cs->VpiCondition(), nullptr);
+    // Inside an inlined procedure / function body the selector may name a
+    // FORMAL (`case sv(j) is`, #2225), which only the bridged in-flight map
+    // knows: measured with no map, the bit select of `sv` found no wire and
+    // aborted the read.  A module-level process keeps measuring bare.
+    const std::map<std::string, RTLIL::SigSpec>* m =
+        within_task_func(cs) ? comb_read_map() : nullptr;
+    int w = context_operand_width(cs->VpiCondition(), m);
     if (cs->Case_items())
         for (auto item : *cs->Case_items()) {
             auto ci = any_cast<const case_item*>(item);
@@ -26621,7 +26627,7 @@ int UhdmImporter::case_context_width(const case_stmt* cs) {
                     int ot = any_cast<const UHDM::operation*>(e)->VpiOpType();
                     if (ot == vpiInsideOp || ot == vpiListOp) continue;
                 }
-                w = std::max(w, context_operand_width(e, nullptr));
+                w = std::max(w, context_operand_width(e, m));
             }
         }
     return w;
