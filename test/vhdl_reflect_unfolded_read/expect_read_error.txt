@@ -1,0 +1,1 @@
+the query 'stm.get_type_class' of a mirror or access object is simulation-only state

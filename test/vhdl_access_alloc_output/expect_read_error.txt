@@ -1,0 +1,1 @@
+an access-type .* is simulation-only state, but the design reads the value it computes

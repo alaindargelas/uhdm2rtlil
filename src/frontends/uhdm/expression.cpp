@@ -4233,6 +4233,21 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
             RTLIL::SigSpec v = import_vhdl_protected_method_call(mc, obj, input_mapping);
             if (v.size()) return v;
         }
+        // A query of a std.reflection mirror that Surelog could not fold
+        // (`stm.get_type_class` with `stm` assigned in both arms of an
+        // `if`, #2248): the mirror variable is a chandle_var, a formal
+        // holding one has an access type.  It read a silent constant; it is
+        // simulation-only state.
+        if (is_vhdl_source(mc))
+            if (auto pr = dynamic_cast<const UHDM::ref_obj*>(mc->Prefix()))
+                if (vhdl_access_object(pr->Actual_group())) {
+                    int w = 0;
+                    if (auto ts = mc->Typespec()) w = get_width_from_typespec(ts->Actual_typespec());
+                    return sim_only_placeholder(
+                        w, stringf("the query '%s.%s' of a mirror or access object", std::string(pr->VpiName()).c_str(),
+                                   std::string(mc->VpiName()).c_str()),
+                        mc);
+                }
     }
     if (uhdm_expr->UhdmType() == uhdmattribute_name) {
         RTLIL::SigSpec v = import_attribute_name(any_cast<const attribute_name*>(uhdm_expr), input_mapping);
@@ -15096,6 +15111,22 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 return module->Or(NEW_ID, a, b);
             }
             break;
+        case vpiVhdlNewOp:
+        case vpiVhdlDerefOp: {
+            // An access-type allocator (`new integer'(a)`) or dereference
+            // (`r.all`) is simulation-only state (#2248).  Surelog keeps a
+            // statement using one when it writes a signal; it imported as an
+            // EMPTY value and the signal read a constant (`z4 = 0`).  It is
+            // now an X placeholder recorded like a skipped sim-only
+            // procedure's writes (#2222): the read fails if it reaches the
+            // design's sinks (check_sim_only_writes), and stays harmless
+            // bookkeeping otherwise.
+            int w = 0;
+            if (auto ts = uhdm_op->Typespec()) w = get_width_from_typespec(ts->Actual_typespec(), inst);
+            return sim_only_placeholder(w, op_type == vpiVhdlNewOp ? "an access-type allocator (new)"
+                                                                   : "an access-type dereference (.all)",
+                                        uhdm_op);
+        }
         default:
             log_warning("Unsupported operation type: %d\n", op_type);
             return RTLIL::SigSpec();
@@ -30987,6 +31018,28 @@ void UhdmImporter::refuse_vhdl_package_shared_variable(const UHDM::any* actual, 
               "that uses it, which read_uhdm does not build (#2256)\n",
               where ? get_src_attribute(where).c_str() : "", std::string(v->VpiName()).c_str(),
               std::string(v->VpiParent()->VpiName()).c_str());
+}
+
+// An X placeholder for a value of simulation-only state (#2248), recorded
+// so check_sim_only_writes fails the read if it reaches the design's sinks.
+RTLIL::SigSpec UhdmImporter::sim_only_placeholder(int width, const std::string& construct, const UHDM::any* src) {
+    if (width <= 0 || width > 4096) width = 32;
+    RTLIL::Wire* ph = module->addWire(NEW_ID, width);
+    module->connect(RTLIL::SigSpec(ph), RTLIL::SigSpec(RTLIL::State::Sx, width));
+    sim_only_values_.push_back({module, ph->name.str(), construct, src ? get_src_attribute(src) : ""});
+    return RTLIL::SigSpec(ph);
+}
+
+// A VHDL object holding an access value -- a std.reflection mirror or a
+// process-local access variable (a chandle_var), or a subprogram formal of an
+// access type -- is simulation-only state (#2248).
+bool UhdmImporter::vhdl_access_object(const UHDM::any* o) {
+    if (!o || !is_vhdl_source(o)) return false;
+    if (o->UhdmType() == uhdmchandle_var) return true;
+    if (auto io = dynamic_cast<const UHDM::io_decl*>(o))
+        if (auto rt = io->Typespec())
+            if (auto t = rt->Actual_typespec()) return t->UhdmType() == uhdmaccess_typespec;
+    return false;
 }
 
 YOSYS_NAMESPACE_END
