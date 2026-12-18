@@ -1,0 +1,1 @@
+unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process

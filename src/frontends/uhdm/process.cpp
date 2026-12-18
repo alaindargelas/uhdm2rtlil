@@ -5887,11 +5887,177 @@ static const UHDM::func_call* vhdl_event_attr_edge(const any* cond, bool& posedg
     return nullptr;
 }
 
+// A clock-wrapping function of the design (GhdlSynth issue2177's
+// clock_functions_pack: `function rising_edge(signal clk : r_clk) return
+// boolean is begin return rising_edge(clk.base) and clk.rise = '1'; end;`):
+// a call to it whose body is ONE `return E` is E with each formal replaced
+// by its actual -- `rising_edge(c.base) and c.rise = '1'` --, which the edge
+// matcher below then recognises.  Inlined as a value, the IEEE rising_edge
+// in its body was refused (#2027).  Only references to a formal, as a whole
+// object (`clk`) or as the head of a field path (`clk.base`), are rewritten;
+// any other use of a formal (an index, a slice, an attribute), a local
+// declaration, or a missing / named actual leaves the call unmatched, so
+// the read still stops at the edge refusal.  Cached per call, so every
+// caller sees one tree.
+static const any* vhdl_subst_formals(const any* e, const std::map<const any*, const any*>& sub,
+                                     const any* parent, UHDM::Serializer* ser, bool& ok,
+                                     int depth = 0) {
+    if (!ok || !e) return e;
+    if (depth > 64) { ok = false; return e; }
+    auto formal_of = [&](const any* r) -> const any* {
+        auto ro = dynamic_cast<const UHDM::ref_obj*>(r);
+        if (!ro || !ro->Actual_group()) return nullptr;
+        auto it = sub.find(ro->Actual_group());
+        return it == sub.end() ? nullptr : it->second;
+    };
+    auto copy_loc = [](any* to, const any* from) {
+        to->VpiFile(from->VpiFile()); to->VpiLineNo(from->VpiLineNo()); to->VpiColumnNo(from->VpiColumnNo());
+        to->VpiEndLineNo(from->VpiEndLineNo()); to->VpiEndColumnNo(from->VpiEndColumnNo());
+    };
+    switch (e->UhdmType()) {
+    case uhdmconstant:
+        return e;
+    case uhdmref_obj: {
+        if (const any* a = formal_of(e)) return a;
+        // A reference to anything else declared IN the function (a local,
+        // the return variable) has no meaning outside it.
+        auto ro = any_cast<const UHDM::ref_obj*>(e);
+        if (ro->Actual_group() && ro->Actual_group()->VpiParent() &&
+            ro->Actual_group()->VpiParent()->UhdmType() == uhdmfunction)
+            ok = false;
+        return e;
+    }
+    case uhdmoperation: {
+        auto op = any_cast<const operation*>(e);
+        if (!op->Operands()) return e;
+        UHDM::VectorOfany* v = ser->MakeAnyVec();
+        bool changed = false;
+        for (auto o : *op->Operands()) {
+            const any* n = vhdl_subst_formals(o, sub, parent, ser, ok, depth + 1);
+            changed |= n != o;
+            v->push_back(const_cast<any*>(n));
+        }
+        if (!ok || !changed) return e;
+        UHDM::operation* c = ser->MakeOperation();
+        c->VpiOpType(op->VpiOpType());
+        c->Operands(v);
+        c->Typespec(const_cast<UHDM::ref_typespec*>(op->Typespec()));
+        c->VpiParent(const_cast<any*>(parent));
+        copy_loc(c, op);
+        return c;
+    }
+    case uhdmfunc_call: {
+        auto fc = any_cast<const UHDM::func_call*>(e);
+        if (!fc->Tf_call_args()) return e;
+        UHDM::VectorOfany* v = ser->MakeAnyVec();
+        bool changed = false;
+        for (auto o : *fc->Tf_call_args()) {
+            const any* n = vhdl_subst_formals(o, sub, parent, ser, ok, depth + 1);
+            changed |= n != o;
+            v->push_back(const_cast<any*>(n));
+        }
+        if (!ok || !changed) return e;
+        UHDM::func_call* c = ser->MakeFunc_call();
+        c->VpiName(fc->VpiName());
+        c->Function(const_cast<UHDM::function*>(fc->Function()));
+        c->Tf_call_args(v);
+        c->VpiParent(const_cast<any*>(parent));
+        copy_loc(c, fc);
+        return c;
+    }
+    case uhdmhier_path: {
+        // `clk.base`: the head names the formal, the rest are fields.
+        auto hp = any_cast<const UHDM::hier_path*>(e);
+        if (!hp->Path_elems() || hp->Path_elems()->empty()) return e;
+        const any* head = (*hp->Path_elems())[0];
+        // `clk(0).f`, `clk.f(0)` and the like: a path that is not a plain
+        // chain of names is not rewritten.
+        for (size_t i = 0; i < hp->Path_elems()->size(); i++) {
+            const any* x = (*hp->Path_elems())[i];
+            if (x->UhdmType() != uhdmref_obj || (i > 0 && formal_of(x))) { ok = false; return e; }
+        }
+        const any* a = formal_of(head);
+        if (!a) return e;
+        UHDM::VectorOfany* v = ser->MakeAnyVec();
+        std::string name;
+        if (a->UhdmType() == uhdmref_obj) {
+            v->push_back(const_cast<any*>(a));
+            name = std::string(a->VpiName());
+        } else if (a->UhdmType() == uhdmhier_path) {
+            auto ahp = any_cast<const UHDM::hier_path*>(a);
+            if (!ahp->Path_elems()) { ok = false; return e; }
+            for (auto x : *ahp->Path_elems()) v->push_back(x);
+            name = std::string(ahp->VpiName());
+        } else {
+            ok = false;  // a field of an indexed / converted actual
+            return e;
+        }
+        for (size_t i = 1; i < hp->Path_elems()->size(); i++) {
+            const any* x = (*hp->Path_elems())[i];
+            v->push_back(const_cast<any*>(x));
+            name += "." + std::string(x->VpiName());
+        }
+        UHDM::hier_path* c = ser->MakeHier_path();
+        c->Path_elems(v);
+        c->VpiName(name);
+        c->Typespec(const_cast<UHDM::ref_typespec*>(hp->Typespec()));
+        c->VpiParent(const_cast<any*>(parent));
+        copy_loc(c, hp);
+        return c;
+    }
+    default:
+        // Any other node is kept only when no formal appears under it; this
+        // walker cannot see under it, so refuse unless it is formal-free by
+        // construction (none of the kinds above).
+        ok = false;
+        return e;
+    }
+}
+
+static const any* vhdl_inline_user_predicate(const any* cond, UHDM::Serializer* ser) {
+    if (!cond || !ser || cond->UhdmType() != uhdmfunc_call) return nullptr;
+    auto fc = any_cast<const UHDM::func_call*>(cond);
+    const UHDM::function* f = fc->Function();
+    if (!f || is_ieee_subprogram(f) || !is_vhdl_source(f)) return nullptr;
+    static std::map<const any*, const any*> cache;
+    if (auto it = cache.find(cond); it != cache.end()) return it->second;
+    cache[cond] = nullptr;
+    // The body: `begin return E; end`, with no declarations.
+    const any* st = f->Stmt();
+    while (st && st->UhdmType() == uhdmbegin) {
+        auto b = any_cast<const UHDM::begin*>(st);
+        if ((b->Variables() && !b->Variables()->empty()) || !b->Stmts() || b->Stmts()->size() != 1)
+            return nullptr;
+        st = (*b->Stmts())[0];
+    }
+    if (!st || st->UhdmType() != uhdmreturn_stmt) return nullptr;
+    if (f->Variables() && !f->Variables()->empty()) return nullptr;
+    const any* ret = any_cast<const UHDM::return_stmt*>(st)->VpiCondition();
+    if (!ret || !f->Io_decls() || !fc->Tf_call_args() ||
+        f->Io_decls()->size() != fc->Tf_call_args()->size())
+        return nullptr;
+    std::map<const any*, const any*> sub;
+    for (size_t i = 0; i < f->Io_decls()->size(); i++) {
+        const any* a = (*fc->Tf_call_args())[i];
+        // Positional actuals that name an object (a named association is
+        // not mapped here).
+        if (a->UhdmType() != uhdmref_obj && a->UhdmType() != uhdmhier_path) return nullptr;
+        sub[(*f->Io_decls())[i]] = a;
+    }
+    bool ok = true;
+    const any* e = vhdl_subst_formals(ret, sub, fc->VpiParent(), ser, ok);
+    if (!ok) return nullptr;
+    cache[cond] = e;
+    return e;
+}
+
 static const UHDM::func_call* vhdl_edge_in_condition(const any* cond, bool& posedge, const any*& rest,
                                                      UHDM::Serializer* ser) {
     rest = nullptr;
     if (auto fc = vhdl_edge_call(cond, posedge)) return fc;
     if (auto fc = vhdl_event_attr_edge(cond, posedge, ser)) return fc;
+    if (const any* inl = vhdl_inline_user_predicate(cond, ser))
+        return vhdl_edge_in_condition(inl, posedge, rest, ser);
     if (!cond || cond->VpiType() != vpiOperation) return nullptr;
     auto op = any_cast<const operation*>(cond);
     int t = op->VpiOpType();

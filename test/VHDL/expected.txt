@@ -27,9 +27,13 @@ GhdlGna/gna/issue2141/test3.vhdl read-fail test3.vhdl:16: select 'a[0]' of the a
 GhdlGna/gna/issue2166/sram.vhdl read-fail MemoryGenericPkg.vhd:1463.12-1463.44: method 'memread' of protected-type variable 'memorystore': only a PROCESS variable of a protected type is supported (a sha
 GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Signal taps[1] not found in module
 GhdlGna/gna/issue2481/test.vhdl read-fail test.vhdl:47.5-47.22: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
+GhdlGna/gna/issue2572/tb.vhdl read-fail tb.vhdl:18: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
+GhdlGna/gna/issue2572/tb2.vhdl read-fail tb2.vhdl:18: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 GhdlGna/gna/issue2598/test.vhdl read-fail test.vhdl:41: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGna/gna/issue2610/repro1.vhdl read-fail repro1.vhdl:77.5-77.26: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
 GhdlGna/gna/issue2610/repro5.vhdl read-fail repro5.vhdl:51.7-51.24: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
+GhdlGna/gna/issue263/mac.vhdl read-fail mac.vhdl:46: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
+GhdlGna/gna/issue263/mac_test.vhdl read-fail mac.vhdl:46: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 GhdlGna/gna/issue317/OSVVM/AlertLogPkg.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGna/gna/issue317/OSVVM/NamePkg.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGna/gna/issue317/OSVVM/OsvvmGlobalPkg.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
@@ -101,7 +105,11 @@ GhdlGnaCob/gna/issue2166/sram.cob.vhdl read-fail MemoryGenericPkg.vhd:1463.12-14
 GhdlGnaCob/gna/issue2437/tapped_delay_line.cob.vhdl read-fail Signal taps[1] not found in module
 GhdlGnaCob/gna/issue2510/repro2.cob.vhdl read-fail repro2.cob.vhdl:56.24-56.30: method 'get' of protected-type variable 'sh': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
 GhdlGnaCob/gna/issue2510/repro3.cob.vhdl read-fail repro3.cob.vhdl:60.24-60.30: method 'get' of protected-type variable 'sh': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
+GhdlGnaCob/gna/issue2572/tb.cob.vhdl read-fail tb.cob.vhdl:36: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
+GhdlGnaCob/gna/issue2572/tb2.cob.vhdl read-fail tb2.cob.vhdl:36: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 GhdlGnaCob/gna/issue2598/test.cob.vhdl read-fail test.cob.vhdl:64: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlGnaCob/gna/issue263/mac.cob.vhdl read-fail mac.cob.vhdl:52: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
+GhdlGnaCob/gna/issue263/mac_test.cob.vhdl read-fail mac.vhdl:46: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 GhdlGnaCob/gna/issue317/OSVVM/TextUtilPkg.use.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGnaCob/gna/issue317/PoC/src/common/components.use.vhdl read-fail components.vhdl:100: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGnaCob/gna/issue317/PoC/src/common/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
@@ -133,8 +141,7 @@ GhdlSynth/synth/issue1324/st.vhdl read-fail st.vhdl:13.40-13.41: VHDL subprogram
 GhdlSynth/synth/issue2037/crc_entity_draft.vhd read-fail crc_entity_draft.vhd:36.17-36.27: VHDL subprogram 'initcrc4' assigns state outside itself (crcreg) in a process the reader cannot thread it through yet (an asyn
 GhdlSynth/synth/issue2049/engine.vhdl timeout yosys
 GhdlSynth/synth/issue2079/ent.vhdl timeout yosys
-GhdlSynth/synth/issue2177/vlm5030_gl.vhd read-fail clock_functions_pack.vhd:65: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
-GhdlSynth/synth/issue2177/vlm5030_subcircuits.vhd read-fail clock_functions_pack.vhd:65: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlSynth/synth/issue2177/vlm5030_gl.vhd read-fail vlm5030_gl.vhd:463: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supporte (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 GhdlSynth/synth/issue2270/fun.vhdl read-fail fun.vhdl:59.13-59.20: VHDL subprogram 'get_fp3' assigns state outside itself (fp3) in a combinational process, which the reader does not thread through yet (#20
 GhdlSynth/synth/issue2692/spi_slave.vhdl read-fail spi_slave.vhdl:27: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue3166/board.vhdl read-fail board.vhdl:18: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
@@ -145,9 +152,8 @@ GhdlSynthCob/synth/err01/err_elab01.cob.vhdl read-fail Could not find wire 'mem'
 GhdlSynthCob/synth/err01/err_elab02.cob.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynthCob/synth/issue1069/tb_ram41.cob.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/issue1074/blinky.cob.vhdl read-fail blinky.cob.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
-GhdlSynthCob/synth/issue2177/clock_functions_pack.use.vhd read-fail clock_functions_pack.vhd:65: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
-GhdlSynthCob/synth/issue2177/vlm5030_gl.cob.vhd read-fail clock_functions_pack.vhd:65: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
-GhdlSynthCob/synth/issue2177/vlm5030_subcircuits.cob.vhd read-fail clock_functions_pack.vhd:65: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlSynthCob/synth/issue2177/clock_functions_pack.use.vhd read-fail clock_functions_pack.vhd:65: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027) (correct refusal: rising_edge of a record clock as a value, not a clocked process)
+GhdlSynthCob/synth/issue2177/vlm5030_gl.cob.vhd read-fail vlm5030_gl.cob.vhd:553: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supp (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 GhdlSynthCob/synth/issue2692/spi_slave.cob.vhdl read-fail spi_slave.cob.vhdl:33: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/issue3166/board.cob.vhdl read-fail board.cob.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/mem02/tb_dpram8.cob.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
@@ -183,12 +189,13 @@ NvcRegress/regress/issue414.vhd read-fail UHDM: Exception in process import: pro
 NvcRegress/regress/issue469.vhd read-fail issue469.vhd:28.9-28.19: shared variable 'shared_var' declared in package 'test_pkg' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 NvcRegress/regress/issue615.vhd timeout yosys: memory limit
 NvcRegress/regress/issue726.vhd read-fail issue726.vhd:79.25-79.65: method 'get_val' of protected-type variable 'shared_config': only a PROCESS variable of a protected type is supported (a shared variab (#2252)
-NvcRegress/regress/issue810.vhd timeout yosys
+NvcRegress/regress/issue810.vhd read-fail issue810.vhd:455: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 NvcRegress/regress/issue843.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegress/regress/issue877.vhd read-fail issue877.vhd:27.13-27.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
 NvcRegress/regress/protected6.vhd read-fail protected6.vhd:33.20-33.25: method 'sum' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is not yet)
 NvcRegress/regress/protected7.vhd read-fail protected7.vhd:30.23-30.39: method 'next_id' of protected-type variable 'id_alloc': only a PROCESS variable of a protected type is supported (a shared variable  (#2252)
 NvcRegress/regress/protected8.vhd read-fail protected8.vhd:35.5-35.29: method 'increment' of protected-type variable 'v': only a PROCESS variable of a protected type is supported (a shared variable is not
+NvcRegress/regress/range1.vhd read-fail range1.vhd:53: slice 'big_range(+'range)': the range of '+' is not known here (correct refusal: the range of a function result, `"+"(my_range, stride)'RANGE`, is not static; it was read as an empty slice)
 NvcRegress/regress/shared1.vhd read-fail shared1.vhd:39.9-39.16: shared variable 'pglobal' declared in package 'p' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 NvcRegress/regress/signal11.vhd read-fail VHDL signal 'x' declared in package 'pack' is used by signal11, sub: a package signal is ONE signal shared by every user, which read_uhdm does not build
 NvcRegressCob/regress/alias15.cob.vhd read-fail alias15.cob.vhd:36.18-36.24: method 'get' of protected-type variable 'pt': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
@@ -206,7 +213,7 @@ NvcRegressCob/regress/issue1185.cob.vhd read-fail issue1185.cob.vhd:40.24-40.25:
 NvcRegressCob/regress/issue141.cob.vhd read-fail issue141.cob.vhd:56.17-56.31: method 'get_value' of protected-type variable 'prot': only a PROCESS variable of a protected type is supported (a shared variable  (#2252)
 NvcRegressCob/regress/issue726.cob.vhd read-fail issue726.cob.vhd:87.25-87.65: method 'get_val' of protected-type variable 'shared_config': only a PROCESS variable of a protected type is supported (a shared va (#2252)
 NvcRegressCob/regress/issue750.cob.vhd read-fail issue750.cob.vhd:71.17-71.26: method 'get' of protected-type variable 'pt': only a PROCESS variable of a protected type is supported (a shared variable is not y (#2252)
-NvcRegressCob/regress/issue810.cob.vhd timeout yosys
+NvcRegressCob/regress/issue810.cob.vhd read-fail issue810.cob.vhd:458: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not suppor (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 NvcRegressCob/regress/issue843.cob.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegressCob/regress/issue877.cob.vhd read-fail issue877.cob.vhd:32.13-32.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
 NvcRegressCob/regress/issue943.cob.vhd read-fail issue943.cob.vhd:64.9-64.19: method 'put' of protected-type variable 'sv': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
@@ -219,6 +226,7 @@ NvcRegressCob/regress/reflect1.cob.vhd read-fail reflect1.cob.vhd:75.17-75.35: t
 NvcRegressCob/regress/reflect3.cob.vhd read-fail reflect3.cob.vhd:42.17-42.28: the query 'rstm.length' of a mirror or access object is simulation-only state, but the design reads the value it computes (#2248) [#2248, value mirror unfolded per Surelog #4636]
 NvcRegressCob/regress/reflect4.cob.vhd read-fail reflect4.cob.vhd:45.17-45.28: the query 'rstm.length' of a mirror or access object is simulation-only state, but the design reads the value it computes (#2248) [#2248, value mirror unfolded per Surelog #4636]
 NvcRegressCob/regress/shared1.cob.vhd read-fail shared1.cob.vhd:49.9-49.16: shared variable 'pglobal' declared in package 'p' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
+NvcRegressCob/regress/stdenv5.cob.vhd read-fail stdenv5.cob.vhd:49: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supporte (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 NvcUnit/elab/signal34.vhd timeout yosys: memory limit
 NvcUnit/lower/signal11.vhd read-fail VHDL signal 'x' declared in package 'pack' is used by signal11, sub: a package signal is ONE signal shared by every user, which read_uhdm does not build (correct refusal: a package signal shared by two units)
 NvcUnit/parse/issue1610.vhd read-fail Assert `count_id(id) == 0' failed in kernel/rtlil.cc:2777.
