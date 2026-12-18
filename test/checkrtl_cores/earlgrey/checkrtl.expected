@@ -95,7 +95,7 @@ Resets: 36 asynchronous, 481 synchronous
   (no reset)                   52716 flip-flop bits
 
 Constraints: earlgrey.sdc
-  9 clocks, 6 case-analysis bits (277601 nets constant)
+  9 clocks, 6 case-analysis bits (277599 nets constant)
 
 Violations: 4285, 73 waived
 
@@ -6139,7 +6139,7 @@ Violations: 4285, 73 waived
 
   sdc: the design does not match its constraint file (-sdc), which is the reference
     1. prim_flop#(Width=1,ResetValue=0).q_o  [unsynchronized_cut]  prim_flop.sv:14.28-14.31
-        set_clock_groups -asynchronous (earlgrey.sdc:21) leaves 17401 signals from clock clk_io into
+        set_clock_groups -asynchronous (earlgrey.sdc:21) leaves 13034 signals from clock clk_io into
         clock clk_aon untimed, and they have no synchronizer: a false path or an asynchronous clock
         group is valid only over synchronized crossings; this is the first of them (in instance
         earlgrey_pd_aon.u_sensor_ctrl.u_wake_sync.u_sync_1)
