@@ -368,6 +368,21 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
                     break;
                 }
                 
+                // A VHDL `(others => '1')` / `(others => '0')` bit fill (a
+                // process variable's initial value, #2247): all ones is -1,
+                // truncated to the variable's width like a `'1` fill.  It
+                // evaluated to 0, so the once-run process started from 0.
+                case vpiAssignmentPatternOp: {
+                    if (operands.size() == 1 && operands[0]->UhdmType() == uhdmtagged_pattern) {
+                        auto tp = any_cast<const tagged_pattern*>(operands[0]);
+                        auto c = dynamic_cast<const constant*>(tp->Pattern());
+                        if (c && c->VpiSize() == 1)
+                            return evaluate_expression(c, variables, arrays) ? -1 : 0;
+                    }
+                    warn_once(stringf("Unsupported operation type %d in expression evaluation\n", op_type));
+                    break;
+                }
+
                 default:
                     warn_once(stringf("Unsupported operation type %d in expression evaluation\n", op_type));
                     break;

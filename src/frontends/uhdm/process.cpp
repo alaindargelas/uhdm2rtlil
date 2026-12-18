@@ -790,6 +790,7 @@ void UhdmImporter::import_process(const process_stmt* uhdm_process) {
     // Add source attributes (process type attributes will be set in specific import functions)
     add_src_attribute(yosys_proc->attributes, uhdm_process);
     
+    bool vhdl_run_once = false;   // #2247: a VHDL process(all) with an empty sensitivity set
     // For generic vpiAlways blocks, check if we can get the specific always type
     if (proc_type == vpiAlways) {
         // Try to cast to always object to get the AlwaysType
@@ -808,6 +809,25 @@ void UhdmImporter::import_process(const process_stmt* uhdm_process) {
                             lower_vhdl_edge_process(uhdm_process,
                                                     uhdm_design ? uhdm_design->GetSerializer() : nullptr)) {
                             log("  VHDL concurrent clocked assignment: kept as a generic always\n");
+                            break;
+                        }
+                        // `process (all)` that reads NO signal (#2247): its
+                        // sensitivity set is empty, so it runs once at
+                        // initialization and never resumes -- an `initial`.
+                        // Lowered as a combinational process, a variable
+                        // read before it is written (`u := u / 10`, 1024
+                        // times) fed the process's own final value back into
+                        // its first read: a 1024-cell combinational loop that
+                        // took `check` to 45 GB.  A process that IS sensitive
+                        // keeps that lowering, which is what GHDL's synthesis
+                        // builds: there the variable carries state between
+                        // activations.
+                        if (is_vhdl_source(uhdm_process) && uhdm_process->Stmt() &&
+                            uhdm_process->Stmt()->VpiType() != vpiEventControl &&
+                            !vhdl_process_reads_signal(uhdm_process->Stmt())) {
+                            proc_type = vpiInitial;
+                            vhdl_run_once = true;
+                            log("  VHDL process (all) with an empty sensitivity set: evaluated once, as an initial\n");
                             break;
                         }
                         proc_type = vpiAlwaysComb;
@@ -893,6 +913,7 @@ void UhdmImporter::import_process(const process_stmt* uhdm_process) {
         case vpiInitial:
             log("  Processing initial block\n");
             import_initial(uhdm_process, yosys_proc);
+            if (vhdl_run_once) vhdl_once_process_drivers(yosys_proc);
             break;
         default:
             log_warning("Unsupported process type: %d (expected vpiAlwaysFF=%d, vpiAlways=%d, etc.)\n", 
@@ -8343,6 +8364,122 @@ void UhdmImporter::rewrite_vhdl_variable_slice_writes(const any* st, UHDM::Seria
     }
 }
 
+// A VHDL process that runs ONCE (#2247) leaves each signal it assigns at
+// that value for good: import_initial recorded the values as `sync init`
+// updates, which give the wire an initial value but no driver.  A constant
+// update becomes the signal's constant driver; anything else is left alone.
+void UhdmImporter::vhdl_once_process_drivers(RTLIL::Process* proc) {
+    if (!proc) return;
+    for (auto it = proc->syncs.begin(); it != proc->syncs.end();) {
+        RTLIL::SyncRule* sr = *it;
+        if (sr->type != RTLIL::STi) { ++it; continue; }
+        bool all_const = !sr->actions.empty();
+        for (auto& a : sr->actions)
+            if (!a.second.is_fully_const()) all_const = false;
+        if (!all_const) { ++it; continue; }
+        for (auto& a : sr->actions) module->connect(a.first, a.second);
+        delete sr;
+        it = proc->syncs.erase(it);
+    }
+}
+
+// Does a VHDL process body read a SIGNAL (a net or port), i.e. is anything
+// in its `all` sensitivity set?  An explicit walk of the statement and
+// expression tree, never following a reference to its declaration.
+// Conservative: an unresolved reference, a call to a user subprogram (an
+// impure function may read a signal the body does not name) and any node
+// kind not listed here count as reads.  An assignment's own target is not a
+// read, but the indices of a selected target are.
+bool UhdmImporter::vhdl_process_reads_signal(const UHDM::any* body) {
+    std::function<bool(const UHDM::any*, int)> rd = [&](const UHDM::any* n, int d) -> bool {
+        if (!n) return false;
+        if (d > 256) return true;
+        // A variable is state of THIS process only when it is declared under
+        // `body`; anything else -- a variable of another process, or one a
+        // lowering (the edge cofactoring) shares between the slices it cut
+        // a process into -- is written elsewhere and read like a signal.
+        auto local_var = [&](const UHDM::any* act) {
+            for (const UHDM::any* p = act->VpiParent(); p; p = p->VpiParent())
+                if (p == body) return true;
+            return false;
+        };
+        auto signal = [&](const UHDM::any* act) {
+            return !act || dynamic_cast<const UHDM::nets*>(act) || dynamic_cast<const UHDM::port*>(act) ||
+                   act->UhdmType() == UHDM::uhdmarray_net ||
+                   ((dynamic_cast<const UHDM::variables*>(act) || act->UhdmType() == UHDM::uhdmarray_var) && !local_var(act));
+        };
+        auto all = [&](auto* vec) {
+            if (vec)
+                for (auto x : *vec)
+                    if (rd(x, d + 1)) return true;
+            return false;
+        };
+        switch (n->UhdmType()) {
+        case UHDM::uhdmconstant: case UHDM::uhdmnull_stmt:
+            return false;
+        case UHDM::uhdmref_obj:
+            return signal(any_cast<const UHDM::ref_obj*>(n)->Actual_group());
+        case UHDM::uhdmbit_select: {
+            auto b = any_cast<const UHDM::bit_select*>(n);
+            return signal(b->Actual_group()) || rd(b->VpiIndex(), d + 1);
+        }
+        case UHDM::uhdmpart_select: {
+            auto p = any_cast<const UHDM::part_select*>(n);
+            return signal(p->Actual_group()) || rd(p->Left_range(), d + 1) || rd(p->Right_range(), d + 1);
+        }
+        case UHDM::uhdmoperation:
+            return all(any_cast<const UHDM::operation*>(n)->Operands());
+        case UHDM::uhdmtagged_pattern:
+            return rd(any_cast<const UHDM::tagged_pattern*>(n)->Pattern(), d + 1);
+        case UHDM::uhdmfunc_call: {
+            auto c = any_cast<const UHDM::func_call*>(n);
+            if (!c->Function() || !is_ieee_subprogram(c->Function())) return true;
+            return all(c->Tf_call_args());
+        }
+        case UHDM::uhdmassignment: {
+            auto a = any_cast<const UHDM::assignment*>(n);
+            const UHDM::any* l = a->Lhs();
+            bool lr = false;     // the target's indices are read
+            if (auto b = dynamic_cast<const UHDM::bit_select*>(l)) lr = rd(b->VpiIndex(), d + 1);
+            else if (auto p = dynamic_cast<const UHDM::part_select*>(l))
+                lr = rd(p->Left_range(), d + 1) || rd(p->Right_range(), d + 1);
+            else if (l && l->UhdmType() != UHDM::uhdmref_obj) lr = true;
+            return lr || rd(a->Rhs(), d + 1);
+        }
+        case UHDM::uhdmbegin:
+            return all(any_cast<const UHDM::begin*>(n)->Stmts());
+        case UHDM::uhdmnamed_begin:
+            return all(any_cast<const UHDM::named_begin*>(n)->Stmts());
+        case UHDM::uhdmif_stmt: {
+            auto f = any_cast<const UHDM::if_stmt*>(n);
+            return rd(f->VpiCondition(), d + 1) || rd(f->VpiStmt(), d + 1);
+        }
+        case UHDM::uhdmif_else: {
+            auto f = any_cast<const UHDM::if_else*>(n);
+            return rd(f->VpiCondition(), d + 1) || rd(f->VpiStmt(), d + 1) || rd(f->VpiElseStmt(), d + 1);
+        }
+        case UHDM::uhdmcase_stmt: {
+            auto c = any_cast<const UHDM::case_stmt*>(n);
+            if (rd(c->VpiCondition(), d + 1)) return true;
+            if (c->Case_items())
+                for (auto ci : *c->Case_items()) {
+                    auto it = any_cast<const UHDM::case_item*>(ci);
+                    if (all(it->VpiExprs()) || rd(it->Stmt(), d + 1)) return true;
+                }
+            return false;
+        }
+        case UHDM::uhdmfor_stmt: {
+            auto f = any_cast<const UHDM::for_stmt*>(n);
+            return all(f->VpiForInitStmts()) || rd(f->VpiCondition(), d + 1) ||
+                   all(f->VpiForIncStmts()) || rd(f->VpiStmt(), d + 1);
+        }
+        default:
+            return true;
+        }
+    };
+    return rd(body, 0);
+}
+
 void UhdmImporter::import_always(const process_stmt* uhdm_process, RTLIL::Process* yosys_proc) {
     uhdm_trace("    Importing always block\n");
 
@@ -8354,7 +8491,18 @@ void UhdmImporter::import_always(const process_stmt* uhdm_process, RTLIL::Proces
     }
     if (is_vhdl_source(uhdm_process))
         rewrite_vhdl_variable_slice_writes(uhdm_process->Stmt(), uhdm_design ? uhdm_design->GetSerializer() : nullptr);
-    
+    // A VHDL process with no event control that reads no signal runs once
+    // (#2247; see the always_comb dispatch in import_process, which Surelog
+    // uses when it records the `all` keyword).
+    if (is_vhdl_source(uhdm_process) && uhdm_process->Stmt() &&
+        uhdm_process->Stmt()->VpiType() != vpiEventControl &&
+        !vhdl_process_reads_signal(uhdm_process->Stmt())) {
+        uhdm_trace("    VHDL process with an empty sensitivity set: evaluated once, as an initial\n");
+        import_initial(uhdm_process, yosys_proc);
+        vhdl_once_process_drivers(yosys_proc);
+        return;
+    }
+
     // For SystemVerilog always_ff is a different process type, but for regular always,
     // we need to analyze the sensitivity list to determine if it's clocked or combinational
     
