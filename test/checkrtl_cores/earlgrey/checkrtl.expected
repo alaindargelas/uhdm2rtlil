@@ -95,7 +95,7 @@ Resets: 36 asynchronous, 481 synchronous
   (no reset)                   52716 flip-flop bits
 
 Constraints: earlgrey.sdc
-  9 clocks, 6 case-analysis bits (277599 nets constant)
+  9 clocks, 6 case-analysis bits (277396 nets constant)
 
 Violations: 4285, 73 waived
 
