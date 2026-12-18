@@ -2641,8 +2641,31 @@ bool vhdl_protected_method_object(const UHDM::method_func_call* mc, std::string&
     return !obj.empty();
 }
 
+void vhdl_protected_state_keys(const UHDM::class_defn* cd, const std::string& prefix,
+                               std::vector<std::pair<std::string, const UHDM::variables*>>& out, int depth) {
+    if (!cd || !cd->Variables() || depth > 8) return;
+    for (auto mv : *cd->Variables()) {
+        // A file or an access object is simulation-only: no state to keep.
+        if (mv->UhdmType() == UHDM::uhdmchandle_var) continue;
+        std::string k = prefix + std::string(mv->VpiName());
+        if (auto inner = vhdl_protected_class_of(mv))
+            vhdl_protected_state_keys(inner, k + ".", out, depth + 1);
+        else
+            out.push_back({k, mv});
+    }
+}
+
+// The protected body of the object a method call's PREFIX names, or null.
+const UHDM::class_defn* vhdl_protected_prefix_class(const UHDM::any* prefix, std::string& obj) {
+    auto pr = dynamic_cast<const UHDM::ref_obj*>(prefix);
+    if (!pr || !is_vhdl_source(pr)) return nullptr;
+    auto cd = vhdl_protected_class_of(pr->Actual_group());
+    if (cd) obj = std::string(pr->VpiName());
+    return obj.empty() ? nullptr : cd;
+}
+
 static void vhdl_outer_vars_written_rec(const UHDM::any* st, std::set<std::string>& out,
-                                        std::set<const UHDM::any*>& open, int depth) {
+                                        std::set<const UHDM::any*>& open, int depth, bool follow_methods) {
     if (!st || depth > 64) return;
     auto outer = [](const UHDM::any* a) {
         if (!dynamic_cast<const UHDM::variables*>(a)) return false;
@@ -2650,7 +2673,7 @@ static void vhdl_outer_vars_written_rec(const UHDM::any* st, std::set<std::strin
             if (dynamic_cast<const UHDM::task_func*>(p)) return false;
         return true;
     };
-    auto rec = [&](const UHDM::any* x) { vhdl_outer_vars_written_rec(x, out, open, depth + 1); };
+    auto rec = [&](const UHDM::any* x) { vhdl_outer_vars_written_rec(x, out, open, depth + 1, follow_methods); };
     switch (st->UhdmType()) {
         case UHDM::uhdmassignment: {
             const UHDM::any* l = any_cast<const UHDM::assignment*>(st)->Lhs();
@@ -2694,6 +2717,20 @@ static void vhdl_outer_vars_written_rec(const UHDM::any* st, std::set<std::strin
             }
             return;
         }
+        case UHDM::uhdmmethod_task_call: {
+            // `c.increment;` on a protected object writes `c.<member>`.
+            if (!follow_methods) return;
+            auto mt = any_cast<const UHDM::method_task_call*>(st);
+            std::string obj;
+            auto t = mt->Task();
+            if (!vhdl_protected_prefix_class(mt->Prefix(), obj) || !t || !t->Stmt() || !open.insert(t).second)
+                return;
+            std::set<std::string> inner;
+            vhdl_outer_vars_written_rec(t->Stmt(), inner, open, depth + 1, follow_methods);
+            open.erase(t);
+            for (auto& m : inner) out.insert(obj + "." + m);
+            return;
+        }
         default: return;
     }
 }
@@ -2702,9 +2739,9 @@ static void vhdl_outer_vars_written_rec(const UHDM::any* st, std::set<std::strin
 // variables) that the statements of a subprogram body ASSIGN, walked by
 // statement structure only: a generic listener follows every reference out
 // of the body and collected the variables of OTHER processes.
-void vhdl_outer_vars_written(const UHDM::any* body, std::set<std::string>& out) {
+void vhdl_outer_vars_written(const UHDM::any* body, std::set<std::string>& out, bool follow_methods) {
     std::set<const UHDM::any*> open;
-    vhdl_outer_vars_written_rec(body, out, open, 0);
+    vhdl_outer_vars_written_rec(body, out, open, 0, follow_methods);
 }
 
 // The outer variables (see above) assigned by the bodies of the VHDL
@@ -4717,32 +4754,12 @@ RTLIL::SigSpec UhdmImporter::import_vhdl_protected_method_call(
     auto pr = dynamic_cast<const UHDM::ref_obj*>(mc->Prefix());
     const UHDM::class_defn* cd = pr ? vhdl_protected_class_of(pr->Actual_group()) : nullptr;
     if (!cd) return RTLIL::SigSpec();
-    std::string scope = get_current_gen_scope();
-    std::string base = scope.empty() ? obj : scope + "." + obj;
-    struct Alias {
-        std::map<std::string, RTLIL::Wire*>& nm;
-        std::vector<std::pair<std::string, RTLIL::Wire*>> saved;
-        std::vector<std::string> added;
-        ~Alias() {
-            for (auto& k : added) nm.erase(k);
-            for (auto& kv : saved) nm[kv.first] = kv.second;
-        }
-    } alias{name_map, {}, {}};
     std::vector<std::string> members;
-    for (auto mv : *cd->Variables()) {
-        std::string m(mv->VpiName());
-        auto it = name_map.find(base + "." + m);
-        if (it == name_map.end() || !it->second) {
-            log_error("%s: method '%s' of protected-type variable '%s': only a PROCESS variable of a "
-                      "protected type is supported (a shared variable is not yet) (#2044)\n",
-                      get_src_attribute(mc).c_str(), std::string(mc->VpiName()).c_str(), obj.c_str());
-        }
-        auto old = name_map.find(m);
-        if (old != name_map.end()) alias.saved.push_back({m, old->second});
-        else alias.added.push_back(m);
-        name_map[m] = it->second;
-        members.push_back(m);
-    }
+    struct Unalias {
+        UhdmImporter* imp;
+        std::vector<std::pair<std::string, RTLIL::Wire*>> saved;
+        ~Unalias() { imp->unalias_vhdl_protected_state(saved); }
+    } unalias{this, alias_vhdl_protected_state(cd, obj, mc, members)};
     auto saved_seed = vhdl_method_seed_members_;
     vhdl_method_seed_members_ = members;
     UHDM::Serializer* s = uhdm_design->GetSerializer();
@@ -4763,6 +4780,80 @@ RTLIL::SigSpec UhdmImporter::import_vhdl_protected_method_call(
     RTLIL::SigSpec r = import_expression(tmp, input_mapping);
     vhdl_method_seed_members_ = saved_seed;
     return r;
+}
+
+std::vector<std::pair<std::string, RTLIL::Wire*>> UhdmImporter::alias_vhdl_protected_state(
+        const UHDM::class_defn* cd, const std::string& obj, const UHDM::any* call, std::vector<std::string>& keys) {
+    std::string scope = get_current_gen_scope();
+    // The process variable's state is `<scope>.<obj>.<key>`; inside another
+    // object's method, `obj` is that object's member, whose state that call
+    // aliased as `obj.<key>` (the fallback below).
+    std::string base = scope.empty() ? obj : scope + "." + obj;
+    std::vector<std::pair<std::string, const UHDM::variables*>> state;
+    vhdl_protected_state_keys(cd, "", state);
+    std::vector<std::pair<std::string, RTLIL::Wire*>> saved;
+    std::vector<std::pair<std::string, RTLIL::Wire*>> wires;
+    for (auto& [k, mv] : state) {
+        auto it = name_map.find(base + "." + k);
+        if (it == name_map.end() || !it->second) it = name_map.find(obj + "." + k);
+        if (it == name_map.end() || !it->second)
+            log_error("%s: method '%s' of protected-type variable '%s': only a PROCESS variable of a "
+                      "protected type is supported (a shared variable is not yet) (#2044)\n",
+                      get_src_attribute(call).c_str(), std::string(call->VpiName()).c_str(), obj.c_str());
+        wires.push_back({k, it->second});
+    }
+    std::vector<ProtCcvSaved> ccv_saved;
+    for (auto& [k, w] : wires) {
+        auto old = name_map.find(k);
+        saved.push_back({k, old != name_map.end() ? old->second : nullptr});
+        name_map[k] = w;
+        keys.push_back(k);
+        auto cit = current_comb_values.find(k);
+        ProtCcvSaved sv;
+        sv.key = k;
+        if (cit != current_comb_values.end()) sv.before = cit->second;
+        std::string wn = w->name.str();
+        if (!wn.empty() && wn[0] == '\\') wn = wn.substr(1);
+        auto wit = current_comb_values.find(wn);
+        if (wit != current_comb_values.end()) {
+            current_comb_values[k] = wit->second;
+            sv.seeded = wit->second;
+        } else {
+            current_comb_values.erase(k);
+        }
+        ccv_saved.push_back(sv);
+    }
+    vhdl_prot_ccv_stack_.push_back(std::move(ccv_saved));
+    return saved;
+}
+
+void UhdmImporter::unalias_vhdl_protected_state(const std::vector<std::pair<std::string, RTLIL::Wire*>>& saved) {
+    if (!vhdl_prot_ccv_stack_.empty()) {
+        // A value threaded under the bare name during the call is the
+        // object's: keep it under the wire's name, then give the name back.
+        for (auto& sv : vhdl_prot_ccv_stack_.back()) {
+            const std::string& k = sv.key;
+            auto nit = name_map.find(k);
+            auto cit = current_comb_values.find(k);
+            // Only a value WRITTEN under the bare name during the call: the
+            // one seeded from the wire is older than whatever the wire's
+            // own entry has become since.
+            bool written = cit != current_comb_values.end() && (!sv.seeded || cit->second != *sv.seeded);
+            if (written && nit != name_map.end() && nit->second &&
+                cit->second.size() == nit->second->width) {
+                std::string wn = nit->second->name.str();
+                if (!wn.empty() && wn[0] == '\\') wn = wn.substr(1);
+                current_comb_values[wn] = cit->second;
+            }
+            if (sv.before) current_comb_values[k] = *sv.before;
+            else current_comb_values.erase(k);
+        }
+        vhdl_prot_ccv_stack_.pop_back();
+    }
+    for (auto it = saved.rbegin(); it != saved.rend(); ++it) {
+        if (it->second) name_map[it->first] = it->second;
+        else name_map.erase(it->first);
+    }
 }
 
 YOSYS_NAMESPACE_END

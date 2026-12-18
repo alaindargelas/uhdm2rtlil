@@ -12,6 +12,7 @@
 
 #include <functional>
 #include <uhdm/uhdm.h>
+#include <optional>
 #include <uhdm/Serializer.h>
 #include <uhdm/ElaboratorListener.h>
 #include <uhdm/vpi_user.h>
@@ -150,7 +151,12 @@ static inline bool is_vhdl_textio_subprogram(const UHDM::any* tf) {
 // An object read from a VHDL source file (.vhd / .vhdl).
 // functions.cpp: the VHDL process variables a subprogram body assigns, and
 // those assigned by the functions an expression calls.
-void vhdl_outer_vars_written(const UHDM::any* body, std::set<std::string>& out);
+void vhdl_outer_vars_written(const UHDM::any* body, std::set<std::string>& out, bool follow_methods = false);
+// The state of a VHDL protected object: its body's variables, a member that
+// is itself a protected object flattened to `<member>.<inner>` (#2200).
+void vhdl_protected_state_keys(const UHDM::class_defn* cd, const std::string& prefix,
+                               std::vector<std::pair<std::string, const UHDM::variables*>>& out, int depth = 0);
+const UHDM::class_defn* vhdl_protected_prefix_class(const UHDM::any* prefix, std::string& obj);
 void vhdl_calls_outer_vars_written(const UHDM::any* e, std::set<std::string>& out);
 const UHDM::class_defn* vhdl_protected_class_of(const UHDM::any* v);
 bool vhdl_protected_method_object(const UHDM::method_func_call* mc, std::string& obj);
@@ -2144,6 +2150,22 @@ struct UhdmImporter {
     std::vector<std::string> vhdl_method_seed_members_;
     RTLIL::SigSpec import_vhdl_protected_method_call(const UHDM::method_func_call* mc, const std::string& obj,
                                                      const std::map<std::string, RTLIL::SigSpec>* input_mapping);
+    // Alias each state key of protected object `obj` (`count`, `c.count`)
+    // in name_map to the object's wire (`<obj>.count`) while one of its
+    // methods is inlined.  Returns what to restore; errors when the object
+    // has no state wires (a shared variable).
+    std::vector<std::pair<std::string, RTLIL::Wire*>> alias_vhdl_protected_state(
+        const UHDM::class_defn* cd, const std::string& obj, const UHDM::any* call, std::vector<std::string>& keys);
+    void unalias_vhdl_protected_state(const std::vector<std::pair<std::string, RTLIL::Wire*>>& saved);
+    // current_comb_values under each aliased name, saved by
+    // alias_vhdl_protected_state: the in-flight value of `count` is that of
+    // THIS object's wire while its method runs, never another object's.
+    // The case arm a task / procedure call sits in while its body is inlined
+    // (import_tf_call_comb's target_case): where the body's writes of the
+    // caller's variables go.  Null at the root.
+    RTLIL::CaseRule* tf_body_target_case_ = nullptr;
+    struct ProtCcvSaved { std::string key; std::optional<RTLIL::SigSpec> before, seeded; };
+    std::vector<std::vector<ProtCcvSaved>> vhdl_prot_ccv_stack_;
     RTLIL::SigSpec continue_condition_bit(const UHDM::any* stmt);
     RTLIL::CaseRule* break_condition_case(RTLIL::CaseRule* parent, const UHDM::any* stmt);
     // The width of a VHDL function's UNCONSTRAINED vector result (`return

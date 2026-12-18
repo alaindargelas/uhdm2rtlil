@@ -9623,15 +9623,31 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
             if (v->UhdmType() == uhdmclass_var && is_vhdl_source(v)) {
                 if (auto cd = vhdl_protected_class_of(v)) {
                     std::string scope = get_current_gen_scope();
-                    for (auto mv : *cd->Variables()) {
-                        std::string key = (scope.empty() ? vname : scope + "." + vname) + "." +
-                                          std::string(mv->VpiName());
+                    // A member that is itself a protected object is
+                    // flattened: `v.c.count` (#2200).
+                    std::vector<std::pair<std::string, const UHDM::variables*>> state;
+                    vhdl_protected_state_keys(cd, "", state);
+                    for (auto& [sk, mv] : state) {
+                        std::string key = (scope.empty() ? vname : scope + "." + vname) + "." + sk;
                         RTLIL::IdString mid = uid(RTLIL::escape_id(key));
                         if (module->wire(mid)) continue;
                         int mw = get_width(mv, current_instance);
                         if (mw <= 0) mw = 1;
                         RTLIL::Wire* mwire = module->addWire(mid, mw);
                         add_src_attribute(mwire->attributes, v);
+                        // The protected body's initial value (`variable count
+                        // : natural := 0;`) is the state's value at time 0,
+                        // as for a process variable.
+                        if (auto ie = dynamic_cast<const UHDM::expr*>(mv->Expr())) {
+                            int saved_ctx = expression_context_width;
+                            expression_context_width = mw;
+                            RTLIL::SigSpec iv = import_expression(ie);
+                            expression_context_width = saved_ctx;
+                            if (iv.is_fully_const() && iv.size() > 0) {
+                                iv.extend_u0(mw, false);
+                                mwire->attributes[ID::init] = iv.extract(0, mw).as_const();
+                            }
+                        }
                         block_local_wire_epoch[key] = block_local_epoch;
                         name_map[key] = mwire;
                         block_local_promoted.insert(key);
@@ -14746,7 +14762,18 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
             // task's output formals end up driving the caller's args.
             auto mtc = any_cast<const UHDM::method_task_call*>(uhdm_stmt);
             if (mtc) {
+                // A procedure of a VHDL PROTECTED object (`v.inc;`): its body
+                // reads and writes the object's state, aliased by name while
+                // it is inlined (#2200).  It was inlined against nothing and
+                // its writes were lost.
+                std::string obj;
+                const UHDM::class_defn* pcd = mtc->Task() && mtc->Task()->Stmt()
+                    ? vhdl_protected_prefix_class(mtc->Prefix(), obj) : nullptr;
+                std::vector<std::string> keys;
+                std::vector<std::pair<std::string, RTLIL::Wire*>> saved;
+                if (pcd) saved = alias_vhdl_protected_state(pcd, obj, mtc, keys);
                 import_tf_call_comb(mtc, mtc->Task(), proc);
+                if (pcd) unalias_vhdl_protected_state(saved);
             }
             break;
         }
@@ -16593,9 +16620,15 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
     tf_call_returned = false;
     const UHDM::any* saved_tf_root = tf_body_root_;
     tf_body_root_ = task_def->Stmt();
+    // The arm the call sits in receives the body's writes of the caller's
+    // variables; a call made from inside another body keeps that body's arm.
+    RTLIL::CaseRule* saved_tf_target = tf_body_target_case_;
+    if (target_case) tf_body_target_case_ = target_case;
+    else if (!outer_mapping) tf_body_target_case_ = nullptr;
     if (auto task_stmt = task_def->Stmt()) {
         inline_task_body_comb(task_stmt, proc, task_mapping, context, "", process_src);
     }
+    tf_body_target_case_ = saved_tf_target;
     tf_body_root_ = saved_tf_root;
     tf_call_returned = saved_returned;
 
@@ -17324,6 +17357,17 @@ void UhdmImporter::inline_task_body_comb(const any* stmt, RTLIL::Process* proc,
                     } else {
                         // Module signal or unmapped - import normally
                         lhs = import_expression(lhs_expr);
+                        // A variable the caller already wrote reads back as
+                        // its IN-FLIGHT value (a clocked body's blocking
+                        // write: the `$mux` of an earlier `if`), which is no
+                        // target: `if f then count := ..; end if; increment;`
+                        // wrote the mux's output wire, a second driver of it.
+                        // The target is the variable itself.
+                        auto nit = name_map.find(lhs_name);
+                        if (nit != name_map.end() && nit->second && lhs != RTLIL::SigSpec(nit->second) &&
+                            lhs.size() == nit->second->width && lhs.is_wire() &&
+                            lhs.as_wire()->name.str().compare(0, 1, "$") == 0)
+                            lhs = RTLIL::SigSpec(nit->second);
                     }
                 } else if (lhs_type == vpiBitSelect) {
                     // `<task_output>[idx] = rhs` — must write to a slice of
@@ -17465,7 +17509,17 @@ void UhdmImporter::inline_task_body_comb(const any* stmt, RTLIL::Process* proc,
                 std::string temp_name = "$0\\" + sig_name;
                 RTLIL::Wire* temp_wire = module->wire(temp_name);
                 if (temp_wire) {
-                    proc->root_case.actions.push_back(RTLIL::SigSig(RTLIL::SigSpec(temp_wire), rhs));
+                    // Later wins, as in emit_comb_assign: an earlier write
+                    // of the same variable inside a switch of the root case
+                    // (`if f then add(d); end if; increment;`) would
+                    // otherwise override this one, a case's actions running
+                    // BEFORE its switches.
+                    // A call inside an `if` arm (`if f then add(d); end if;`)
+                    // writes the variable in THAT arm: written at the root,
+                    // the register took the new value whatever the condition.
+                    RTLIL::CaseRule* wcase = tf_body_target_case_ ? tf_body_target_case_ : &proc->root_case;
+                    remove_target_from_switches(wcase, RTLIL::SigSpec(temp_wire));
+                    wcase->actions.push_back(RTLIL::SigSig(RTLIL::SigSpec(temp_wire), rhs));
                     current_comb_values[sig_name] = rhs;
                     // Also update task_mapping so subsequent task statements see the new value
                     task_mapping[sig_name] = rhs;
@@ -17639,6 +17693,24 @@ void UhdmImporter::inline_task_body_comb(const any* stmt, RTLIL::Process* proc,
                 import_tf_call_comb(tcall, callee, proc, &task_mapping);
             else
                 log_warning("Call statement in task body has no callee definition\n");
+            break;
+        }
+        case vpiMethodTaskCall: {
+            // A procedure of a VHDL protected object called from a procedure
+            // body (`procedure add(n) is begin c.add(n); end`, #2200): the
+            // object's state is aliased while its body is inlined.
+            auto mt = any_cast<const UHDM::method_task_call*>(stmt);
+            std::string pobj;
+            const UHDM::class_defn* pcd = mt->Task() && mt->Task()->Stmt()
+                ? vhdl_protected_prefix_class(mt->Prefix(), pobj) : nullptr;
+            if (!pcd) {
+                log_warning("Unsupported statement type %d in task body\n", stmt->VpiType());
+                break;
+            }
+            std::vector<std::string> keys;
+            auto saved = alias_vhdl_protected_state(pcd, pobj, mt, keys);
+            import_tf_call_comb(mt, mt->Task(), proc, &task_mapping);
+            unalias_vhdl_protected_state(saved);
             break;
         }
         case vpiImmediateAssert: {
@@ -29704,8 +29776,33 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
             break;
         }
 
+        case vpiMethodTaskCall:
         case vpiTaskCall:
         case vpiFuncCall: {
+            // A procedure of a VHDL PROTECTED object (`if e then v.inc; end
+            // if;`): inlined like any procedure, with the object's state
+            // aliased by name (#2200).  Any other method call is not handled
+            // here.
+            std::string pobj;
+            const UHDM::class_defn* pcd = nullptr;
+            if (uhdm_stmt->VpiType() == vpiMethodTaskCall) {
+                auto mt = any_cast<const UHDM::method_task_call*>(uhdm_stmt);
+                if (mt->Task() && mt->Task()->Stmt()) pcd = vhdl_protected_prefix_class(mt->Prefix(), pobj);
+                if (!pcd) {
+                    if (mode_debug)
+                        uhdm_trace("        Unsupported statement type in case: method_task_call\n");
+                    break;
+                }
+            }
+            struct ProtAlias {
+                UhdmImporter* imp;
+                std::vector<std::pair<std::string, RTLIL::Wire*>> saved;
+                ~ProtAlias() { imp->unalias_vhdl_protected_state(saved); }
+            } prot_alias{this, {}};
+            if (pcd) {
+                std::vector<std::string> keys;
+                prot_alias.saved = alias_vhdl_protected_state(pcd, pobj, uhdm_stmt, keys);
+            }
             // A task / void-function call as a statement INSIDE a case arm
             // or if branch -- RSD Decoder's `case (isf.opCode) ...
             // RISCV_DecodeOpImm(microOps, insnInfo, insn);` -- was
@@ -29719,6 +29816,8 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
             const UHDM::task_func* callee = nullptr;
             if (uhdm_stmt->VpiType() == vpiFuncCall)
                 callee = any_cast<const UHDM::func_call*>(uhdm_stmt)->Function();
+            else if (uhdm_stmt->VpiType() == vpiMethodTaskCall)
+                callee = any_cast<const UHDM::method_task_call*>(uhdm_stmt)->Task();
             else
                 callee = any_cast<const UHDM::task_call*>(uhdm_stmt)->Task();
             // A call with NO arguments and no locals of its own (VHDL
@@ -29733,7 +29832,8 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
                 (!callee->Io_decls() || callee->Io_decls()->empty()) &&
                 (!callee->Variables() || callee->Variables()->empty()) &&
                 !stmt_contains_return(callee->Stmt());
-            if (tcall && bare_body && current_comb_process && uhdm_stmt->VpiType() == vpiTaskCall) {
+            if (tcall && bare_body && current_comb_process &&
+                (uhdm_stmt->VpiType() == vpiTaskCall || uhdm_stmt->VpiType() == vpiMethodTaskCall)) {
                 if (mode_debug)
                     uhdm_trace("        argument-less task call in an arm: inlining its body into the arm\n");
                 import_statement_comb(callee->Stmt(), case_rule);
