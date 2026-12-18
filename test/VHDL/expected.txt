@@ -3,8 +3,11 @@
 # that fails, and on a case listed here that passes.
 # <case> <status> [first error]
 GhdlGna/gna/bug021/tb_cosim.vhd read-fail function 'crc' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
+GhdlGna/gna/bug035/arith_prng_tb.vhdl read-fail simulation.v93.vhdl:161.3-161.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm doe (#2256)
+GhdlGna/gna/bug037/arith_addw_tb.vhdl read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
 GhdlGna/gna/bug094/entb.vhdl read-fail entb.vhdl:13.7-13.8: shared variable 'v' declared in package 'pkgb' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 GhdlGna/gna/bug094/topb.vhdl read-fail entb.vhdl:13.7-13.8: shared variable 'v' declared in package 'pkgb' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
+GhdlGna/gna/issue1051/psi_common_i2c_master_tb.vhd read-fail psi_tb_i2c_pkg.vhd:415.3-415.12: shared variable 'freqclk_v' declared in package 'psi_tb_i2c_pkg' is one object shared by every process that uses it, which read (#2256)
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1549/ent.vhdl read-fail ent.vhdl:42: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
 GhdlGna/gna/issue1549/ent2.vhdl read-fail ent2.vhdl:30: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
@@ -23,7 +26,10 @@ GhdlGna/gna/issue2141/test2.vhdl read-fail test2.vhdl:16: select 'a[0]' of the a
 GhdlGna/gna/issue2141/test3.vhdl read-fail test3.vhdl:16: select 'a[0]' of the array formal 'a' is not supported
 GhdlGna/gna/issue2166/sram.vhdl read-fail MemoryGenericPkg.vhd:1463.12-1463.44: method 'memread' of protected-type variable 'memorystore': only a PROCESS variable of a protected type is supported (a sha
 GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Signal taps[1] not found in module
+GhdlGna/gna/issue2481/test.vhdl read-fail test.vhdl:47.5-47.22: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
 GhdlGna/gna/issue2598/test.vhdl read-fail test.vhdl:41: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlGna/gna/issue2610/repro1.vhdl read-fail repro1.vhdl:77.5-77.26: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
+GhdlGna/gna/issue2610/repro5.vhdl read-fail repro5.vhdl:51.7-51.24: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
 GhdlGna/gna/issue317/OSVVM/AlertLogPkg.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGna/gna/issue317/OSVVM/NamePkg.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGna/gna/issue317/OSVVM/OsvvmGlobalPkg.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
@@ -54,12 +60,31 @@ GhdlGna/gna/issue317/PoC/tb/sort/sortnet/sortnet_tb.pkg.vhdl read-fail sortnet_t
 GhdlGna/gna/issue317/my_config.vhdl read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGna/gna/issue317/my_project.vhdl read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGna/gna/issue563/counter.vhdl read-fail counter.vhdl:18: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlGna/gna/issue795/ex.vhdl read-fail ex.vhdl:45.13-45.28: VHDL subprogram 'end_of_file' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (correct refusal: file-driven stimulus with timed waits)
+GhdlGna/gna/issue795/tb_ex.vhdl read-fail ex.vhdl:45.13-45.28: VHDL subprogram 'end_of_file' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (correct refusal: file-driven stimulus with timed waits)
 GhdlGna/gna/issue816/test.vhdl read-fail integer_vector_ptr_pkg-body-2002p.vhd:320.12-320.43: method 'length' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type i
 GhdlGna/gna/lsp27/mwe.vhdl read-fail mwe.vhdl:66.13-66.28: method 'reset' of protected-type variable 'shrd_cnt': only a PROCESS variable of a protected type is supported (a shared variable is not y (#2252)
+GhdlGna/gna/ticket32/arith_prefix_and.vhdl read-fail simulation.vhdl:77.3-77.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm does not  (#2256)
+GhdlGna/gna/ticket32/arith_prefix_and_tb.vhdl read-fail simulation.vhdl:77.3-77.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm does not  (#2256)
+GhdlGna/gna/ticket32/muxcy.vhdl read-fail simulation.vhdl:77.3-77.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm does not  (#2256)
+GhdlGna/gna/ticket32/simulation.vhdl read-fail simulation.vhdl:77.3-77.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm does not  (#2256)
+GhdlGna/gna/ticket89/project/src93/adaptations_pkg.vhd read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
+GhdlGna/gna/ticket89/project/src93/bfm_common_pkg.vhd read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
+GhdlGna/gna/ticket89/project/src93/license_open_pkg.vhd read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
+GhdlGna/gna/ticket89/project/src93/methods_pkg.vhd read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
+GhdlGna/gna/ticket89/project/src93/string_methods_pkg.vhd read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
+GhdlGna/gna/ticket89/project/src93/types_pkg.vhd read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
+GhdlGna/gna/ticket89/project/src93/vhdl_version_layer_pkg.vhd read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
+GhdlGna/gna/ticket89/project/tb/partial_test_tb.vhd read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
+GhdlGna/gna/ticket89/x_ieee_proposed/src/env_c.vhdl read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
+GhdlGna/gna/ticket89/x_ieee_proposed/src/standard_additions_c.vhdl read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
+GhdlGna/gna/ticket89/x_ieee_proposed/src/standard_textio_additions_c.vhdl read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
+GhdlGna/gna/ticket89/x_ieee_proposed/src/std_logic_1164_additions.vhdl read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
 GhdlGnaCob/gna/bug0141/LFSR_segfault.cob.vhdl read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 GhdlGnaCob/gna/bug019/PoC/src/common/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
 GhdlGnaCob/gna/bug021/tb_cosim.cob.vhd read-fail function 'crc' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 GhdlGnaCob/gna/bug035/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
+GhdlGnaCob/gna/bug037/arith_addw_tb.cob.vhdl read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
 GhdlGnaCob/gna/bug037/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
 GhdlGnaCob/gna/bug094/topb.cob.vhdl read-fail entb.vhdl:13.7-13.8: shared variable 'v' declared in package 'pkgb' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 GhdlGnaCob/gna/issue1549/ent6.cob.vhdl read-fail ent6.cob.vhdl:30: select 'c[1]' of the array formal 'c' is not supported
@@ -93,7 +118,11 @@ GhdlGnaCob/gna/issue317/PoC/tb/sort/sortnet/sortnet_BitonicSort_tb.cob.vhdl read
 GhdlGnaCob/gna/issue317/my_config.use.vhdl read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGnaCob/gna/issue317/my_project.use.vhdl read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGnaCob/gna/issue563/counter.cob.vhdl read-fail counter.cob.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlGnaCob/gna/issue795/tb_ex.cob.vhdl read-fail ex.vhdl:45.13-45.28: VHDL subprogram 'end_of_file' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (correct refusal: file-driven stimulus with timed waits)
 GhdlGnaCob/gna/issue816/test.cob.vhdl read-fail integer_vector_ptr_pkg-body-2002p.vhd:320.12-320.43: method 'length' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type i
+GhdlGnaCob/gna/ticket32/arith_prefix_and_tb.cob.vhdl read-fail simulation.vhdl:77.3-77.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm does not  (#2256)
+GhdlGnaCob/gna/ticket89/x_ieee_proposed/src/standard_additions_c.use.vhdl read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
+GhdlGnaCob/gna/ticket89/x_ieee_proposed/src/std_logic_1164_additions.use.vhdl read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
 GhdlSynth/synth/err01/err_elab01.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynth/synth/err01/err_elab02.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynth/synth/issue1069/ram41.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
@@ -129,12 +158,15 @@ GhdlVests/vhdl-93/ashenden/compliant/ch_08_fg_08_04.vhd read-fail VHDL signal 'c
 GhdlVests/vhdl-93/billowitch/compliant/tc1974.vhd read-fail Could not find wire 'na' for bit select
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1041.vhd read-fail Could not find wire 'k' for bit select
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1068.vhd read-fail Could not find wire 'str' for bit select
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1312.vhd read-fail Found logic loop through $mux cell `\c08s04b00x00p07n03i01312ent.$auto$expression.cpp:18845:import_bit_select_inner$17' (). (correct refusal: illegal VHDL, a non-static aggregate target)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_01.cob.vhd read-fail ap_a_fg_a_01.cob.vhd:106: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_09.cob.vhd read-fail ap_a_fg_a_09.cob.vhd:56: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_08_fg_08_04.cob.vhd read-fail VHDL signal 'clock_phase1' declared in package 'clock_pkg' is used by bus_sequencer, io_controller: a package signal is ONE sig
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_11_fg_11_05.use.vhd read-fail ch_11_fg_11_05.vhd:64: select 'contribution[0]' of the array formal 'contribution' is not supported
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1974.cob.vhd read-fail Could not find wire 'na' for bit select
+IeeeVhdlPackages/testbench/test_fixed2.vhdl read-fail function 'to_sulv' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it (#2222)
 IeeeVhdlPackages/testbench/test_fp32.vhdl read-fail Could not find wire 'mvl9_to_char' for bit select
+IeeeVhdlPackages/testbench/test_fphdlbase.vhdl read-fail function 'to_sulv' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it (#2222)
 NvcRegress/regress/assign8.vhd read-fail assign8.vhd:16: procedure local 'x' is sized by its formals and its range does not fold to a non-null constant range under this call; not supported
 NvcRegress/regress/attr15.vhd read-fail attr15.vhd:22: select 'x[1]' of the array formal 'x' is not supported
 NvcRegress/regress/bounds38.vhd read-fail bounds38.vhd:14: select 'x[1]' of the array formal 'x' is not supported
@@ -142,9 +174,12 @@ NvcRegress/regress/const10.vhd read-fail const10.vhd:15.41-15.47: VHDL subprogra
 NvcRegress/regress/conv14.vhd read-fail conv14.vhd:12: select 'x[1]' of the array formal 'x' is not supported
 NvcRegress/regress/conv20.vhd read-fail Could not find wire 'pi' for bit select
 NvcRegress/regress/conv21.vhd read-fail Could not find wire 'xx' for bit select
+NvcRegress/regress/conv6.vhd read-fail Conflicting init values for signal 1'0 (\o1 [4] = 1'0 != 1'x). (#2249)
+NvcRegress/regress/driver20.vhd read-fail driver20.vhd:32: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027) (correct refusal: rising_edge as a value in a testbench assertion)
 NvcRegress/regress/elab31.vhd read-fail elab31.vhd:33.22-33.31: method 'next_id' of protected-type variable 'p': only a PROCESS variable of a protected type is supported (a shared variable is not yet) (#2252)
 NvcRegress/regress/elab35.vhd read-fail Could not find wire 'ram_init' for bit select
 NvcRegress/regress/issue1185.vhd read-fail issue1185.vhd:77.24-77.25: procedural continuous assignment (`force`) in an always block is not synthesizable.
+NvcRegress/regress/issue414.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
 NvcRegress/regress/issue469.vhd read-fail issue469.vhd:28.9-28.19: shared variable 'shared_var' declared in package 'test_pkg' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 NvcRegress/regress/issue615.vhd timeout yosys: memory limit
 NvcRegress/regress/issue726.vhd read-fail issue726.vhd:79.25-79.65: method 'get_val' of protected-type variable 'shared_config': only a PROCESS variable of a protected type is supported (a shared variab (#2252)
@@ -162,6 +197,7 @@ NvcRegressCob/regress/bounds38.cob.vhd read-fail bounds38.cob.vhd:25: select 'x[
 NvcRegressCob/regress/const10.cob.vhd read-fail const10.cob.vhd:24.41-24.47: VHDL subprogram 'get_id' assigns state outside itself (count) in a combinational process, which the reader does not thread through 
 NvcRegressCob/regress/conv20.cob.vhd read-fail Could not find wire 'pi' for bit select
 NvcRegressCob/regress/conv21.cob.vhd read-fail Could not find wire 'xx' for bit select
+NvcRegressCob/regress/conv6.cob.vhd read-fail Conflicting init values for signal 1'0 (\o1 [4] = 1'0 != 1'x). (#2249)
 NvcRegressCob/regress/elab31.cob.vhd read-fail elab31.cob.vhd:36.22-36.31: method 'next_id' of protected-type variable 'p': only a PROCESS variable of a protected type is supported (a shared variable is not  (#2252)
 NvcRegressCob/regress/genpack8.cob.vhd read-fail genpack8.cob.vhd:85.17-85.38: method 'value' of protected-type variable 'var': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
 NvcRegressCob/regress/ieee7.cob.vhd read-fail function 'to_sulv' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
@@ -180,8 +216,10 @@ NvcRegressCob/regress/protected3.cob.vhd read-fail protected3.cob.vhd:52.17-52.2
 NvcRegressCob/regress/protected8.cob.vhd read-fail protected8.cob.vhd:42.5-42.29: method 'increment' of protected-type variable 'v': only a PROCESS variable of a protected type is supported (a shared variable is
 NvcRegressCob/regress/shared1.cob.vhd read-fail shared1.cob.vhd:49.9-49.16: shared variable 'pglobal' declared in package 'p' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 NvcUnit/elab/signal34.vhd timeout yosys: memory limit
+NvcUnit/lower/signal11.vhd read-fail VHDL signal 'x' declared in package 'pack' is used by signal11, sub: a package signal is ONE signal shared by every user, which read_uhdm does not build (correct refusal: a package signal shared by two units)
 NvcUnit/parse/issue1610.vhd read-fail Assert `count_id(id) == 0' failed in kernel/rtlil.cc:2777.
 NvcUnit/parse/seq.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
+NvcUnit/perf/bigcase.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
 NvcUnit/perf/dyn_agg.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 NvcUnit/sem/protected.vhd read-fail protected.vhd:116.9-116.24: method 'increment' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
 NvcUnit/simp/allsens.vhd read-fail Found logic loop through $mux cell `\allsens.$procmux$233' (allsens.vhd:58.18-58.21|allsens.vhd:57.9-62.18).
