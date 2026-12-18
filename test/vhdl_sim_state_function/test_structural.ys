@@ -1,0 +1,8 @@
+# #2222: a package constant whose initialiser uses a protected shared
+# variable is not evaluated; the design reads.  Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_sim_state_function
+proc; flatten; opt_clean
+check -assert
+sat -set a 5'd4 -prove y 5'd5 -prove w 4'd7 -verify
+sat -set a 5'd15 -prove y 5'd16 -prove w 4'd7 -verify

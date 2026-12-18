@@ -77,9 +77,13 @@ void UhdmImporter::import_package(const package* uhdm_package) {
                     RTLIL::Module* saved_module = module;
                     module = nullptr;
                     
+                    sim_state_call_ = false;
                     RTLIL::SigSpec value_spec = import_expression(expr);
                     
                     module = saved_module;
+                    // An initialiser over simulation-only state (#2222).
+                    if (sim_state_call_) value_spec = RTLIL::SigSpec();
+                    sim_state_call_ = false;
                     
                     if (!value_spec.empty() && value_spec.is_fully_const()) {
                         RTLIL::Const param_value = value_spec.as_const();
@@ -156,9 +160,14 @@ void UhdmImporter::import_package(const package* uhdm_package) {
                                         value_spec = cv;
                                 }
                             }
+                            sim_state_call_ = false;
                             if (value_spec.empty())
                                 value_spec = import_expression(re);
                             module = saved_module;
+                            // An initialiser over simulation-only state
+                            // (#2222): the constant has no value.
+                            if (sim_state_call_) value_spec = RTLIL::SigSpec();
+                            sim_state_call_ = false;
                             if (!value_spec.empty() && value_spec.is_fully_const()) {
                                 int width = 32;
                                 if (param_obj->Typespec())

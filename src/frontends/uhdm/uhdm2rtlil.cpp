@@ -631,6 +631,7 @@ UhdmImporter::UhdmImporter(RTLIL::Design *design, bool keep_names, bool debug) :
     design(design), module(nullptr), mode_keep_names(keep_names), mode_debug(debug) {
     uhdm_trace_enabled = debug;
     uhdm_id_design = design;
+    vhdl_simulation_state_reset();
 }
 
 // Import entire UHDM design
@@ -1227,6 +1228,7 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
     // A VHDL signal's bits that nothing drives keep their initial value
     // (after the \init stamps above).
     tie_undriven_vhdl_inits();
+    check_sim_only_writes();
     uhdm_trace("UHDM: Finished import_design\n");
     log_flush();
 
@@ -4995,6 +4997,51 @@ void UhdmImporter::stamp_vhdl_array_element_inits(const module_inst* m) {
 // bit of a user-module cell, whose port directions are unknown before
 // hierarchy), an input port or a constant; a connection is followed to its
 // source, which is the bit that is tied.
+// A skipped simulation-only procedure (#2222) drops its writes: right only
+// when nothing in the design reads the signals it writes.  A signal that is
+// a port, or that a cell, a connection or a process reads, fails the read.
+void UhdmImporter::check_sim_only_writes() {
+    std::map<RTLIL::Module*, pool<RTLIL::Wire*>> read;
+    auto readers = [&](RTLIL::Module* m) -> pool<RTLIL::Wire*>& {
+        auto it = read.find(m);
+        if (it != read.end()) return it->second;
+        pool<RTLIL::Wire*>& r = read[m];
+        auto add = [&](const RTLIL::SigSpec& sig) {
+            for (auto& c : sig.chunks()) if (c.wire) r.insert(c.wire);
+        };
+        for (auto c : m->cells())
+            for (auto& [port, sig] : c->connections())
+                if (!yosys_celltypes.cell_known(c->type) || !yosys_celltypes.cell_output(c->type, port)) add(sig);
+        for (auto& [l, rr] : m->connections()) add(rr);
+        std::function<void(const RTLIL::CaseRule*)> walk_case = [&](const RTLIL::CaseRule* cr) {
+            for (auto& cmp : cr->compare) add(cmp);
+            for (auto& [l, rr] : cr->actions) add(rr);
+            for (auto sw : cr->switches) {
+                add(sw->signal);
+                for (auto c : sw->cases) walk_case(c);
+            }
+        };
+        for (auto& [name, proc] : m->processes) {
+            walk_case(&proc->root_case);
+            for (auto sy : proc->syncs) {
+                add(sy->signal);
+                for (auto& [l, rr] : sy->actions) add(rr);
+            }
+        }
+        return r;
+    };
+    for (auto& w : sim_only_writes_) {
+        if (!w.mod || !design->module(w.mod->name)) continue;
+        RTLIL::Wire* wire = w.mod->wire(uid(RTLIL::escape_id(w.signal)));
+        if (!wire) continue;
+        if (wire->port_output || wire->port_input || readers(w.mod).count(wire))
+            log_error("%s: procedure '%s' uses simulation-only state (an allocator or a shared "
+                      "variable) and is skipped, but the design reads the signal '%s' it writes\n",
+                      w.src.c_str(), w.procedure.c_str(), w.signal.c_str());
+    }
+    sim_only_writes_.clear();
+}
+
 void UhdmImporter::tie_undriven_vhdl_inits() {
     for (RTLIL::Module* mod : vhdl_modules_) {
         bool live = false;

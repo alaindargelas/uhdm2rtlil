@@ -44,6 +44,10 @@
 #include <uhdm/while_stmt.h>
 #include <uhdm/repeat.h>
 #include <uhdm/return_stmt.h>
+#include <uhdm/method_func_call.h>
+#include <uhdm/method_task_call.h>
+#include <uhdm/class_var.h>
+#include <uhdm/uhdm_vpi_user.h>
 #include <functional>
 #include <uhdm/enum_const.h>
 #include <uhdm/range.h>
@@ -101,6 +105,22 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     // folded body) or to the reader; the body's own calls start clear.
     const bool nested_call = feval_nested_call_;
     feval_nested_call_ = false;
+
+    // A function over simulation-only state (an allocator or a shared
+    // variable) has no value at elaboration (#2222).  Initialising a
+    // PACKAGE constant (VUnit's `default_logger := get_logger("default")`),
+    // it is not evaluated: the result is X and sim_state_call_ tells
+    // import_package to leave the constant without a value.  Evaluated, the
+    // call recursed without end.  In a design unit it is evaluated as
+    // before: its value reaches the design.
+    if (!module && vhdl_uses_simulation_state(func_def)) {
+        warn_once(stringf("function '%s' uses simulation-only state (an allocator or a shared "
+                          "variable): the package constant it initialises is left unevaluated\n",
+                          std::string(func_def->VpiName()).c_str()));
+        sim_state_call_ = true;
+        int w = func_def->Return() ? get_width(func_def->Return(), current_instance) : 0;
+        return RTLIL::Const(RTLIL::State::Sx, w > 0 ? w : 32);
+    }
 
     // numeric_std's conversions are width / sign conversions, as on the
     // import path (expression.cpp): their bodies (aliases of the formal,
@@ -2766,6 +2786,97 @@ void vhdl_calls_outer_vars_written(const UHDM::any* e, std::set<std::string>& ou
     };
     Finder f(out);
     f.listenAny(e);
+}
+
+// Does VHDL subprogram `f`, or a subprogram it calls, reach state that
+// exists only at simulation: an allocator (`new`) or a shared variable (a
+// protected object's methods included)?  Its value is then not a function of its
+// arguments, and elaboration cannot compute it (#2222).  VUnit's loggers are
+// the case: `constant default_logger : logger_t := get_logger("default")`
+// builds a tree of loggers in integer_vector_ptr storage (a protected
+// shared variable); evaluated as a constant, get_logger's walk over the
+// lineage never shrank and ended as "recurses without end" in 75 VUnit
+// testbenches.  The std / ieee subprograms are left out: textio's `line` is
+// an access type, and a ROM read from a file at elaboration is a constant.
+namespace {
+struct SimStateFinder : public UHDM::UhdmListener {
+    bool found = false;
+    void block(const UHDM::any* o) { visited.insert(o); }
+    static bool library(const UHDM::task_func* f) {
+        std::string_view full = f->VpiFullName();
+        return full.substr(0, 4) == "std@" || full.substr(0, 5) == "ieee@";
+    }
+    // A shared variable: so marked, or a protected object of a package or
+    // an architecture, which can only be a shared variable (Surelog does not
+    // always mark it).  A process's protected variable is not.
+    static bool shared(const UHDM::any* a) {
+        auto v = dynamic_cast<const UHDM::variables*>(a);
+        if (!v) return false;
+        if (v->VhpiIsSharedP()) return true;
+        const UHDM::any* p = v->VpiParent();
+        return v->UhdmType() == UHDM::uhdmclass_var && p &&
+               (p->UhdmType() == UHDM::uhdmpackage || p->UhdmType() == UHDM::uhdmmodule_inst);
+    }
+    // Only the subprogram bodies: not the design units they belong to.
+    void enterModule_inst(const UHDM::module_inst* const o) override { block(o); }
+    void enterPackage(const UHDM::package* const o) override { block(o); }
+    void enterDesign(const UHDM::design* const o) override { block(o); }
+    void enterClass_defn(const UHDM::class_defn* const o) override { block(o); }
+    void enterInterface_inst(const UHDM::interface_inst* const o) override { block(o); }
+    void enterGen_scope(const UHDM::gen_scope* const o) override { block(o); }
+    void enterGen_scope_array(const UHDM::gen_scope_array* const o) override { block(o); }
+    void enterFunction(const UHDM::function* const o) override { if (library(o)) block(o); }
+    void enterTask(const UHDM::task* const o) override { if (library(o)) block(o); }
+    void enterOperation(const UHDM::operation* const o) override {
+        if (o->VpiOpType() == vpiVhdlNewOp) found = true;
+    }
+    // A reference: a shared variable is found; any other object declared
+    // outside a subprogram (a signal, a generic, a constant of a package or
+    // an architecture) is not entered.  Following it reached unrelated code:
+    // in GhdlGna bug037, compute_blocks' loop index `i` is bound to a
+    // generate parameter of the testbench, whose scope holds the
+    // testbench's simulation calls, and the adder's own BLOCKS became X.
+    static bool in_subprogram(const UHDM::any* a) {
+        for (const UHDM::any* p = a ? a->VpiParent() : nullptr; p; p = p->VpiParent())
+            if (dynamic_cast<const UHDM::task_func*>(p)) return true;
+        return false;
+    }
+    void actual(const UHDM::any* a) {
+        if (!a) return;
+        if (shared(a)) found = true;
+        else if (!in_subprogram(a)) block(a);
+    }
+    void enterRef_obj(const UHDM::ref_obj* const o) override { actual(o->Actual_group()); }
+    void enterBit_select(const UHDM::bit_select* const o) override { actual(o->Actual_group()); }
+    void enterPart_select(const UHDM::part_select* const o) override { actual(o->Actual_group()); }
+    void enterIndexed_part_select(const UHDM::indexed_part_select* const o) override {
+        actual(o->Actual_group());
+    }
+    void enterVar_select(const UHDM::var_select* const o) override { actual(o->Actual_group()); }
+    void enterMethod_func_call(const UHDM::method_func_call* const o) override {
+        if (auto r = dynamic_cast<const UHDM::ref_obj*>(o->Prefix()))
+            if (shared(r->Actual_group())) found = true;
+    }
+    void enterMethod_task_call(const UHDM::method_task_call* const o) override {
+        if (auto r = dynamic_cast<const UHDM::ref_obj*>(o->Prefix()))
+            if (shared(r->Actual_group())) found = true;
+    }
+};
+}  // namespace
+
+static std::map<const UHDM::any*, bool> vhdl_sim_state_fn;
+
+void vhdl_simulation_state_reset() { vhdl_sim_state_fn.clear(); }
+
+bool vhdl_uses_simulation_state(const UHDM::task_func* f) {
+    if (!f || !f->Stmt() || !is_vhdl_source(f) || SimStateFinder::library(f)) return false;
+    auto it = vhdl_sim_state_fn.find(f);
+    if (it != vhdl_sim_state_fn.end()) return it->second;
+    SimStateFinder finder;
+    finder.listenAny(f->Stmt());
+    if (f->Variables())
+        for (auto v : *f->Variables()) finder.listenAny(v);
+    return vhdl_sim_state_fn[f] = finder.found;
 }
 
 // Generate a process block for a function call

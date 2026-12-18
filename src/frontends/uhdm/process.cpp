@@ -16004,6 +16004,26 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                    std::string(task_def->VpiName()).c_str());
         return;
     }
+    // A procedure over simulation-only state (an allocator, a shared
+    // variable: VUnit's test_runner_setup, its loggers and checkers) has no
+    // hardware meaning; skipped like TEXTIO (#2222).  Inlined, its string
+    // handling unrolled into processes that proc could not build.  Skipping
+    // is only right for bookkeeping nothing in the design sees (VUnit's
+    // `runner` signal): the signals it would write -- its out / inout
+    // actuals and the signals its body assigns -- are recorded, and the read
+    // fails if the design reads one (check_sim_only_writes).
+    if (dynamic_cast<const UHDM::task*>(task_def) && vhdl_uses_simulation_state(task_def)) {
+        const std::string pname(task_def->VpiName());
+        warn_once(stringf("procedure '%s' uses simulation-only state (an allocator or a shared "
+                          "variable): skipped\n", pname.c_str()));
+        std::set<const any*> written;
+        if (auto t = dynamic_cast<const UHDM::task_call*>(tc)) vhdl_written_objects(t, written);
+        for (auto o : written)
+            if (auto n = dynamic_cast<const UHDM::nets*>(o))
+                sim_only_writes_.push_back({module, std::string(n->VpiName()), pname,
+                                            get_src_attribute(tc)});
+        return;
+    }
     // Bound the NESTING of inlined task / void-function calls.  A recursion
     // whose termination depends on a RUNTIME value -- ivtest br_gh418:
     // `func1` calls `func2` calls `func1` until `count` reaches 10 -- was
