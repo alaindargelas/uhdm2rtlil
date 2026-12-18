@@ -9769,40 +9769,7 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
             // static process variable `t.<member>`, read and written by the
             // inlined method calls (`t.tablecrc4(data)`, #2044).
             if (v->UhdmType() == uhdmclass_var && is_vhdl_source(v)) {
-                if (auto cd = vhdl_protected_class_of(v)) {
-                    std::string scope = get_current_gen_scope();
-                    // A member that is itself a protected object is
-                    // flattened: `v.c.count` (#2200).
-                    std::vector<std::pair<std::string, const UHDM::variables*>> state;
-                    vhdl_protected_state_keys(cd, "", state);
-                    for (auto& [sk, mv] : state) {
-                        std::string key = (scope.empty() ? vname : scope + "." + vname) + "." + sk;
-                        RTLIL::IdString mid = uid(RTLIL::escape_id(key));
-                        if (module->wire(mid)) continue;
-                        int mw = get_width(mv, current_instance);
-                        if (mw <= 0) mw = 1;
-                        RTLIL::Wire* mwire = module->addWire(mid, mw);
-                        add_src_attribute(mwire->attributes, v);
-                        // The protected body's initial value (`variable count
-                        // : natural := 0;`) is the state's value at time 0,
-                        // as for a process variable.
-                        if (auto ie = dynamic_cast<const UHDM::expr*>(mv->Expr())) {
-                            int saved_ctx = expression_context_width;
-                            expression_context_width = mw;
-                            RTLIL::SigSpec iv = import_expression(ie);
-                            expression_context_width = saved_ctx;
-                            if (iv.is_fully_const() && iv.size() > 0) {
-                                iv.extend_u0(mw, false);
-                                mwire->attributes[ID::init] = iv.extract(0, mw).as_const();
-                            }
-                        }
-                        block_local_wire_epoch[key] = block_local_epoch;
-                        name_map[key] = mwire;
-                        block_local_promoted.insert(key);
-                        if (mode_debug)
-                            uhdm_trace("UHDM: protected-type state %s (width=%d)\n", key.c_str(), mw);
-                    }
-                }
+                create_vhdl_protected_state(v, vname, false);
                 continue;
             }
             // A static SCALAR that every activation writes before reading is
@@ -30542,6 +30509,50 @@ void UhdmImporter::apply_vhdl_part_mask(const std::set<RTLIL::Process*>& procs,
                 act.first = l;
                 act.second = r;
             }
+}
+
+
+// The state of a VHDL PROTECTED-type variable (`variable t : crc32`): each
+// variable of its protected body is a wire `t.<member>`, read and written by
+// the inlined method calls (`t.tablecrc4(data)`, #2044).  A member that is
+// itself a protected object is flattened: `v.c.count` (#2200).
+void UhdmImporter::create_vhdl_protected_state(const UHDM::any* v, const std::string& vname, bool module_level) {
+    auto cd = vhdl_protected_class_of(v);
+    if (!cd) return;
+    std::string scope = get_current_gen_scope();
+    // A member that is itself a protected object is
+    // flattened: `v.c.count` (#2200).
+    std::vector<std::pair<std::string, const UHDM::variables*>> state;
+    vhdl_protected_state_keys(cd, "", state);
+    for (auto& [sk, mv] : state) {
+        std::string key = (scope.empty() ? vname : scope + "." + vname) + "." + sk;
+        RTLIL::IdString mid = uid(RTLIL::escape_id(key));
+        if (module->wire(mid)) continue;
+        int mw = get_width(mv, current_instance);
+        if (mw <= 0) mw = 1;
+        RTLIL::Wire* mwire = module->addWire(mid, mw);
+        add_src_attribute(mwire->attributes, v);
+        // The protected body's initial value (`variable count
+        // : natural := 0;`) is the state's value at time 0,
+        // as for a process variable.
+        if (auto ie = dynamic_cast<const UHDM::expr*>(mv->Expr())) {
+            int saved_ctx = expression_context_width;
+            expression_context_width = mw;
+            RTLIL::SigSpec iv = import_expression(ie);
+            expression_context_width = saved_ctx;
+            if (iv.is_fully_const() && iv.size() > 0) {
+                iv.extend_u0(mw, false);
+                mwire->attributes[ID::init] = iv.extract(0, mw).as_const();
+            }
+        }
+        name_map[key] = mwire;
+        if (!module_level) {
+            block_local_wire_epoch[key] = block_local_epoch;
+            block_local_promoted.insert(key);
+        }
+        if (mode_debug)
+            uhdm_trace("UHDM: protected-type state %s (width=%d)\n", key.c_str(), mw);
+    }
 }
 
 YOSYS_NAMESPACE_END

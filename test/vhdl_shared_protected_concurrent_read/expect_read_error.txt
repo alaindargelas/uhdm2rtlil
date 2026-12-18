@@ -1,0 +1,1 @@
+shared variable of a protected type is supported only when ONE process uses it \(#2252\)
