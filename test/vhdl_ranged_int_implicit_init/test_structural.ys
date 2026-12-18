@@ -1,0 +1,7 @@
+# #2224: an undriven signal of a range-constrained integer holds its 'left.
+# Values from nvc.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_ranged_int_implicit_init
+proc; flatten; opt_clean
+check -assert
+sat -prove check_1 1 -prove o1 64'd3 -prove o2 64'd9 -prove o3 64'hfffffffffffffffb -prove o4 64'hfffffffffffffffe -verify
