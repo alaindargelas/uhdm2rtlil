@@ -2316,6 +2316,10 @@ struct UhdmImporter {
     // case-statement context extension. Walks ref_obj into its target (variable,
     // parameter, or net) and inspects VpiSigned() / Typespec.
     bool is_expr_signed(const UHDM::expr* e);
+    // VHDL integer arithmetic over narrow integer-subtype values (#2265).
+    bool vhdl_integer_typed(const UHDM::any* o);
+    RTLIL::SigSpec import_vhdl_integer_op(const UHDM::operation* op,
+                                          const std::map<std::string, RTLIL::SigSpec>* input_mapping);
     // `B = A` between whole unpacked arrays declared in OPPOSITE directions: reverse the element chunks (copy by position, LRM 7.6).
     RTLIL::SigSpec reorder_whole_array_copy(const UHDM::any* lhs_e, const UHDM::any* rhs_e, RTLIL::SigSpec rhs);
     // True for a streaming concatenation `{<<{...}}` / `{>>{...}}` (any slice size).
