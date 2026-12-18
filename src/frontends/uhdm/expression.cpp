@@ -3238,7 +3238,55 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                                         }
                                         return false;
                                     };
-                                    if (reads_var(assign->Rhs())) {
+                                    // Only when that FIRST statement is the
+                                    // variable's ONLY write in the body: the
+                                    // accumulator is re-evaluated from it
+                                    // alone, so a second write
+                                    // (`r := r * 2; if b(i) = '1' then
+                                    // r := r + 1; end if;`, a bit-vector to
+                                    // natural conversion) was dropped and the
+                                    // function returned 0.
+                                    int writes = 0;
+                                    std::function<void(const UHDM::any*, int)> count_writes =
+                                        [&](const UHDM::any* st, int d) {
+                                        if (!st || d > 64) return;
+                                        switch (st->UhdmType()) {
+                                        case uhdmassignment: {
+                                            auto a = any_cast<const assignment*>(st);
+                                            if (a->Lhs() && std::string(a->Lhs()->VpiName()) == accumulator_var) writes++;
+                                            return;
+                                        }
+                                        case uhdmbegin:
+                                            if (auto b = any_cast<const begin*>(st); b->Stmts())
+                                                for (auto x : *b->Stmts()) count_writes(x, d + 1);
+                                            return;
+                                        case uhdmnamed_begin:
+                                            if (auto b = any_cast<const named_begin*>(st); b->Stmts())
+                                                for (auto x : *b->Stmts()) count_writes(x, d + 1);
+                                            return;
+                                        case uhdmif_stmt:
+                                            count_writes(any_cast<const if_stmt*>(st)->VpiStmt(), d + 1);
+                                            return;
+                                        case uhdmif_else:
+                                            count_writes(any_cast<const if_else*>(st)->VpiStmt(), d + 1);
+                                            count_writes(any_cast<const if_else*>(st)->VpiElseStmt(), d + 1);
+                                            return;
+                                        case uhdmcase_stmt:
+                                            if (auto c = any_cast<const case_stmt*>(st); c->Case_items())
+                                                for (auto ci : *c->Case_items())
+                                                    count_writes(any_cast<const case_item*>(ci)->Stmt(), d + 1);
+                                            return;
+                                        case uhdmfor_stmt: case uhdmwhile_stmt: case uhdmdo_while:
+                                        case uhdmrepeat: case uhdmforever_stmt: case uhdmforeach_stmt:
+                                        case uhdmtask_call: case uhdmfunc_call: case uhdmmethod_task_call:
+                                            writes += 2;   // may write it again: not a simple accumulator
+                                            return;
+                                        default:
+                                            return;
+                                        }
+                                    };
+                                    count_writes(loop_body, 0);
+                                    if (reads_var(assign->Rhs()) && writes == 1) {
                                         is_accumulative = true;
                                         uhdm_trace("UHDM: Detected accumulative loop for variable '%s'\n", accumulator_var.c_str());
                                     }
