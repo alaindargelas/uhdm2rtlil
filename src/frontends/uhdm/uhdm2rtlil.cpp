@@ -6629,6 +6629,7 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
     // We do this in two passes to handle initial values that reference other variables
     std::vector<std::pair<const UHDM::any*, RTLIL::Wire*>> vars_with_init_expr;
 
+    import_vhdl_shared_protected(uhdm_module);
     if (uhdm_module->Variables()) {
         uhdm_trace("UHDM: Found %d variables to import\n", (int)uhdm_module->Variables()->size());
         
@@ -10338,6 +10339,54 @@ void UhdmImporter::resolve_upward_refs() {
                            log_id(cell->name), pn.c_str(), log_id(parent->name));
             }
         }
+    }
+}
+
+// A SHARED variable of a VHDL PROTECTED type declared in an architecture
+// (`shared variable acc : acc_t;`, #2252).  Used by ONE process, it is that
+// process's state, which only lives in the architecture: its members become
+// wires `acc.<member>` exactly as for a process variable of the type (#2044),
+// and the inlined method calls read and write them.  Used by several
+// processes it needs a rule for concurrent access (GhdlSynth's
+// ram_protected_sharedvar is a two-clock RAM): the method call keeps
+// refusing it, now saying so.
+void UhdmImporter::import_vhdl_shared_protected(const module_inst* m) {
+    if (!m || !m->Variables() || !uhdm_design || !uhdm_design->GetSerializer()) return;
+    if (!shared_protected_users_built_) {
+        shared_protected_users_built_ = true;
+        auto note = [&](BaseClass* o) {
+            auto a = static_cast<const UHDM::any*>(o);
+            const UHDM::any* pre = nullptr;
+            if (auto mc = dynamic_cast<const UHDM::method_func_call*>(a)) pre = mc->Prefix();
+            else if (auto mt = dynamic_cast<const UHDM::method_task_call*>(a)) pre = mt->Prefix();
+            auto r = dynamic_cast<const UHDM::ref_obj*>(pre);
+            if (!r || !r->Actual_group() || r->Actual_group()->UhdmType() != uhdmclass_var) return;
+            auto v = dynamic_cast<const UHDM::variables*>(r->Actual_group());
+            if (!v || !v->VpiParent() || v->VpiParent()->UhdmType() != uhdmmodule_inst || !is_vhdl_source(v)) return;
+            // Only a call written DIRECTLY in a process is counted.  One inside
+            // a subprogram reaches the variable from every process that calls
+            // it, and one in a concurrent statement is an implicit process:
+            // the users are then unknown, and the variable stays refused.
+            auto& users = shared_protected_users_[std::string(v->VpiFullName())];
+            for (const UHDM::any* p = a->VpiParent(); p; p = p->VpiParent()) {
+                if (dynamic_cast<const UHDM::task_func*>(p)) break;
+                if (dynamic_cast<const UHDM::process_stmt*>(p)) {
+                    users.insert(stringf("%s:%d", std::string(p->VpiFile()).c_str(), p->VpiLineNo()));
+                    return;
+                }
+            }
+            users.insert("<not in a process>");
+        };
+        Serializer* s = uhdm_design->GetSerializer();
+        for (auto t : {uhdmmethod_func_call, uhdmmethod_task_call}) s->ForEachObject(t, note);
+    }
+    for (auto var : *m->Variables()) {
+        if (var->UhdmType() != uhdmclass_var || !is_vhdl_source(var) || !vhdl_protected_class_of(var)) continue;
+        auto it = shared_protected_users_.find(std::string(var->VpiFullName()));
+        if (it == shared_protected_users_.end() || it->second.size() != 1) continue;
+        uhdm_trace("UHDM: shared protected variable %s: used by one process, imported as its state\n",
+                   std::string(var->VpiName()).c_str());
+        create_vhdl_protected_state(var, std::string(var->VpiName()), true);
     }
 }
 

@@ -1147,6 +1147,12 @@ struct UhdmImporter {
     std::vector<SimOnlyValue> sim_only_values_;
     RTLIL::SigSpec sim_only_placeholder(int width, const std::string& construct, const UHDM::any* src);
     bool vhdl_access_object(const UHDM::any* o);
+    void create_vhdl_protected_state(const UHDM::any* v, const std::string& vname, bool module_level);
+    // VHDL shared protected variable (full name) -> the processes (by source
+    // location) whose method calls use it (#2252).
+    std::map<std::string, std::set<std::string>> shared_protected_users_;
+    bool shared_protected_users_built_ = false;
+    void import_vhdl_shared_protected(const UHDM::module_inst* m);
     void check_sim_only_writes();
     // Constant an inlined function's SSA / local wire was assigned, read in
     // its place while a while loop is unrolled (#2149): the condition folds

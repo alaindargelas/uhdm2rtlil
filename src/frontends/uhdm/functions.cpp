@@ -4928,8 +4928,8 @@ std::vector<std::pair<std::string, RTLIL::Wire*>> UhdmImporter::alias_vhdl_prote
         auto it = name_map.find(base + "." + k);
         if (it == name_map.end() || !it->second) it = name_map.find(obj + "." + k);
         if (it == name_map.end() || !it->second)
-            log_error("%s: method '%s' of protected-type variable '%s': only a PROCESS variable of a "
-                      "protected type is supported (a shared variable is not yet) (#2044)\n",
+            log_error("%s: method '%s' of protected-type variable '%s': a shared variable of a protected "
+                      "type is supported only when ONE process uses it (#2252)\n",
                       get_src_attribute(call).c_str(), std::string(call->VpiName()).c_str(), obj.c_str());
         wires.push_back({k, it->second});
     }
