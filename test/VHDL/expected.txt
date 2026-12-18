@@ -3,14 +3,12 @@
 # that fails, and on a case listed here that passes.
 # <case> <status> [first error]
 GhdlGna/gna/bug021/tb_cosim.vhd read-fail function 'crc' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-GhdlGna/gna/bug037/arith_addw_tb.vhdl read-fail sim_simulation.v08.vhdl:122.3-122.37: method 'initialize' of protected-type variable 'globalsimulationstatus': only a PROCESS variable of a protected type is su
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1549/ent.vhdl read-fail ent.vhdl:42: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
 GhdlGna/gna/issue1549/ent2.vhdl read-fail ent2.vhdl:30: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
 GhdlGna/gna/issue1549/ent3.vhdl read-fail ent3.vhdl:24: select 'tuser[1]' of the array formal 'tuser' is not supported
 GhdlGna/gna/issue1549/ent4.vhdl read-fail ent4.vhdl:19: select 'tuser[1]' of the array formal 'tuser' is not supported
 GhdlGna/gna/issue1549/ent5.vhdl read-fail ent5.vhdl:16: select 'c[1]' of the array formal 'c' is not supported
-GhdlGna/gna/issue1914/tb_delayline-orig.vhdl read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
 GhdlGna/gna/issue2/repro.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGna/gna/issue2/repro2.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGna/gna/issue2/sortnet_BitonicSort.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
@@ -22,14 +20,7 @@ GhdlGna/gna/issue2141/test2.vhdl read-fail test2.vhdl:16: select 'a[0]' of the a
 GhdlGna/gna/issue2141/test3.vhdl read-fail test3.vhdl:16: select 'a[0]' of the array formal 'a' is not supported
 GhdlGna/gna/issue2166/sram.vhdl read-fail MemoryGenericPkg.vhd:1463.12-1463.44: method 'memread' of protected-type variable 'memorystore': only a PROCESS variable of a protected type is supported (a sha
 GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Signal taps[1] not found in module
-GhdlGna/gna/issue2448/debouncer_not_ok_tb.vhdl read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-GhdlGna/gna/issue2448/debouncer_tb.vhdl read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 GhdlGna/gna/issue2598/test.vhdl read-fail test.vhdl:41: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
-GhdlGna/gna/issue2654/orig.vhdl read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
-GhdlGna/gna/issue2691/synchro_tb.vhdl read-fail integer_vector_ptr_pkg-body-2002p.vhd:335.12-335.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is s
-GhdlGna/gna/issue2727/tb_bug_orig.vhdl read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
-GhdlGna/gna/issue293/tb_test.vhdl read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-GhdlGna/gna/issue295/tb.vhdl read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 GhdlGna/gna/issue317/OSVVM/AlertLogPkg.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGna/gna/issue317/OSVVM/NamePkg.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGna/gna/issue317/OSVVM/OsvvmGlobalPkg.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
@@ -59,19 +50,16 @@ GhdlGna/gna/issue317/PoC/tb/sort/sortnet/sortnet_BitonicSort_tb.vhdl read-fail s
 GhdlGna/gna/issue317/PoC/tb/sort/sortnet/sortnet_tb.pkg.vhdl read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGna/gna/issue317/my_config.vhdl read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGna/gna/issue317/my_project.vhdl read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
-GhdlGna/gna/issue43/test_tb.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 GhdlGna/gna/issue563/counter.vhdl read-fail counter.vhdl:18: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGna/gna/issue816/test.vhdl read-fail integer_vector_ptr_pkg-body-2002p.vhd:320.12-320.43: method 'length' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type i
 GhdlGnaCob/gna/bug0141/LFSR_segfault.cob.vhdl read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 GhdlGnaCob/gna/bug019/PoC/src/common/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
 GhdlGnaCob/gna/bug021/tb_cosim.cob.vhd read-fail function 'crc' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 GhdlGnaCob/gna/bug035/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
-GhdlGnaCob/gna/bug037/arith_addw_tb.cob.vhdl read-fail sim_simulation.v08.vhdl:122.3-122.37: method 'initialize' of protected-type variable 'globalsimulationstatus': only a PROCESS variable of a protected type is su
 GhdlGnaCob/gna/bug037/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
 GhdlGnaCob/gna/issue1549/ent6.cob.vhdl read-fail ent6.cob.vhdl:30: select 'c[1]' of the array formal 'c' is not supported
 GhdlGnaCob/gna/issue1549/ent7.cob.vhdl read-fail ent7.cob.vhdl:34: select 'c[0]' of the array formal 'c' is not supported
 GhdlGnaCob/gna/issue1549/ent8.cob.vhdl read-fail ent8.cob.vhdl:37: select 'c[0]' of the array formal 'c' is not supported
-GhdlGnaCob/gna/issue1914/tb_delayline-orig.cob.vhdl read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
 GhdlGnaCob/gna/issue2/repro.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGnaCob/gna/issue2/repro2.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGnaCob/gna/issue2/sortnet_BitonicSort.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
@@ -79,10 +67,7 @@ GhdlGnaCob/gna/issue2/sortnet_BitonicSort_tb.cob.vhdl read-fail sortnet_BitonicS
 GhdlGnaCob/gna/issue2/sortnet_OddEvenSort_tb.cob.vhdl read-fail sortnet_OddEvenSort_tb.cob.vhdl:103: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGnaCob/gna/issue2166/sram.cob.vhdl read-fail MemoryGenericPkg.vhd:1463.12-1463.44: method 'memread' of protected-type variable 'memorystore': only a PROCESS variable of a protected type is supported (a sha
 GhdlGnaCob/gna/issue2437/tapped_delay_line.cob.vhdl read-fail Signal taps[1] not found in module
-GhdlGnaCob/gna/issue2448/debouncer_not_ok_tb.cob.vhdl read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-GhdlGnaCob/gna/issue2448/debouncer_tb.cob.vhdl read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 GhdlGnaCob/gna/issue2598/test.cob.vhdl read-fail test.cob.vhdl:64: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
-GhdlGnaCob/gna/issue2691/synchro_tb.cob.vhdl read-fail integer_vector_ptr_pkg-body-2002p.vhd:335.12-335.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is s
 GhdlGnaCob/gna/issue317/OSVVM/TextUtilPkg.use.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGnaCob/gna/issue317/PoC/src/common/components.use.vhdl read-fail components.vhdl:100: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGnaCob/gna/issue317/PoC/src/common/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
@@ -149,7 +134,6 @@ NvcRegress/regress/conv20.vhd read-fail Could not find wire 'pi' for bit select
 NvcRegress/regress/conv21.vhd read-fail Could not find wire 'xx' for bit select
 NvcRegress/regress/elab35.vhd read-fail Could not find wire 'ram_init' for bit select
 NvcRegress/regress/issue1185.vhd read-fail issue1185.vhd:77.24-77.25: procedural continuous assignment (`force`) in an always block is not synthesizable.
-NvcRegress/regress/issue610.vhd read-fail issue610.vhd:73.43-73.63: method 'get' of protected-type variable 'protected_com_if': only a PROCESS variable of a protected type is supported (a shared variabl
 NvcRegress/regress/issue615.vhd timeout yosys: memory limit
 NvcRegress/regress/issue810.vhd timeout yosys
 NvcRegress/regress/issue843.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
@@ -179,80 +163,3 @@ NvcUnitCob/parse/seq.cob.vhd read-fail UHDM: Exception in process import: proces
 NvcUnitCob/perf/dyn_agg.cob.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 NvcUnitCob/simp/allsens.cob.vhd read-fail Found logic loop through $mux cell `\allsens.$procmux$233' (allsens.cob.vhd:64.18-64.21|allsens.cob.vhd:63.9-68.18).
 Vhdl2019Cob/nvc/gensub4.cob.vhd read-fail function 'fact_int' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_aggregate.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_array_scalar.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_bit_string_literals.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_block_comments.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_condition_operator.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_entity_generic_type.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_expression_port_maps.vhd read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
-VhdlCompliance/vhdl_2008/tb_external_names.vhd read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
-VhdlCompliance/vhdl_2008/tb_fixed_generic_pkg.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_function_generic_in_package.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_generic_packages_on_entity.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_generics_in_packages.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_hex_code.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_implicit_condition.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_matching_case.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_matching_operator_eq.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_matching_operator_ge.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_matching_operator_gt.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_matching_operator_le.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_matching_operator_lt.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_matching_operator_ne.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_min_max.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_numeric_std_unsigned.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_read_out_port.vhd read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
-VhdlCompliance/vhdl_2008/tb_sensitivity_all.vhd read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
-VhdlCompliance/vhdl_2008/tb_top_generic_subtype.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_type_generics_in_packages.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2008/tb_unary_operators.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_001.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_002.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_004.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_006a.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_006e.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_006f.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_007.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_011.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_012.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_014.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_014a.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_015.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_015a.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_016.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_018.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_018a.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_018d.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_019.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_023.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_026c.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_030.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_032.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_033.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_034.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_036a.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_041.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_045a.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_045c.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_047.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_049.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_050.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_055a.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_059.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_061.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_071a.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_072b.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_075.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_082.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_086.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_094a.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_099.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlCompliance/vhdl_2019/tb_reading_function_return_value.vhd read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
-VhdlComplianceCob/vhdl_2008/tb_entity_generic_type.cob.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlComplianceCob/vhdl_2008/tb_expression_port_maps.cob.vhd read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
-VhdlComplianceCob/vhdl_2008/tb_external_names.cob.vhd read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
-VhdlComplianceCob/vhdl_2008/tb_read_out_port.cob.vhd read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
-VhdlComplianceCob/vhdl_2008/tb_sensitivity_all.cob.vhd read-fail string_ptr_pkg-body-2002p.vhd:366.12-366.47: method 'get' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type is supported
-VhdlComplianceCob/vhdl_2019/tb_016.cob.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
-VhdlComplianceCob/vhdl_2019/tb_071a.cob.vhd read-fail function 'new_logger' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it

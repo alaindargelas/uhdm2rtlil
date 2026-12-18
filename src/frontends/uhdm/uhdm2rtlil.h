@@ -160,6 +160,12 @@ const UHDM::class_defn* vhdl_protected_prefix_class(const UHDM::any* prefix, std
 void vhdl_calls_outer_vars_written(const UHDM::any* e, std::set<std::string>& out);
 const UHDM::class_defn* vhdl_protected_class_of(const UHDM::any* v);
 bool vhdl_protected_method_object(const UHDM::method_func_call* mc, std::string& obj);
+// functions.cpp: does a VHDL subprogram reach state that only exists at
+// simulation (an allocator, a shared variable)?  Such a function is not
+// evaluated at elaboration and such a procedure is skipped (#2222).  The
+// answers are cached per read (vhdl_simulation_state_reset).
+bool vhdl_uses_simulation_state(const UHDM::task_func* f);
+void vhdl_simulation_state_reset();
 // process.cpp: drop every earlier write of `target` from cr's switches (later wins).
 void remove_target_from_switches(YOSYS_NAMESPACE_PREFIX RTLIL::CaseRule* cr, const YOSYS_NAMESPACE_PREFIX RTLIL::SigSpec& target);
 // A labelled VHDL `next L` / `exit L` inside `s` naming a loop outside `s`
@@ -1128,6 +1134,14 @@ struct UhdmImporter {
     // Set by evaluate_recursive_function_call for the call it makes: its
     // result stays in the evaluator's own array layout (#2124).
     bool feval_nested_call_ = false;
+    // The signals a skipped simulation-only procedure would have written
+    // (#2222): the read fails if the design reads one of them, since the
+    // skip would then drop a value that reaches hardware.
+    // Set when a package constant's initialiser called such a function.
+    bool sim_state_call_ = false;
+    struct SimOnlyWrite { RTLIL::Module* mod; std::string signal, procedure, src; };
+    std::vector<SimOnlyWrite> sim_only_writes_;
+    void check_sim_only_writes();
     // Constant an inlined function's SSA / local wire was assigned, read in
     // its place while a while loop is unrolled (#2149): the condition folds
     // only if its counter is a constant.  A wire assigned two values is
