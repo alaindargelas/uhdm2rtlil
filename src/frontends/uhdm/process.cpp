@@ -17775,6 +17775,13 @@ void UhdmImporter::inline_task_body_comb(const any* stmt, RTLIL::Process* proc,
             }
             break;
         }
+        case vpiWhile:
+        case vpiDoWhile:
+        case vpiRepeat:
+            // A `while` / `do-while` / `repeat` loop in a procedure body
+            // (#2244) was dropped with "Unsupported statement type 70":
+            // it goes through the comb loop importers with the same
+            // task_mapping bridge as a `for`.
         case vpiFor: {
             // For loops inside task / `void function` bodies (synlig#686 —
             // orv64's `pygmy_func::lru8_get_replace_way_id` runs the
