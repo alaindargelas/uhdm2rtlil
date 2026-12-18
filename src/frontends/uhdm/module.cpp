@@ -16,6 +16,7 @@
 #include <uhdm/gen_scope_array.h>
 #include <uhdm/uhdm_types.h>
 #include <uhdm/union_typespec.h>
+#include <uhdm/physical_typespec.h>
 #include <uhdm/packed_array_typespec.h>
 #include <uhdm/array_typespec.h>
 #include <uhdm/method_func_call.h>
@@ -38,6 +39,61 @@
 YOSYS_NAMESPACE_BEGIN
 
 using namespace UHDM;
+
+// A VHDL PHYSICAL type (`type freq is range 0 to 2000000000 units Hz; ...`,
+// #2229): Surelog gives it a physical_typespec with its range in base units,
+// and a physical literal is the integer constant of its value in base units
+// (`1 kHz` is UINT:1000).  An object of the type is then an integer of that
+// range, sized as Surelog sizes an integer type: the narrowest vector that
+// holds the range, signed when the range goes below 0.  Without this the
+// typespec measured 1 bit and `f <= n * 1 kHz` kept only bit 0.
+static bool physical_bound(const UHDM::any* e, int64_t& v) {
+    auto c = dynamic_cast<const UHDM::constant*>(e);
+    if (!c) {
+        // `-N`: a unary minus over a literal.
+        auto op = dynamic_cast<const UHDM::operation*>(e);
+        if (!op || op->VpiOpType() != vpiMinusOp || !op->Operands() ||
+            op->Operands()->size() != 1 || !physical_bound(op->Operands()->at(0), v))
+            return false;
+        v = -v;
+        return true;
+    }
+    std::string_view val = c->VpiValue();
+    size_t colon = val.find(':');
+    if (colon == std::string_view::npos) return false;
+    std::string kind(val.substr(0, colon)), digits(val.substr(colon + 1));
+    try {
+        if (kind == "UINT") v = (int64_t)std::stoull(digits);
+        else if (kind == "INT") v = std::stoll(digits);
+        else return false;
+    } catch (...) { return false; }
+    return true;
+}
+
+static bool physical_type_bounds(const UHDM::any* ts, int64_t& lo, int64_t& hi) {
+    auto pt = dynamic_cast<const UHDM::physical_typespec*>(ts);
+    if (!pt || !pt->Ranges() || pt->Ranges()->size() != 1) return false;
+    const UHDM::range* r = pt->Ranges()->at(0);
+    int64_t l, rr;
+    if (!physical_bound(r->Left_expr(), l) || !physical_bound(r->Right_expr(), rr)) return false;
+    lo = std::min(l, rr);
+    hi = std::max(l, rr);
+    return true;
+}
+
+static bool physical_type_signed(const UHDM::any* ts) {
+    int64_t lo, hi;
+    return !physical_type_bounds(ts, lo, hi) || lo < 0;
+}
+
+static int physical_type_width(const UHDM::any* ts) {
+    int64_t lo, hi;
+    if (!physical_type_bounds(ts, lo, hi)) return kVhdlIntegerWidth;
+    auto bits = [](uint64_t u) { int n = 0; while (u) { n++; u >>= 1; } return n; };
+    if (lo >= 0) return std::max(1, bits((uint64_t)hi));
+    int w = std::max(bits((uint64_t)~lo), hi > 0 ? bits((uint64_t)hi) : 0) + 1;
+    return std::min(w, 64);
+}
 
 // Import a module port
 // The width of a LITERAL actual (`p => "10101"`) of a VHDL port whose type
@@ -1740,6 +1796,9 @@ void UhdmImporter::import_port(const port* uhdm_port, int positional_idx) {
                     if (auto ts = dynamic_cast<const UHDM::struct_typespec*>(actual_typespec))
                         is_signed = ts->VpiSigned();
                     break;
+                case uhdmphysical_typespec:
+                    is_signed = physical_type_signed(actual_typespec);
+                    break;
                 default:
                     // Other typespec types are not handled
                     break;
@@ -2092,6 +2151,9 @@ void UhdmImporter::import_net(const net* uhdm_net, const UHDM::instance* inst) {
                     // `struct packed signed {...}`: the whole vector is signed.
                     if (auto ts = dynamic_cast<const UHDM::struct_typespec*>(actual_typespec))
                         is_signed = ts->VpiSigned();
+                    break;
+                case uhdmphysical_typespec:
+                    is_signed = physical_type_signed(actual_typespec);
                     break;
                 default:
                     // Other typespec types are not handled
@@ -5026,6 +5088,8 @@ bool UhdmImporter::is_typespec_signed(const UHDM::any* ts) {
         case uhdmbit_typespec:
             if (auto t = dynamic_cast<const UHDM::bit_typespec*>(ts)) return t->VpiSigned();
             break;
+        case uhdmphysical_typespec:
+            return physical_type_signed(ts);
         default:
             break;
     }
@@ -6139,6 +6203,7 @@ int UhdmImporter::get_width_from_typespec(const UHDM::any* typespec, const UHDM:
             return is_vhdl_integer_ts(dynamic_cast<const UHDM::typespec*>(typespec)) ? kVhdlIntegerWidth : 32;
         if (typespec->UhdmType() == uhdminteger_typespec) return 32;
         if (typespec->UhdmType() == uhdmlong_int_typespec) return 64;
+        if (typespec->UhdmType() == uhdmphysical_typespec) return physical_type_width(typespec);
 
         // Handle array_typespec (unpacked-array typedef like
         // `ptab_dat_t iP [4]`): the flat total width is
