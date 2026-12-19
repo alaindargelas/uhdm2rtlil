@@ -1,0 +1,9 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl19_generic_proc_box_function
+proc
+flatten
+opt
+# hit(e, v) through bp searches all of v, not v(0) only (#2201)
+sat -set e 1 -set v 2 -prove found 1 -prove cnt 1 -verify
+sat -set e 0 -set v 15 -prove found 0 -prove cnt 4 -verify
+sat -set e 1 -set v 8 -prove found 1 -verify

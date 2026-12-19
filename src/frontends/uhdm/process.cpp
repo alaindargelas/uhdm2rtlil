@@ -16665,9 +16665,10 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
             // function path: measured from its rangeless type it was ONE bit
             // and `step(d)` read only d(0).
             if (args && arg_idx < (int)args->size() && is_vhdl_source(task_def) && io->Typespec()) {
-                const auto* ult = dynamic_cast<const logic_typespec*>(io->Typespec()->Actual_typespec());
-                if (ult && ult->VpiVector() && (!ult->Ranges() || ult->Ranges()->empty()) &&
-                    !ult->Elem_typespec()) {
+                // A `bit_vector` formal too (#2201: a generic `type tb` mapped
+                // to bit_vector measured one bit, and `hit(va, vb)` searched
+                // only vb(0)).
+                if (is_unconstrained_vector_ts(io->Typespec()->Actual_typespec())) {
                     const any* act = (*args)[arg_idx];
                     int aw = 0;
                     if (auto ae = dynamic_cast<const expr*>(act)) {
