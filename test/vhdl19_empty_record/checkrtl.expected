@@ -1,0 +1,18 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 1
+
+  undriven: a signal that is read but has no driver
+    1. vhdl19_empty_record.q [1]  [undriven]  dut.vhd:10.10-10.11
+        wire has no driver (1 bit) [same net as \q2 [1]]; used by: port A[0] of cell
+        $eq$dut.vhd:19$N ($eq)
+
+Summary
+  rule           violations   waived
+  undriven                1        0
+  total                   1        0
+==== end of checkrtl report ====

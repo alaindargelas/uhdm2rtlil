@@ -11315,6 +11315,25 @@ static bool vhdl_record_operand(const any* e) {
 RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     int op_type = uhdm_op->VpiOpType();
 
+    // `a = b` / `a /= b` on an EMPTY VHDL record type: two values of a type
+    // with no elements are always equal (#2194).
+    if ((op_type == vpiEqOp || op_type == vpiNeqOp) && is_vhdl_source(uhdm_op) &&
+        uhdm_op->Operands() && uhdm_op->Operands()->size() == 2) {
+        auto empty_rec = [](const any* o) {
+            const UHDM::ref_typespec* rt = nullptr;
+            if (auto r = dynamic_cast<const ref_obj*>(o); r && r->UhdmType() == uhdmref_obj) {
+                if (auto ex = dynamic_cast<const expr*>(r->Actual_group())) rt = ex->Typespec();
+            } else if (auto fc = dynamic_cast<const func_call*>(o); fc && fc->Function() &&
+                       fc->Function()->Return()) {
+                rt = fc->Function()->Return()->Typespec();
+            }
+            return rt && is_vhdl_empty_record(rt->Actual_typespec());
+        };
+        auto& ops = *uhdm_op->Operands();
+        if (empty_rec(ops[0]) && empty_rec(ops[1]))
+            return RTLIL::SigSpec(op_type == vpiEqOp ? RTLIL::State::S1 : RTLIL::State::S0);
+    }
+
     // VHDL predefines no operator on a RECORD but `=` / `/=` between two
     // values of the same record type (an aggregate, a field, ... may be one).  Any other operator with a record
     // operand -- `clk2 = '0'` with `function "=" (clk1 : r_clk; op2 :
