@@ -235,6 +235,22 @@ static inline bool is_vhdl_empty_record(const UHDM::typespec* ts) {
     return st && is_vhdl_source(st) && (!st->Members() || st->Members()->empty());
 }
 
+// True when `e` is a VHDL RECORD value: a reference to a record object, or
+// a call of a function returning one.  Conservative: false when unsure.
+static inline bool vhdl_record_operand(const UHDM::any* e) {
+    if (!e) return false;
+    const UHDM::ref_typespec* rt = nullptr;
+    // (exactly a ref_obj: a bit / var select is one too, of an element)
+    if (auto r = e->UhdmType() == UHDM::uhdmref_obj ? dynamic_cast<const UHDM::ref_obj*>(e) : nullptr) {
+        const UHDM::any* a = r->Actual_group();
+        if (auto x = dynamic_cast<const UHDM::expr*>(a)) rt = x->Typespec();
+        else if (auto io = dynamic_cast<const UHDM::io_decl*>(a)) rt = io->Typespec();
+    } else if (auto fc = dynamic_cast<const UHDM::func_call*>(e)) {
+        if (fc->Function() && fc->Function()->Return()) rt = fc->Function()->Return()->Typespec();
+    }
+    return rt && rt->Actual_typespec() && rt->Actual_typespec()->UhdmType() == UHDM::uhdmstruct_typespec;
+}
+
 // A constant as a signed 64-bit value.  RTLIL::Const::as_int() keeps only
 // the low 32 bits, so a 64-bit VHDL INTEGER bound read through it collapsed
 // (INTEGER'LOW to 0, INTEGER'HIGH to -1) and `for i in integer'range` ran
@@ -1145,6 +1161,10 @@ struct UhdmImporter {
     static constexpr int64_t kFevalStepBudget = 2000000;
     int64_t feval_steps_ = 0;
     bool feval_over_budget_ = false;
+    // The outermost compile-time evaluation met an operation the evaluator
+    // does not model (VHDL `abs`, an assignment pattern, ...): its value is
+    // not known, and the result is X rather than a fold that read it as 0.
+    bool feval_unsupported_ = false;
     int64_t process_steps_ = 0;
     // Counted only while a process import runs (ProcessBudgetScope at its
     // call sites, each inside a catch): statements imported for anything

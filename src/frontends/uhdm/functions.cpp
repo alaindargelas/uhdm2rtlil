@@ -204,6 +204,7 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
         outer_running = true;
         feval_steps_ = 0;
         feval_over_budget_ = false;
+        feval_unsupported_ = false;
         RTLIL::Const r;
         try {
             r = evaluate_function_call(func_def, const_args, output_params);
@@ -214,6 +215,15 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                               "statements; its value is not a constant",
                               std::string(func_def->VpiName()).c_str(),
                               (long long)kFevalStepBudget));
+            r = RTLIL::Const(RTLIL::State::Sx, r.size() > 0 ? r.size() : 32);
+        } else if (feval_unsupported_) {
+            // An operation the evaluator cannot compute read as 0 and the
+            // rest of the body folded on: math_real / float_pkg bodies
+            // (`abs`) gave NvcRegress issue843's FFT weights as constant 0,
+            // and its design read with them.  The value is unknown.
+            warn_once(stringf("compile-time evaluation of function '%s' meets an operation "
+                              "it does not model; its value is not a constant\n",
+                              std::string(func_def->VpiName()).c_str()));
             r = RTLIL::Const(RTLIL::State::Sx, r.size() > 0 ? r.size() : 32);
         }
         return r;
@@ -2318,6 +2328,21 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
         return RTLIL::Const();
     }
 
+    // A VHDL operator other than `=` / `/=` with a RECORD operand is a
+    // user-defined overload that the UHDM model does not bind to its
+    // function (Surelog #4704) -- math_complex's `*` on COMPLEX.  The
+    // inliner refuses it; folded here it read as 0, and once a `return`
+    // ended a call (#2278) nothing else made the fold fail: GhdlGna
+    // issue2572's weight(DIM) became a constant 0 instead of exp(j*2*pi*k/n).
+    if (is_vhdl_source(op) && op_type != vpiEqOp && op_type != vpiNeqOp)
+        for (auto o : *operands)
+            if (vhdl_record_operand(o))
+                log_error("%s:%d: an operator on a record operand is a user-defined overload, which "
+                          "the UHDM model does not bind to its function (Surelog #4704); not supported\n",
+                          [&] { std::string f(op->VpiFile()); auto sl = f.rfind('/');
+                                return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(),
+                          (int)op->VpiLineNo());
+
     // A QUALIFIED aggregate (`integer_vector'(0 => -init)`): each element at
     // the element width, in the folded layout (the left element at the
     // high end).  As a plain cast of an aggregate it folded to 0 (#2279).
@@ -2748,6 +2773,7 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
 
         default:
             log_warning("Unsupported operation type %d in compile-time evaluation\n", op_type);
+            feval_unsupported_ = true;
             break;
     }
 
