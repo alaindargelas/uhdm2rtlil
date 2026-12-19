@@ -1498,8 +1498,16 @@ void UhdmImporter::import_port(const port* uhdm_port, int positional_idx) {
     // element wires `\name[0..N-1]` and connect them to slices of the flat
     // port wire so `import_bit_select` resolves `name[i]` as a full element.
     if (unpacked_count > 0 && unpacked_elem_w > 0) {
+        // A VHDL array port is indexed by its DECLARED range: `(1 to 2)` has
+        // elements 1 and 2, the lowest index at the low end of the flat wire
+        // as everywhere else.  Numbered from 0, `s_axis(1)` named the SECOND
+        // element and `s_axis(2)` nothing (#2184, a view port written by
+        // index).  SystemVerilog keeps its 0-based element names.
+        int elem_base = 0;
+        if (is_vhdl_source(uhdm_port) && port_dims.size() == 1 && port_dims[0].first == unpacked_count)
+            elem_base = port_dims[0].second;
         for (int i = 0; i < unpacked_count; i++) {
-            std::string ename = portname + "[" + std::to_string(i) + "]";
+            std::string ename = portname + "[" + std::to_string(elem_base + i) + "]";
             RTLIL::IdString eid = uid(RTLIL::escape_id(ename));
             if (!module->wire(eid)) {
                 RTLIL::Wire* ew = module->addWire(eid, unpacked_elem_w);
@@ -1685,6 +1693,7 @@ void UhdmImporter::import_port(const port* uhdm_port, int positional_idx) {
                         ats->Elem_typespec()->Actual_typespec(), current_instance);
                 int total = 0;
                 bool ts_ascending = false;
+                int first_low = 0;
                 if (ats->Ranges()) {
                     total = 1;
                     for (auto r : *ats->Ranges()) {
@@ -1692,16 +1701,25 @@ void UhdmImporter::import_port(const port* uhdm_port, int positional_idx) {
                             RTLIL::SigSpec lspec = import_expression(r->Left_expr());
                             RTLIL::SigSpec rspec = import_expression(r->Right_expr());
                             if (lspec.is_fully_const() && rspec.is_fully_const()) {
-                                if (r == (*ats->Ranges())[0])
+                                if (r == (*ats->Ranges())[0]) {
                                     ts_ascending = lspec.as_int() < rspec.as_int();
+                                    first_low = std::min(lspec.as_int(), rspec.as_int());
+                                }
                                 total *= std::abs(lspec.as_int() - rspec.as_int()) + 1;
                             } else { total = 0; break; }
                         }
                     }
                 }
                 if (elem_w > 0 && total > 0 && (long long)elem_w * total == w->width) {
+                    // A VHDL port's elements are named by its declared range,
+                    // as in the unpacked-port branch above (#2184): numbered
+                    // from 0 here, `integer_vector(1 to 2)` got a third
+                    // element wire [0] beside [1] [2], which drove element 1's
+                    // slice of an output a second time.
+                    const int elem_base =
+                        (is_vhdl_source(uhdm_port) && ats->Ranges()->size() == 1) ? first_low : 0;
                     for (int i = 0; i < total; i++) {
-                        std::string ename = portname + "[" + std::to_string(i) + "]";
+                        std::string ename = portname + "[" + std::to_string(elem_base + i) + "]";
                         RTLIL::IdString eid = uid(RTLIL::escape_id(ename));
                         if (!module->wire(eid)) {
                             RTLIL::Wire* ew = module->addWire(eid, elem_w);
