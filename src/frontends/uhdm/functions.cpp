@@ -384,6 +384,23 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
             ret_unconstrained = !rat->Ranges() || rat->Ranges()->empty();
     local_vars[func_name] = RTLIL::Const(0, ret_width);
 
+    // The VALUE generics of a generic subprogram instance (`function add1
+    // is new adder generic map (t => integer, n => 1)`) are the instance's
+    // param_assigns.  Unseeded, a reference to `n` fell through to the
+    // module-parameter lookup and read 0: add1(1) folded to 1, and a
+    // recursive `fact` never reached its base case `n < one` (#2198).
+    if (func_def->Param_assigns() && is_vhdl_source(func_def)) {
+        for (auto pa : *func_def->Param_assigns()) {
+            if (!pa || !pa->Lhs() || !pa->Rhs()) continue;
+            std::string pn(pa->Lhs()->VpiName());
+            if (pn.empty() || local_vars.count(pn)) continue;
+            RTLIL::Const v = pa->Rhs()->VpiType() == vpiOperation
+                ? evaluate_operation_const(any_cast<const operation*>(pa->Rhs()), local_vars)
+                : evaluate_single_operand(pa->Rhs(), local_vars);
+            if (!v.empty()) local_vars[pn] = v;
+        }
+    }
+
     // Seed function-local variables that carry a declaration initializer
     // (`logic [4:0][1:0] c = 10'h100`) so the body reads the right value
     // (SelectGivenBySelectOnParameterInFunction).
