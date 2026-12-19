@@ -1,0 +1,9 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_others_unconstrained_const
+proc
+flatten
+opt
+# fill(3, 42) = (42, 42, 42); ramp(3, 5) = (5, 15, 25) (#2269)
+sat -set i 0 -set a 0 -prove y 42 -prove z 5 -verify
+sat -set i 1 -set a 1 -prove y 43 -prove z 16 -verify
+sat -set i 2 -set a -2 -prove y 40 -prove z 23 -verify
