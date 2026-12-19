@@ -11471,6 +11471,42 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
     // `e matches p` and `a &&& b` (LRM 12.6, tagged.cpp)
     if (op_type == vpiMatchOp || op_type == vpiCompAndOp)
         return import_match_operation(uhdm_op);
+    // A VHDL conversion between closely related RECORD types (VHDL-2019,
+    // `t_rec2(r1)` with t_rec1 (x, y) and t_rec2 (y, x)) matches elements by
+    // NAME (LRM 9.3.6); copied by position, x and y swapped (#2189).
+    if (op_type == vpiCastOp && is_vhdl_source(uhdm_op) && uhdm_op->Operands() &&
+        uhdm_op->Operands()->size() == 1 && uhdm_op->Typespec() && module) {
+        auto dst = dynamic_cast<const struct_typespec*>(uhdm_op->Typespec()->Actual_typespec());
+        const any* src_e = (*uhdm_op->Operands())[0];
+        const struct_typespec* src = nullptr;
+        if (auto r = dynamic_cast<const ref_obj*>(src_e)) {
+            const ref_typespec* rt = nullptr;
+            if (auto ex = dynamic_cast<const expr*>(r->Actual_group())) rt = ex->Typespec();
+            else if (auto io = dynamic_cast<const io_decl*>(r->Actual_group())) rt = io->Typespec();
+            if (rt) src = dynamic_cast<const struct_typespec*>(rt->Actual_typespec());
+        }
+        if (dst && src && dst != src && dst->Members() && src->Members() &&
+            dst->Members()->size() == src->Members()->size()) {
+            RTLIL::SigSpec sv = import_expression(any_cast<const expr*>(src_e), input_mapping);
+            int dw = get_width_from_typespec(dst, current_instance);
+            int sw = get_width_from_typespec(src, current_instance);
+            if (sv.size() == sw && dw == sw) {
+                RTLIL::SigSpec out(RTLIL::State::Sx, dw);
+                bool ok = true;
+                for (auto m : *dst->Members()) {
+                    std::string mn(m->VpiName());
+                    int doff = 0, dmw = 0, soff = 0, smw = 0;
+                    if (!calculate_struct_member_offset(dst, mn, current_instance, doff, dmw) ||
+                        !calculate_struct_member_offset(src, mn, current_instance, soff, smw) || dmw != smw) {
+                        ok = false;
+                        break;
+                    }
+                    out.replace(doff, sv.extract(soff, smw));
+                }
+                if (ok) return out;
+            }
+        }
+    }
     // `u'(tagged m e)`: the wrapper desugar_case_matches() puts around a
     // tagged-union value so every assignment path sees an expression.
     if (op_type == vpiCastOp && uhdm_op->Operands() && uhdm_op->Operands()->size() == 1 &&

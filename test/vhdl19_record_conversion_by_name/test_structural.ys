@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl19_record_conversion_by_name
+proc
+flatten
+opt
+# elements match by name: x_o = a, y_o = b (#2189)
+sat -set a 5 -set b -7 -prove x_o 5 -prove y_o -7 -verify
+sat -set a -1000 -set b 1000 -prove x_o -1000 -prove y_o 1000 -verify
