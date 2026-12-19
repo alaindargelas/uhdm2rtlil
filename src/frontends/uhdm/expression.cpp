@@ -12284,8 +12284,14 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                             }
                             // Position 0 (the first declared index) at the LOW
                             // offset for an ascending range: append it first.
+                            // A VHDL VECTOR (`std_logic_vector(0 to 3)`) has its
+                            // LEFT index at the MSB whatever its direction:
+                            // `(1 => x, others => '0')` is "0x00".  Laid out
+                            // like an unpacked array it came out mirrored
+                            // (#2297).
+                            const bool left_msb = vec_ts && is_vhdl_source(uhdm_op);
                             for (int p = 0; p < n; p++) {
-                                int q = for_param ? (n - 1 - p) : (asc ? p : (n - 1 - p));
+                                int q = (for_param || left_msb) ? (n - 1 - p) : (asc ? p : (n - 1 - p));
                                 RTLIL::SigSpec v = set[q] ? slot[q] : (have_def ? defval : RTLIL::SigSpec(RTLIL::State::Sx, ew));
                                 result.append(v);
                             }
