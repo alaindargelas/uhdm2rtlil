@@ -1,0 +1,17 @@
+# The netlist matches GHDL's synthesis (ghdl_ref.v) on a bounded miter.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_char_enum_string_literal
+proc; flatten; opt_clean
+check -assert
+rename vhdl_char_enum_string_literal gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_char_enum_string_literal
+proc; flatten; opt_clean
+rename vhdl_char_enum_string_literal gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+miter -equiv -flatten -make_assert gold gate m
+hierarchy -top m
+sat -verify -prove-asserts -set-init-zero -seq 8 m

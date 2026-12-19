@@ -1,0 +1,1 @@
+an ordering comparison with the string literal "bca" of an array of the character enumeration t_abc is not supported

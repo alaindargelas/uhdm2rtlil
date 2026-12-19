@@ -9377,6 +9377,71 @@ void UhdmImporter::check_replication_width(long long count, int width, const UHD
     }
 }
 
+// The element type of the VHDL array a string literal is a value of, when
+// that is a design CHARACTER enumeration (`type t_abc is ('a', 'b', 'c');
+// type t_abc_vec is array (natural range <>) of t_abc`): Surelog emits
+// "abc" of t_abc_vec as STRING:abc, the constant a `string` gets, with no
+// type.  The type is the context's: the constant it initialises, the target
+// it is assigned to, or the other operand of a comparison; through the arms
+// of a conditional.  Null when the context is not such an array.
+static const UHDM::enum_typespec* vhdl_char_enum_string_context(const UHDM::any* c,
+                                                                 const UHDM::any*& cmp_other,
+                                                                 bool& ordering) {
+    cmp_other = nullptr;
+    ordering = false;
+    auto decl_ts = [](const UHDM::any* o) -> const UHDM::typespec* {
+        if (!o) return nullptr;
+        if (o->UhdmType() == uhdmref_obj) o = any_cast<const UHDM::ref_obj*>(o)->Actual_group();
+        auto e = dynamic_cast<const UHDM::expr*>(o);
+        if (e && e->Typespec()) return e->Typespec()->Actual_typespec();
+        return nullptr;
+    };
+    const UHDM::typespec* ts = nullptr;
+    const UHDM::any* child = c;
+    for (const UHDM::any* p = c->VpiParent(); p && !ts; child = p, p = p->VpiParent()) {
+        if (p->UhdmType() == uhdmparam_assign) {
+            auto pa = any_cast<const UHDM::param_assign*>(p);
+            if (pa->Rhs() == child) ts = decl_ts(pa->Lhs());
+            break;
+        }
+        if (p->UhdmType() == uhdmcont_assign) {
+            auto ca = any_cast<const UHDM::cont_assign*>(p);
+            if (ca->Rhs() == child) ts = decl_ts(ca->Lhs());
+            break;
+        }
+        if (p->UhdmType() == uhdmassignment) {
+            auto as = any_cast<const UHDM::assignment*>(p);
+            if (as->Rhs() == child) ts = decl_ts(as->Lhs());
+            break;
+        }
+        if (p->UhdmType() != uhdmoperation) break;
+        auto op = any_cast<const UHDM::operation*>(p);
+        if (!op->Operands()) break;
+        const auto& ops = *op->Operands();
+        int t = op->VpiOpType();
+        if (t == vpiConditionOp) {
+            if (ops.size() != 3 || ops[0] == child) break;
+            continue;   // an arm: the conditional's own context
+        }
+        if (ops.size() == 2 && (t == vpiEqOp || t == vpiNeqOp || t == vpiLtOp || t == vpiLeOp ||
+                                t == vpiGtOp || t == vpiGeOp)) {
+            cmp_other = ops[0] == child ? ops[1] : ops[0];
+            ordering = t != vpiEqOp && t != vpiNeqOp;
+            ts = decl_ts(cmp_other);
+        }
+        break;
+    }
+    auto at = dynamic_cast<const UHDM::array_typespec*>(ts);
+    if (!at || !at->Elem_typespec()) return nullptr;
+    auto et = dynamic_cast<const UHDM::enum_typespec*>(at->Elem_typespec()->Actual_typespec());
+    if (!et || !et->Enum_consts() || et->Enum_consts()->empty()) return nullptr;
+    for (auto ec : *et->Enum_consts()) {
+        std::string_view n = ec->VpiName();
+        if (n.size() != 3 || n.front() != '\'' || n.back() != '\'') return nullptr;
+    }
+    return et;
+}
+
 RTLIL::SigSpec UhdmImporter::import_constant(const constant* uhdm_const) {
     int const_type = uhdm_const->VpiConstType();
     std::string value = std::string(uhdm_const->VpiValue());
@@ -9733,6 +9798,82 @@ RTLIL::SigSpec UhdmImporter::import_constant(const constant* uhdm_const) {
             } else {
                 str_val = value;
             }
+
+            // A string literal of an array of a CHARACTER enumeration is the
+            // aggregate of its characters' enumeration literals, not text
+            // (#2215): read it as that aggregate, so each context lays it out
+            // the way it lays out `('a', 'b', 'c')`.
+            const UHDM::any* cmp_other = nullptr;
+            bool ordering = false;
+            if (is_vhdl_source(uhdm_const))
+                if (const UHDM::enum_typespec* et =
+                        vhdl_char_enum_string_context(uhdm_const, cmp_other, ordering)) {
+                    std::string f(uhdm_const->VpiFile());
+                    if (auto sl = f.rfind('/'); sl != std::string::npos) f = f.substr(sl + 1);
+                    // `v < "abc"` orders element by element; this literal is
+                    // not laid out for that here.
+                    if (ordering)
+                        log_error("%s:%d: an ordering comparison with the string literal \"%s\" of an "
+                                  "array of the character enumeration %s is not supported\n", f.c_str(),
+                                  (int)uhdm_const->VpiLineNo(), str_val.c_str(),
+                                  std::string(et->VpiName()).c_str());
+                    UHDM::Serializer* ser = uhdm_design->GetSerializer();
+                    UHDM::operation* agg = ser->MakeOperation();
+                    agg->VpiOpType(vpiAssignmentPatternOp);
+                    agg->VpiParent(const_cast<UHDM::any*>(uhdm_const->VpiParent()));
+                    agg->VpiFile(uhdm_const->VpiFile());
+                    agg->VpiLineNo(uhdm_const->VpiLineNo());
+                    agg->VpiColumnNo(uhdm_const->VpiColumnNo());
+                    agg->VpiEndLineNo(uhdm_const->VpiEndLineNo());
+                    agg->VpiEndColumnNo(uhdm_const->VpiEndColumnNo());
+                    UHDM::VectorOfany* elems = ser->MakeAnyVec();
+                    for (char ch : str_val) {
+                        const UHDM::enum_const* lit = nullptr;
+                        for (auto ec : *et->Enum_consts())
+                            if (std::string_view(ec->VpiName())[1] == ch) { lit = ec; break; }
+                        if (!lit) {
+                            log_error("%s:%d: the string literal \"%s\" has a character, '%c', that is not "
+                                      "a literal of its element type %s\n", f.c_str(),
+                                      (int)uhdm_const->VpiLineNo(), str_val.c_str(), ch,
+                                      std::string(et->VpiName()).c_str());
+                        }
+                        UHDM::ref_obj* r = ser->MakeRef_obj();
+                        r->VpiName(lit->VpiName());
+                        r->Actual_group(const_cast<UHDM::enum_const*>(lit));
+                        r->VpiParent(agg);
+                        r->VpiFile(uhdm_const->VpiFile());
+                        r->VpiLineNo(uhdm_const->VpiLineNo());
+                        elems->push_back(r);
+                    }
+                    agg->Operands(elems);
+                    // `v = "abc"` with v an array signal: lay the literal out
+                    // as the array is, its LOWEST index at the LSB (as the
+                    // aggregate operand of `=` is, #2137).  Without a
+                    // geometry (a constant array) the aggregate's own layout
+                    // is the constant's.
+                    int an = 0, aew = 0;
+                    bool aasc = false;
+                    if (cmp_other && cmp_other->UhdmType() == uhdmref_obj &&
+                        unpacked_decl_geometry(any_cast<const UHDM::ref_obj*>(cmp_other)->Actual_group(),
+                                               an, aew, aasc)) {
+                        if (an != (int)elems->size())
+                            log_error("%s:%d: the string literal \"%s\" has %d characters, its array "
+                                      "operand %d elements\n", f.c_str(), (int)uhdm_const->VpiLineNo(),
+                                      str_val.c_str(), (int)elems->size(), an);
+                        std::vector<RTLIL::SigSpec> ev;
+                        for (auto e : *elems) {
+                            RTLIL::SigSpec v = import_expression(any_cast<const UHDM::expr*>(e));
+                            if (v.size() < aew) v.extend_u0(aew);
+                            else if (v.size() > aew) v = v.extract(0, aew);
+                            ev.push_back(v);
+                        }
+                        RTLIL::SigSpec lay;
+                        if (aasc) for (auto& v : ev) lay.append(v);
+                        else for (auto it = ev.rbegin(); it != ev.rend(); ++it) lay.append(*it);
+                        return lay;
+                    }
+                    return import_expression(agg);
+                }
 
             if (mode_debug)
                 uhdm_trace("    vpiStringConst: value='%s', str='%s', size=%d\n", value.c_str(), str_val.c_str(), size);
@@ -12101,10 +12242,26 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 const UHDM::range* dim = nullptr;
                 size_t pat_depth = 0;
                 const UHDM::any* pat_parent = uhdm_op->VpiParent();
-                while (pat_parent && pat_parent->UhdmType() == uhdmoperation &&
-                       any_cast<const UHDM::operation*>(pat_parent)->VpiOpType() ==
-                           vpiAssignmentPatternOp) {
-                    pat_depth++;
+                // An ARM of a conditional (`v <= (a, b, c) when s = '1' else
+                // (c, b, a)`, SV `c ? '{..} : '{..}`) is the value of the
+                // assignment too: without this an ascending target got its
+                // arms first-at-MSB, mirrored against the direct assignment
+                // (#2215).
+                const UHDM::any* pat_child = uhdm_op;
+                while (pat_parent && pat_parent->UhdmType() == uhdmoperation) {
+                    auto pop = any_cast<const UHDM::operation*>(pat_parent);
+                    if (pop->VpiOpType() == vpiAssignmentPatternOp) {
+                        pat_depth++;
+                    } else if (pop->VpiOpType() == vpiConditionOp && pop->Operands() &&
+                               pop->Operands()->size() == 3 &&
+                               (*pop->Operands())[0] != pat_child) {
+                        // An arm (or the aggregate a string literal arm
+                        // stands for, which is not itself an operand).
+                        // the same nesting depth as the conditional itself
+                    } else {
+                        break;
+                    }
+                    pat_child = pat_parent;
                     pat_parent = pat_parent->VpiParent();
                 }
                 if (pat_parent) {
