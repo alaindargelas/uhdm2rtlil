@@ -1,0 +1,9 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_eval_record_fields_fold
+proc
+flatten
+opt
+check -assert
+# y = a + 3, z = a + 5
+sat -set a 2 -prove y 5 -prove z 7 -verify
+sat -set a 7 -prove y 10 -prove z 12 -verify

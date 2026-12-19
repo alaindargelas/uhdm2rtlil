@@ -11318,22 +11318,6 @@ bool UhdmImporter::vhdl_array_ordering(const operation* op,
     return true;
 }
 
-// True when `e` is a VHDL RECORD value: a reference to a record object, or
-// a call of a function returning one.  Conservative: false when unsure.
-static bool vhdl_record_operand(const any* e) {
-    if (!e) return false;
-    const ref_typespec* rt = nullptr;
-    // (exactly a ref_obj: a bit / var select is one too, of an element)
-    if (auto r = e->UhdmType() == uhdmref_obj ? any_cast<const ref_obj*>(e) : nullptr) {
-        const any* a = r->Actual_group();
-        if (auto x = dynamic_cast<const expr*>(a)) rt = x->Typespec();
-        else if (auto io = dynamic_cast<const io_decl*>(a)) rt = io->Typespec();
-    } else if (auto fc = dynamic_cast<const func_call*>(e)) {
-        if (fc->Function() && fc->Function()->Return()) rt = fc->Function()->Return()->Typespec();
-    }
-    return rt && rt->Actual_typespec() && rt->Actual_typespec()->UhdmType() == uhdmstruct_typespec;
-}
-
 RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     int op_type = uhdm_op->VpiOpType();
 
