@@ -1,0 +1,5 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_rec_port_unconstrained_elem
+proc; flatten; opt
+check -assert
+sat -verify -prove check_1 1
