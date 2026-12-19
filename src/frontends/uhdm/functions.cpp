@@ -372,6 +372,16 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
         if (func_def->Return()->Typespec() && func_def->Return()->Typespec()->Actual_typespec())
             ret_signed = typespec_is_signed(func_def->Return()->Typespec()->Actual_typespec());
     }
+    // A VHDL function returning an UNCONSTRAINED array type (`return
+    // ArrayType` for a generic `array (type is range <>) of ...`) returns
+    // whatever its `return` hands over: a local `ArrayType(1 to Size)` is
+    // sized by the call.  Its type measures one element, and the result
+    // was clamped to it (#2269, Vhdl2019Cob issue1460).
+    bool ret_unconstrained = false;
+    const UHDM::VectorOfrange* ret_ranges_override = nullptr;
+    if (is_vhdl_source(func_def) && func_def->Return() && func_def->Return()->Typespec())
+        if (auto rat = dynamic_cast<const UHDM::array_typespec*>(func_def->Return()->Typespec()->Actual_typespec()))
+            ret_unconstrained = !rat->Ranges() || rat->Ranges()->empty();
     local_vars[func_name] = RTLIL::Const(0, ret_width);
 
     // Seed function-local variables that carry a declaration initializer
@@ -397,6 +407,38 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                     RTLIL::State fill;
                     if (width > 0 && is_vhdl_source(v) && vhdl_others_fill(v->Expr(), fill)) {
                         local_vars[var_name] = RTLIL::Const(fill, width);
+                    } else if (v->Expr()->UhdmType() == uhdmoperation &&
+                               any_cast<const operation*>(v->Expr())->VpiOpType() == vpiAssignmentPatternOp) {
+                        // Any other aggregate (`(others => iValue)` of a
+                        // formal): against the local's type at the width it
+                        // was declared with.  evaluate_single_operand has no
+                        // aggregate and returned nothing, so the local stayed
+                        // 0 (#2269, Vhdl2019Cob issue1460).
+                        const typespec* vts = v->Typespec() ? v->Typespec()->Actual_typespec() : nullptr;
+                        auto agg = any_cast<const operation*>(v->Expr());
+                        RTLIL::Const init;
+                        // `(others => x)` of an UNCONSTRAINED array type: the
+                        // type gives the element, the declaration the count.
+                        const UHDM::tagged_pattern* tp =
+                            (agg->Operands() && agg->Operands()->size() == 1)
+                                ? dynamic_cast<const UHDM::tagged_pattern*>((*agg->Operands())[0]) : nullptr;
+                        auto at = dynamic_cast<const UHDM::array_typespec*>(vts);
+                        if (tp && tp->Pattern() && tp->Typespec() &&
+                            tp->Typespec()->VpiName() == "default" && at && at->Elem_typespec() && width > 0) {
+                            int ew = get_width_from_typespec(at->Elem_typespec()->Actual_typespec(), current_instance);
+                            RTLIL::Const x = evaluate_single_operand(tp->Pattern(), local_vars);
+                            if (ew > 0 && width % ew == 0 && !x.empty()) {
+                                RTLIL::SigSpec e(x);
+                                if (e.size() < ew) e.extend_u0(ew, (x.flags & RTLIL::CONST_FLAG_SIGNED) != 0);
+                                else e = e.extract(0, ew);
+                                RTLIL::SigSpec all;
+                                for (int k = 0; k < width / ew; k++) all.append(e);
+                                init = all.as_const();
+                            }
+                        }
+                        if (init.empty()) init = evaluate_pattern_const(agg, vts, local_vars, width);
+                        if (!init.empty())
+                            local_vars[var_name] = init;
                     } else {
                         RTLIL::Const init = evaluate_single_operand(v->Expr(), local_vars);
                         if (!init.empty())
@@ -447,6 +489,7 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     local_declared_widths = saved_decl_widths;
     if (local_vars.count(func_name)) {
         RTLIL::Const result = local_vars[func_name];
+        if (ret_unconstrained && (int)result.size() > ret_width) ret_width = result.size();
         if ((int)result.size() != ret_width) {
             bool effective_signed = ret_signed
                 || (result.flags & RTLIL::CONST_FLAG_SIGNED);
@@ -465,14 +508,44 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
         // handed its elements over reversed: a RAM initialised from it read
         // word 15 - a at address a (#2124).  A call from inside another
         // folded body keeps the evaluator's layout.
-        if (!nested_call && is_vhdl_source(func_def) && func_def->Return() &&
-            func_def->Return()->Typespec())
-            if (auto at = dynamic_cast<const UHDM::array_typespec*>(
-                    func_def->Return()->Typespec()->Actual_typespec()))
-                if (at->Ranges() && at->Ranges()->size() == 1 &&
-                    (*at->Ranges())[0]->Left_expr() && (*at->Ranges())[0]->Right_expr()) {
-                    RTLIL::Const lc = evaluate_single_operand((*at->Ranges())[0]->Left_expr(), local_vars);
-                    RTLIL::Const rc = evaluate_single_operand((*at->Ranges())[0]->Right_expr(), local_vars);
+        // An UNCONSTRAINED return type has no range: the direction is the
+        // returned local's (`variable r : integer_vector(1 to n)`, #2269).
+        const UHDM::array_typespec* ret_at = nullptr;
+        if (func_def->Return() && func_def->Return()->Typespec())
+            ret_at = dynamic_cast<const UHDM::array_typespec*>(func_def->Return()->Typespec()->Actual_typespec());
+        if (ret_unconstrained && func_def->Variables()) {
+            std::string returned;
+            std::function<void(const UHDM::any*)> find_ret = [&](const UHDM::any* st) {
+                if (!st || !returned.empty()) return;
+                if (auto rs = dynamic_cast<const UHDM::return_stmt*>(st)) {
+                    if (auto r = dynamic_cast<const UHDM::ref_obj*>(rs->VpiCondition())) returned = r->VpiName();
+                    return;
+                }
+                if (auto b = dynamic_cast<const UHDM::begin*>(st); b && b->Stmts())
+                    for (auto x : *b->Stmts()) find_ret(x);
+            };
+            find_ret(func_def->Stmt());
+            for (auto var : *func_def->Variables())
+                if (!returned.empty() && std::string_view(var->VpiName()) == returned)
+                    if (auto ev = dynamic_cast<const UHDM::expr*>(var); ev && ev->Typespec())
+                        if (auto lat = dynamic_cast<const UHDM::array_typespec*>(ev->Typespec()->Actual_typespec()))
+                            ret_at = lat;
+            if (!returned.empty())
+                if (auto av = std::find_if(func_def->Variables()->begin(), func_def->Variables()->end(),
+                        [&](const UHDM::variables* x) { return std::string_view(x->VpiName()) == returned; });
+                    av != func_def->Variables()->end())
+                    if (auto arr = dynamic_cast<const UHDM::array_var*>(*av); arr && arr->Ranges() && arr->Ranges()->size() == 1)
+                        ret_ranges_override = arr->Ranges();
+        }
+        const UHDM::VectorOfrange* ret_ranges = ret_ranges_override ? ret_ranges_override
+                                                : (ret_at ? ret_at->Ranges() : nullptr);
+        if (!nested_call && is_vhdl_source(func_def) && ret_at)
+            if (auto at = ret_at)
+                if (ret_ranges && ret_ranges->size() == 1 &&
+                    (*ret_ranges)[0]->Left_expr() && (*ret_ranges)[0]->Right_expr()) {
+                    (void)at;
+                    RTLIL::Const lc = evaluate_single_operand((*ret_ranges)[0]->Left_expr(), local_vars);
+                    RTLIL::Const rc = evaluate_single_operand((*ret_ranges)[0]->Right_expr(), local_vars);
                     if (lc.size() > 0 && rc.size() > 0 && lc.is_fully_def() && rc.is_fully_def()) {
                         int64_t l = const_as_int64(lc), r = const_as_int64(rc);
                         int64_t n = r - l + 1;
@@ -710,9 +783,13 @@ int UhdmImporter::declare_function_local(const UHDM::any* var,
 // target's type, with the function's locals as the input mapping.  Empty
 // when the type is unknown or the value does not fold.
 RTLIL::Const UhdmImporter::evaluate_pattern_const(const operation* op, const typespec* ts,
-                                                  const std::map<std::string, RTLIL::Const>& local_vars) {
+                                                  const std::map<std::string, RTLIL::Const>& local_vars,
+                                                  int width) {
     if (!op || op->VpiOpType() != vpiAssignmentPatternOp || !ts) return RTLIL::Const();
-    int w = get_width_from_typespec(ts, current_instance);
+    // `width`: the target's width when the caller measured it already -- a
+    // local `ArrayType(1 to Size)` is sized by a FORMAL, which the typespec
+    // cannot be measured against outside the call (#2269).
+    int w = width > 0 ? width : get_width_from_typespec(ts, current_instance);
     if (w <= 0) return RTLIL::Const();
     std::map<std::string, RTLIL::SigSpec> mapping;
     for (auto& kv : local_vars) mapping[kv.first] = RTLIL::SigSpec(kv.second);
