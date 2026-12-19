@@ -1490,6 +1490,9 @@ struct UhdmImporter {
     // loop and begin-block so a `while`/`for`/`repeat` in a function body can
     // exit/skip early (BreakWhile/ContinueWhile/...).
     bool func_loop_break_ = false;
+    // A `return` was executed in the body being evaluated: every later
+    // statement and every enclosing loop of THIS call is skipped (#2278).
+    bool func_returned_ = false;
     bool func_loop_continue_ = false;
 
     // Counter for generating unique unnamed block names

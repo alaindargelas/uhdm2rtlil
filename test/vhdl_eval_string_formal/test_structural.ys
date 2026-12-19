@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_eval_string_formal
+proc
+flatten
+opt
+# the first three calls TRUE, the last FALSE: y = a (#2278)
+sat -prove y a -verify
