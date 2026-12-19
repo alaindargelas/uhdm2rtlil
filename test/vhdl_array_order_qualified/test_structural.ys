@@ -1,0 +1,11 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_array_order_qualified
+proc
+flatten
+opt
+# a proper prefix orders before the longer array (#2208)
+sat -set a 1 -set b 2 -set c 1 -set d 2 -set e -5 -prove lt 1 -prove ge 1 -prove gt 1 -verify
+# element by element, signed: (-1, 9) < (0, 0, 0)
+sat -set a -1 -set b 9 -set c 0 -set d 0 -set e 0 -prove lt 1 -prove ge 1 -prove gt 0 -verify
+# (3, 0) > (2, 50, 50): the first element decides
+sat -set a 3 -set b 0 -set c 2 -set d 50 -set e 50 -prove lt 0 -prove ge 0 -verify
