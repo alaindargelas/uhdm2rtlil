@@ -1,0 +1,19 @@
+# No slice write is dropped, and the netlist matches GHDL's synthesis
+# (ghdl_ref.v): y3 = "0" & a, y4 = '1' & b(3..2) & '1' & b(1..0),
+# y5 = "0" & b & "000".
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_local_asc_slice_write
+proc; flatten; opt_clean
+check -assert
+rename vhdl_func_local_asc_slice_write gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_func_local_asc_slice_write
+proc; flatten; opt_clean
+rename vhdl_func_local_asc_slice_write gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+miter -equiv -flatten -make_assert gold gate m
+hierarchy -top m
+sat -verify -prove-asserts m
