@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_record_const_eq_aggregate
+proc
+flatten
+opt
+check -assert
+# c2 = (7, 8) is true, c2 = (8, 7) false: fields in order (#2298)
+# c3 /= (5, 9) is false; ca = (3, 4) is true (an array constant, #2275)
+sat -set en 1 -prove o_rec 1 -prove o_rec_x 0 -prove o_ne 0 -prove o_arr 1 -verify
+sat -set en 0 -prove o_rec 0 -prove o_rec_x 1 -prove o_ne 1 -prove o_arr 0 -verify
