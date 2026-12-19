@@ -1,0 +1,6 @@
+# Every check holds for every input value.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_array_local_slice_write
+proc; flatten; opt
+check -assert
+sat -verify -prove c1 1 -prove c2 1 -prove c3 1 -prove c4 1

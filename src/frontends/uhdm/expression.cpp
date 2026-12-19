@@ -1911,6 +1911,73 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                                             : r - std::max(left_val, right_val);
                     }
 
+                    // A VHDL ARRAY local (`variable rv : integer_vector(1 to
+                    // 4)`): its LEFT element is at the low end (#2205), so the
+                    // slice starts at its first slot from the left bound, not
+                    // at min(l, r) elements.  An aggregate value is laid out
+                    // element by element into those slots: imported whole it
+                    // came out one element wide (#2288).
+                    if (auto ar = vhdl_local_array_range_.find(ps->Actual_group());
+                        ar != vhdl_local_array_range_.end() && ps_ew >= 1) {
+                        const int l = ar->second.first, r = ar->second.second;
+                        if ((std::abs(l - r) + 1) * ps_ew == base_spec.size()) {
+                            const int lo = std::min(left_val, right_val), hi = std::max(left_val, right_val);
+                            const int slot_lo = l <= r ? lo - l : l - hi;
+                            offset = slot_lo * ps_ew;
+                            auto agg = dynamic_cast<const operation*>(assign->Rhs());
+                            if (agg && agg->VpiOpType() == vpiAssignmentPatternOp) {
+                                const int n = hi - lo + 1;
+                                // Positional elements, or the one named element
+                                // of a one-element slice (`(0 => p)`: a
+                                // positional aggregate needs two).
+                                std::vector<const expr*> elems;
+                                bool positional = agg->Operands() && (int)agg->Operands()->size() == n;
+                                if (positional)
+                                    for (auto o : *agg->Operands()) {
+                                        if (o && o->UhdmType() == uhdmtagged_pattern && n == 1) {
+                                            auto tp = any_cast<const UHDM::tagged_pattern*>(o);
+                                            std::string tn(tp->VpiName());
+                                            if (tn.empty() && tp->Typespec() && tp->Typespec()->Actual_typespec())
+                                                tn = std::string(tp->Typespec()->Actual_typespec()->VpiName());
+                                            if (tn == "others" || tn == "default" || !tp->Pattern()) { positional = false; break; }
+                                            elems.push_back(any_cast<const expr*>(tp->Pattern()));
+                                        } else if (!o || o->UhdmType() == uhdmtagged_pattern) {
+                                            positional = false; break;
+                                        } else {
+                                            elems.push_back(any_cast<const expr*>(o));
+                                        }
+                                    }
+                                if (!positional) {
+                                    std::string f(assign->VpiFile());
+                                    if (auto sl = f.rfind('/'); sl != std::string::npos) f = f.substr(sl + 1);
+                                    log_error("%s:%d: a named or `others` aggregate written to a slice of the "
+                                              "array variable '%s' is not supported (#2288)\n",
+                                              f.c_str(), (int)assign->VpiLineNo(), base_name.c_str());
+                                }
+                                std::vector<RTLIL::SigSpec> slots(n);
+                                int saved_ctx = expression_context_width;
+                                int i = 0;
+                                for (const expr* o : elems) {
+                                    // operand i is index left + i of the slice, in its direction
+                                    const int idx = left_val <= right_val ? left_val + i : left_val - i;
+                                    const int k = (l <= r ? idx - l : l - idx) - slot_lo;
+                                    expression_context_width = ps_ew;
+                                    RTLIL::SigSpec v = import_expression(o, &input_mapping);
+                                    expression_context_width = saved_ctx;
+                                    if (v.size() < ps_ew)
+                                        v.extend_u0(ps_ew, vhdl_signed_elem(agg, o, v));
+                                    else if (v.size() > ps_ew)
+                                        v = v.extract(0, ps_ew);
+                                    slots[k] = v;
+                                    i++;
+                                }
+                                RTLIL::SigSpec lay;
+                                for (auto& v : slots) lay.append(v);
+                                rhs_sig = lay;
+                            }
+                        }
+                    }
+
                     if (base_spec.size() > 0 && offset + width <= base_spec.size()) {
                         if (!ssa_slice_write(base_name, offset, width))
                             lhs_sig = base_spec.extract(offset, width);
@@ -11694,6 +11761,12 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                         if (auto an = dynamic_cast<const UHDM::array_net*>(r->Actual_group())) lrt = an->Typespec();
                         else if (auto av = dynamic_cast<const UHDM::array_var*>(r->Actual_group())) lrt = av->Typespec();
                     }
+                    // The initial value of an array VARIABLE (`variable rv :
+                    // integer_vector(3 downto 0) := (others => 9)`, a
+                    // function local): the aggregate's parent is the variable.
+                    if (!lrt)
+                        if (auto av = dynamic_cast<const UHDM::array_var*>(par); av && av->Expr() == uhdm_op)
+                            lrt = av->Typespec();
                     if (auto vat = lrt ? dynamic_cast<const UHDM::array_typespec*>(lrt->Actual_typespec()) : nullptr)
                         if (vat->Elem_typespec() && vat->Elem_typespec()->Actual_typespec()) {
                             int w = get_width_from_typespec(vat->Elem_typespec()->Actual_typespec(), inst);
