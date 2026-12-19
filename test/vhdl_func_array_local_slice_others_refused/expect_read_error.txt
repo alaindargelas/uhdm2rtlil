@@ -1,0 +1,1 @@
+a named or .others. aggregate written to a slice of the array variable 'rv' is not supported \(#2288\)
