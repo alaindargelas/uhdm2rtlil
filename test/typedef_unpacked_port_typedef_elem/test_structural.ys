@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top typedef_unpacked_port_typedef_elem
+proc
+flatten
+opt
+sat -set b0 1 -set b1 2 -set b2 3 -set b3 4 -prove sum 10 -verify
+sat -set b0 255 -set b1 255 -set b2 255 -set b3 255 -prove sum 1020 -verify

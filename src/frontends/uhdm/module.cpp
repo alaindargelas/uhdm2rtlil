@@ -1260,13 +1260,20 @@ void UhdmImporter::import_port(const port* uhdm_port, int positional_idx) {
             for (auto an : *module_scope->Array_nets()) {
                 if (an->VpiName() == portname) {
                     int total = 1;
-                    if (an->Ranges()) {
-                        for (auto r : *an->Ranges()) {
+                    // A port of a TYPEDEF'd unpacked array (`typedef byte_t
+                    // word_arr [0:3]; input word_arr w`) has its dimensions on
+                    // the typedef's array_typespec, not on the object (#2202).
+                    const UHDM::VectorOfrange* an_ranges = an->Ranges();
+                    if ((!an_ranges || an_ranges->empty()) && an->Typespec())
+                        if (auto ats = dynamic_cast<const UHDM::array_typespec*>(an->Typespec()->Actual_typespec()))
+                            an_ranges = ats->Ranges();
+                    if (an_ranges) {
+                        for (auto r : *an_ranges) {
                             if (r->Left_expr() && r->Right_expr()) {
                                 RTLIL::SigSpec ls = import_expression(r->Left_expr());
                                 RTLIL::SigSpec rs = import_expression(r->Right_expr());
                                 if (ls.is_fully_const() && rs.is_fully_const()) {
-                                    if (r == (*an->Ranges())[0])
+                                    if (r == (*an_ranges)[0])
                                         unpacked_ascending = ls.as_int() < rs.as_int();
                                     total *= std::abs(ls.as_int() - rs.as_int()) + 1;
                                     port_dims.push_back({std::abs(ls.as_int() - rs.as_int()) + 1,
@@ -1328,18 +1335,25 @@ void UhdmImporter::import_port(const port* uhdm_port, int positional_idx) {
                 auto av = dynamic_cast<const UHDM::array_var*>(v);
                 if (!av) break;
                 int total = 1;
-                if (av->Ranges()) {
+                // A typedef'd unpacked array: the dimensions are on the
+                // typedef's array_typespec, and the object has none -- the
+                // port measured ONE element (#2202).
+                const UHDM::VectorOfrange* av_ranges = av->Ranges();
+                if ((!av_ranges || av_ranges->empty()) && av->Typespec())
+                    if (auto ats = dynamic_cast<const UHDM::array_typespec*>(av->Typespec()->Actual_typespec()))
+                        av_ranges = ats->Ranges();
+                if (av_ranges) {
                     // The bound is typically `[N-1:0]` — an operation over a
                     // parameter, which needs forcing like every other
                     // compile-time-constant dimension.
                     bool saved_fcf = force_const_fold;
                     force_const_fold = true;
-                    for (auto r : *av->Ranges()) {
+                    for (auto r : *av_ranges) {
                         if (r->Left_expr() && r->Right_expr()) {
                             RTLIL::SigSpec ls = import_expression(r->Left_expr());
                             RTLIL::SigSpec rs = import_expression(r->Right_expr());
                             if (ls.is_fully_const() && rs.is_fully_const()) {
-                                if (r == (*av->Ranges())[0])
+                                if (r == (*av_ranges)[0])
                                     unpacked_ascending = ls.as_int() < rs.as_int();
                                 total *= std::abs(ls.as_int() - rs.as_int()) + 1;
                                 port_dims.push_back({std::abs(ls.as_int() - rs.as_int()) + 1,
