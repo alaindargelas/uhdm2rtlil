@@ -2,11 +2,17 @@
 # pass.  A ratchet: run_vhdl_tests.py fails on a case missing here
 # that fails, and on a case listed here that passes.
 # <case> <status> [first error]
+GhdlGna/gna/bug0129/repro1.vhdl read-fail repro1.vhdl:38.3-51.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'tready' it writes (#2249)
 GhdlGna/gna/bug021/tb_cosim.vhd read-fail function 'crc' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 GhdlGna/gna/bug035/arith_prng_tb.vhdl read-fail simulation.v93.vhdl:161.3-161.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm doe (#2256)
 GhdlGna/gna/bug037/arith_addw_tb.vhdl read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
 GhdlGna/gna/bug094/entb.vhdl read-fail entb.vhdl:13.7-13.8: shared variable 'v' declared in package 'pkgb' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 GhdlGna/gna/bug094/topb.vhdl read-fail entb.vhdl:13.7-13.8: shared variable 'v' declared in package 'pkgb' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
+GhdlGna/gna/bug17309/master_testbench3.vhdl read-fail polyamplib.vhdl:1781.3-1796.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sck' it writes (#
+GhdlGna/gna/bug17309/polyamplib.vhdl read-fail polyamplib.vhdl:1781.3-1796.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sck' it writes (#
+GhdlGna/gna/fst01/ex1.vhdl read-fail ex1.vhdl:20.3-29.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'q' it writes (#2249)
+GhdlGna/gna/fst01/hier1.vhdl read-fail hier1.vhdl:21.3-30.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'q' it writes (#2249)
+GhdlGna/gna/fst01/hier2.vhdl read-fail hier2.vhdl:18.3-27.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's' it writes (#2249)
 GhdlGna/gna/issue1051/psi_common_i2c_master_tb.vhd read-fail psi_tb_i2c_pkg.vhd:415.3-415.12: shared variable 'freqclk_v' declared in package 'psi_tb_i2c_pkg' is one object shared by every process that uses it, which read (#2256)
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1549/ent.vhdl read-fail ent.vhdl:42: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
@@ -15,18 +21,26 @@ GhdlGna/gna/issue1549/ent3.vhdl read-fail ent3.vhdl:24: select 'tuser[1]' of the
 GhdlGna/gna/issue1549/ent4.vhdl read-fail ent4.vhdl:19: select 'tuser[1]' of the array formal 'tuser' is not supported
 GhdlGna/gna/issue1549/ent5.vhdl read-fail ent5.vhdl:16: select 'c[1]' of the array formal 'c' is not supported
 GhdlGna/gna/issue1833/test.vhdl read-fail test.vhdl:40.13-40.24: method 'inc' of protected-type variable 'tcnt': only a PROCESS variable of a protected type is supported (a shared variable is not yet) ( (#2252)
+GhdlGna/gna/issue1935/clock.vhdl read-fail clock.vhdl:17.2-29.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk' it writes (#2249)
 GhdlGna/gna/issue2/repro.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGna/gna/issue2/repro2.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGna/gna/issue2/sortnet_BitonicSort.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGna/gna/issue2/sortnet_BitonicSort_tb.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGna/gna/issue2/sortnet_OddEvenSort.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGna/gna/issue2/sortnet_OddEvenSort_tb.vhdl read-fail sortnet_OddEvenSort_tb.vhdl:76: select 'kv[7]' of the array formal 'kv' is not supported
+GhdlGna/gna/issue2038/generic_stack_pkg.vhdl read-fail modulator.vhdl:18.3-44.26: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'busy' it writes (#2249
+GhdlGna/gna/issue2038/modulator.vhdl read-fail modulator.vhdl:18.3-44.26: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'busy' it writes (#2249
+GhdlGna/gna/issue2038/symbol_stack_pkg.vhdl read-fail modulator.vhdl:18.3-44.26: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'busy' it writes (#2249
+GhdlGna/gna/issue2038/testbench.vhdl read-fail modulator.vhdl:18.3-44.26: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'busy' it writes (#2249
+GhdlGna/gna/issue2038/types_pkg.vhdl read-fail modulator.vhdl:18.3-44.26: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'busy' it writes (#2249
 GhdlGna/gna/issue2141/test.vhdl read-fail test.vhdl:16: select 'a[0]' of the array formal 'a' is not supported
 GhdlGna/gna/issue2141/test2.vhdl read-fail test2.vhdl:16: select 'a[0]' of the array formal 'a' is not supported
 GhdlGna/gna/issue2141/test3.vhdl read-fail test3.vhdl:16: select 'a[0]' of the array formal 'a' is not supported
 GhdlGna/gna/issue2166/sram.vhdl read-fail MemoryGenericPkg.vhd:1463.12-1463.44: method 'memread' of protected-type variable 'memorystore': only a PROCESS variable of a protected type is supported (a sha
 GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Signal taps[1] not found in module
+GhdlGna/gna/issue2460/test_ghdl.vhdl read-fail test_ghdl.vhdl:11.5-11.32: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clk'
 GhdlGna/gna/issue2481/test.vhdl read-fail test.vhdl:47.5-47.22: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
+GhdlGna/gna/issue2566/test.vhdl read-fail test.vhdl:10.2-17.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'foo' it writes (#2249)
 GhdlGna/gna/issue2572/tb.vhdl read-fail tb.vhdl:18: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 GhdlGna/gna/issue2572/tb2.vhdl read-fail tb2.vhdl:18: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 GhdlGna/gna/issue2598/test.vhdl read-fail test.vhdl:41: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
@@ -34,6 +48,10 @@ GhdlGna/gna/issue2610/repro1.vhdl read-fail repro1.vhdl:77.5-77.26: procedural c
 GhdlGna/gna/issue2610/repro5.vhdl read-fail repro5.vhdl:51.7-51.24: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
 GhdlGna/gna/issue263/mac.vhdl read-fail mac.vhdl:46: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 GhdlGna/gna/issue263/mac_test.vhdl read-fail mac.vhdl:46: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
+GhdlGna/gna/issue2828/a.vhdl read-fail a.vhdl:8.3-8.30: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'cnt' it writes
+GhdlGna/gna/issue30/alu.vhdl read-fail basicblocks.vhdl:30.2-39.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writes (
+GhdlGna/gna/issue30/basicblocks.vhdl read-fail basicblocks.vhdl:30.2-39.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writes (
+GhdlGna/gna/issue30/tb-alu.vhdl read-fail basicblocks.vhdl:30.2-39.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writes (
 GhdlGna/gna/issue317/OSVVM/AlertLogPkg.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGna/gna/issue317/OSVVM/NamePkg.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGna/gna/issue317/OSVVM/OsvvmGlobalPkg.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
@@ -63,15 +81,21 @@ GhdlGna/gna/issue317/PoC/tb/sort/sortnet/sortnet_BitonicSort_tb.vhdl read-fail s
 GhdlGna/gna/issue317/PoC/tb/sort/sortnet/sortnet_tb.pkg.vhdl read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGna/gna/issue317/my_config.vhdl read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGna/gna/issue317/my_project.vhdl read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
+GhdlGna/gna/issue328/t6.vhdl read-fail t6.vhdl:7.3-13.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's' it writes (#2249)
+GhdlGna/gna/issue467/axi_master.vhd read-fail axi_master.vhd:83.2-168.18: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'amr' it writes (#2249
+GhdlGna/gna/issue467/testbench2.vhdl read-fail axi_master.vhd:83.2-168.18: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'amr' it writes (#2249
 GhdlGna/gna/issue563/counter.vhdl read-fail counter.vhdl:18: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGna/gna/issue795/ex.vhdl read-fail ex.vhdl:45.13-45.28: VHDL subprogram 'end_of_file' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (correct refusal: file-driven stimulus with timed waits)
 GhdlGna/gna/issue795/tb_ex.vhdl read-fail ex.vhdl:45.13-45.28: VHDL subprogram 'end_of_file' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (correct refusal: file-driven stimulus with timed waits)
-GhdlGna/gna/issue816/test.vhdl read-fail integer_vector_ptr_pkg-body-2002p.vhd:320.12-320.43: method 'length' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type i
+GhdlGna/gna/issue828/test.vhdl read-fail test.vhdl:11.3-40.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'tx' it writes (#2249)
+GhdlGna/gna/issue828/test1.vhdl read-fail test1.vhdl:11.3-36.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'tx' it writes (#2249)
+GhdlGna/gna/issue828/test2.vhdl read-fail test2.vhdl:11.5-35.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'tx' it writes (#2249)
 GhdlGna/gna/lsp27/mwe.vhdl read-fail mwe.vhdl:66.13-66.28: method 'reset' of protected-type variable 'shrd_cnt': only a PROCESS variable of a protected type is supported (a shared variable is not y (#2252)
 GhdlGna/gna/ticket32/arith_prefix_and.vhdl read-fail simulation.vhdl:77.3-77.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm does not  (#2256)
 GhdlGna/gna/ticket32/arith_prefix_and_tb.vhdl read-fail simulation.vhdl:77.3-77.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm does not  (#2256)
 GhdlGna/gna/ticket32/muxcy.vhdl read-fail simulation.vhdl:77.3-77.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm does not  (#2256)
 GhdlGna/gna/ticket32/simulation.vhdl read-fail simulation.vhdl:77.3-77.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm does not  (#2256)
+GhdlGna/gna/ticket71/bug.vhdl read-fail bug.vhdl:27.3-33.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'prt' it writes (#2249)
 GhdlGna/gna/ticket89/project/src93/adaptations_pkg.vhd read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
 GhdlGna/gna/ticket89/project/src93/bfm_common_pkg.vhd read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
 GhdlGna/gna/ticket89/project/src93/license_open_pkg.vhd read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
@@ -91,6 +115,8 @@ GhdlGnaCob/gna/bug035/config.use.vhdl read-fail Could not find wire 'my_dev' for
 GhdlGnaCob/gna/bug037/arith_addw_tb.cob.vhdl read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
 GhdlGnaCob/gna/bug037/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
 GhdlGnaCob/gna/bug094/topb.cob.vhdl read-fail entb.vhdl:13.7-13.8: shared variable 'v' declared in package 'pkgb' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
+GhdlGnaCob/gna/bug17309/master_testbench3.cob.vhdl read-fail polyamplib.vhdl:1781.3-1796.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sck' it writes (#
+GhdlGnaCob/gna/bug17309/polyamplib.cob.vhdl read-fail polyamplib.cob.vhdl:1784.3-1799.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sck' it write
 GhdlGnaCob/gna/issue1549/ent6.cob.vhdl read-fail ent6.cob.vhdl:30: select 'c[1]' of the array formal 'c' is not supported
 GhdlGnaCob/gna/issue1549/ent7.cob.vhdl read-fail ent7.cob.vhdl:34: select 'c[0]' of the array formal 'c' is not supported
 GhdlGnaCob/gna/issue1549/ent8.cob.vhdl read-fail ent8.cob.vhdl:37: select 'c[0]' of the array formal 'c' is not supported
@@ -101,15 +127,21 @@ GhdlGnaCob/gna/issue2/repro2.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: 
 GhdlGnaCob/gna/issue2/sortnet_BitonicSort.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGnaCob/gna/issue2/sortnet_BitonicSort_tb.cob.vhdl read-fail sortnet_BitonicSort_tb.cob.vhdl:87: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGnaCob/gna/issue2/sortnet_OddEvenSort_tb.cob.vhdl read-fail sortnet_OddEvenSort_tb.cob.vhdl:103: select 'kv[7]' of the array formal 'kv' is not supported
+GhdlGnaCob/gna/issue2038/testbench.cob.vhdl read-fail modulator.vhdl:18.3-44.26: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'busy' it writes (#2249
+GhdlGnaCob/gna/issue2038/types_pkg.use.vhdl read-fail modulator.vhdl:18.3-44.26: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'busy' it writes (#2249
 GhdlGnaCob/gna/issue2166/sram.cob.vhdl read-fail MemoryGenericPkg.vhd:1463.12-1463.44: method 'memread' of protected-type variable 'memorystore': only a PROCESS variable of a protected type is supported (a sha
 GhdlGnaCob/gna/issue2437/tapped_delay_line.cob.vhdl read-fail Signal taps[1] not found in module
 GhdlGnaCob/gna/issue2510/repro2.cob.vhdl read-fail repro2.cob.vhdl:56.24-56.30: method 'get' of protected-type variable 'sh': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
 GhdlGnaCob/gna/issue2510/repro3.cob.vhdl read-fail repro3.cob.vhdl:60.24-60.30: method 'get' of protected-type variable 'sh': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
+GhdlGnaCob/gna/issue2566/test.cob.vhdl read-fail test.cob.vhdl:13.2-20.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'foo' it writes (#2249)
 GhdlGnaCob/gna/issue2572/tb.cob.vhdl read-fail tb.cob.vhdl:36: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 GhdlGnaCob/gna/issue2572/tb2.cob.vhdl read-fail tb2.cob.vhdl:36: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 GhdlGnaCob/gna/issue2598/test.cob.vhdl read-fail test.cob.vhdl:64: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGnaCob/gna/issue263/mac.cob.vhdl read-fail mac.cob.vhdl:52: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 GhdlGnaCob/gna/issue263/mac_test.cob.vhdl read-fail mac.vhdl:46: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
+GhdlGnaCob/gna/issue30/alu.cob.vhdl read-fail basicblocks.vhdl:30.2-39.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writes (
+GhdlGnaCob/gna/issue30/basicblocks.cob.vhdl read-fail basicblocks.cob.vhdl:33.2-42.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writ
+GhdlGnaCob/gna/issue30/tb-alu.cob.vhdl read-fail basicblocks.vhdl:30.2-39.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writes (
 GhdlGnaCob/gna/issue317/OSVVM/TextUtilPkg.use.vhd read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGnaCob/gna/issue317/PoC/src/common/components.use.vhdl read-fail components.vhdl:100: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGnaCob/gna/issue317/PoC/src/common/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
@@ -125,14 +157,21 @@ GhdlGnaCob/gna/issue317/PoC/tb/common/config_tb.cob.vhdl read-fail sortnet_tb.pk
 GhdlGnaCob/gna/issue317/PoC/tb/sort/sortnet/sortnet_BitonicSort_tb.cob.vhdl read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGnaCob/gna/issue317/my_config.use.vhdl read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
 GhdlGnaCob/gna/issue317/my_project.use.vhdl read-fail sortnet_tb.pkg.vhdl:120: select 'dv[63]' of the array formal 'dv' is not supported
+GhdlGnaCob/gna/issue467/axi_master.cob.vhd read-fail axi_master.cob.vhd:87.2-172.18: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'amr' it writes (#
+GhdlGnaCob/gna/issue467/testbench2.cob.vhdl read-fail axi_master.vhd:83.2-168.18: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'amr' it writes (#2249
+GhdlGnaCob/gna/issue50/idct.d/tb.cob.vhd read-fail tb.cob.vhd:40.2-40.34: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clock' i
+GhdlGnaCob/gna/issue50/vector.d/tb.cob.vhd read-fail tb.cob.vhd:40.2-40.34: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clock' i
 GhdlGnaCob/gna/issue563/counter.cob.vhdl read-fail counter.cob.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGnaCob/gna/issue795/tb_ex.cob.vhdl read-fail ex.vhdl:45.13-45.28: VHDL subprogram 'end_of_file' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (correct refusal: file-driven stimulus with timed waits)
-GhdlGnaCob/gna/issue816/test.cob.vhdl read-fail integer_vector_ptr_pkg-body-2002p.vhd:320.12-320.43: method 'length' of protected-type variable 'vec_ptr_storage': only a PROCESS variable of a protected type i
 GhdlGnaCob/gna/ticket32/arith_prefix_and_tb.cob.vhdl read-fail simulation.vhdl:77.3-77.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm does not  (#2256)
+GhdlGnaCob/gna/ticket71/bug.cob.vhdl read-fail bug.cob.vhdl:30.3-36.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'prt' it writes (#2249)
 GhdlGnaCob/gna/ticket89/x_ieee_proposed/src/standard_additions_c.use.vhdl read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
 GhdlGnaCob/gna/ticket89/x_ieee_proposed/src/std_logic_1164_additions.use.vhdl read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
+GhdlSanity/vpi/vpi007/mydesign.vhdl read-fail mydesign.vhdl:12.3-17.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'out1' it writes (#2249)
+GhdlSanity/vpi/vpi012/mydesign.vhdl read-fail mydesign.vhdl:14.3-38.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'inl' it writes (#2249)
 GhdlSynth/synth/err01/err_elab01.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynth/synth/err01/err_elab02.vhdl read-fail Could not find wire 'mem' for bit select
+GhdlSynth/synth/err01/err_process02.vhdl read-fail err_process02.vhdl:12.3-16.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'q' it writes (#224
 GhdlSynth/synth/issue1069/ram41.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue1069/tb_ram41.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue1074/blinky.vhdl read-fail blinky.vhdl:21: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
@@ -161,72 +200,163 @@ GhdlSynthCob/synth/synth179/repro2.cob.vhdl read-fail repro2.cob.vhdl:26: unsupp
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_01.vhd read-fail ap_a_fg_a_01.vhd:106: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_09.vhd read-fail ap_a_fg_a_09.vhd:46: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVests/vhdl-93/ashenden/compliant/ch_08_fg_08_04.vhd read-fail VHDL signal 'clock_phase1' declared in package 'clock_pkg' is used by bus_sequencer, io_controller: a package signal is ONE signal sha
+GhdlVests/vhdl-93/ashenden/compliant/ch_11_fg_11_09.vhd read-fail ch_11_fg_11_10.vhd:30.3-47.24: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'synch' it writes (
+GhdlVests/vhdl-93/ashenden/compliant/ch_11_fg_11_10.vhd read-fail ch_11_fg_11_10.vhd:30.3-47.24: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'synch' it writes (
+GhdlVests/vhdl-93/ashenden/compliant/ch_14_fg_14_09.vhd read-fail ch_14_fg_14_09.vhd:133.3-176.24: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'mem_req' it writ
+GhdlVests/vhdl-93/ashenden/compliant/ch_15_cg-b.vhd read-fail ch_15_cg-b.vhd:36.3-47.28: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'phi1' it writes (#2249
+GhdlVests/vhdl-93/ashenden/compliant/ch_15_cg.vhd read-fail ch_15_cg-b.vhd:36.3-47.28: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'phi1' it writes (#2249
+GhdlVests/vhdl-93/ashenden/compliant/ch_21_fg_21_03.vhd read-fail ch_21_fg_21_03.vhd:42.3-51.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'number' it writes 
+GhdlVests/vhdl-93/billowitch/compliant/tc147.vhd read-fail tc147.vhd:48.3-72.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ii' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/compliant/tc1974.vhd read-fail Could not find wire 'na' for bit select
+GhdlVests/vhdl-93/billowitch/compliant/tc2959.vhd read-fail tc2959.vhd:116.3-153.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ii' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc2961.vhd read-fail tc2961.vhd:107.3-141.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ii' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3068.vhd read-fail tc3068.vhd:49.3-72.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3069.vhd read-fail tc3069.vhd:49.3-72.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3070.vhd read-fail tc3070.vhd:49.3-72.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3071.vhd read-fail tc3071.vhd:49.3-72.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3072.vhd read-fail tc3072.vhd:49.3-72.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3073.vhd read-fail tc3073.vhd:49.3-72.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3074.vhd read-fail tc3074.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3075.vhd read-fail tc3075.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3076.vhd read-fail tc3076.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3077.vhd read-fail tc3077.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3078.vhd read-fail tc3078.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3079.vhd read-fail tc3079.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3080.vhd read-fail tc3080.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc744.vhd read-fail tc744.vhd:99.3-168.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's1' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1041.vhd read-fail Could not find wire 'k' for bit select
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1068.vhd read-fail Could not find wire 'str' for bit select
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1312.vhd read-fail Found logic loop through $mux cell `\c08s04b00x00p07n03i01312ent.$auto$expression.cpp:18845:import_bit_select_inner$17' (). (correct refusal: illegal VHDL, a non-static aggregate target)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc140.vhd read-fail tc140.vhd:50.3-58.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'oint' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc142.vhd read-fail tc142.vhd:50.3-58.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'oint' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc161.vhd read-fail tc161.vhd:50.3-58.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'oint' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc780.vhd read-fail tc780.vhd:38.3-42.20: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's' it writes (#2249)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_01.cob.vhd read-fail ap_a_fg_a_01.cob.vhd:106: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_09.cob.vhd read-fail ap_a_fg_a_09.cob.vhd:56: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlVestsCob/vhdl-93/ashenden/compliant/ch_07_fg_07_20.cob.vhd read-fail ch_07_fg_07_20.cob.vhd:85.3-90.29: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'test_vector' i
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_08_fg_08_04.cob.vhd read-fail VHDL signal 'clock_phase1' declared in package 'clock_pkg' is used by bus_sequencer, io_controller: a package signal is ONE sig
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_11_fg_11_05.use.vhd read-fail ch_11_fg_11_05.vhd:64: select 'contribution[0]' of the array formal 'contribution' is not supported
+GhdlVestsCob/vhdl-93/ashenden/compliant/ch_11_fg_11_09.cob.vhd read-fail ch_11_fg_11_10.vhd:30.3-47.24: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'synch' it writes (
+GhdlVestsCob/vhdl-93/ashenden/compliant/ch_11_fg_11_09.cob.vhd#1 read-fail ch_11_fg_11_10.vhd:30.3-47.24: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'synch' it writes (
+GhdlVestsCob/vhdl-93/ashenden/compliant/ch_21_fg_21_03.cob.vhd read-fail ch_21_fg_21_03.cob.vhd:45.3-54.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'number' it wri
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc1332.cob.vhd read-fail tc1332.cob.vhd:46.12-46.15: `now` (the simulation time) is simulation-only state, but the design reads the value it computes (#2249)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1974.cob.vhd read-fail Could not find wire 'na' for bit select
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3068.cob.vhd read-fail tc3068.cob.vhd:52.3-75.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3069.cob.vhd read-fail tc3069.cob.vhd:52.3-75.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3070.cob.vhd read-fail tc3070.cob.vhd:52.3-75.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3071.cob.vhd read-fail tc3071.cob.vhd:52.3-75.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3072.cob.vhd read-fail tc3072.cob.vhd:52.3-75.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3073.cob.vhd read-fail tc3073.cob.vhd:52.3-75.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3074.cob.vhd read-fail tc3074.cob.vhd:53.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3075.cob.vhd read-fail tc3075.cob.vhd:53.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3076.cob.vhd read-fail tc3076.cob.vhd:53.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3077.cob.vhd read-fail tc3077.cob.vhd:53.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3078.cob.vhd read-fail tc3078.cob.vhd:53.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3079.cob.vhd read-fail tc3079.cob.vhd:53.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3080.cob.vhd read-fail tc3080.cob.vhd:53.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3086.cob.vhd read-fail tc3086.cob.vhd:46.10-46.13: `now` (the simulation time) is simulation-only state, but the design reads the value it computes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc81.cob.vhd read-fail tc81.cob.vhd:47.28-47.31: `now` (the simulation time) is simulation-only state, but the design reads the value it computes (#2249)
 IeeeVhdlPackages/testbench/test_fixed2.vhdl read-fail function 'to_sulv' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it (#2222)
 IeeeVhdlPackages/testbench/test_fp32.vhdl read-fail Could not find wire 'mvl9_to_char' for bit select
 IeeeVhdlPackages/testbench/test_fphdlbase.vhdl read-fail function 'to_sulv' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it (#2222)
 NvcRegress/regress/assign8.vhd read-fail assign8.vhd:16: procedure local 'x' is sized by its formals and its range does not fold to a non-null constant range under this call; not supported
 NvcRegress/regress/attr15.vhd read-fail attr15.vhd:22: select 'x[1]' of the array formal 'x' is not supported
+NvcRegress/regress/bounds22.vhd read-fail bounds22.vhd:33.5-43.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
+NvcRegress/regress/bounds23.vhd read-fail bounds23.vhd:31.5-37.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o' it writes (#2249)
 NvcRegress/regress/bounds38.vhd read-fail bounds38.vhd:14: select 'x[1]' of the array formal 'x' is not supported
+NvcRegress/regress/buffer1.vhd read-fail buffer1.vhd:8.5-16.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
+NvcRegress/regress/conf1.vhd read-fail conf1.vhd:45.5-59.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'a' it writes (#2249)
+NvcRegress/regress/conf2.vhd read-fail conf2.vhd:42.5-56.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'a' it writes (#2249)
 NvcRegress/regress/const10.vhd read-fail const10.vhd:15.41-15.47: VHDL subprogram 'get_id' assigns state outside itself (count) in a combinational process, which the reader does not thread through yet 
 NvcRegress/regress/conv14.vhd read-fail conv14.vhd:12: select 'x[1]' of the array formal 'x' is not supported
+NvcRegress/regress/conv2.vhd read-fail conv2.vhd:10.5-19.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegress/regress/conv20.vhd read-fail Could not find wire 'pi' for bit select
 NvcRegress/regress/conv21.vhd read-fail Could not find wire 'xx' for bit select
+NvcRegress/regress/conv3.vhd read-fail conv3.vhd:9.5-16.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
+NvcRegress/regress/conv4.vhd read-fail conv4.vhd:33.5-43.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
+NvcRegress/regress/conv5.vhd read-fail conv5.vhd:19.5-32.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegress/regress/conv6.vhd read-fail Conflicting init values for signal 1'0 (\o1 [4] = 1'0 != 1'x). (#2249)
+NvcRegress/regress/driver11.vhd read-fail driver11.vhd:11.5-27.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegress/regress/driver20.vhd read-fail driver20.vhd:32: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027) (correct refusal: rising_edge as a value in a testbench assertion)
+NvcRegress/regress/driver4.vhd read-fail driver4.vhd:9.5-14.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
+NvcRegress/regress/driver8.vhd read-fail driver8.vhd:12.5-62.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegress/regress/elab31.vhd read-fail elab31.vhd:33.22-33.31: method 'next_id' of protected-type variable 'p': only a PROCESS variable of a protected type is supported (a shared variable is not yet) (#2252)
 NvcRegress/regress/elab35.vhd read-fail Could not find wire 'ram_init' for bit select
+NvcRegress/regress/elab8.vhd read-fail elab8.vhd:9.5-17.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'foo' it writes (#2249)
+NvcRegress/regress/ieee2.vhd read-fail ieee2.vhd:15.5-15.35: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clk_i' it
 NvcRegress/regress/issue1185.vhd read-fail issue1185.vhd:77.24-77.25: procedural continuous assignment (`force`) in an always block is not synthesizable.
 NvcRegress/regress/issue414.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
+NvcRegress/regress/issue432.vhd read-fail issue432.vhd:10.5-22.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sync' it writes (#2249)
 NvcRegress/regress/issue469.vhd read-fail issue469.vhd:28.9-28.19: shared variable 'shared_var' declared in package 'test_pkg' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 NvcRegress/regress/issue615.vhd timeout yosys: memory limit
 NvcRegress/regress/issue726.vhd read-fail issue726.vhd:79.25-79.65: method 'get_val' of protected-type variable 'shared_config': only a PROCESS variable of a protected type is supported (a shared variab (#2252)
 NvcRegress/regress/issue810.vhd read-fail issue810.vhd:455: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
+NvcRegress/regress/issue820.vhd read-fail issue820.vhd:61.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's_clk' it writes (#2249)
 NvcRegress/regress/issue843.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegress/regress/issue877.vhd read-fail issue877.vhd:27.13-27.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
+NvcRegress/regress/open1.vhd read-fail open1.vhd:12.5-20.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o0' it writes (#2249)
 NvcRegress/regress/protected6.vhd read-fail protected6.vhd:33.20-33.25: method 'sum' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is not yet)
 NvcRegress/regress/protected7.vhd read-fail protected7.vhd:30.23-30.39: method 'next_id' of protected-type variable 'id_alloc': only a PROCESS variable of a protected type is supported (a shared variable  (#2252)
 NvcRegress/regress/protected8.vhd read-fail protected8.vhd:35.5-35.29: method 'increment' of protected-type variable 'v': only a PROCESS variable of a protected type is supported (a shared variable is not
 NvcRegress/regress/range1.vhd read-fail range1.vhd:53: slice 'big_range(+'range)': the range of '+' is not known here (correct refusal: the range of a function result, `"+"(my_range, stride)'RANGE`, is not static; it was read as an empty slice)
+NvcRegress/regress/record22.vhd read-fail record22.vhd:32.5-40.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'y' it writes (#2249)
+NvcRegress/regress/record31.vhd read-fail record31.vhd:27.5-36.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'r' it writes (#2249)
 NvcRegress/regress/shared1.vhd read-fail shared1.vhd:39.9-39.16: shared variable 'pglobal' declared in package 'p' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 NvcRegress/regress/signal11.vhd read-fail VHDL signal 'x' declared in package 'pack' is used by signal11, sub: a package signal is ONE signal shared by every user, which read_uhdm does not build
+NvcRegress/regress/signal19.vhd read-fail signal19.vhd:15.5-21.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o' it writes (#2249)
+NvcRegress/regress/signal21.vhd read-fail signal21.vhd:14.5-30.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
+NvcRegress/regress/vests14.vhd read-fail vests14.vhd:49.3-72.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+NvcRegress/regress/vests15.vhd read-fail vests15.vhd:116.3-153.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ii' it writes (#2249)
+NvcRegress/regress/vests41.vhd read-fail vests41.vhd:99.3-168.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's1' it writes (#2249)
+NvcRegress/regress/wait21.vhd read-fail wait21.vhd:57.5-63.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ctl' it writes (#2249)
 NvcRegressCob/regress/alias15.cob.vhd read-fail alias15.cob.vhd:36.18-36.24: method 'get' of protected-type variable 'pt': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
 NvcRegressCob/regress/array14.cob.vhd read-fail array14.cob.vhd:64.31-64.41: an access-type dereference (.all) is simulation-only state, but the design reads the value it computes (#2248)
 NvcRegressCob/regress/attr15.cob.vhd read-fail attr15.cob.vhd:35: select 'x[1]' of the array formal 'x' is not supported
+NvcRegressCob/regress/bounds22.cob.vhd read-fail bounds22.cob.vhd:36.5-46.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249
+NvcRegressCob/regress/bounds23.cob.vhd read-fail bounds23.cob.vhd:34.5-40.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o' it writes (#2249)
 NvcRegressCob/regress/bounds38.cob.vhd read-fail bounds38.cob.vhd:25: select 'x[1]' of the array formal 'x' is not supported
+NvcRegressCob/regress/buffer1.cob.vhd read-fail buffer1.cob.vhd:11.5-19.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegressCob/regress/const10.cob.vhd read-fail const10.cob.vhd:24.41-24.47: VHDL subprogram 'get_id' assigns state outside itself (count) in a combinational process, which the reader does not thread through 
+NvcRegressCob/regress/conv2.cob.vhd read-fail conv2.cob.vhd:13.5-22.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegressCob/regress/conv20.cob.vhd read-fail Could not find wire 'pi' for bit select
 NvcRegressCob/regress/conv21.cob.vhd read-fail Could not find wire 'xx' for bit select
+NvcRegressCob/regress/conv3.cob.vhd read-fail conv3.cob.vhd:12.5-19.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
+NvcRegressCob/regress/conv4.cob.vhd read-fail conv4.cob.vhd:36.5-46.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
+NvcRegressCob/regress/conv5.cob.vhd read-fail conv5.cob.vhd:22.5-35.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegressCob/regress/conv6.cob.vhd read-fail Conflicting init values for signal 1'0 (\o1 [4] = 1'0 != 1'x). (#2249)
+NvcRegressCob/regress/driver11.cob.vhd read-fail driver11.cob.vhd:14.5-30.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
+NvcRegressCob/regress/driver4.cob.vhd read-fail driver4.cob.vhd:12.5-17.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
+NvcRegressCob/regress/driver8.cob.vhd read-fail driver8.cob.vhd:15.5-65.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegressCob/regress/elab31.cob.vhd read-fail elab31.cob.vhd:36.22-36.31: method 'next_id' of protected-type variable 'p': only a PROCESS variable of a protected type is supported (a shared variable is not  (#2252)
+NvcRegressCob/regress/elab8.cob.vhd read-fail elab8.cob.vhd:12.5-20.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'foo' it writes (#2249)
 NvcRegressCob/regress/genpack8.cob.vhd read-fail genpack8.cob.vhd:85.17-85.38: method 'value' of protected-type variable 'var': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
+NvcRegressCob/regress/ieee2.cob.vhd read-fail ieee2.cob.vhd:18.5-18.35: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clk_i
 NvcRegressCob/regress/ieee7.cob.vhd read-fail function 'to_sulv' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
 NvcRegressCob/regress/issue1185.cob.vhd read-fail issue1185.cob.vhd:40.24-40.25: procedural continuous assignment (`force`) in an always block is not synthesizable.
 NvcRegressCob/regress/issue141.cob.vhd read-fail issue141.cob.vhd:56.17-56.31: method 'get_value' of protected-type variable 'prot': only a PROCESS variable of a protected type is supported (a shared variable  (#2252)
+NvcRegressCob/regress/issue432.cob.vhd read-fail issue432.cob.vhd:13.5-25.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sync' it writes (#22
 NvcRegressCob/regress/issue726.cob.vhd read-fail issue726.cob.vhd:87.25-87.65: method 'get_val' of protected-type variable 'shared_config': only a PROCESS variable of a protected type is supported (a shared va (#2252)
 NvcRegressCob/regress/issue750.cob.vhd read-fail issue750.cob.vhd:71.17-71.26: method 'get' of protected-type variable 'pt': only a PROCESS variable of a protected type is supported (a shared variable is not y (#2252)
 NvcRegressCob/regress/issue810.cob.vhd read-fail issue810.cob.vhd:458: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not suppor (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 NvcRegressCob/regress/issue843.cob.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegressCob/regress/issue877.cob.vhd read-fail issue877.cob.vhd:32.13-32.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
 NvcRegressCob/regress/issue943.cob.vhd read-fail issue943.cob.vhd:64.9-64.19: method 'put' of protected-type variable 'sv': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
+NvcRegressCob/regress/open1.cob.vhd read-fail open1.cob.vhd:15.5-23.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o0' it writes (#2249)
 NvcRegressCob/regress/protected1.cob.vhd read-fail protected1.cob.vhd:49.17-49.24: method 'value' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
 NvcRegressCob/regress/protected12.cob.vhd read-fail protected12.cob.vhd:61.17-61.23: method 'sum' of protected-type variable 'sv': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
 NvcRegressCob/regress/protected2.cob.vhd read-fail protected2.cob.vhd:60.17-60.24: method 'value' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
 NvcRegressCob/regress/protected3.cob.vhd read-fail protected3.cob.vhd:52.17-52.24: method 'value' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
 NvcRegressCob/regress/protected8.cob.vhd read-fail protected8.cob.vhd:42.5-42.29: method 'increment' of protected-type variable 'v': only a PROCESS variable of a protected type is supported (a shared variable is
+NvcRegressCob/regress/record22.cob.vhd read-fail record22.cob.vhd:35.5-43.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'y' it writes (#2249)
 NvcRegressCob/regress/reflect1.cob.vhd read-fail reflect1.cob.vhd:75.17-75.35: the query 'vm.get_value_class' of a mirror or access object is simulation-only state, but the design reads the value it computes ( [#2248, value mirror unfolded per Surelog #4636]
 NvcRegressCob/regress/reflect3.cob.vhd read-fail reflect3.cob.vhd:42.17-42.28: the query 'rstm.length' of a mirror or access object is simulation-only state, but the design reads the value it computes (#2248) [#2248, value mirror unfolded per Surelog #4636]
 NvcRegressCob/regress/reflect4.cob.vhd read-fail reflect4.cob.vhd:45.17-45.28: the query 'rstm.length' of a mirror or access object is simulation-only state, but the design reads the value it computes (#2248) [#2248, value mirror unfolded per Surelog #4636]
 NvcRegressCob/regress/shared1.cob.vhd read-fail shared1.cob.vhd:49.9-49.16: shared variable 'pglobal' declared in package 'p' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
+NvcRegressCob/regress/signal19.cob.vhd read-fail signal19.cob.vhd:18.5-24.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o' it writes (#2249)
+NvcRegressCob/regress/signal21.cob.vhd read-fail signal21.cob.vhd:17.5-33.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegressCob/regress/stdenv5.cob.vhd read-fail stdenv5.cob.vhd:49: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supporte (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
+NvcRegressCob/regress/vests14.cob.vhd read-fail vests14.cob.vhd:52.3-75.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+NvcRegressCob/regress/wait21.cob.vhd read-fail wait21.cob.vhd:60.5-66.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ctl' it writes (#2249)
 NvcUnit/elab/signal34.vhd timeout yosys: memory limit
 NvcUnit/lower/signal11.vhd read-fail VHDL signal 'x' declared in package 'pack' is used by signal11, sub: a package signal is ONE signal shared by every user, which read_uhdm does not build (correct refusal: a package signal shared by two units)
 NvcUnit/parse/issue1610.vhd read-fail Assert `count_id(id) == 0' failed in kernel/rtlil.cc:2777.
@@ -236,10 +366,17 @@ NvcUnit/perf/dyn_agg.vhd read-fail UHDM: Exception in process import: process to
 NvcUnit/sem/protected.vhd read-fail protected.vhd:116.9-116.24: method 'increment' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
 NvcUnit/simp/allsens.vhd read-fail Found logic loop through $mux cell `\allsens.$procmux$233' (allsens.vhd:58.18-58.21|allsens.vhd:57.9-62.18).
 NvcUnitCob/elab/signal34.cob.vhd timeout yosys: memory limit
+NvcUnitCob/lower/transfer1.cob.vhd read-fail transfer1.cob.vhd:28.9-28.54: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'd
 NvcUnitCob/parse/issue1610.cob.vhd read-fail Assert `count_id(id) == 0' failed in kernel/rtlil.cc:2777.
 NvcUnitCob/parse/seq.cob.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 NvcUnitCob/perf/dyn_agg.cob.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 NvcUnitCob/simp/allsens.cob.vhd read-fail Found logic loop through $mux cell `\allsens.$procmux$233' (allsens.cob.vhd:64.18-64.21|allsens.cob.vhd:63.9-68.18).
-Vhdl2019Cob/nvc/gensub4.cob.vhd read-fail function 'fact_int' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it
+VhdlComplianceCob/vhdl_2008/tb_expression_port_maps.cob.vhd read-fail tb_expression_port_maps.cob.vhd:38.5-47.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ina' 
+VhdlComplianceCob/vhdl_2008/tb_external_names.cob.vhd read-fail tb_external_names.cob.vhd:36.5-41.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'tb_sig' it 
+VhdlComplianceCob/vhdl_2008/tb_read_out_port.cob.vhd read-fail tb_read_out_port.cob.vhd:39.5-46.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ina' it writ
+VhdlComplianceCob/vhdl_2008/tb_sensitivity_all.cob.vhd read-fail tb_sensitivity_all.cob.vhd:45.5-55.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'in_a' it w
 VhdlReflectFold read-fail dut.vhd:146.12-146.30: the query 'stm.get_type_class' of a mirror or access object is simulation-only state, but the design reads the value it computes (#2248)
+VhdlRunOnceProcess read-fail dut.vhd:39.3-45.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 't' it writes (#2249)
+VhdlSynthDrop read-fail dut.vhd:30.10-30.13: `now` (the simulation time) is simulation-only state, but the design reads the value it computes (#2249)
+VhdlSynthKeepNowWait read-fail dut.vhd:62.3-62.29: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'ck2' it wri
 VhdlSynthKeepSignalWrite read-fail dut.vhd:63.21-63.37: procedure 'take_new' uses simulation-only state (an allocator or a shared variable) and is skipped, but the design reads the signal 'z1' it (intended: #2222 refuses a skipped procedure whose write the design reads)
