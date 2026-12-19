@@ -18762,6 +18762,13 @@ RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::P
     std::string context = stringf("%s$func$%s:%d$%d", call_name.c_str(), call_file.c_str(), call_line, ctx_idx);
 
     uhdm_trace("    import_func_call_comb: %s (context: %s, ret_width=%d)\n", call_name.c_str(), context.c_str(), ret_width);
+    // Unconstrained-formal ranges are per call (see import_tf_call_comb).
+    struct FormalRangeScope {
+        std::map<const UHDM::any*, std::pair<int, int>>& ref;
+        std::map<const UHDM::any*, std::pair<int, int>> saved;
+        explicit FormalRangeScope(std::map<const UHDM::any*, std::pair<int, int>>& r) : ref(r), saved(r) {}
+        ~FormalRangeScope() { ref = saved; }
+    } formal_range_scope_(unconstrained_formal_range_);
 
     // Import arguments using current_comb_values for correct intermediate value resolution
     std::vector<RTLIL::SigSpec> arg_values;
@@ -18811,6 +18818,35 @@ RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::P
 
             std::string param_name = std::string(io->VpiName());
             int width = get_width(io, current_instance);
+            // A VHDL formal of an UNCONSTRAINED vector or array type takes the
+            // actual's width and index range, as the procedure and the
+            // expression-level function paths do.  This path sized it by its
+            // type -- one bit, or one element -- so `x'left` of a slice actual
+            // and `x(x'left)` of an aggregate actual were wrong (#2196).
+            if (is_vhdl_source(func_def) && io->Typespec() && arg_idx < (int)arg_values.size() &&
+                arg_values[arg_idx].size() > 0) {
+                const typespec* fts = io->Typespec()->Actual_typespec();
+                auto fat = dynamic_cast<const array_typespec*>(fts);
+                bool unc_vec = is_unconstrained_vector_ts(fts);
+                bool unc_arr = fat && (!fat->Ranges() || fat->Ranges()->empty());
+                if (unc_vec || unc_arr) {
+                    int aw = arg_values[arg_idx].size();
+                    const any* act = fc->Tf_call_args() && arg_idx < (int)fc->Tf_call_args()->size()
+                                         ? (*fc->Tf_call_args())[arg_idx] : nullptr;
+                    int al = 0, ar = 0;
+                    bool have = act && attribute_prefix_range(act, al, ar);
+                    int cnt = have ? std::abs(al - ar) + 1 : 0;
+                    if (unc_vec) {
+                        width = aw;
+                        if (!have || cnt != aw) { al = aw - 1; ar = 0; }
+                        unconstrained_formal_range_[io] = {al, ar};
+                    } else if (have && aw % cnt == 0) {
+                        width = aw;
+                        unconstrained_formal_range_[io] = {al, ar};
+                        unconstrained_formal_elem_w_[io] = aw / cnt;
+                    }
+                }
+            }
             if (width <= 0) width = 16;
 
             // Create nosync wire for this parameter
