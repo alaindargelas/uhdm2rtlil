@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl19_seq_block_const_var
+proc
+flatten
+opt
+# c = d + 1, e = 2c; e_o = e - d = d + 2 (#2186)
+sat -set d 5 -prove c_o 6 -prove e_o 7 -verify
+sat -set d 100 -prove c_o 101 -prove e_o 102 -verify
