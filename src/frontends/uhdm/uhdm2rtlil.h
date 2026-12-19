@@ -1025,6 +1025,11 @@ struct UhdmImporter {
     // undriven net the RTL never assigns (the CLAUDE.md source-class table)
     // from a driver the reader dropped.
     std::set<std::string> src_lhs_names;
+    // Number of DRIVER SOURCES per write-target base name, collected with
+    // src_lhs_names: each continuous assignment, each process and each child
+    // instance output / inout connection that writes the name counts once.
+    // A VHDL all-'Z' driver is dropped only when another one exists (#2211).
+    std::map<std::string, int> driver_source_count;
     // Largest CONSTANT size each dynamic array is allocated with in the
     // module (`a = new[N]`, `a = new[N](src)`), collected alongside
     // src_lhs_names.  A dynamic array has no static size (its range is

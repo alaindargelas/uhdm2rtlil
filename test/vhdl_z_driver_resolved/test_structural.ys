@@ -1,0 +1,25 @@
+# The 'Z' drivers are gone: no tristate buffer, no z constant, and q = d,
+# qv = dv, r = not d; p is the Q of the clocked process's flop,
+# cq the child's out port that drives c.  The conditional 'Z' of y is kept: a tristate buffer.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_z_driver_resolved
+proc; flatten; opt
+check -assert
+select -assert-none t:$tribuf
+select -assert-count 1 t:$dff t:$adff %u
+select -assert-count 1 w:p %ci t:$dff %i
+sat -verify -seq 1 -prove q d -prove qv dv -prove cq r
+sat -verify -seq 1 -set d 0 -prove r 1
+sat -verify -seq 1 -set d 1 -prove r 0
+design -reset
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_z_driver_resolved
+proc; flatten; opt
+tribuf
+select -assert-count 1 t:$tribuf
+# A partly-'Z' constant keeps its 0 and 1 bits.
+design -reset
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top zpart
+proc; opt
+sat -verify -prove pz[0] 1 -prove pz[1] 0
