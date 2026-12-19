@@ -10946,8 +10946,90 @@ bool UhdmImporter::vhdl_array_ordering(const operation* op,
     return true;
 }
 
+// True when `e` is a VHDL RECORD value: a reference to a record object, or
+// a call of a function returning one.  Conservative: false when unsure.
+static bool vhdl_record_operand(const any* e) {
+    if (!e) return false;
+    const ref_typespec* rt = nullptr;
+    // (exactly a ref_obj: a bit / var select is one too, of an element)
+    if (auto r = e->UhdmType() == uhdmref_obj ? any_cast<const ref_obj*>(e) : nullptr) {
+        const any* a = r->Actual_group();
+        if (auto x = dynamic_cast<const expr*>(a)) rt = x->Typespec();
+        else if (auto io = dynamic_cast<const io_decl*>(a)) rt = io->Typespec();
+    } else if (auto fc = dynamic_cast<const func_call*>(e)) {
+        if (fc->Function() && fc->Function()->Return()) rt = fc->Function()->Return()->Typespec();
+    }
+    return rt && rt->Actual_typespec() && rt->Actual_typespec()->UhdmType() == uhdmstruct_typespec;
+}
+
 RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     int op_type = uhdm_op->VpiOpType();
+
+    // VHDL predefines no operator on a RECORD but `=` / `/=` between two
+    // values of the same record type (an aggregate, a field, ... may be one).  Any other operator with a record
+    // operand -- `clk2 = '0'` with `function "=" (clk1 : r_clk; op2 :
+    // std_logic) return boolean`, `not clk`, `clk and en` -- is a
+    // user-defined overload, which Surelog hands over as the predefined
+    // operator with no binding to its function: imported as such it
+    // compared / combined the record's packed bits (GhdlSynth issue2177
+    // vlm5030_gl's clock records, a combinational loop through
+    // `clk2.rise <= osc.rise when clk2 = '0'`).  Refuse it (Surelog #4704).
+    if (is_vhdl_source(uhdm_op) && uhdm_op->Operands() && !uhdm_op->Operands()->empty()) {
+        static const std::set<int> overloadable = {
+            vpiNotOp, vpiBitNegOp, vpiMinusOp, vpiPlusOp, vpiLogAndOp, vpiBitAndOp, vpiLogOrOp,
+            vpiBitOrOp, vpiBitXorOp, vpiBitXnorOp, vpiBitNandOp, vpiBitNorOp, vpiAddOp, vpiSubOp,
+            vpiMultOp, vpiDivOp, vpiModOp, vpiLtOp, vpiLeOp, vpiGtOp, vpiGeOp, vpiEqOp, vpiNeqOp};
+        if (overloadable.count(op_type)) {
+            auto& ops = *uhdm_op->Operands();
+            int nrec = 0;
+            for (auto o : ops) nrec += vhdl_record_operand(o);
+            // `=` / `/=` is the predefined one unless the other operand is
+            // certainly NOT a record: a scalar literal, or an object or
+            // call of a known non-record type.  An aggregate, a field, a
+            // qualified expression may well be a record (`r = (a => '0',
+            // b => '1')`, `r3.x = r1`).
+            // A literal is not a record when its size is not the record's
+            // (Surelog may fold an all-literal aggregate into one constant).
+            auto record_width = [&](const any* e) -> int {
+                const ref_typespec* rt = nullptr;
+                if (auto r = e->UhdmType() == uhdmref_obj ? any_cast<const ref_obj*>(e) : nullptr) {
+                    const any* a = r->Actual_group();
+                    if (auto x = dynamic_cast<const expr*>(a)) rt = x->Typespec();
+                    else if (auto io = dynamic_cast<const io_decl*>(a)) rt = io->Typespec();
+                } else if (auto fc = dynamic_cast<const func_call*>(e)) {
+                    if (fc->Function() && fc->Function()->Return()) rt = fc->Function()->Return()->Typespec();
+                }
+                return rt && rt->Actual_typespec() ? get_width_from_typespec(rt->Actual_typespec(), inst) : 0;
+            };
+            int rec_w = 0;
+            for (auto o : ops)
+                if (vhdl_record_operand(o)) rec_w = record_width(o);
+            auto certainly_not_record = [&](const any* o) {
+                if (!o) return false;
+                if (o->UhdmType() == uhdmconstant)
+                    return rec_w > 0 && any_cast<const constant*>(o)->VpiSize() > 0 &&
+                           any_cast<const constant*>(o)->VpiSize() != rec_w;
+                const ref_typespec* rt = nullptr;
+                if (auto r = o->UhdmType() == uhdmref_obj ? any_cast<const ref_obj*>(o) : nullptr) {
+                    const any* a = r->Actual_group();
+                    if (auto x = dynamic_cast<const expr*>(a)) rt = x->Typespec();
+                    else if (auto io = dynamic_cast<const io_decl*>(a)) rt = io->Typespec();
+                } else if (auto fc = dynamic_cast<const func_call*>(o)) {
+                    if (fc->Function() && fc->Function()->Return()) rt = fc->Function()->Return()->Typespec();
+                }
+                return rt && rt->Actual_typespec() && rt->Actual_typespec()->UhdmType() != uhdmstruct_typespec;
+            };
+            bool is_eq = (op_type == vpiEqOp || op_type == vpiNeqOp) && ops.size() == 2;
+            bool overload = is_eq ? (nrec == 1 && (certainly_not_record(ops[0]) || certainly_not_record(ops[1])))
+                                  : nrec > 0;
+            if (overload)
+                log_error("%s:%d: an operator on a record operand is a user-defined overload, which "
+                          "the UHDM model does not bind to its function (Surelog #4704); not supported\n",
+                          [&] { std::string f(uhdm_op->VpiFile()); auto sl = f.rfind('/');
+                                return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(),
+                          (int)uhdm_op->VpiLineNo());
+        }
+    }
 
     // The predefined ORDERING operators of a one-dimensional VHDL array of
     // a scalar type (`v < (a + 1, b)` on an integer_vector, LRM 9.2.3) are
@@ -18058,6 +18140,75 @@ RTLIL::SigSpec UhdmImporter::import_bit_select(const bit_select* uhdm_bit, const
     // the declaration may have left a placeholder wire of the wrong width.
     if (RTLIL::SigSpec d = unpopulated_dyn_array_read(uhdm_bit->Actual_group()); d.size())
         return d;
+    // VHDL `v(o'range)` / `v(o'reverse_range)`: Surelog hands the slice over
+    // as a bit_select whose index is the range attribute.  As an index it
+    // imported EMPTY and the whole read was dropped (GhdlSynth issue2177
+    // vlm5030_gl `o_dao <= std_logic_vector(dacpwm(o_dao'range))` read as
+    // constant 0).  It is the slice `v(L downto R)` / `v(L to R)` of the
+    // prefix's range; when that range is not known here, refuse.
+    if (auto an = dynamic_cast<const attribute_name*>(uhdm_bit->VpiIndex());
+        an && is_vhdl_source(uhdm_bit) && an->Prefix() &&
+        (std::string(an->VpiName()) == "range" || std::string(an->VpiName()) == "reverse_range")) {
+        int l = 0, r = 0;
+        bool known = attribute_prefix_range(an->Prefix(), l, r);
+        // A subprogram local whose range depends on a formal (`variable
+        // rexp : signed(exponent_width-1 downto 0)`, ieee float_generic_pkg):
+        // its bounds at this call, through the call's in-flight values.
+        if (!known && input_mapping)
+            if (auto pr = dynamic_cast<const ref_obj*>(an->Prefix()))
+                if (auto v = dynamic_cast<const expr*>(pr->Actual_group()); v && v->Typespec() &&
+                                                                            v->Typespec()->Actual_typespec()) {
+                    const typespec* ts = v->Typespec()->Actual_typespec();
+                    const VectorOfrange* rgs = nullptr;
+                    if (auto lt = dynamic_cast<const logic_typespec*>(ts)) rgs = lt->Ranges();
+                    else if (auto bt = dynamic_cast<const bit_typespec*>(ts)) rgs = bt->Ranges();
+                    if (rgs && rgs->size() == 1 && (*rgs)[0]->Left_expr() && (*rgs)[0]->Right_expr()) {
+                        bool sf = force_const_fold;
+                        force_const_fold = true;
+                        int saved_ctx = expression_context_width;
+                        expression_context_width = 0;
+                        RTLIL::SigSpec ls = import_expression((*rgs)[0]->Left_expr(), input_mapping);
+                        RTLIL::SigSpec rs = import_expression((*rgs)[0]->Right_expr(), input_mapping);
+                        expression_context_width = saved_ctx;
+                        force_const_fold = sf;
+                        if (ls.size() && rs.size() && ls.is_fully_def() && rs.is_fully_def() &&
+                            ls.is_fully_const() && rs.is_fully_const()) {
+                            l = ls.as_const().as_int(true);
+                            r = rs.as_const().as_int(true);
+                            known = true;
+                        }
+                    }
+                }
+        if (!known)
+            log_error("%s:%d: slice '%s(%s'%s)': the range of '%s' is not known here\n",
+                      [&] { std::string f(uhdm_bit->VpiFile()); auto sl = f.rfind('/');
+                            return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(),
+                      (int)uhdm_bit->VpiLineNo(),
+                      std::string(uhdm_bit->VpiName()).c_str(), std::string(an->Prefix()->VpiName()).c_str(),
+                      std::string(an->VpiName()).c_str(), std::string(an->Prefix()->VpiName()).c_str());
+        if (std::string(an->VpiName()) == "reverse_range") std::swap(l, r);
+        UHDM::Serializer* s = uhdm_design->GetSerializer();
+        auto mk = [&](int v) {
+            UHDM::constant* c = s->MakeConstant();
+            c->VpiValue("INT:" + std::to_string(v));
+            c->VpiDecompile(std::to_string(v));
+            c->VpiSize(32);
+            c->VpiConstType(vpiIntConst);
+            return c;
+        };
+        UHDM::part_select* ps = s->MakePart_select();
+        ps->VpiName(uhdm_bit->VpiName());
+        ps->VpiFullName(uhdm_bit->VpiFullName());
+        ps->Actual_group(const_cast<any*>(uhdm_bit->Actual_group()));
+        ps->VpiParent(const_cast<any*>(uhdm_bit->VpiParent()));
+        ps->VpiConstantSelect(true);
+        ps->Left_range(mk(l));
+        ps->Right_range(mk(r));
+        ps->VpiFile(uhdm_bit->VpiFile()); ps->VpiLineNo(uhdm_bit->VpiLineNo());
+        ps->VpiColumnNo(uhdm_bit->VpiColumnNo()); ps->VpiEndLineNo(uhdm_bit->VpiEndLineNo());
+        ps->VpiEndColumnNo(uhdm_bit->VpiEndColumnNo());
+        return import_part_select(ps, inst, input_mapping);
+    }
     int saved_ctx = expression_context_width;
     expression_context_width = 0;
     RTLIL::SigSpec r = import_bit_select_inner(uhdm_bit, inst, input_mapping);

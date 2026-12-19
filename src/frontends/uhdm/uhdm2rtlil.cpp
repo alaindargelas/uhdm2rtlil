@@ -5348,14 +5348,25 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
     // parent's sets, and the parent's later gen-scope arrays lost their
     // comb-written / async-reset verdicts (acc_alu_bignum's kmac_msg_intg_d
     // became a $memory whose comb partial write overran the data wire).
+    // src_lhs_names and dyn_array_new_size are per-module too: a child
+    // imported from inside the parent left ITS names behind, and the
+    // parent's wires then lost `uhdm_src_lhs` -- a VHDL block signal written
+    // by a process was taken for never assigned and lost its initial value
+    // (GhdlSynth issue2177 vlm5030_gl, whose delay instances are imported
+    // while the top is).
     struct ClassificationGuard {
         UhdmImporter* self;
-        std::set<std::string> comb_only, inst_elem, whole, async_filled, proc_elem, clocked_acc;
+        std::set<std::string> comb_only, inst_elem, whole, async_filled, proc_elem, clocked_acc, src_lhs;
+        std::map<std::string, int> dyn_new;
         ClassificationGuard(UhdmImporter* s) : self(s),
             comb_only(s->comb_only_arrays), inst_elem(s->inst_elem_written_arrays),
             whole(s->whole_array_accessed_names), async_filled(s->async_reset_filled_arrays),
-            proc_elem(s->proc_elem_written), clocked_acc(s->clocked_access_arrays) {}
+            proc_elem(s->proc_elem_written), clocked_acc(s->clocked_access_arrays),
+            src_lhs(s->src_lhs_names), dyn_new(s->dyn_array_new_size) {}
         ~ClassificationGuard() {
+            self->src_lhs_names = std::move(src_lhs);
+            self->dyn_array_new_size = std::move(dyn_new);
+            self->unpopulated_dyn_cache_.clear();
             self->comb_only_arrays = std::move(comb_only);
             self->inst_elem_written_arrays = std::move(inst_elem);
             self->whole_array_accessed_names = std::move(whole);
@@ -9730,11 +9741,33 @@ void UhdmImporter::tie_unassigned_two_state_to_zero(const UHDM::module_inst* uhd
 // whole design exists.  An input is driven from outside, so it is left alone.
 void UhdmImporter::note_vhdl_net_initial_values(const UHDM::module_inst* uhdm_module)
 {
-    if (!uhdm_module || !module || !uhdm_module->Nets() || !is_vhdl_source(uhdm_module)) return;
-    for (auto n : *uhdm_module->Nets()) {
-        auto nn = dynamic_cast<const UHDM::nets*>(n);
-        if (!nn || !nn->Expr()) continue;
-        RTLIL::Wire* w = module->wire(RTLIL::escape_id(std::string(nn->VpiName())));
+    if (!uhdm_module || !module || !is_vhdl_source(uhdm_module)) return;
+    // The signals of a BLOCK statement (`b : block signal cnt : unsigned(7
+    // downto 0) := (others => '1'); begin ... end block;`) are the nets of
+    // its gen_scope, imported as `\b.cnt`: their initial values were
+    // dropped, so a power-on counter in a block started at 0 (GhdlSynth
+    // issue2177 vlm5030_gl's rstdel_block, #2027).
+    std::vector<std::pair<const UHDM::nets*, std::string>> all;
+    std::function<void(const UHDM::VectorOfnet*, const UHDM::VectorOfgen_scope_array*, const std::string&, int)>
+        collect = [&](const UHDM::VectorOfnet* nets, const UHDM::VectorOfgen_scope_array* gsas,
+                      const std::string& pfx, int depth) {
+            if (nets)
+                for (auto n : *nets)
+                    if (auto nn = dynamic_cast<const UHDM::nets*>(n))
+                        all.push_back({nn, pfx + std::string(nn->VpiName())});
+            if (!gsas || depth > 16) return;
+            for (auto gsa : *gsas) {
+                if (!gsa->Gen_scopes() || gsa->Gen_scopes()->size() != 1) continue;
+                auto gs = (*gsa->Gen_scopes())[0];
+                std::string nm(gsa->VpiName());
+                if (nm.empty()) continue;
+                collect(gs->Nets(), gs->Gen_scope_arrays(), pfx + nm + ".", depth + 1);
+            }
+        };
+    collect(uhdm_module->Nets(), uhdm_module->Gen_scope_arrays(), "", 0);
+    for (auto& [nn, wname] : all) {
+        if (!nn->Expr()) continue;
+        RTLIL::Wire* w = module->wire(RTLIL::escape_id(wname));
         if (!w) continue;
         int saved_ctx = expression_context_width;
         expression_context_width = w->width;
