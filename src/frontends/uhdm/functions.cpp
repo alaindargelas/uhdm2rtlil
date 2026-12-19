@@ -4924,6 +4924,31 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                     int g = get_width(a, current_instance);
                     return g > 0 ? g : -1;
                 }
+                // A local ARRAY whose range the FORMALS give (`constant rv :
+                // integer_vector(0 to size - 1)`, #2280): evaluate the range
+                // with each formal bound to its constant argument.
+                if (local && ex && ex->Typespec())
+                    if (auto lat = dynamic_cast<const UHDM::array_typespec*>(ex->Typespec()->Actual_typespec());
+                        lat && lat->Ranges() && lat->Ranges()->size() == 1 && lat->Elem_typespec() &&
+                        lat->Elem_typespec()->Actual_typespec() && f->Io_decls()) {
+                        std::map<std::string, RTLIL::SigSpec> fm;
+                        size_t k = 0;
+                        for (auto io : *f->Io_decls()) {
+                            if (k < args.size() && args[k].is_fully_const()) fm[std::string(io->VpiName())] = args[k];
+                            k++;
+                        }
+                        const UHDM::range* r0 = (*lat->Ranges())[0];
+                        bool sf = force_const_fold;
+                        force_const_fold = true;
+                        RTLIL::SigSpec lv = r0->Left_expr() ? import_expression(r0->Left_expr(), &fm) : RTLIL::SigSpec();
+                        RTLIL::SigSpec rv = r0->Right_expr() ? import_expression(r0->Right_expr(), &fm) : RTLIL::SigSpec();
+                        force_const_fold = sf;
+                        int ew = get_width_from_typespec(lat->Elem_typespec()->Actual_typespec(), current_instance);
+                        if (lv.is_fully_const() && rv.is_fully_const() && lv.size() && rv.size() && ew > 0) {
+                            int n = std::abs(lv.as_const().as_int(true) - rv.as_const().as_int(true)) + 1;
+                            return n * ew;
+                        }
+                    }
                 if (local && (!ex || !ex->Typespec() ||
                               !vhdl_static_range_ts(ex->Typespec()->Actual_typespec())))
                     return -1;

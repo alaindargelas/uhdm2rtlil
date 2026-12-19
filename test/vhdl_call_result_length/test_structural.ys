@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_call_result_length
+proc
+flatten
+opt
+# mk(3, a)'length = 3 and mk(5, 0)'length = 5: o = a (#2280)
+sat -prove o a -verify
