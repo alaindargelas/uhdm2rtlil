@@ -1,0 +1,48 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 10
+
+  portwidth: a signal connected to a wider port
+    1. mixif_typedef_array_record_port.i_typ.n  [truncated]
+        32 bits wide, connected to the 8-bit input port i_typ.n: its upper 24 bits do not reach the
+        port
+    2. mixif_typedef_array_record_port.i_typ.p  [truncated]
+        32 bits wide, connected to the 8-bit input port i_typ.p: its upper 24 bits do not reach the
+        port
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. mixif_typedef_array_record_port.prs [31:8]  [unused]  top.sv:9.12-9.15
+        wire is driven but never used (24 bits); driven by: port prs[8] of cell i_typ (typ_ent)
+    2. mixif_typedef_array_record_port.prs [63:40]  [unused]  top.sv:9.12-9.15
+        wire is driven but never used (24 bits); driven by: port prs[40] of cell i_typ (typ_ent)
+    3. mixif_typedef_array_record_port.prs [95:72]  [unused]  top.sv:9.12-9.15
+        wire is driven but never used (24 bits); driven by: port prs[72] of cell i_typ (typ_ent)
+    4. mixif_typedef_array_record_port.prs [127:104]  [unused]  top.sv:9.12-9.15
+        wire is driven but never used (24 bits); driven by: port prs[104] of cell i_typ (typ_ent)
+    5. typ_ent.prs [31:8]  [unused]  typ_ent.vhd:14.9-14.12
+        output port is not read by any instance of the module (24 bits) [same net as \prs[0] [8]];
+        driven by: constant in connect \prs[0] = { 24'000000000000000000000000 \n
+        24'000000000000000000000000 \p }
+    6. typ_ent.prs [63:40]  [unused]  typ_ent.vhd:14.9-14.12
+        output port is not read by any instance of the module (24 bits) [same net as \prs[0] [40]];
+        driven by: constant in connect \prs[0] = { 24'000000000000000000000000 \n
+        24'000000000000000000000000 \p }
+    7. typ_ent.prs [95:72]  [unused]  typ_ent.vhd:14.9-14.12
+        output port is not read by any instance of the module (24 bits) [same net as
+        $auto$rtlil.cc:Mux$N [8], \prs[1] [8]]; driven by: port Y[8] of cell
+        $mux$typ_ent.vhd:19$N ($mux)
+    8. typ_ent.prs [127:104]  [unused]  typ_ent.vhd:14.9-14.12
+        output port is not read by any instance of the module (24 bits) [same net as
+        $auto$rtlil.cc:Mux$N [40], \prs[1] [40]]; driven by: port Y[40] of cell
+        $mux$typ_ent.vhd:19$N ($mux)
+
+Summary
+  rule           violations   waived
+  portwidth               2        0
+  unused                  8        0
+  total                  10        0
+==== end of checkrtl report ====

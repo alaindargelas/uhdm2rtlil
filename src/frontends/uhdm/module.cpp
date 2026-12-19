@@ -3695,8 +3695,17 @@ std::vector<std::pair<int,bool>> UhdmImporter::array_object_dims(const UHDM::any
                                                                  const UHDM::any* scope) {
     std::vector<std::pair<int,bool>> dims;
     const UHDM::VectorOfrange* ranges = nullptr;
-    if (auto an = dynamic_cast<const UHDM::array_net*>(arr)) ranges = an->Ranges();
-    else if (auto av = dynamic_cast<const UHDM::array_var*>(arr)) ranges = av->Ranges();
+    const UHDM::ref_typespec* rts = nullptr;
+    if (auto an = dynamic_cast<const UHDM::array_net*>(arr)) { ranges = an->Ranges(); rts = an->Typespec(); }
+    else if (auto av = dynamic_cast<const UHDM::array_var*>(arr)) { ranges = av->Ranges(); rts = av->Typespec(); }
+    // A TYPEDEF'd unpacked array (`typedef pair_t pair_arr [0:1]; pair_arr
+    // prs;`) has its dims on the typedef's array_typespec, not on the object
+    // (#2202).  Read as dimensionless it was taken for a packed vector -- left
+    // at the MSB, like a descending dim -- and an ascending VHDL port reached
+    // it element-reversed (#2197).
+    if ((!ranges || ranges->empty()) && rts)
+        if (auto ats = dynamic_cast<const UHDM::array_typespec*>(rts->Actual_typespec()))
+            ranges = ats->Ranges();
     if (!ranges || ranges->empty()) return dims;
     auto saved_ci = current_instance;
     if (auto mi = dynamic_cast<const UHDM::module_inst*>(scope)) current_instance = mi;
