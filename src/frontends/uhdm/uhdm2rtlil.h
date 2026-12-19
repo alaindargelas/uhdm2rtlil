@@ -2413,7 +2413,8 @@ struct UhdmImporter {
     // evaluate_function_call returned (0: not an array with a known range).
     // That value is in the folded layout, the left element at the MSB.
     int last_vhdl_array_result_n_ = 0;
-    RTLIL::SigSpec vhdl_local_array_return(const UHDM::any* e, const RTLIL::SigSpec& v);
+    RTLIL::SigSpec vhdl_local_array_return(const UHDM::any* e, const RTLIL::SigSpec& v,
+                                           const std::map<std::string, RTLIL::SigSpec>* mapping = nullptr);
     RTLIL::SigSpec import_vhdl_integer_op(const UHDM::operation* op,
                                           const std::map<std::string, RTLIL::SigSpec>* input_mapping);
     // `B = A` between whole unpacked arrays declared in OPPOSITE directions: reverse the element chunks (copy by position, LRM 7.6).

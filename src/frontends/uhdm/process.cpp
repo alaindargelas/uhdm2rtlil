@@ -19913,7 +19913,7 @@ void UhdmImporter::inline_func_body_comb(const any* stmt, RTLIL::Process* proc,
                 if (current_func_return_struct_ts)
                     expression_context_typespec = current_func_return_struct_ts;
                 RTLIL::SigSpec rhs = vhdl_local_array_return(
-                    rs->VpiCondition(), import_expression(rs->VpiCondition(), &func_mapping));
+                    rs->VpiCondition(), import_expression(rs->VpiCondition(), &func_mapping), &func_mapping);
                 expression_context_typespec = saved_ctx_ts;
                 expression_context_width = saved_ctx;
                 if (!rhs.empty()) {

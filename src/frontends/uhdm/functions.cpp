@@ -592,7 +592,19 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
         }
         const UHDM::VectorOfrange* ret_ranges = ret_ranges_override ? ret_ranges_override
                                                 : (ret_at ? ret_at->Ranges() : nullptr);
-        if (!nested_call) last_vhdl_array_result_n_ = 0;
+        if (!nested_call) {
+            last_vhdl_array_result_n_ = 0;
+            // An array result with no returned local to range it (`return
+            // init & one;`): its element count from the element width.
+            if (ret_unconstrained && is_vhdl_source(func_def) && func_def->Return() &&
+                func_def->Return()->Typespec())
+                if (auto rat = dynamic_cast<const UHDM::array_typespec*>(func_def->Return()->Typespec()->Actual_typespec());
+                    rat && rat->Elem_typespec() && rat->Elem_typespec()->Actual_typespec()) {
+                    int ew = get_width_from_typespec(rat->Elem_typespec()->Actual_typespec(), current_instance);
+                    if (ew > 0 && result.size() % ew == 0 && result.size() / ew > 1)
+                        last_vhdl_array_result_n_ = result.size() / ew;
+                }
+        }
         if (!nested_call && is_vhdl_source(func_def) && ret_at)
             if (auto at = ret_at)
                 if (ret_ranges && ret_ranges->size() == 1 &&
@@ -2305,6 +2317,48 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
     if (!operands || operands->empty()) {
         return RTLIL::Const();
     }
+
+    // A QUALIFIED aggregate (`integer_vector'(0 => -init)`): each element at
+    // the element width, in the folded layout (the left element at the
+    // high end).  As a plain cast of an aggregate it folded to 0 (#2279).
+    if (op_type == vpiCastOp && is_vhdl_source(op) && operands->size() == 1 && op->Typespec())
+        if (auto agg = dynamic_cast<const operation*>((*operands)[0]);
+            agg && agg->VpiOpType() == vpiAssignmentPatternOp && agg->Operands() && !agg->Operands()->empty())
+            if (auto at = dynamic_cast<const array_typespec*>(op->Typespec()->Actual_typespec());
+                at && at->Elem_typespec() && at->Elem_typespec()->Actual_typespec()) {
+                const typespec* ets = at->Elem_typespec()->Actual_typespec();
+                int ew = get_width_from_typespec(ets, current_instance);
+                bool esg = is_typespec_signed(ets) || is_vhdl_integer_ts(ets);
+                std::vector<std::pair<long long, const any*>> items;
+                bool ok = ew > 0;
+                for (auto o : *agg->Operands()) {
+                    if (auto tp = dynamic_cast<const tagged_pattern*>(o)) {
+                        std::string nm(tp->VpiName());
+                        char* endp = nullptr;
+                        long long k = nm.empty() ? 0 : std::strtoll(nm.c_str(), &endp, 10);
+                        if (nm.empty() || !endp || *endp || !tp->Pattern()) { ok = false; break; }
+                        items.push_back({k, tp->Pattern()});
+                    } else {
+                        items.push_back({(long long)items.size(), o});
+                    }
+                }
+                if (ok) {
+                    std::stable_sort(items.begin(), items.end(),
+                                     [](const auto& x, const auto& y) { return x.first < y.first; });
+                    RTLIL::SigSpec out;   // appended LSB first: the last element first
+                    for (auto it = items.rbegin(); it != items.rend(); ++it) {
+                        RTLIL::Const v = it->second->VpiType() == vpiOperation
+                                             ? evaluate_operation_const(any_cast<const operation*>(it->second), local_vars)
+                                             : evaluate_single_operand(it->second, local_vars);
+                        if (v.size() == 0) { ok = false; break; }
+                        RTLIL::SigSpec e(v);
+                        if (e.size() < ew) e.extend_u0(ew, esg || (v.flags & RTLIL::CONST_FLAG_SIGNED));
+                        else e = e.extract(0, ew);
+                        out.append(e);
+                    }
+                    if (ok) return out.as_const();
+                }
+            }
 
     // Handle ternary (vpiConditionOp) with LAZY evaluation
     // Must evaluate condition first, then only the taken branch
@@ -4637,6 +4691,9 @@ static bool vhdl_static_range_ts(const UHDM::typespec* ts) {
     const UHDM::VectorOfrange* rs = nullptr;
     if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(ts)) rs = lt->Ranges();
     else if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(ts)) rs = bt->Ranges();
+    // ... or a constrained ARRAY (`constant one : integer_vector(0 to 0)`,
+    // #2279).
+    else if (auto at = dynamic_cast<const UHDM::array_typespec*>(ts)) rs = at->Ranges();
     if (!rs || rs->empty()) return false;
     std::function<bool(const UHDM::any*)> st = [&](const UHDM::any* e) -> bool {
         if (!e) return false;
@@ -4885,9 +4942,28 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                     case vpiNotOp: case vpiBitNegOp:
                         return ew((*op->Operands())[0]);
                     // A conversion to an unconstrained type keeps the
-                    // operand's width (`return unsigned(v);`).
-                    case vpiCastOp:
+                    // operand's width (`return unsigned(v);`).  A QUALIFIED
+                    // aggregate (`integer_vector'(0 => init)`) is as many
+                    // elements as it has choices (#2279: `return init &
+                    // integer_vector'(0 => init)` lost its right operand).
+                    case vpiCastOp: {
+                        auto agg = dynamic_cast<const UHDM::operation*>((*op->Operands())[0]);
+                        auto qat = op->Typespec() ? dynamic_cast<const UHDM::array_typespec*>(
+                                                        op->Typespec()->Actual_typespec())
+                                                  : nullptr;
+                        if (agg && agg->VpiOpType() == vpiAssignmentPatternOp && agg->Operands() && qat &&
+                            qat->Elem_typespec() && qat->Elem_typespec()->Actual_typespec()) {
+                            int n = 0;
+                            for (auto o : *agg->Operands()) {
+                                auto tp = dynamic_cast<const UHDM::tagged_pattern*>(o);
+                                if (tp && tp->Typespec() && tp->Typespec()->VpiName() == "default") return -1;
+                                n++;
+                            }
+                            int w = get_width_from_typespec(qat->Elem_typespec()->Actual_typespec(), current_instance);
+                            return n > 0 && w > 0 ? n * w : -1;
+                        }
                         return ew((*op->Operands())[0]);
+                    }
                     // numeric_std's "+" / "-" return the longer operand's
                     // length, as the bitwise operators do (#2108).
                     case vpiAddOp: case vpiSubOp:
