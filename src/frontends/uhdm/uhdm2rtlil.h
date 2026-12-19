@@ -123,6 +123,51 @@ static inline bool is_ieee_subprogram(const UHDM::any* tf) {
     return full.substr(0, 5) == "ieee@";
 }
 
+// Whether a typespec is REAL, or a record / array with a real element
+// (math_complex's `complex`, `real_vector`).  For the #2300 refusal.
+static inline bool vhdl_typespec_has_real(const UHDM::typespec* ts, int depth = 0) {
+    if (!ts || depth > 8) return false;
+    switch (ts->UhdmType()) {
+        case UHDM::uhdmreal_typespec:
+        case UHDM::uhdmshort_real_typespec:
+            return true;
+        case UHDM::uhdmstruct_typespec: {
+            auto st = static_cast<const UHDM::struct_typespec*>(ts);
+            if (st->Members())
+                for (auto m : *st->Members())
+                    if (m->Typespec() && vhdl_typespec_has_real(m->Typespec()->Actual_typespec(), depth + 1))
+                        return true;
+            return false;
+        }
+        case UHDM::uhdmarray_typespec: {
+            auto at = static_cast<const UHDM::array_typespec*>(ts);
+            return at->Elem_typespec() &&
+                   vhdl_typespec_has_real(at->Elem_typespec()->Actual_typespec(), depth + 1);
+        }
+        default:
+            return false;
+    }
+}
+
+// Whether a function's result or one of its formals is a RECORD or ARRAY
+// holding a REAL (math_complex's `complex`).  A scalar real (math_real's
+// "**"(real, real)) does not count: those operators are not new to the
+// model, and the #2300 refusal is about the record operators Surelog binds
+// since chipsalliance/Surelog#4716.
+static inline bool vhdl_subprogram_has_real(const UHDM::function* f) {
+    if (!f) return false;
+    auto composite_real = [](const UHDM::ref_typespec* rt) {
+        const UHDM::typespec* ts = rt ? rt->Actual_typespec() : nullptr;
+        return ts && (ts->UhdmType() == UHDM::uhdmstruct_typespec || ts->UhdmType() == UHDM::uhdmarray_typespec) &&
+               vhdl_typespec_has_real(ts);
+    };
+    if (f->Return() && composite_real(f->Return()->Typespec())) return true;
+    if (f->Io_decls())
+        for (auto io : *f->Io_decls())
+            if (composite_real(io->Typespec())) return true;
+    return false;
+}
+
 // A TEXTIO procedure of the std / ieee libraries (`write (l, v)`,
 // `writeline (output, l)`, `hread`, ...): line and file I/O, which has no
 // hardware meaning.  Surelog binds these calls to their library bodies (since

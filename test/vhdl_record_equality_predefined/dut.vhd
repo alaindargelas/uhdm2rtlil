@@ -1,4 +1,4 @@
--- The twin of vhdl_record_operator_overload_refused: `=` / `/=` between
+-- The twin of vhdl_record_operator_overload_bound: `=` / `/=` between
 -- two values of ONE record type are predefined (LRM 9.2.3) and are read,
 -- field by field.
 library ieee;
