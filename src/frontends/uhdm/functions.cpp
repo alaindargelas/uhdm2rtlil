@@ -101,6 +101,12 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     // Clear any stale loop-control flags from a prior evaluation.
     func_loop_break_ = false;
     func_loop_continue_ = false;
+    // A nested call's `return` ends the nested call only.
+    struct ReturnedScope {
+        bool& f; bool saved;
+        explicit ReturnedScope(bool& r) : f(r), saved(r) { f = false; }
+        ~ReturnedScope() { f = saved; }
+    } returned_scope_(func_returned_);
     // Whether this result goes back to the evaluator (a call inside a
     // folded body) or to the reader; the body's own calls start clear.
     const bool nested_call = feval_nested_call_;
@@ -299,6 +305,20 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                     vhdl_local_ranges_[std::string(io->VpiName())] = {formal_width - 1, 0};
                     if (formal_width == 0) vhdl_local_null_.insert(std::string(io->VpiName()));
                 }
+                // ... and of the unconstrained STRING type: as many characters
+                // as the actual, indexed 1 to n (a literal's index subtype is
+                // positive).  Measured by its type it was ONE character, so
+                // `str'length` was 1 and `for i in str'range` ran once
+                // (#2278).  The literal holds its first character at the MSB;
+                // the evaluator keeps an array's lowest index at the LSB.
+                bool string_formal = false;
+                if (is_vhdl_source(io) && io->Typespec())
+                    if (auto st = dynamic_cast<const UHDM::string_typespec*>(io->Typespec()->Actual_typespec());
+                        st && (!st->Ranges() || st->Ranges()->empty()) &&
+                        const_args[arg_idx].size() >= 8 && const_args[arg_idx].size() % 8 == 0) {
+                        formal_width = const_args[arg_idx].size();
+                        string_formal = true;
+                    }
                 bool formal_signed = false;
                 if (io->Typespec() && io->Typespec()->Actual_typespec())
                     formal_signed = typespec_is_signed(io->Typespec()->Actual_typespec());
@@ -316,6 +336,18 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                 // propagates through copy assignments (e.g. `f = inp`) in the
                 // body — needed for SV-style assignment widening at the end.
                 if (formal_signed) arg.flags |= RTLIL::CONST_FLAG_SIGNED;
+                if (string_formal) {
+                    int n = arg.size() / 8;
+                    RTLIL::Const rev = arg;
+                    for (int k = 0; k < n; k++)
+                        for (int b = 0; b < 8; b++)
+                            rev.set(k * 8 + b, arg[(n - 1 - k) * 8 + b]);
+                    arg = rev;
+                    array_local_element_widths[param_name] = 8;
+                    array_local_unpacked_names.insert(param_name);
+                    array_local_1d_bounds[param_name] = {1, n};
+                    vhdl_local_ranges_[param_name] = {1, n};
+                }
                 local_vars[param_name] = arg;
                 // A packed multi-dim FORMAL (`bit [N-1:0][15:0] sub_n_list`)
                 // needs its inner element width registered exactly like a
@@ -838,6 +870,10 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                                                   std::map<std::string, RTLIL::Const>& local_vars,
                                                   const std::string& func_name) {
     if (!stmt) return RTLIL::Const();
+    // After a `return`, nothing else of the body runs: `for i in s'range loop
+    // if s(i) = c then return true; end if; end loop; return false;` kept
+    // looping and the trailing `return false` overwrote the result (#2278).
+    if (func_returned_) return RTLIL::Const();
     if (feval_over_budget_ || ++feval_steps_ > kFevalStepBudget) {
         feval_over_budget_ = true;
         func_loop_break_ = true;     // unwind every enclosing loop
@@ -1424,7 +1460,7 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     last_result = evaluate_function_stmt(s, block_vars, func_name);
                     // A break/continue stops executing the rest of this block;
                     // the enclosing loop consumes the flag.
-                    if (func_loop_break_ || func_loop_continue_) break;
+                    if (func_loop_break_ || func_loop_continue_ || func_returned_) break;
                 }
 
                 // Copy any updates to non-local variables back to the parent scope
@@ -1473,6 +1509,7 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                 if (fs->VpiStmt())
                     last_result = evaluate_function_stmt(fs->VpiStmt(), local_vars, func_name);
                 if (func_loop_break_) { func_loop_break_ = false; break; }
+                if (func_returned_) break;
                 if (func_loop_continue_) func_loop_continue_ = false;  // fall through to inc
                 run_init_inc(fs->VpiForIncStmt(), fs->VpiForIncStmts());
                 iterations++;
@@ -1512,6 +1549,7 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     last_result = evaluate_function_stmt(ws->VpiStmt(), local_vars, func_name);
                 }
                 if (func_loop_break_) { func_loop_break_ = false; break; }
+                if (func_returned_) break;
                 if (func_loop_continue_) func_loop_continue_ = false;
                 iterations++;
             }
@@ -1550,6 +1588,7 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     last_result = evaluate_function_stmt(rp->VpiStmt(), local_vars, func_name);
                 }
                 if (func_loop_break_) { func_loop_break_ = false; break; }
+                if (func_returned_) break;
                 if (func_loop_continue_) func_loop_continue_ = false;
             }
 
@@ -1648,8 +1687,10 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                         v = evaluate_single_operand(rs->VpiCondition(), local_vars);
                 }
                 local_vars[func_name] = v;
+                func_returned_ = true;
                 return v;
             }
+            func_returned_ = true;
             return RTLIL::Const();
         }
     }
@@ -2183,12 +2224,12 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
         // range.  Unsupported, `for i in r.f'range` did not run.
         int hl = 0, hr = 0;
         if (at->Prefix() && at->Prefix()->UhdmType() == uhdmhier_path &&
-            (a == "length" || a == "left" || a == "right" || a == "high" || a == "low") &&
+            (a == "length" || a == "left" || a == "right" || a == "high" || a == "low" || a == "ascending") &&
             attribute_prefix_range(at->Prefix(), hl, hr)) {
             const bool hasc = attribute_prefix_dir_ ? attribute_prefix_dir_ > 0 : hl < hr;
             const bool hnull = attribute_prefix_dir_ && (hasc ? hl > hr : hl < hr);
             int64_t v = a == "length" ? (hnull ? 0 : std::abs(hl - hr) + 1) : a == "left" ? hl : a == "right" ? hr
-                      : a == "high" ? (hasc ? hr : hl) : (hasc ? hl : hr);
+                      : a == "high" ? (hasc ? hr : hl) : a == "ascending" ? (hasc ? 1 : 0) : (hasc ? hl : hr);
             RTLIL::Const c(0, kVhdlIntegerWidth);
             for (int i = 0; i < kVhdlIntegerWidth; i++)
                 c.set(i, ((uint64_t)v >> i) & 1 ? RTLIL::State::S1 : RTLIL::State::S0);
@@ -2210,6 +2251,10 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
             else if (a == "right") v = r;
             else if (a == "high") v = std::max(l, r);
             else if (a == "low") v = std::min(l, r);
+            // `for i in s'range` arrives as `i += s'ascending ? 1 : -1`:
+            // unknown here it was false, and the loop over an ascending
+            // range ran once, downwards (#2278).
+            else if (a == "ascending") v = l < r ? 1 : 0;
             else ok = false;
             if (ok) {
                 RTLIL::Const c(0, kVhdlIntegerWidth);
