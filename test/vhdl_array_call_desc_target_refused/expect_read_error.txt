@@ -1,0 +1,1 @@
+the array value of a call of 'q' assigned to the DESCENDING array 'sk' would land element-reversed; not supported yet \(#2286\)

@@ -18792,6 +18792,7 @@ const UHDM::any* UhdmImporter::find_enclosing_tf_decl(const UHDM::any* node,
 }
 
 RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::Process* proc) {
+    refuse_vhdl_array_call_to_descending(fc);
     auto func_def = fc->Function();
     if (!func_def) {
         log_warning("Function call has no function definition\n");

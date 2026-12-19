@@ -1,0 +1,1 @@
+the array 'one' concatenated whole in a function folded at compile time would be laid out wrong; not supported yet \(#2286\)
