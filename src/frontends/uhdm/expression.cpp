@@ -16855,9 +16855,13 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
                                     if (pa->Lhs() &&
                                         std::string(pa->Lhs()->VpiName()) == param_name &&
                                         pa->Rhs()) {
-                                        RTLIL::SigSpec ev = import_expression(
-                                            any_cast<const expr*>(pa->Rhs()));
-                                        if (ev.is_fully_const())
+                                        const bool subprog_const = is_vhdl_source(uhdm_ref) && input_mapping &&
+                                                                   dynamic_cast<const UHDM::task_func*>(scp);
+                                        // Folded WITHOUT the call's mapping, a
+                                        // formal in the RHS fabricated a wire.
+                                        RTLIL::SigSpec ev = subprog_const ? RTLIL::SigSpec()
+                                                                          : import_expression(any_cast<const expr*>(pa->Rhs()));
+                                        if (ev.is_fully_const() && !ev.empty())
                                             param_value = ev.as_const();
                                         else if (is_vhdl_source(uhdm_ref) &&
                                                  (scp->UhdmType() == uhdmbegin || scp->UhdmType() == uhdmnamed_begin)) {
@@ -16872,16 +16876,40 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
                                             RTLIL::SigSpec dyn = import_expression(any_cast<const expr*>(pa->Rhs()), m);
                                             if (!dyn.empty()) return dyn;
                                         }
-                                        else if (is_vhdl_source(uhdm_ref) && input_mapping &&
-                                                 dynamic_cast<const UHDM::task_func*>(scp)) {
+                                        else if (subprog_const) {
                                             // A constant of a VHDL SUBPROGRAM is
                                             // elaborated per call and may read the
                                             // formals (`constant one :
                                             // integer_vector(0 to 0) := (0 => init)`,
                                             // #2279): import it against the call's
                                             // mapping.  Folded, it read X.
+                                            // Its width and type are its declared
+                                            // ones, ranged by the formals too
+                                            // (`integer_vector(0 to size - 1) :=
+                                            // (others => init)`, #2280).
+                                            int saved_w = expression_context_width;
+                                            const UHDM::typespec* saved_ts = expression_context_typespec;
+                                            const UHDM::typespec* pts = param->Typespec() ? param->Typespec()->Actual_typespec()
+                                                                                         : nullptr;
+                                            if (auto pat = dynamic_cast<const array_typespec*>(pts);
+                                                pat && pat->Ranges() && pat->Ranges()->size() == 1 && pat->Elem_typespec() &&
+                                                pat->Elem_typespec()->Actual_typespec()) {
+                                                const range* r0 = (*pat->Ranges())[0];
+                                                RTLIL::SigSpec lv = import_expression(r0->Left_expr(), input_mapping);
+                                                RTLIL::SigSpec rv = import_expression(r0->Right_expr(), input_mapping);
+                                                int ew = get_width_from_typespec(pat->Elem_typespec()->Actual_typespec(),
+                                                                                 current_instance);
+                                                if (lv.is_fully_const() && rv.is_fully_const() && lv.size() && rv.size() &&
+                                                    ew > 0) {
+                                                    int n = std::abs(lv.as_const().as_int(true) - rv.as_const().as_int(true)) + 1;
+                                                    expression_context_width = n * ew;
+                                                    expression_context_typespec = pat;
+                                                }
+                                            }
                                             RTLIL::SigSpec dyn = import_expression(any_cast<const expr*>(pa->Rhs()),
                                                                                    input_mapping);
+                                            expression_context_width = saved_w;
+                                            expression_context_typespec = saved_ts;
                                             if (!dyn.empty()) return dyn;
                                         }
                                         break;
@@ -18685,6 +18713,30 @@ RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an,
         if (w > 0 && v.size() > w) v = v.extract(0, w);
         else if (w > 0 && v.size() < w) v.extend_u0(w);
         return v;
+    }
+    // `f(...)'length`: the length of a call's RESULT (#2280), its width
+    // over the return type's element width -- one element of an array type,
+    // one bit of a vector, one character of a string.  Unsupported, it
+    // imported as nothing and `mk(3, a)'length = 3` was false.
+    if (attr == "length" && an->Prefix()->UhdmType() == uhdmfunc_call && is_vhdl_source(an)) {
+        auto fc = any_cast<const func_call*>(an->Prefix());
+        const function* f = fc->Function();
+        const typespec* rts = (f && f->Return() && f->Return()->Typespec()) ? f->Return()->Typespec()->Actual_typespec()
+                                                                            : nullptr;
+        int ew = 0;
+        if (auto at = dynamic_cast<const array_typespec*>(rts)) {
+            if (at->Elem_typespec() && at->Elem_typespec()->Actual_typespec())
+                ew = get_width_from_typespec(at->Elem_typespec()->Actual_typespec(), current_instance);
+        } else if (dynamic_cast<const string_typespec*>(rts)) {
+            ew = 8;
+        } else if (rts && (rts->UhdmType() == uhdmlogic_typespec || rts->UhdmType() == uhdmbit_typespec)) {
+            ew = 1;
+        }
+        if (ew > 0) {
+            RTLIL::SigSpec v = import_expression(any_cast<const expr*>(an->Prefix()), input_mapping);
+            if (!v.empty() && v.size() % ew == 0)
+                return RTLIL::SigSpec(RTLIL::Const((long long)(v.size() / ew), kVhdlIntegerWidth));
+        }
     }
     // T'succ(x) / T'pred(x) of a discrete type: the next / previous
     // position, at the width of x (#2110).  Past the end is an error in
