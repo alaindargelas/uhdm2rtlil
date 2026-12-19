@@ -12187,6 +12187,19 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 if (!ats2 && uhdm_op->VpiParent())
                     if (auto pv = dynamic_cast<const UHDM::variables*>(uhdm_op->VpiParent()))
                         if (pv->Typespec()) ats2 = pv->Typespec()->Actual_typespec();
+                // A PORT ACTUAL (`u : sub port map (a => (3 => x, 2 => x,
+                // others => '0'))`): the aggregate takes the FORMAL's
+                // subtype.  Sized by its choices instead, it came out 3 bits
+                // and its elements landed one position low (#2268).
+                if (!ats2 && is_vhdl_source(uhdm_op) && uhdm_op->VpiParent())
+                    if (auto pp = dynamic_cast<const UHDM::port*>(uhdm_op->VpiParent());
+                        pp && pp->High_conn() == uhdm_op) {
+                        if (pp->Typespec()) ats2 = pp->Typespec()->Actual_typespec();
+                        if (!ats2)
+                            if (auto lc = dynamic_cast<const UHDM::expr*>(pp->Low_conn());
+                                lc && lc->Typespec())
+                                ats2 = lc->Typespec()->Actual_typespec();
+                    }
                 if (!ats2) ats2 = assignment_lhs_typespec(uhdm_op);
                 if ((!ats2 || !dynamic_cast<const UHDM::array_typespec*>(ats2)) && expression_context_typespec &&
                     dynamic_cast<const UHDM::array_typespec*>(expression_context_typespec))
