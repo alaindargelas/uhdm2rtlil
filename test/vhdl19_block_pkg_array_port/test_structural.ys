@@ -1,0 +1,9 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl19_block_pkg_array_port
+proc
+flatten
+opt
+check -assert
+# element 1 at the MSB (the public face), element 2 below it (#2188)
+sat -set k 5 -prove v_o 128'h0000000000000005_0000000000000006 -prove w_o 128'h0000000000000004_fffffffffffffffb -verify
+sat -set k -7 -prove v_o 128'hfffffffffffffff9_fffffffffffffffa -verify
