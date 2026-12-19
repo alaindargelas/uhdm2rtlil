@@ -3633,7 +3633,8 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
             const UHDM::typespec* saved_ctx_ts = expression_context_typespec;
             if (current_func_return_struct_ts)
                 expression_context_typespec = current_func_return_struct_ts;
-            RTLIL::SigSpec rhs_sig = import_expression(ret->VpiCondition(), &input_mapping);
+            RTLIL::SigSpec rhs_sig = vhdl_local_array_return(
+                ret->VpiCondition(), import_expression(ret->VpiCondition(), &input_mapping));
             expression_context_typespec = saved_ctx_ts;
             expression_context_width = saved_ctx;
             RTLIL::SigSpec lhs_sig = RTLIL::SigSpec(result_wire);
@@ -8904,6 +8905,31 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     }
                     const_eval_module_writes.clear();
 
+                    // A VHDL ARRAY result comes back folded, its LEFT element
+                    // at the MSB; used as a value it is in the signal layout,
+                    // the left element at the LSB, as a constant read whole is
+                    // (vhdl_array_const_signal_layout, #2193).  `suc <=
+                    // fup(10)` with an ascending result held its elements
+                    // reversed (#2277).
+                    // A declaration's INITIALISER keeps the folded layout: a
+                    // constant's value and a memory's init are read in it, and
+                    // a signal's element inits convert it themselves
+                    // (stamp_vhdl_array_element_inits).
+                    const UHDM::any* fcp = fc->VpiParent();
+                    const bool decl_init = fcp && (fcp->UhdmType() == uhdmparam_assign ||
+                                                   fcp->UhdmType() == uhdmparameter ||
+                                                   dynamic_cast<const UHDM::nets*>(fcp) ||
+                                                   dynamic_cast<const UHDM::variables*>(fcp) ||
+                                                   fcp->UhdmType() == uhdmarray_net);
+                    if (int n = last_vhdl_array_result_n_; n > 1 && !decl_init && is_vhdl_source(fc) &&
+                        result.size() % n == 0) {
+                        int ew = result.size() / n;
+                        RTLIL::Const lay = result;
+                        for (int k = 0; k < n; k++)
+                            for (int b = 0; b < ew; b++)
+                                lay.set(k * ew + b, result[(n - 1 - k) * ew + b]);
+                        result = lay;
+                    }
                     // Return the constant result
                     return RTLIL::SigSpec(result);
                     }
@@ -11217,6 +11243,31 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             if (!agg || agg->VpiOpType() != vpiAssignmentPatternOp || !agg->Operands() ||
                 !ref || ref->VpiType() != vpiRefObj)
                 continue;
+            // An array CONSTANT (`constant c1 : integer_vector(4 to 5) := (0,
+            // 1)`) imports as one value with its LEFT element at the LSB,
+            // whatever its direction (#2193).  Lay the positional aggregate
+            // out the same way; as a plain concatenation (left element at
+            // the MSB) `c1 = (0, 1)` was false (#2275).
+            if (dynamic_cast<const UHDM::parameter*>(ref->Actual_group())) {
+                bool plain = true;
+                for (auto o : *agg->Operands())
+                    if (!o || o->UhdmType() == uhdmtagged_pattern) { plain = false; break; }
+                int n = (int)agg->Operands()->size();
+                RTLIL::SigSpec arr = import_expression(ref, input_mapping);
+                if (!plain || n < 2 || arr.empty() || arr.size() % n) break;
+                int ew = arr.size() / n;
+                RTLIL::SigSpec lay;   // LSB first: the left element first
+                int saved_ctx = expression_context_width;
+                expression_context_width = ew;
+                for (auto o : *agg->Operands()) {
+                    RTLIL::SigSpec v = import_expression(any_cast<const UHDM::expr*>(o), input_mapping);
+                    if (v.size() < ew) v.extend_u0(ew, vhdl_signed_elem(agg, any_cast<const UHDM::expr*>(o), v));
+                    else if (v.size() > ew) v = v.extract(0, ew);
+                    lay.append(v);
+                }
+                expression_context_width = saved_ctx;
+                return op_type == vpiEqOp ? module->Eq(NEW_ID, lay, arr) : module->Ne(NEW_ID, lay, arr);
+            }
             int n = 0, ew = 0; bool asc = false;
             if (!unpacked_decl_geometry(ref->Actual_group(), n, ew, asc) || n <= 1 ||
                 (int)agg->Operands()->size() != n)
@@ -31503,6 +31554,41 @@ RTLIL::SigSpec UhdmImporter::import_vhdl_integer_op(const UHDM::operation* op,
         }
     }
     return y;
+}
+
+// `return result;` of a function-LOCAL VHDL array with a DESCENDING range
+// (`variable result : integer_vector(3 downto 0)`).  The local keeps its
+// lowest index at the low end, a VHDL array value keeps its LEFT element
+// there (#2193) -- the same thing only for an ascending range.  Returned as
+// it was, `sd <= fdn(a)` read sd(3) = a + 3 (#2277).  The value in the
+// array-value layout; `v` unchanged otherwise.
+RTLIL::SigSpec UhdmImporter::vhdl_local_array_return(const UHDM::any* e, const RTLIL::SigSpec& v) {
+    auto r = dynamic_cast<const ref_obj*>(e);
+    if (!r || !is_vhdl_source(r) || v.empty()) return v;
+    const UHDM::any* a = r->Actual_group();
+    auto av = dynamic_cast<const array_var*>(a);
+    if (!av) return v;
+    bool local = false;
+    for (const UHDM::any* p = av->VpiParent(); p && !local; p = p->VpiParent())
+        local = dynamic_cast<const task_func*>(p) != nullptr;
+    if (!local) return v;
+    const VectorOfrange* rgs = av->Ranges();
+    if ((!rgs || rgs->empty()) && av->Typespec())
+        if (auto at = dynamic_cast<const array_typespec*>(av->Typespec()->Actual_typespec())) rgs = at->Ranges();
+    if (!rgs || rgs->size() != 1 || !(*rgs)[0]->Left_expr() || !(*rgs)[0]->Right_expr()) return v;
+    bool sf = force_const_fold;
+    force_const_fold = true;
+    RTLIL::SigSpec ls = import_expression((*rgs)[0]->Left_expr());
+    RTLIL::SigSpec rs = import_expression((*rgs)[0]->Right_expr());
+    force_const_fold = sf;
+    if (!ls.is_fully_const() || !rs.is_fully_const() || !ls.size() || !rs.size()) return v;
+    int l = ls.as_const().as_int(true), rr = rs.as_const().as_int(true);
+    int n = std::abs(l - rr) + 1;
+    if (l <= rr || n < 2 || v.size() % n) return v;
+    int ew = v.size() / n;
+    RTLIL::SigSpec out;
+    for (int k = n - 1; k >= 0; k--) out.append(v.extract(k * ew, ew));
+    return out;
 }
 
 YOSYS_NAMESPACE_END

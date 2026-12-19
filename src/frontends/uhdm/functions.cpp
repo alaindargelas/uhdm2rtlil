@@ -539,6 +539,7 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
         }
         const UHDM::VectorOfrange* ret_ranges = ret_ranges_override ? ret_ranges_override
                                                 : (ret_at ? ret_at->Ranges() : nullptr);
+        if (!nested_call) last_vhdl_array_result_n_ = 0;
         if (!nested_call && is_vhdl_source(func_def) && ret_at)
             if (auto at = ret_at)
                 if (ret_ranges && ret_ranges->size() == 1 &&
@@ -549,6 +550,8 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                     if (lc.size() > 0 && rc.size() > 0 && lc.is_fully_def() && rc.is_fully_def()) {
                         int64_t l = const_as_int64(lc), r = const_as_int64(rc);
                         int64_t n = r - l + 1;
+                        if (int64_t cnt = std::llabs(r - l) + 1; cnt > 1 && result.size() % cnt == 0)
+                            last_vhdl_array_result_n_ = (int)cnt;
                         if (l < r && n > 1 && result.size() % n == 0) {
                             int ew = result.size() / (int)n;
                             RTLIL::Const rev = result;

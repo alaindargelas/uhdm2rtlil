@@ -1,0 +1,9 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_array_value_layout
+proc
+flatten
+opt
+# left element first, for every kind of array value (#2275, #2277)
+sat -set a 100 -set b 0 -set i 0 -prove sd_o 100 -prove suc_o 10 -prove sup_o 100 -prove si_o 20 -prove eq_o 4'b1111 -verify
+sat -set a 100 -set b 1000 -set i 3 -prove sd_o 103 -prove suc_o 1013 -prove sup_o 103 -prove si_o 1023 -verify
+sat -set a 0 -set b 0 -set i 1 -prove sd_o 1 -prove suc_o 11 -prove sup_o 1 -prove si_o 21 -prove eq_o 4'b0000 -verify

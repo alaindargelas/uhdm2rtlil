@@ -4985,7 +4985,14 @@ void UhdmImporter::stamp_vhdl_array_element_inits(const module_inst* m) {
             RTLIL::SigSpec iv = import_expression(ie);
             expression_context_width = saved;
             if (!iv.is_fully_const() || iv.size() != width * size) continue;
-            for (int k = 0; k < size; k++) elems[k] = iv.extract(k * width, width);
+            // A FUNCTION's result comes back in the reader's packing, the
+            // LEFT element at the MSB (functions.cpp, #2124 / #2269); a
+            // constant name or a slice of one has it at the LSB (#2193).
+            // Read the other way, `signal s1 : integer_vector(1 to 2) :=
+            // iota(5)` held (6, 5).
+            const bool msb_left = ie->UhdmType() == uhdmfunc_call;
+            for (int k = 0; k < size; k++)
+                elems[k] = iv.extract((msb_left ? size - 1 - k : k) * width, width);
         }
         for (int k = 0; k < (int)elems.size(); k++) {
             if (elems[k].size() != width) continue;
