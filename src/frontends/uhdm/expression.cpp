@@ -4351,6 +4351,37 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 }
     }
     if (uhdm_expr->UhdmType() == uhdmattribute_name) {
+        // Inside a compile-time evaluation, an attribute of a FORMAL or local
+        // whose range the evaluator knows (an unconstrained string formal
+        // takes its actual's, #2278): `prefix'length` in a local's record
+        // constraint (`mc : rec(prefix(1 to prefix'length), ...)`, nvc
+        // issue852) sized nothing and the fold laid the record out wrong.
+        if (feval_active_) {
+            auto an = any_cast<const attribute_name*>(uhdm_expr);
+            auto pr = dynamic_cast<const ref_obj*>(an->Prefix());
+            std::string a(an->VpiName());
+            if (pr && pr->UhdmType() == uhdmref_obj) {
+                auto it = vhdl_local_ranges_.find(std::string(pr->VpiName()));
+                if (it != vhdl_local_ranges_.end()) {
+                    int l = it->second.first, r = it->second.second;
+                    bool ok = true;
+                    int64_t v = 0;
+                    if (a == "length") v = std::abs(l - r) + 1;
+                    else if (a == "left") v = l;
+                    else if (a == "right") v = r;
+                    else if (a == "high") v = std::max(l, r);
+                    else if (a == "low") v = std::min(l, r);
+                    else if (a == "ascending") v = l < r ? 1 : 0;
+                    else ok = false;
+                    if (ok) {
+                        RTLIL::Const c(0, kVhdlIntegerWidth);
+                        for (int i = 0; i < kVhdlIntegerWidth; i++)
+                            c.set(i, ((uint64_t)v >> i) & 1 ? RTLIL::State::S1 : RTLIL::State::S0);
+                        return RTLIL::SigSpec(c);
+                    }
+                }
+            }
+        }
         RTLIL::SigSpec v = import_attribute_name(any_cast<const attribute_name*>(uhdm_expr), input_mapping);
         if (v.size()) return v;
         // `T'image(x)` of a value known only at run time is a string whose
@@ -4389,6 +4420,10 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
         log_warning("Unsupported expression type: %s ('%s)\n",
                     UhdmName(uhdm_expr->UhdmType()).c_str(),
                     std::string(any_cast<const attribute_name*>(uhdm_expr)->VpiName()).c_str());
+        // Inside a compile-time evaluation the attribute sizes or values
+        // something the fold then uses (`mc : rec(prefix(1 to
+        // prefix'length), ...)`, nvc issue852): the fold is not a constant.
+        if (feval_active_) feval_unsupported_ = true;
         return RTLIL::SigSpec();
     }
 
@@ -18750,7 +18785,34 @@ RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an,
         } else if (rts && (rts->UhdmType() == uhdmlogic_typespec || rts->UhdmType() == uhdmbit_typespec)) {
             ew = 1;
         }
-        if (ew > 0) {
+        // The inlined result's width is the result's length only when the
+        // body returns ONE way.  `return nullarray when size = 0 else rv`
+        // (nvc gtype1 create_rt) is as wide as its widest arm, and a null
+        // range is measured as |l - r| + 1 elements anyway: create_rt(0,
+        // a)'length came out 16.  Such a body is not answered.
+        bool one_return = true;
+        int nret = 0;
+        std::function<void(const any*)> scan = [&](const any* st) {
+            if (!st || !one_return) return;
+            if (auto rs = dynamic_cast<const return_stmt*>(st)) {
+                ++nret;
+                if (auto c = dynamic_cast<const operation*>(rs->VpiCondition());
+                    c && c->VpiOpType() == vpiConditionOp)
+                    one_return = false;
+                return;
+            }
+            if (auto b = dynamic_cast<const UHDM::begin*>(st); b && b->Stmts())
+                for (auto x : *b->Stmts()) scan(x);
+            if (auto nb = dynamic_cast<const named_begin*>(st); nb && nb->Stmts())
+                for (auto x : *nb->Stmts()) scan(x);
+            if (auto ie = dynamic_cast<const if_else*>(st)) { scan(ie->VpiStmt()); scan(ie->VpiElseStmt()); }
+            else if (auto i = dynamic_cast<const if_stmt*>(st)) scan(i->VpiStmt());
+            if (auto cs = dynamic_cast<const case_stmt*>(st); cs && cs->Case_items())
+                for (auto ci : *cs->Case_items()) scan(ci->Stmt());
+        };
+        if (f) scan(f->Stmt());
+        if (nret != 1) one_return = false;
+        if (ew > 0 && one_return) {
             RTLIL::SigSpec v = import_expression(any_cast<const expr*>(an->Prefix()), input_mapping);
             if (!v.empty() && v.size() % ew == 0)
                 return RTLIL::SigSpec(RTLIL::Const((long long)(v.size() / ew), kVhdlIntegerWidth));
