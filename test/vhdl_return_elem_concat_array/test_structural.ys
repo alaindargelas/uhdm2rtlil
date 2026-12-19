@@ -1,0 +1,13 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_return_elem_concat_array
+proc
+flatten
+opt
+# p1(a) = (a, -a); p2(a) = (a, -a); p3(a) = (a, -a)  (#2279)
+sat -set a 7 -prove x0 7 -prove x1 -7 -prove y0 7 -prove y1 -7 -prove z1 -7 -verify
+sat -set a -1000 -prove x1 1000 -prove y1 1000 -verify
+# folded: p1(-6) = (-6, 6), p1(9) = (9, -9)
+sat -set a 1 -set i 1 -prove f_o 6 -verify
+sat -set a 1 -set i 0 -prove f_o -6 -verify
+sat -set a 0 -set i 0 -prove f_o 9 -verify
+sat -set a 0 -set i 1 -prove f_o -9 -verify

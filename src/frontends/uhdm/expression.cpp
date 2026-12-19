@@ -3713,7 +3713,7 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
             if (current_func_return_struct_ts)
                 expression_context_typespec = current_func_return_struct_ts;
             RTLIL::SigSpec rhs_sig = vhdl_local_array_return(
-                ret->VpiCondition(), import_expression(ret->VpiCondition(), &input_mapping));
+                ret->VpiCondition(), import_expression(ret->VpiCondition(), &input_mapping), &input_mapping);
             expression_context_typespec = saved_ctx_ts;
             expression_context_width = saved_ctx;
             RTLIL::SigSpec lhs_sig = RTLIL::SigSpec(result_wire);
@@ -16870,6 +16870,18 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
                                                 input_mapping ? input_mapping
                                                               : (current_comb_process ? &current_comb_values : nullptr);
                                             RTLIL::SigSpec dyn = import_expression(any_cast<const expr*>(pa->Rhs()), m);
+                                            if (!dyn.empty()) return dyn;
+                                        }
+                                        else if (is_vhdl_source(uhdm_ref) && input_mapping &&
+                                                 dynamic_cast<const UHDM::task_func*>(scp)) {
+                                            // A constant of a VHDL SUBPROGRAM is
+                                            // elaborated per call and may read the
+                                            // formals (`constant one :
+                                            // integer_vector(0 to 0) := (0 => init)`,
+                                            // #2279): import it against the call's
+                                            // mapping.  Folded, it read X.
+                                            RTLIL::SigSpec dyn = import_expression(any_cast<const expr*>(pa->Rhs()),
+                                                                                   input_mapping);
                                             if (!dyn.empty()) return dyn;
                                         }
                                         break;
@@ -31959,7 +31971,39 @@ RTLIL::SigSpec UhdmImporter::import_vhdl_integer_op(const UHDM::operation* op,
 // there (#2193) -- the same thing only for an ascending range.  Returned as
 // it was, `sd <= fdn(a)` read sd(3) = a + 3 (#2277).  The value in the
 // array-value layout; `v` unchanged otherwise.
-RTLIL::SigSpec UhdmImporter::vhdl_local_array_return(const UHDM::any* e, const RTLIL::SigSpec& v) {
+RTLIL::SigSpec UhdmImporter::vhdl_local_array_return(const UHDM::any* e, const RTLIL::SigSpec& v,
+                                                     const std::map<std::string, RTLIL::SigSpec>* mapping) {
+    // `return init & one;` of a function returning an ARRAY type: the
+    // concatenation imports as a SystemVerilog one, its LEFT operand at the
+    // high end, where the array value keeps its left element at the low end.
+    // Append the operands left first (#2279: (a, -a) came back (-a, a)).
+    if (auto cop = dynamic_cast<const operation*>(e);
+        cop && cop->VpiOpType() == vpiConcatOp && cop->Operands() && is_vhdl_source(cop)) {
+        const task_func* fn = nullptr;
+        for (const UHDM::any* p = cop->VpiParent(); p && !fn; p = p->VpiParent())
+            fn = dynamic_cast<const task_func*>(p);
+        auto f = dynamic_cast<const function*>(fn);
+        const typespec* rts = (f && f->Return() && f->Return()->Typespec()) ? f->Return()->Typespec()->Actual_typespec()
+                                                                            : nullptr;
+        if (dynamic_cast<const array_typespec*>(rts)) {
+            // Each operand on its own (an array operand is already in the
+            // value layout), the left one at the low end.
+            // Self-determined: under the return's context width a qualified
+            // aggregate came back the whole result's width, and the rebuild
+            // was dropped for the size mismatch.
+            RTLIL::SigSpec out;
+            int saved_ctx = expression_context_width;
+            expression_context_width = 0;
+            for (auto o : *cop->Operands()) {
+                RTLIL::SigSpec ov = import_expression(any_cast<const expr*>(o), mapping);
+                if (ov.empty()) { out = RTLIL::SigSpec(); break; }
+                out.append(ov);
+            }
+            expression_context_width = saved_ctx;
+            if (!out.empty() && out.size() == v.size()) return out;
+        }
+        return v;
+    }
     auto r = dynamic_cast<const ref_obj*>(e);
     if (!r || !is_vhdl_source(r) || v.empty()) return v;
     const UHDM::any* a = r->Actual_group();
