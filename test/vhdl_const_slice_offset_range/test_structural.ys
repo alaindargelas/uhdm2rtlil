@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_const_slice_offset_range
+proc
+flatten
+opt
+# u(4 to 5) = "10", ud(7 downto 6) = "10", u(5 to 7) = "011" (#2274)
+sat -set a 3'b000 -prove y1 2'b10 -prove y2 2'b10 -prove y3 3'b011 -verify
+sat -set a 3'b111 -prove y1 2'b01 -prove y2 2'b01 -prove y3 3'b100 -verify

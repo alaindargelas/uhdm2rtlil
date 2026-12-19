@@ -17833,6 +17833,39 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
                     base_signal_name.c_str(), base.size());
                 if (RTLIL::SigSpec es = vhdl_array_param_slice(uhdm_part, base); !es.empty())
                     return es;
+                // A slice of a VHDL VECTOR constant whose range does not end at
+                // 0 (`u(4 to 5)` of `std_logic_vector(4 to 7)`): its bounds are
+                // INDICES of the declared range -- index i is bit r - i of an
+                // ascending range and bit i - r of a descending one, r its
+                // right bound.  Taken as bit offsets they fell off the end and
+                // read X (#2274).
+                if (is_vhdl_source(uhdm_part) && p->Typespec() && uhdm_part->Left_range() &&
+                    uhdm_part->Right_range()) {
+                    const typespec* pts = p->Typespec()->Actual_typespec();
+                    const VectorOfrange* prs = nullptr;
+                    if (auto lt = dynamic_cast<const logic_typespec*>(pts)) prs = lt->Ranges();
+                    else if (auto bt = dynamic_cast<const bit_typespec*>(pts)) prs = bt->Ranges();
+                    if (prs && prs->size() == 1 && (*prs)[0]->Left_expr() && (*prs)[0]->Right_expr()) {
+                        bool sf = force_const_fold;
+                        force_const_fold = true;
+                        RTLIL::SigSpec dl = import_expression((*prs)[0]->Left_expr());
+                        RTLIL::SigSpec dr = import_expression((*prs)[0]->Right_expr());
+                        RTLIL::SigSpec sa = import_expression(uhdm_part->Left_range(), input_mapping);
+                        RTLIL::SigSpec sb = import_expression(uhdm_part->Right_range(), input_mapping);
+                        force_const_fold = sf;
+                        if (dl.is_fully_const() && dr.is_fully_const() && sa.is_fully_const() &&
+                            sb.is_fully_const() && dl.size() && dr.size() && sa.size() && sb.size()) {
+                            int l = dl.as_const().as_int(true), r = dr.as_const().as_int(true);
+                            int a = sa.as_const().as_int(true), b = sb.as_const().as_int(true);
+                            int n = std::abs(l - r) + 1;
+                            auto bit = [&](int i) { return l <= r ? r - i : i - r; };
+                            int ba = bit(a), bb = bit(b);
+                            int lo = std::min(ba, bb), w = std::abs(ba - bb) + 1;
+                            if (base.size() == n && lo >= 0 && lo + w <= n)
+                                return base.extract(lo, w);
+                        }
+                    }
+                }
             } else {
                 std::string vs = std::string(p->VpiValue());
                 int bw = 32;
