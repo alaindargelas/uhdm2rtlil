@@ -11450,7 +11450,12 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             // whatever its direction (#2193).  Lay the positional aggregate
             // out the same way; as a plain concatenation (left element at
             // the MSB) `c1 = (0, 1)` was false (#2275).
-            if (dynamic_cast<const UHDM::parameter*>(ref->Actual_group())) {
+            // Only an ARRAY constant: a RECORD constant keeps its first field
+            // at the MSB, as a positional aggregate already is, and laid out
+            // left-first `c2 = (7, 8)` on a record was false (#2298).
+            const UHDM::parameter* cpar = dynamic_cast<const UHDM::parameter*>(ref->Actual_group());
+            const UHDM::typespec* cts = cpar && cpar->Typespec() ? cpar->Typespec()->Actual_typespec() : nullptr;
+            if (cpar && !(cts && cts->UhdmType() == uhdmstruct_typespec)) {
                 bool plain = true;
                 for (auto o : *agg->Operands())
                     if (!o || o->UhdmType() == uhdmtagged_pattern) { plain = false; break; }
