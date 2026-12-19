@@ -1,0 +1,9 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_image_static_const
+proc
+flatten
+opt
+# the three image comparisons hold: q = a when sel (#2190)
+sat -set sel 1 -set a 1 -prove q 1 -verify
+sat -set sel 1 -set a 0 -prove q 0 -verify
+sat -set sel 0 -set a 1 -prove q 0 -verify

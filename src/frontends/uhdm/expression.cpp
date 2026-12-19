@@ -4332,6 +4332,39 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
     if (uhdm_expr->UhdmType() == uhdmattribute_name) {
         RTLIL::SigSpec v = import_attribute_name(any_cast<const attribute_name*>(uhdm_expr), input_mapping);
         if (v.size()) return v;
+        // `T'image(x)` of a value known only at run time is a string whose
+        // LENGTH depends on the value -- no hardware has it (GHDL's
+        // synthesis rejects it).  Imported empty, a comparison with it was a
+        // silent constant.  A placeholder: refused if the design reads it
+        // (#2190); a report message that only prints it stays harmless.
+        // A STATIC integer: its decimal image, laid out as a string literal
+        // is (first character at the MSB).
+        if (module && is_vhdl_source(uhdm_expr) &&
+            std::string_view(any_cast<const attribute_name*>(uhdm_expr)->VpiName()) == "image") {
+            auto an = any_cast<const attribute_name*>(uhdm_expr);
+            if (an->Arguments() && an->Arguments()->size() == 1) {
+                const UHDM::any* arg = (*an->Arguments())[0];
+                bool is_int = vhdl_integer_typed(arg);
+                if (!is_int)
+                    if (auto r = dynamic_cast<const ref_obj*>(arg))
+                        if (auto pa = dynamic_cast<const parameter*>(r->Actual_group()))
+                            if (pa->Typespec() && pa->Typespec()->Actual_typespec())
+                                is_int = is_vhdl_integer_ts(pa->Typespec()->Actual_typespec()) ||
+                                         pa->Typespec()->Actual_typespec()->UhdmType() == uhdmint_typespec;
+                if (is_int) {
+                    bool sf = force_const_fold;
+                    force_const_fold = true;
+                    RTLIL::SigSpec av = import_expression(any_cast<const expr*>(arg), input_mapping);
+                    force_const_fold = sf;
+                    if (av.size() && av.is_fully_const() && av.is_fully_def())
+                        return RTLIL::SigSpec(RTLIL::Const(std::to_string(const_as_int64(av.as_const()))));
+                }
+            }
+        }
+        if (module && is_vhdl_source(uhdm_expr) &&
+            std::string_view(any_cast<const attribute_name*>(uhdm_expr)->VpiName()) == "image")
+            return sim_only_placeholder(64, "'image of a value known only at run time (a string whose length "
+                                        "depends on the value)", uhdm_expr, "#2190");
         log_warning("Unsupported expression type: %s ('%s)\n",
                     UhdmName(uhdm_expr->UhdmType()).c_str(),
                     std::string(any_cast<const attribute_name*>(uhdm_expr)->VpiName()).c_str());
@@ -8881,6 +8914,12 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                         uhdm_trace("UHDM: unbound VHDL call %s resolved by name in an enclosing scope\n",
                                    func_name.c_str());
                 }
+                // VHDL-2019's implicit TO_STRING of a composite (an array of
+                // records, a record) has no body to bind (#2190): the same
+                // run-time string as a non-static 'image.
+                if (!func_def && module && is_vhdl_source(fc) && func_name == "to_string")
+                    return sim_only_placeholder(64, "to_string of a composite value (a string whose length "
+                                                "depends on the value)", fc, "#2190");
                 if (!func_def) {
                     log_warning("Function definition not found for %s\n", func_name.c_str());
                     return RTLIL::SigSpec();
