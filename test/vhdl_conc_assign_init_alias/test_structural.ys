@@ -1,0 +1,8 @@
+# The checks hold, and the registers start at their own initial values:
+# q = r = '1' and q2 = r2(1) = 1 in the first cycle.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_conc_assign_init_alias
+proc; flatten; opt
+check -assert
+clk2fflogic
+sat -seq 1 -verify -prove c1 1 -prove c2 1 -prove q 1 -prove q2 1

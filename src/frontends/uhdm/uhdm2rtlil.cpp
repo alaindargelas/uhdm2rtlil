@@ -5266,6 +5266,83 @@ void UhdmImporter::tie_undriven_vhdl_inits() {
         if (tied)
             uhdm_trace("UHDM: %s: %d undriven VHDL signal bits tied to their initial value\n",
                        log_id(mod->name), tied);
+        // Signals ASSIGNED CONCURRENTLY from one net (`s2 <= (others =>
+        // a)` with `s2 : integer_vector(1 to 2) := (0, 1)`) are that net:
+        // their declared initial values hold for no time at all and do
+        // not survive synthesis, but two of them that differ on one net
+        // made yosys abort ("Conflicting init values", #2267).  Where the
+        // bits of one net carry different initial values, the bits of a
+        // signal ASSIGNED from another give theirs up.  The driving
+        // signal keeps its own: a register's initial value is state (`t
+        // <= r` starts at r's).  Differing values left on one net after
+        // that are refused.
+        {
+            SigMap sm2(mod);
+            auto init_classes = [&]() {
+                dict<RTLIL::SigBit, dict<RTLIL::State, RTLIL::SigBit>> vals;
+                for (auto w : mod->wires()) {
+                    auto it = w->attributes.find(ID::init);
+                    if (it == w->attributes.end()) continue;
+                    for (int i = 0; i < w->width && i < it->second.size(); i++) {
+                        RTLIL::State st = it->second[i];
+                        if (st != RTLIL::State::S0 && st != RTLIL::State::S1) continue;
+                        RTLIL::SigBit b(w, i);
+                        RTLIL::SigBit c = sm2(b);
+                        if (c.wire) vals[c][st] = b;
+                    }
+                }
+                return vals;
+            };
+            // A bit of ANOTHER signal than the one whose net it is: its
+            // connections lead to a driver of a different name (`t[1]` of
+            // `t <= r` leads to r; `r[1]`, an element of r itself, to r).
+            auto base = [](const RTLIL::Wire* w) {
+                std::string n = ustr(w->name);
+                return n.substr(0, n.find('['));
+            };
+            auto other_signal = [&](RTLIL::SigBit b) {
+                RTLIL::SigBit d = b;
+                for (int guard = 0; src.count(d) && guard < 64; guard++) d = src.at(d);
+                return d.wire && base(d.wire) != base(b.wire);
+            };
+            auto vals = init_classes();
+            int dropped = 0;
+            for (auto w : mod->wires()) {
+                auto it = w->attributes.find(ID::init);
+                if (it == w->attributes.end()) continue;
+                RTLIL::Const iv = it->second;
+                bool changed = false;
+                for (int i = 0; i < w->width && i < iv.size(); i++) {
+                    RTLIL::SigBit b(w, i);
+                    RTLIL::SigBit c = sm2(b);
+                    if (!c.wire || !src.count(b) || !vals.count(c) || vals.at(c).size() < 2) continue;
+                    if (!other_signal(b)) continue;
+                    iv.set(i, RTLIL::State::Sx);
+                    changed = true;
+                    dropped++;
+                }
+                if (!changed) continue;
+                // The rest of that signal's bits assigned from elsewhere go
+                // too: half an initial value left on a net a register or a
+                // constant drives is a conflict of its own (x against 0).
+                for (int i = 0; i < w->width && i < iv.size(); i++)
+                    if (src.count(RTLIL::SigBit(w, i)) && other_signal(RTLIL::SigBit(w, i)))
+                        iv.set(i, RTLIL::State::Sx);
+                if (iv.is_fully_undef()) w->attributes.erase(ID::init);
+                else w->attributes[ID::init] = iv;
+            }
+            if (dropped) {
+                uhdm_trace("UHDM: %s: %d initial-value bits of concurrently assigned VHDL signals dropped "
+                           "(they disagreed on one net)\n", log_id(mod->name), dropped);
+                for (auto& [c, by] : init_classes())
+                    if (by.size() >= 2) {
+                        auto b0 = by.begin()->second, b1 = std::next(by.begin())->second;
+                        log_error("%s: the VHDL signals %s (bit %d) and %s (bit %d) are one net with "
+                                  "different initial values (#2267)\n", log_id(mod->name),
+                                  log_id(b0.wire->name), b0.offset, log_id(b1.wire->name), b1.offset);
+                    }
+            }
+        }
     }
 }
 
