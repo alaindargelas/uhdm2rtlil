@@ -16810,6 +16810,19 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
                                             any_cast<const expr*>(pa->Rhs()));
                                         if (ev.is_fully_const())
                                             param_value = ev.as_const();
+                                        else if (is_vhdl_source(uhdm_ref) &&
+                                                 (scp->UhdmType() == uhdmbegin || scp->UhdmType() == uhdmnamed_begin)) {
+                                            // A constant of a VHDL-2019 SEQUENTIAL
+                                            // block inside a process is elaborated
+                                            // each time the block runs and may read
+                                            // the process's variables (#2186): import
+                                            // it against the in-flight values.
+                                            const std::map<std::string, RTLIL::SigSpec>* m =
+                                                input_mapping ? input_mapping
+                                                              : (current_comb_process ? &current_comb_values : nullptr);
+                                            RTLIL::SigSpec dyn = import_expression(any_cast<const expr*>(pa->Rhs()), m);
+                                            if (!dyn.empty()) return dyn;
+                                        }
                                         break;
                                     }
                                 }
