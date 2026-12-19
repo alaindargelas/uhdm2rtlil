@@ -179,6 +179,13 @@ static inline bool is_vhdl_source(const UHDM::any* o) {
     return ends(".vhd") || ends(".vhdl") || ends(".VHD") || ends(".VHDL");
 }
 
+// A VHDL record type with no elements (`type r is record end record;`,
+// VHDL-2019): its values have no bits (#2194).
+static inline bool is_vhdl_empty_record(const UHDM::typespec* ts) {
+    auto st = dynamic_cast<const UHDM::struct_typespec*>(ts);
+    return st && is_vhdl_source(st) && (!st->Members() || st->Members()->empty());
+}
+
 // A constant as a signed 64-bit value.  RTLIL::Const::as_int() keeps only
 // the low 32 bits, so a 64-bit VHDL INTEGER bound read through it collapsed
 // (INTEGER'LOW to 0, INTEGER'HIGH to -1) and `for i in integer'range` ran

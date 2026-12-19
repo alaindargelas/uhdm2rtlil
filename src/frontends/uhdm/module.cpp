@@ -1980,6 +1980,15 @@ void UhdmImporter::import_net(const net* uhdm_net, const UHDM::instance* inst) {
         return;
     }
     
+    // A signal of an EMPTY VHDL record type has no bits: a 0-bit wire, not
+    // the 1-bit undriven default (#2194).
+    if (uhdm_net->Typespec() && is_vhdl_empty_record(uhdm_net->Typespec()->Actual_typespec())) {
+        RTLIL::Wire* w = module->addWire(wire_id, 0);
+        add_src_attribute(w->attributes, uhdm_net);
+        name_map[netname] = w;
+        return;
+    }
+
     // Normal net - create as wire
     int width = get_width(uhdm_net, inst);
     

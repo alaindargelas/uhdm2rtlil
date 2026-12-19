@@ -1,0 +1,8 @@
+# The signals of the empty record type exist, and both checks
+# are constant TRUE.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl19_empty_record
+select -assert-count 2 w:s4 w:s4b %u
+proc; flatten; opt
+check -assert
+sat -verify -prove c1 1 -prove c2 1 -prove c3 1 -prove c4 1 -prove o a -prove o2 a
