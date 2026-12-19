@@ -15887,6 +15887,16 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
         auto it = func_param_binds_.back().find(n);
         if (it != func_param_binds_.back().end()) return it->second;
     }
+    // VHDL `now` (std.standard's simulation time) is an unbound name: Surelog
+    // leaves it so under -synth when what it computes is observed (#4700).
+    // Read as an unknown signal it fabricated a wire, and `late <= now > 10
+    // ns` became a constant.  A placeholder: the read fails if the design
+    // reads what it computes (#2249).
+    if (uhdm_ref && module && !uhdm_ref->Actual_group() && is_vhdl_source(uhdm_ref)) {
+        std::string n(uhdm_ref->VpiName());
+        std::transform(n.begin(), n.end(), n.begin(), ::tolower);
+        if (n == "now") return sim_only_placeholder(64, "`now` (the simulation time)", uhdm_ref, "#2249");
+    }
     // A pattern variable (`.v`) bound by the enclosing match: Surelog leaves
     // its uses unbound (LRM 12.6, tagged.cpp).
     if (uhdm_ref && !uhdm_ref->Actual_group() && !pattern_var_binds_.empty() &&
@@ -31421,11 +31431,12 @@ void UhdmImporter::refuse_vhdl_package_shared_variable(const UHDM::any* actual, 
 
 // An X placeholder for a value of simulation-only state (#2248), recorded
 // so check_sim_only_writes fails the read if it reaches the design's sinks.
-RTLIL::SigSpec UhdmImporter::sim_only_placeholder(int width, const std::string& construct, const UHDM::any* src) {
+RTLIL::SigSpec UhdmImporter::sim_only_placeholder(int width, const std::string& construct, const UHDM::any* src,
+                                                  const std::string& issue) {
     if (width <= 0 || width > 4096) width = 32;
     RTLIL::Wire* ph = module->addWire(NEW_ID, width);
     module->connect(RTLIL::SigSpec(ph), RTLIL::SigSpec(RTLIL::State::Sx, width));
-    sim_only_values_.push_back({module, ph->name.str(), construct, src ? get_src_attribute(src) : ""});
+    sim_only_values_.push_back({module, ph->name.str(), construct, src ? get_src_attribute(src) : "", issue});
     return RTLIL::SigSpec(ph);
 }
 

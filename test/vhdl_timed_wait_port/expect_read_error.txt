@@ -1,0 +1,1 @@
+a process that waits for a time \('wait for'\), which only a simulator can run, but the design reads the signal 'clk_out'
