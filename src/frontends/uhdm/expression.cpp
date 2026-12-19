@@ -1898,6 +1898,18 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                     int ps_ew = func_local_elem_width(ps->Actual_group(), base_name);
                     int width = (std::abs(left_val - right_val) + 1) * ps_ew;
                     int offset = std::min(left_val, right_val) * ps_ew;
+                    // A VHDL local or formal with a known index range: the
+                    // slice by direction, as the element write above does
+                    // (#2030).  `rv(2 to 3)` of `rv : std_logic_vector(1 to
+                    // 3)` is bits [1:0]; at min(l, r) it was past the end and
+                    // the write was dropped (#2203).
+                    if (auto fr = unconstrained_formal_range_.find(ps->Actual_group());
+                        fr != unconstrained_formal_range_.end() && ps_ew == 1) {
+                        const int l = fr->second.first, r = fr->second.second;
+                        if (std::abs(l - r) + 1 == base_spec.size())
+                            offset = l >= r ? std::min(left_val, right_val) - r
+                                            : r - std::max(left_val, right_val);
+                    }
 
                     if (base_spec.size() > 0 && offset + width <= base_spec.size()) {
                         if (!ssa_slice_write(base_name, offset, width))
