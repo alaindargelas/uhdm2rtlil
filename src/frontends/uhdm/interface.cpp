@@ -1510,6 +1510,30 @@ const UHDM::interface_inst* UhdmImporter::chase_iface_port_copy(const UHDM::inte
     return ai;
 }
 
+// A VHDL record type with an element whose type has no range (`b :
+// bit_vector`, `s : string`, an unconstrained array or such a record),
+// at any depth: its size comes from the object's subtype.
+bool UhdmImporter::vhdl_record_has_unconstrained_element(const UHDM::struct_typespec* st, int depth) {
+    if (!st || !st->Members() || depth > 8) return false;
+    for (auto m : *st->Members()) {
+        const UHDM::typespec* mt = m->Typespec() ? m->Typespec()->Actual_typespec() : nullptr;
+        if (!mt) continue;
+        if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(mt)) {
+            if (lt->VpiVector() && (!lt->Ranges() || lt->Ranges()->empty()) && !lt->Elem_typespec())
+                return true;
+        } else if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(mt)) {
+            if (bt->VpiVector() && (!bt->Ranges() || bt->Ranges()->empty())) return true;
+        } else if (auto stt = dynamic_cast<const UHDM::string_typespec*>(mt)) {
+            if (!stt->Ranges() || stt->Ranges()->empty()) return true;
+        } else if (auto at = dynamic_cast<const UHDM::array_typespec*>(mt)) {
+            if (at->VhpiIsUnconstrainedP() || !at->Ranges() || at->Ranges()->empty()) return true;
+        } else if (auto sub = dynamic_cast<const UHDM::struct_typespec*>(mt)) {
+            if (vhdl_record_has_unconstrained_element(sub, depth + 1)) return true;
+        }
+    }
+    return false;
+}
+
 // The `$ifcfgN` suffix naming the interface configuration of an instance, empty
 // for the first configuration seen of a definition.  The variants are numbered
 // per DEFINITION, not per parameter signature, so that the two callers --
@@ -1564,6 +1588,13 @@ std::string UhdmImporter::iface_cfg_suffix(const module_inst* uhdm_module) {
                          : nullptr;
             if (at && (at->VhpiIsUnconstrainedP() || !at->Ranges() || at->Ranges()->empty()) &&
                 !type_generics.count(std::string(at->VpiName())))
+                unconstrained.insert(std::string(dp->VpiName()));
+            // A RECORD port with an unconstrained element (`b : bit_vector`),
+            // constrained by the actual's subtype (`rec_t(b(1 to 3))`): the
+            // definition measures that element one bit (#2179).
+            auto stp = rt ? dynamic_cast<const UHDM::struct_typespec*>(rt->Actual_typespec())
+                          : nullptr;
+            if (stp && vhdl_record_has_unconstrained_element(stp))
                 unconstrained.insert(std::string(dp->VpiName()));
         }
     if (!unconstrained.empty()) {

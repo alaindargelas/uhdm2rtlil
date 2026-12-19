@@ -1712,6 +1712,7 @@ struct UhdmImporter {
     bool module_has_interface_ports(const UHDM::module_inst* uhdm_module);
     std::string interface_config_signature(const UHDM::module_inst* uhdm_module);
     std::string iface_cfg_suffix(const UHDM::module_inst* uhdm_module);
+    bool vhdl_record_has_unconstrained_element(const UHDM::struct_typespec* st, int depth = 0);
     const UHDM::interface_inst* chase_iface_port_copy(const UHDM::interface_inst* ai);
     const UHDM::interface_inst* find_parent_iface_actual(const UHDM::module_inst* child, const UHDM::any* high_conn);
     // Per (value-parameter signature): the interface configurations seen so
