@@ -4244,6 +4244,27 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
         }
     }
 
+    // A VHDL OPERATOR bound to a function whose result or a formal is a
+    // record / array holding a REAL (math_complex's "+"(complex, complex), a
+    // call of its function since chipsalliance/Surelog#4716).  The reader
+    // has no real arithmetic: inlined, the body's real operations became
+    // 64-bit INTEGER cells and its real literals were truncated
+    // (`a + complex'(x, 0.0)` read as x + 1, `(1.0, 2.0) * 2.0` as 0), and a
+    // call folded at compile time got the same integer arithmetic (with
+    // `constant c : complex := a + a`, `c.re > 1.5` read false).  Refused
+    // (#2300).
+    if (uhdm_expr->UhdmType() == uhdmfunc_call && is_vhdl_source(uhdm_expr)) {
+        auto fc = any_cast<const func_call*>(uhdm_expr);
+        const std::string fname(fc->VpiName());
+        const bool op_symbol = !fname.empty() && !std::isalpha((unsigned char)fname[0]);
+        if (op_symbol && vhdl_subprogram_has_real(fc->Function()))
+            log_error("%s:%d: operator \"%s\" of a type holding REAL values: read_uhdm has no real "
+                      "arithmetic (#2300)\n",
+                      [&] { std::string fn(fc->VpiFile()); auto sl = fn.rfind('/');
+                            return sl == std::string::npos ? fn : fn.substr(sl + 1); }().c_str(),
+                      (int)fc->VpiLineNo(), fname.c_str());
+    }
+
     // The LHS of a block-local DECLARATION'S OWN INITIALISER.  Surelog
     // lowers `automatic int unsigned delta = spatz_req.vl - vreg_counter_q;`
     // at the top of a begin block into a blocking assignment whose Lhs is the

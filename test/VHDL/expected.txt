@@ -41,13 +41,13 @@ GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Signal taps[1] not found 
 GhdlGna/gna/issue2460/test_ghdl.vhdl read-fail test_ghdl.vhdl:11.5-11.32: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clk'
 GhdlGna/gna/issue2481/test.vhdl read-fail test.vhdl:47.5-47.22: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
 GhdlGna/gna/issue2566/test.vhdl read-fail test.vhdl:10.2-17.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'foo' it writes (#2249)
-GhdlGna/gna/issue2572/tb.vhdl read-fail tb.vhdl:18: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
-GhdlGna/gna/issue2572/tb2.vhdl read-fail tb2.vhdl:18: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
+GhdlGna/gna/issue2572/tb.vhdl read-fail fft.vhdl:42: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
+GhdlGna/gna/issue2572/tb2.vhdl read-fail fft.vhdl:42: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
 GhdlGna/gna/issue2598/test.vhdl read-fail test.vhdl:41: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGna/gna/issue2610/repro1.vhdl read-fail repro1.vhdl:77.5-77.26: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
 GhdlGna/gna/issue2610/repro5.vhdl read-fail repro5.vhdl:51.7-51.24: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
-GhdlGna/gna/issue263/mac.vhdl read-fail mac.vhdl:46: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
-GhdlGna/gna/issue263/mac_test.vhdl read-fail mac.vhdl:46: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
+GhdlGna/gna/issue263/mac.vhdl read-fail mac.vhdl:46: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
+GhdlGna/gna/issue263/mac_test.vhdl read-fail mac.vhdl:46: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
 GhdlGna/gna/issue2828/a.vhdl read-fail a.vhdl:8.3-8.30: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'cnt' it writes
 GhdlGna/gna/issue30/alu.vhdl read-fail basicblocks.vhdl:30.2-39.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writes (
 GhdlGna/gna/issue30/basicblocks.vhdl read-fail basicblocks.vhdl:30.2-39.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writes (
@@ -135,11 +135,11 @@ GhdlGnaCob/gna/issue2437/tapped_delay_line.cob.vhdl read-fail Signal taps[1] not
 GhdlGnaCob/gna/issue2510/repro2.cob.vhdl read-fail repro2.cob.vhdl:56.24-56.30: method 'get' of protected-type variable 'sh': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
 GhdlGnaCob/gna/issue2510/repro3.cob.vhdl read-fail repro3.cob.vhdl:60.24-60.30: method 'get' of protected-type variable 'sh': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
 GhdlGnaCob/gna/issue2566/test.cob.vhdl read-fail test.cob.vhdl:13.2-20.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'foo' it writes (#2249)
-GhdlGnaCob/gna/issue2572/tb.cob.vhdl read-fail tb.cob.vhdl:36: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
-GhdlGnaCob/gna/issue2572/tb2.cob.vhdl read-fail tb2.cob.vhdl:36: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
+GhdlGnaCob/gna/issue2572/tb.cob.vhdl read-fail fft.vhdl:42: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
+GhdlGnaCob/gna/issue2572/tb2.cob.vhdl read-fail fft.vhdl:42: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
 GhdlGnaCob/gna/issue2598/test.cob.vhdl read-fail test.cob.vhdl:64: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
-GhdlGnaCob/gna/issue263/mac.cob.vhdl read-fail mac.cob.vhdl:52: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
-GhdlGnaCob/gna/issue263/mac_test.cob.vhdl read-fail mac.vhdl:46: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
+GhdlGnaCob/gna/issue263/mac.cob.vhdl read-fail mac.cob.vhdl:52: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
+GhdlGnaCob/gna/issue263/mac_test.cob.vhdl read-fail mac.vhdl:46: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
 GhdlGnaCob/gna/issue30/alu.cob.vhdl read-fail basicblocks.vhdl:30.2-39.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writes (
 GhdlGnaCob/gna/issue30/basicblocks.cob.vhdl read-fail basicblocks.cob.vhdl:33.2-42.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writ
 GhdlGnaCob/gna/issue30/tb-alu.cob.vhdl read-fail basicblocks.vhdl:30.2-39.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writes (
@@ -183,10 +183,11 @@ GhdlSynth/synth/issue1324/st.vhdl read-fail st.vhdl:13.40-13.41: VHDL subprogram
 GhdlSynth/synth/issue2037/crc_entity_draft.vhd read-fail crc_entity_draft.vhd:36.17-36.27: VHDL subprogram 'initcrc4' assigns state outside itself (crcreg) in a process the reader cannot thread it through yet (an asyn
 GhdlSynth/synth/issue2049/engine.vhdl timeout yosys
 GhdlSynth/synth/issue2079/ent.vhdl timeout yosys
-GhdlSynth/synth/issue2177/vlm5030_gl.vhd read-fail vlm5030_gl.vhd:463: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supporte (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 GhdlSynth/synth/issue2270/fun.vhdl read-fail fun.vhdl:59.13-59.20: VHDL subprogram 'get_fp3' assigns state outside itself (fp3) in a combinational process, which the reader does not thread through yet (#20
 GhdlSynth/synth/issue2692/spi_slave.vhdl read-fail spi_slave.vhdl:27: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue3166/board.vhdl read-fail board.vhdl:18: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlSynth/synth/issue3194/fadd.vhdl read-fail Could not find wire 'exponl' for bit select (#2284)
+GhdlSynth/synth/issue3194/tb.vhdl read-fail Could not find wire 'exponl' for bit select (#2284)
 GhdlSynth/synth/mem02/dpram8.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/mem02/tb_dpram8.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/synth179/repro2.vhdl read-fail repro2.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
@@ -196,9 +197,9 @@ GhdlSynthCob/synth/img01/img01.cob.vhdl read-fail img01.cob.vhdl:24.13-24.26: 'i
 GhdlSynthCob/synth/issue1069/tb_ram41.cob.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/issue1074/blinky.cob.vhdl read-fail blinky.cob.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/issue2177/clock_functions_pack.use.vhd read-fail clock_functions_pack.vhd:65: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027) (correct refusal: rising_edge of a record clock as a value, not a clocked process)
-GhdlSynthCob/synth/issue2177/vlm5030_gl.cob.vhd read-fail vlm5030_gl.cob.vhd:553: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supp (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 GhdlSynthCob/synth/issue2692/spi_slave.cob.vhdl read-fail spi_slave.cob.vhdl:33: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/issue3166/board.cob.vhdl read-fail board.cob.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlSynthCob/synth/issue3194/tb.cob.vhdl read-fail Could not find wire 'exponl' for bit select (#2284)
 GhdlSynthCob/synth/mem02/tb_dpram8.cob.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/synth179/repro2.cob.vhdl read-fail repro2.cob.vhdl:26: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_01.vhd read-fail ap_a_fg_a_01.vhd:106: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
@@ -295,8 +296,8 @@ NvcRegress/regress/issue432.vhd read-fail issue432.vhd:10.5-22.17: a process tha
 NvcRegress/regress/issue469.vhd read-fail issue469.vhd:28.9-28.19: shared variable 'shared_var' declared in package 'test_pkg' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 NvcRegress/regress/issue615.vhd timeout yosys: memory limit
 NvcRegress/regress/issue726.vhd read-fail issue726.vhd:79.25-79.65: method 'get_val' of protected-type variable 'shared_config': only a PROCESS variable of a protected type is supported (a shared variab (#2252)
-NvcRegress/regress/issue810.vhd read-fail issue810.vhd:455: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supported (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
 NvcRegress/regress/issue820.vhd read-fail issue820.vhd:61.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's_clk' it writes (#2249)
+NvcRegress/regress/issue831.vhd read-fail issue831.vhd:55: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
 NvcRegress/regress/issue843.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegress/regress/issue877.vhd read-fail issue877.vhd:27.13-27.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
 NvcRegress/regress/open1.vhd read-fail open1.vhd:12.5-20.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o0' it writes (#2249)
@@ -307,7 +308,6 @@ NvcRegress/regress/range1.vhd read-fail range1.vhd:53: slice 'big_range(+'range)
 NvcRegress/regress/record22.vhd read-fail record22.vhd:32.5-40.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'y' it writes (#2249)
 NvcRegress/regress/record31.vhd read-fail record31.vhd:27.5-36.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'r' it writes (#2249)
 NvcRegress/regress/shared1.vhd read-fail shared1.vhd:39.9-39.16: shared variable 'pglobal' declared in package 'p' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
-NvcRegress/regress/signal11.vhd read-fail VHDL signal 'x' declared in package 'pack' is used by signal11, sub: a package signal is ONE signal shared by every user, which read_uhdm does not build
 NvcRegress/regress/signal19.vhd read-fail signal19.vhd:15.5-21.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o' it writes (#2249)
 NvcRegress/regress/signal21.vhd read-fail signal21.vhd:14.5-30.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegress/regress/vests14.vhd read-fail vests14.vhd:49.3-72.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
@@ -348,7 +348,7 @@ NvcRegressCob/regress/issue520.cob.vhd read-fail issue520.cob.vhd:26.69-26.93: t
 NvcRegressCob/regress/issue590.cob.vhd read-fail issue590.cob.vhd:16.17-16.27: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but the design rea
 NvcRegressCob/regress/issue726.cob.vhd read-fail issue726.cob.vhd:87.25-87.65: method 'get_val' of protected-type variable 'shared_config': only a PROCESS variable of a protected type is supported (a shared va (#2252)
 NvcRegressCob/regress/issue750.cob.vhd read-fail issue750.cob.vhd:71.17-71.26: method 'get' of protected-type variable 'pt': only a PROCESS variable of a protected type is supported (a shared variable is not y (#2252)
-NvcRegressCob/regress/issue810.cob.vhd read-fail issue810.cob.vhd:458: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not suppor (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
+NvcRegressCob/regress/issue831.cob.vhd read-fail issue831.cob.vhd:58: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
 NvcRegressCob/regress/issue842.cob.vhd read-fail issue842.cob.vhd:18.31-18.52: to_string of a composite value (a string whose length depends on the value) is simulation-only state, but the design reads the val
 NvcRegressCob/regress/issue843.cob.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegressCob/regress/issue877.cob.vhd read-fail issue877.cob.vhd:32.13-32.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
@@ -366,11 +366,10 @@ NvcRegressCob/regress/reflect4.cob.vhd read-fail reflect4.cob.vhd:45.17-45.28: t
 NvcRegressCob/regress/shared1.cob.vhd read-fail shared1.cob.vhd:49.9-49.16: shared variable 'pglobal' declared in package 'p' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 NvcRegressCob/regress/signal19.cob.vhd read-fail signal19.cob.vhd:18.5-24.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o' it writes (#2249)
 NvcRegressCob/regress/signal21.cob.vhd read-fail signal21.cob.vhd:17.5-33.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
-NvcRegressCob/regress/stdenv5.cob.vhd read-fail stdenv5.cob.vhd:49: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supporte (correct refusal: a user-defined operator on a record, which Surelog emits as the predefined one, Surelog #4704)
+NvcRegressCob/regress/stdenv5.cob.vhd read-fail stdenv5.cob.vhd:49: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supporte (correct refusal: std.env's "+" on time_record, which Surelog still emits as the predefined operator; chipsalliance/Surelog#4716 follow-up)
 NvcRegressCob/regress/vests14.cob.vhd read-fail vests14.cob.vhd:52.3-75.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 NvcRegressCob/regress/wait21.cob.vhd read-fail wait21.cob.vhd:60.5-66.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ctl' it writes (#2249)
 NvcUnit/elab/signal34.vhd timeout yosys: memory limit
-NvcUnit/lower/signal11.vhd read-fail VHDL signal 'x' declared in package 'pack' is used by signal11, sub: a package signal is ONE signal shared by every user, which read_uhdm does not build (correct refusal: a package signal shared by two units)
 NvcUnit/parse/issue1610.vhd read-fail Assert `count_id(id) == 0' failed in kernel/rtlil.cc:2777.
 NvcUnit/parse/seq.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 NvcUnit/perf/bigcase.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
@@ -390,6 +389,7 @@ VhdlComplianceCob/vhdl_2008/tb_expression_port_maps.cob.vhd read-fail tb_express
 VhdlComplianceCob/vhdl_2008/tb_external_names.cob.vhd read-fail tb_external_names.cob.vhd:36.5-41.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'tb_sig' it 
 VhdlComplianceCob/vhdl_2008/tb_read_out_port.cob.vhd read-fail tb_read_out_port.cob.vhd:39.5-46.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ina' it writ
 VhdlComplianceCob/vhdl_2008/tb_sensitivity_all.cob.vhd read-fail tb_sensitivity_all.cob.vhd:45.5-55.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'in_a' it w
+VhdlLibraryRecordOperator read-fail dut.vhd:19: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
 VhdlReflectFold read-fail dut.vhd:146.12-146.30: the query 'stm.get_type_class' of a mirror or access object is simulation-only state, but the design reads the value it computes (#2248)
 VhdlRunOnceProcess read-fail dut.vhd:39.3-45.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 't' it writes (#2249)
 VhdlSynthDrop read-fail dut.vhd:30.10-30.13: `now` (the simulation time) is simulation-only state, but the design reads the value it computes (#2249)
