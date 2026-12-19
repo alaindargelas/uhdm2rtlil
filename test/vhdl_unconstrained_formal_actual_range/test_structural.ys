@@ -1,0 +1,9 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_unconstrained_formal_actual_range
+proc
+flatten
+opt
+# x'left / x'length of a slice actual, x(x'left) of a qualified aggregate (#2196)
+sat -set a 10 -set c -3 -set k 0 -prove lft_o 14 -prove lm_o -3 -prove len_o 4 -prove first_o -1 -verify
+sat -set a -100 -set c 100 -set k 6 -prove lft_o -96 -prove lm_o 100 -prove first_o 2 -verify
+sat -set a 0 -set c 0 -set k 1 -prove first_o 0 -verify

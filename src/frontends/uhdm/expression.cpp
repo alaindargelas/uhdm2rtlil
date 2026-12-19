@@ -11100,6 +11100,12 @@ RTLIL::SigSpec UhdmImporter::import_fixed_operand(const UHDM::any* x, const std:
 RTLIL::SigSpec UhdmImporter::vhdl_array_aggregate_actual(const UHDM::expr* arg, const UHDM::any* formal,
                                                          const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     auto agg = dynamic_cast<const UHDM::operation*>(arg);
+    // A QUALIFIED aggregate (`t_array'(c, a)`) is its aggregate (#2196).
+    const UHDM::operation* qual = nullptr;
+    if (agg && agg->VpiOpType() == vpiCastOp && agg->Operands() && agg->Operands()->size() == 1) {
+        qual = agg;
+        agg = dynamic_cast<const UHDM::operation*>((*agg->Operands())[0]);
+    }
     auto io = dynamic_cast<const UHDM::io_decl*>(formal);
     if (!agg || !io || agg->VpiOpType() != vpiAssignmentPatternOp || !agg->Operands() ||
         !is_vhdl_source(agg) || !io->Typespec())
@@ -11108,17 +11114,25 @@ RTLIL::SigSpec UhdmImporter::vhdl_array_aggregate_actual(const UHDM::expr* arg, 
         uhdm_trace("UHDM: aggregate actual for formal %s: typespec %s\n", std::string(io->VpiName()).c_str(),
                    io->Typespec()->Actual_typespec() ? UhdmName(io->Typespec()->Actual_typespec()->UhdmType()).c_str() : "none");
     auto at = dynamic_cast<const UHDM::array_typespec*>(io->Typespec()->Actual_typespec());
-    if (!at || !at->Ranges() || at->Ranges()->size() != 1 || !at->Elem_typespec() ||
-        !at->Elem_typespec()->Actual_typespec())
+    if (!at || !at->Elem_typespec() || !at->Elem_typespec()->Actual_typespec())
         return RTLIL::SigSpec();
-    const UHDM::range* r0 = (*at->Ranges())[0];
-    bool sf = force_const_fold; force_const_fold = true;
-    RTLIL::SigSpec l = import_expression(r0->Left_expr());
-    RTLIL::SigSpec r = import_expression(r0->Right_expr());
-    force_const_fold = sf;
     int ew = get_width_from_typespec(at->Elem_typespec()->Actual_typespec(), current_instance);
-    if (!l.is_fully_const() || !r.is_fully_const() || ew <= 0) return RTLIL::SigSpec();
-    int lv = l.as_const().as_int(true), rv = r.as_const().as_int(true);
+    int lv = 0, rv = 0;
+    if (at->Ranges() && at->Ranges()->size() == 1) {
+        const UHDM::range* r0 = (*at->Ranges())[0];
+        bool sf = force_const_fold; force_const_fold = true;
+        RTLIL::SigSpec l = import_expression(r0->Left_expr());
+        RTLIL::SigSpec r = import_expression(r0->Right_expr());
+        force_const_fold = sf;
+        if (!l.is_fully_const() || !r.is_fully_const() || ew <= 0) return RTLIL::SigSpec();
+        lv = l.as_const().as_int(true);
+        rv = r.as_const().as_int(true);
+    } else if ((!at->Ranges() || at->Ranges()->empty()) && qual && ew > 0) {
+        // An UNCONSTRAINED formal: the qualified aggregate's own range.
+        if (!attribute_prefix_range(qual, lv, rv)) return RTLIL::SigSpec();
+    } else {
+        return RTLIL::SigSpec();
+    }
     int n = std::abs(lv - rv) + 1;
     if ((int)agg->Operands()->size() != n) return RTLIL::SigSpec();
     std::vector<RTLIL::SigSpec> elems;
@@ -18227,6 +18241,57 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
             return false;
         return attribute_prefix_range(fts, left, right);
     }
+    // A SLICE (`k(2 downto 1)` as the actual of an unconstrained formal):
+    // its own bounds, not its base's (#2196: `x'left` read k's 3).
+    if (auto ps = dynamic_cast<const part_select*>(prefix); ps && ps->Left_range() && ps->Right_range()) {
+        bool sf = force_const_fold;
+        force_const_fold = true;
+        RTLIL::SigSpec l = import_expression(ps->Left_range());
+        RTLIL::SigSpec r = import_expression(ps->Right_range());
+        force_const_fold = sf;
+        if (l.is_fully_const() && r.is_fully_const() && l.size() && r.size()) {
+            left = l.as_const().as_int(true);
+            right = r.as_const().as_int(true);
+            return true;
+        }
+    }
+    // A POSITIONAL aggregate qualified by an unconstrained array type
+    // (`t_array'(c, a)`, `t_array is array (natural range <>) of integer`):
+    // its range starts at the index subtype's left bound, ascending (LRM
+    // 9.3.3.3) -- natural 0, positive 1 (#2196).
+    if (auto q = dynamic_cast<const operation*>(prefix);
+        q && q->VpiOpType() == vpiCastOp && q->Operands() && q->Operands()->size() == 1 && q->Typespec())
+        if (auto agg = dynamic_cast<const operation*>((*q->Operands())[0]);
+            agg && agg->VpiOpType() == vpiAssignmentPatternOp && agg->Operands() && !agg->Operands()->empty())
+            if (auto at = dynamic_cast<const array_typespec*>(q->Typespec()->Actual_typespec());
+                at && (!at->Ranges() || at->Ranges()->empty()) && at->Index_typespecs() &&
+                at->Index_typespecs()->size() == 1) {
+                bool positional = true;
+                for (auto o : *agg->Operands())
+                    if (!o || o->UhdmType() == uhdmtagged_pattern) positional = false;
+                const typespec* it = (*at->Index_typespecs())[0]->Actual_typespec();
+                if (positional && it) {
+                    std::string itn(it->VpiName());
+                    bool have = true;
+                    if (itn == "natural") left = 0;
+                    else if (itn == "positive") left = 1;
+                    else if (auto ii = dynamic_cast<const int_typespec*>(it);
+                             ii && ii->Ranges() && ii->Ranges()->size() == 1 && (*ii->Ranges())[0]->Left_expr()) {
+                        bool sf = force_const_fold;
+                        force_const_fold = true;
+                        RTLIL::SigSpec lb = import_expression((*ii->Ranges())[0]->Left_expr());
+                        force_const_fold = sf;
+                        have = lb.is_fully_const() && lb.size();
+                        if (have) left = lb.as_const().as_int(true);
+                    } else {
+                        have = false;
+                    }
+                    if (have) {
+                        right = left + (int)agg->Operands()->size() - 1;
+                        return true;
+                    }
+                }
+            }
     const any* pre = prefix;
     if (auto r = dynamic_cast<const ref_obj*>(pre))
         if (r->Actual_group()) pre = r->Actual_group();
