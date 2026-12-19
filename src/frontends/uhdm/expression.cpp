@@ -8420,6 +8420,7 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
 
                 std::string func_name = std::string(fc->VpiName());
                 uhdm_trace("UHDM: Processing function call: %s\n", func_name.c_str());
+                refuse_vhdl_array_call_to_descending(fc);
 
                 // Get the function definition.  Surelog binds the
                 // `Function()` pointer at parse time and doesn't always
@@ -32115,6 +32116,90 @@ RTLIL::SigSpec UhdmImporter::vhdl_local_array_return(const UHDM::any* e, const R
     RTLIL::SigSpec out;
     for (int k = n - 1; k >= 0; k--) out.append(v.extract(k * ew, ew));
     return out;
+}
+
+// An ARRAY-valued VHDL call assigned whole to a DESCENDING array target
+// (`sd : integer_vector(1 downto 0); sd <= q(a);`): the call's value has its
+// left element at the low end and the descending signal keeps its LOWEST
+// index there, so the elements land reversed -- silently (#2286).  Refused
+// until the reader has one element layout for array values.
+void UhdmImporter::refuse_vhdl_array_call_to_descending(const UHDM::func_call* fc) {
+    if (!fc || !is_vhdl_source(fc)) return;
+    const function* f = fc->Function();
+    if (!f || !f->Return() || !f->Return()->Typespec()) return;
+    auto ret_at = dynamic_cast<const array_typespec*>(f->Return()->Typespec()->Actual_typespec());
+    if (!ret_at) return;
+    // An array of BITS (fixed_pkg's sfixed / ufixed: array (integer range
+    // <>) of std_ulogic) is a vector: its element order IS its bit order,
+    // which every path already agrees on.  Only composite elements land
+    // reversed.
+    if (ret_at->Elem_typespec() && ret_at->Elem_typespec()->Actual_typespec() &&
+        get_width_from_typespec(ret_at->Elem_typespec()->Actual_typespec(), current_instance) == 1)
+        return;
+    const UHDM::any* p = fc->VpiParent();
+    const UHDM::any* lhs = nullptr;
+    if (auto as = dynamic_cast<const assignment*>(p); as && as->Rhs() == fc) lhs = as->Lhs();
+    else if (auto ca = dynamic_cast<const cont_assign*>(p); ca && ca->Rhs() == fc) lhs = ca->Lhs();
+    auto r = dynamic_cast<const ref_obj*>(lhs);
+    if (!r || r->VpiType() != vpiRefObj) return;
+    const UHDM::VectorOfrange* rgs = nullptr;
+    const UHDM::ref_typespec* rt = nullptr;
+    if (auto an = dynamic_cast<const array_net*>(r->Actual_group())) { rgs = an->Ranges(); rt = an->Typespec(); }
+    else if (auto av = dynamic_cast<const array_var*>(r->Actual_group())) { rgs = av->Ranges(); rt = av->Typespec(); }
+    else if (auto ex = dynamic_cast<const expr*>(r->Actual_group())) rt = ex->Typespec();
+    if ((!rgs || rgs->empty()) && rt)
+        if (auto at = dynamic_cast<const array_typespec*>(rt->Actual_typespec())) rgs = at->Ranges();
+    if (!rgs || rgs->size() != 1 || !(*rgs)[0]->Left_expr() || !(*rgs)[0]->Right_expr()) return;
+    bool sf = force_const_fold;
+    force_const_fold = true;
+    RTLIL::SigSpec l = import_expression((*rgs)[0]->Left_expr());
+    RTLIL::SigSpec rr = import_expression((*rgs)[0]->Right_expr());
+    force_const_fold = sf;
+    if (!l.is_fully_const() || !rr.is_fully_const() || !l.size() || !rr.size()) return;
+    if (l.as_const().as_int(true) <= rr.as_const().as_int(true)) return;
+    // Measured exception: a function whose every `return` hands over a
+    // DESCENDING local array (`return result;`, result : integer_vector(3
+    // downto 0)) lands right (vhdl_local_array_return, #2277;
+    // test/vhdl_array_value_layout).
+    if (!fc->Tf_call_args() || [&]() {
+            for (auto x : *fc->Tf_call_args()) if (!x->VpiType() || x->UhdmType() != uhdmconstant) return false;
+            return true; }() == false) {
+        bool all_desc_local = true, any_ret = false;
+        std::function<void(const UHDM::any*)> scan = [&](const UHDM::any* st) {
+            if (!st || !all_desc_local) return;
+            if (auto rs = dynamic_cast<const return_stmt*>(st)) {
+                any_ret = true;
+                auto ro = dynamic_cast<const ref_obj*>(rs->VpiCondition());
+                auto av = ro ? dynamic_cast<const array_var*>(ro->Actual_group()) : nullptr;
+                const UHDM::VectorOfrange* lr = av ? av->Ranges() : nullptr;
+                if ((!lr || lr->empty()) && av && av->Typespec())
+                    if (auto lat = dynamic_cast<const array_typespec*>(av->Typespec()->Actual_typespec())) lr = lat->Ranges();
+                bool desc = false;
+                if (lr && lr->size() == 1 && (*lr)[0]->Left_expr() && (*lr)[0]->Right_expr()) {
+                    bool sf2 = force_const_fold;
+                    force_const_fold = true;
+                    RTLIL::SigSpec a = import_expression((*lr)[0]->Left_expr());
+                    RTLIL::SigSpec b = import_expression((*lr)[0]->Right_expr());
+                    force_const_fold = sf2;
+                    desc = a.is_fully_const() && b.is_fully_const() && a.size() && b.size() &&
+                           a.as_const().as_int(true) > b.as_const().as_int(true);
+                }
+                if (!desc) all_desc_local = false;
+                return;
+            }
+            if (auto b = dynamic_cast<const UHDM::begin*>(st); b && b->Stmts())
+                for (auto x : *b->Stmts()) scan(x);
+            if (auto nb = dynamic_cast<const named_begin*>(st); nb && nb->Stmts())
+                for (auto x : *nb->Stmts()) scan(x);
+            if (auto ie = dynamic_cast<const if_else*>(st)) { scan(ie->VpiStmt()); scan(ie->VpiElseStmt()); }
+            if (auto is = dynamic_cast<const if_stmt*>(st)) scan(is->VpiStmt());
+        };
+        scan(f->Stmt());
+        if (any_ret && all_desc_local) return;
+    }
+    log_error("%s: the array value of a call of '%s' assigned to the DESCENDING array '%s' would land "
+              "element-reversed; not supported yet (#2286)\n",
+              get_src_attribute(fc).c_str(), std::string(fc->VpiName()).c_str(), std::string(r->VpiName()).c_str());
 }
 
 YOSYS_NAMESPACE_END

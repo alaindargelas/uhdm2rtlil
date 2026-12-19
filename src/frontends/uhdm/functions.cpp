@@ -2551,6 +2551,24 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
             break;
 
         case vpiConcatOp: {  // Concatenation ({a, b, ...})
+            // A VHDL ARRAY local (a constant or variable of an array type)
+            // used WHOLE in a folded concatenation (`return init & one;`):
+            // the evaluator keeps it lowest index first, the folded result
+            // wants its left element first -- the two-layout gap of #2286.
+            // It read (0, 9) for (9, -9); refused rather than folded wrong.
+            if (is_vhdl_source(op))
+                for (auto o : *operands)
+                    if (auto r = dynamic_cast<const ref_obj*>(o); r && r->VpiType() == vpiRefObj)
+                        if (auto ex = dynamic_cast<const expr*>(r->Actual_group()); ex && ex->Typespec())
+                            if (dynamic_cast<const array_typespec*>(ex->Typespec()->Actual_typespec())) {
+                                bool local = false;
+                                for (const any* p = ex->VpiParent(); p && !local; p = p->VpiParent())
+                                    local = dynamic_cast<const task_func*>(p) != nullptr;
+                                if (local)
+                                    log_error("%s: the array '%s' concatenated whole in a function folded at "
+                                              "compile time would be laid out wrong; not supported yet (#2286)\n",
+                                              get_src_attribute(op).c_str(), std::string(r->VpiName()).c_str());
+                            }
             RTLIL::Const::Builder builder;
             // Concatenation: MSB first, so iterate in reverse to build LSB-first RTLIL::Const
             for (int i = (int)operand_values.size() - 1; i >= 0; i--) {
