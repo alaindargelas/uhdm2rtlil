@@ -2623,6 +2623,7 @@ void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool 
                 RTLIL::Cell* cell = parent_rtlil_module->addCell(
                     RTLIL::escape_id(inst_name),
                     RTLIL::escape_id(cell_type));
+                add_src_attribute(cell->attributes, uhdm_module);
 
                 // Pass parameters directly on the cell
                 if (uhdm_module->Param_assigns()) {
@@ -3287,6 +3288,8 @@ void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool 
                     cell_id,
                     RTLIL::escape_id(cell_type)
                 );
+                // The instantiation statement, as read_verilog has it (#2177).
+                add_src_attribute(cell->attributes, uhdm_module);
                 retype_source_blackbox_cell(cell, uhdm_module,
                                             std::string(uhdm_module->VpiDefName()));
                 
@@ -5853,8 +5856,23 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
     // Mark that cells have not been processed yet (similar to AST frontend)
     module->set_bool_attribute(ID::cells_not_processed);
     
-    // Add source attribute to module
-    add_src_attribute(module->attributes, uhdm_module);
+    // Add source attribute to module: the DEFINITION's location.  An
+    // elaborated instance (a $paramod, or any module reached through the
+    // hierarchy) is located at its instantiation statement, which made a
+    // parameterized module point at its parent's line -- and a VHDL entity
+    // instantiated from SystemVerilog look like SystemVerilog (#2177).
+    {
+        const UHDM::any* src_obj = uhdm_module;
+        if (uhdm_design && uhdm_design->AllModules()) {
+            bool is_def = false;
+            for (auto m : *uhdm_design->AllModules())
+                if (m == uhdm_module) { is_def = true; break; }
+            if (!is_def)
+                for (auto m : *uhdm_design->AllModules())
+                    if (m->VpiDefName() == uhdm_module->VpiDefName()) { src_obj = m; break; }
+        }
+        add_src_attribute(module->attributes, src_obj);
+    }
     
     // Clear maps for this module
     net_map.clear();

@@ -1,0 +1,10 @@
+# An instance cell carries the src of its instantiation statement, and a
+# module -- a $paramod too -- the src of its definition (#2177), as
+# read_verilog has them.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+select -assert-count 1 dut/c:u4 dut/a:src=dut.sv:5.3-5.34 %i
+select -assert-count 1 dut/c:u2 dut/a:src=dut.sv:6.3-6.30 %i
+select -assert-mod-count 2 A:src=dut.sv:1.1-3.10
+select -assert-mod-count 1 A:src=dut.sv:4.1-7.10
+select -assert-none A:src=dut.sv:5.3-5.34 A:src=dut.sv:6.3-6.30
