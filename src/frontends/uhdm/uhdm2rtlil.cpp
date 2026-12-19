@@ -4398,6 +4398,7 @@ std::string UhdmImporter::type_param_signature(const module_inst* uhdm_module) {
 void UhdmImporter::collect_proc_elem_written(const module_inst* uhdm_module) {
     proc_elem_written.clear();
     src_lhs_names.clear();
+    driver_source_count.clear();
     dyn_array_new_size.clear();
     unpopulated_dyn_cache_.clear();
     if (!uhdm_module) return;
@@ -4571,6 +4572,16 @@ void UhdmImporter::collect_proc_elem_written(const module_inst* uhdm_module) {
             if (!b.empty()) proc_elem_written.insert(b);
         }
     };
+    // Run one driver source's walk against an empty src_lhs_names, count
+    // each name it writes once, and merge the names back.
+    auto as_source = [&](const std::function<void()>& walk) {
+        std::set<std::string> outer;
+        outer.swap(src_lhs_names);
+        walk();
+        for (const auto& n : src_lhs_names) driver_source_count[n]++;
+        outer.insert(src_lhs_names.begin(), src_lhs_names.end());
+        outer.swap(src_lhs_names);
+    };
     std::function<void(const UHDM::scope*)> scan_scope;
     scan_scope = [&](const UHDM::scope* sc) {
         if (!sc) return;
@@ -4588,7 +4599,7 @@ void UhdmImporter::collect_proc_elem_written(const module_inst* uhdm_module) {
         auto scan_procs = [&](const UHDM::VectorOfprocess_stmt* pv) {
             for (auto proc : *pv) {
                 if (auto al = any_cast<const always*>(proc))
-                    elem_writes(unwrap_ec(al->Stmt()), false);
+                    as_source([&] { elem_writes(unwrap_ec(al->Stmt()), false); });
                 else if (auto ini = any_cast<const initial*>(proc))
                     lhs_only(unwrap_ec(ini->Stmt()));   // names only
             }
@@ -4596,8 +4607,8 @@ void UhdmImporter::collect_proc_elem_written(const module_inst* uhdm_module) {
         if (procs) scan_procs(procs);
         scan_procs(&extra_procs);
         if (casgns)
-            for (auto ca : *casgns) cont_elem_write(ca->Lhs());
-        for (auto ca : extra_cas) cont_elem_write(ca->Lhs());
+            for (auto ca : *casgns) as_source([&] { cont_elem_write(ca->Lhs()); });
+        for (auto ca : extra_cas) as_source([&] { cont_elem_write(ca->Lhs()); });
         // A child instance's output / inout actual is a driver of that net.
         const UHDM::VectorOfmodule_inst* kids = nullptr;
         if (auto md = dynamic_cast<const UHDM::module_inst*>(sc)) kids = md->Modules();
@@ -4607,7 +4618,7 @@ void UhdmImporter::collect_proc_elem_written(const module_inst* uhdm_module) {
                 if (k && k->Ports())
                     for (auto pt : *k->Ports())
                         if (pt && (pt->VpiDirection() == vpiOutput || pt->VpiDirection() == vpiInout))
-                            note_lhs(pt->High_conn());
+                            as_source([&] { note_lhs(pt->High_conn()); });
         if (gsas)
             for (auto gsa : *gsas)
                 if (gsa->Gen_scopes())
@@ -5357,14 +5368,16 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
     struct ClassificationGuard {
         UhdmImporter* self;
         std::set<std::string> comb_only, inst_elem, whole, async_filled, proc_elem, clocked_acc, src_lhs;
-        std::map<std::string, int> dyn_new;
+        std::map<std::string, int> dyn_new, drv_count;
         ClassificationGuard(UhdmImporter* s) : self(s),
             comb_only(s->comb_only_arrays), inst_elem(s->inst_elem_written_arrays),
             whole(s->whole_array_accessed_names), async_filled(s->async_reset_filled_arrays),
             proc_elem(s->proc_elem_written), clocked_acc(s->clocked_access_arrays),
-            src_lhs(s->src_lhs_names), dyn_new(s->dyn_array_new_size) {}
+            src_lhs(s->src_lhs_names), dyn_new(s->dyn_array_new_size),
+            drv_count(s->driver_source_count) {}
         ~ClassificationGuard() {
             self->src_lhs_names = std::move(src_lhs);
+            self->driver_source_count = std::move(drv_count);
             self->dyn_array_new_size = std::move(dyn_new);
             self->unpopulated_dyn_cache_.clear();
             self->comb_only_arrays = std::move(comb_only);

@@ -2444,6 +2444,53 @@ void UhdmImporter::import_continuous_assign(const cont_assign* uhdm_assign) {
         }
     }
 
+    // VHDL `s <= 'Z';` onto a RESOLVED std_logic signal contributes nothing
+    // ('Z' is the identity of the std_logic resolution): the signal's value
+    // is that of its other drivers.  Connected as a constant it overrode
+    // them -- the entity's own read of an inout port returned `z`, and once
+    // flattened the outer driver was shorted to it (#2211).  Dropped when
+    // there IS another driver: the port is inout (driven from outside), or a
+    // process, another concurrent assignment or a child instance's out /
+    // inout port of the architecture writes the signal.  A sole 'Z' driver
+    // of an out port or a local signal stays a `z` constant, and so does a
+    // PARTLY-'Z' constant ("ZZ01" drives its 0 and 1 bits).
+    if (module && is_vhdl_source(uhdm_assign) && lhs_expr && rhs_expr &&
+        lhs_expr->UhdmType() == uhdmref_obj && rhs_expr->UhdmType() == uhdmconstant) {
+        auto lref = any_cast<const ref_obj*>(lhs_expr);
+        const any* decl = lref->Actual_group();
+        bool resolved = false;
+        if (auto ln = dynamic_cast<const logic_net*>(decl); ln && ln->Typespec()) {
+            std::string tn(ln->Typespec()->VpiName());
+            if (tn.empty() && ln->Typespec()->Actual_typespec())
+                tn = std::string(ln->Typespec()->Actual_typespec()->VpiName());
+            resolved = tn == "std_logic" || tn == "std_logic_vector";
+        }
+        RTLIL::SigSpec rv = resolved ? import_expression(rhs_expr) : RTLIL::SigSpec();
+        bool all_z = rv.size() > 0 && rv.is_fully_const();
+        if (all_z) {
+            RTLIL::Const cv = rv.as_const();
+            for (int i = 0; i < cv.size(); i++)
+                if (cv[i] != RTLIL::State::Sz) { all_z = false; break; }
+        }
+        if (all_z) {
+            bool other = false;
+            RTLIL::Wire* w = module->wire(RTLIL::escape_id(std::string(lref->VpiName())));
+            if (w && w->port_input && w->port_output) other = true;
+            // This assignment is one source; a process, another concurrent
+            // assignment or a child's out / inout connection is another.
+            if (!other)
+                if (auto it = driver_source_count.find(std::string(lref->VpiName()));
+                    it != driver_source_count.end() && it->second >= 2)
+                    other = true;
+            if (other) {
+                if (mode_debug)
+                    log("  VHDL: dropping the 'Z' driver of resolved %s (no contribution)\n",
+                        std::string(lref->VpiName()).c_str());
+                return;
+            }
+        }
+    }
+
     // `child_inst.sig = <expr>` — a cross-module WRITE into a child instance.
     // Importing the LHS normally would take the XMR *read* path, which exposes
     // the child signal as an OUTPUT; the parent would then drive a cell output
