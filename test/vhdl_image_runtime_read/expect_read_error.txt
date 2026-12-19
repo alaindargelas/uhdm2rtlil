@@ -1,0 +1,1 @@
+'image of a value known only at run time.*is simulation-only state, but the design reads the value it computes \(#2190\)
