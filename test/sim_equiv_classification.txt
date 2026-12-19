@@ -114,3 +114,4 @@ lrm_array_reduction_with  artefact   # Verilator 5.048 evaluates item.index insi
 
 # nvc co-sim of VHDL tests (2026-12-15): read_uhdm defects, RTL is the reference
 vhdl19_inferred_constraint         bug   # recorded in structural_expected_fail.txt
+packed_param_ascending_inner_select bug   # Surelog folds o3 to a wrong constant (chipsalliance/Surelog#4725); recorded in structural_expected_fail.txt

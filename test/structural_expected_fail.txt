@@ -56,3 +56,7 @@ vhdl19_inferred_constraint
 # Each is proved against the single-language equivalent with the overrides
 # written in place (svref.sv via read_slang, or GHDL's synthesis).  Every
 # entry below was measured; the reason line gives the category and evidence.
+
+# ---- Surelog defects (the value is wrong in the elaborated UHDM) ----------
+# wrong value: o3 = ROW[0] with `localparam bit [0:3] ROW = P[1]` of `bit signed [1:-1][0:3] P = 12'hc3a` is folded by Surelog to 1'b0 (it takes P's middle row, 4'h3, for P[1]); since Surelog #4711 the select folds to that constant (chipsalliance/Surelog#4725)
+packed_param_ascending_inner_select

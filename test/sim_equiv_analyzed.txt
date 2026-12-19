@@ -1344,3 +1344,11 @@ Test: vhdl19_inferred_constraint
     A recorded read_uhdm defect (structural_expected_fail.txt, which names
     the construct); the nvc co-sim sees the same wrong values.  Remove this
     entry with the structural one when it is fixed.
+
+# ---- Surelog defects ------------------------------------------------------
+
+Test: packed_param_ascending_inner_select
+    Surelog folds o3 = ROW[0] to the wrong constant (chipsalliance/Surelog#4725:
+    P[1] of a packed parameter declared [1:-1] takes the wrong row), so the
+    co-sim sees o3 = 0 where the RTL gives 1.  Recorded in
+    structural_expected_fail.txt; remove both entries when Surelog is fixed.
