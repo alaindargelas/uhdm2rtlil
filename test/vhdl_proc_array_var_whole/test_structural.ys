@@ -1,0 +1,9 @@
+# Everything is driven (the register fed by the whole variable was
+# undriven), and the variables are flops, not memories.  The values are
+# checked by the nvc co-sim.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_proc_array_var_whole
+proc; flatten; opt
+check -assert
+select -assert-none t:$mem* t:$memrd* t:$memwr*
+select -assert-min 1 t:$dff

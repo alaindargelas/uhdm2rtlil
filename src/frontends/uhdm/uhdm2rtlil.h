@@ -1851,6 +1851,7 @@ struct UhdmImporter {
     bool emit_aggregate_meminit(RTLIL::IdString id, const UHDM::expr* ie, int width, int size, int left, int right);
     RTLIL::Memory* static_local_array_memory(const UHDM::any* v);
     bool array_is_proc_out_actual(const UHDM::any* st, const std::string& name);
+    bool array_used_whole(const UHDM::any* st, const std::string& name);
     bool split_const_addend(const UHDM::expr* e, const UHDM::expr*& core, long long& c);
     bool variable_window(const UHDM::expr* le, const UHDM::expr* re, const UHDM::expr*& lo_core, long long& lo_c,
                          long long& width);
