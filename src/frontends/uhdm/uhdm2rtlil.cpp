@@ -8783,14 +8783,16 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                             }
                         }
                     }
-                    // A PORT already has its element wires, numbered from 0
-                    // (import_port).  Adding range-numbered ones beside them
-                    // gave `integer_vector(1 to 2)` THREE element wires, [0]
-                    // [1] [2]; a whole-array write then drove all three from a
+                    // A PORT already has its element wires (import_port), named
+                    // from 0 or, for VHDL, by its declared range (#2184).
+                    // Adding range-numbered ones beside 0-based ones gave
+                    // `integer_vector(1 to 2)` THREE element wires, [0] [1]
+                    // [2]; a whole-array write then drove all three from a
                     // zero-extended value, and the constant won over [2]'s real
                     // driver (#2188: v_o(2) read 0).
                     const bool port_has_elems = flat_wire && flat_wire->port_id > 0 &&
-                                                module->wire(uid(RTLIL::escape_id(array_name + "[0]")));
+                        (module->wire(uid(RTLIL::escape_id(array_name + "[0]"))) ||
+                         module->wire(uid(RTLIL::escape_id(array_name + "[" + std::to_string(array_low) + "]"))));
                     for (int i = 0; i < array_size && !port_has_elems; i++) {
                         std::string ename =
                             array_name + "[" + std::to_string(array_low + i) + "]";

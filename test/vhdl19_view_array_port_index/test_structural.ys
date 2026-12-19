@@ -1,0 +1,12 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl19_view_array_port_index
+proc
+flatten
+opt
+check -assert
+# ready(1) = r(1) and valid(1) and not d0(1); ready(2) = r(2) xor d0(2) xor valid(2),
+# for both ranges (#2184)
+sat -set r 2'b10 -set valid 2'b10 -set d0 2'b00 -prove ready_o 4'b1010 -verify
+sat -set r 2'b01 -set valid 2'b11 -set d0 2'b01 -prove ready_o 4'b0101 -verify
+sat -set r 2'b11 -set valid 2'b00 -set d0 2'b00 -prove ready_o 4'b0101 -verify
+sat -set r 2'b11 -set valid 2'b10 -set d0 2'b10 -prove ready_o 4'b0101 -verify
