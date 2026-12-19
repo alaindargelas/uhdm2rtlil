@@ -224,6 +224,10 @@ static inline bool is_vhdl_source(const UHDM::any* o) {
     return ends(".vhd") || ends(".vhdl") || ends(".VHD") || ends(".VHDL");
 }
 
+// A descending VHDL range with left < right: logged for #2307 review
+// when UHDM_NULL_RANGE_LOG names a file.
+bool vhdl_null_range_trace(const UHDM::range* rg, long long l, long long r);
+
 // A VHDL record type with no elements (`type r is record end record;`,
 // VHDL-2019): its values have no bits (#2194).
 static inline bool is_vhdl_empty_record(const UHDM::typespec* ts) {
@@ -1188,6 +1192,9 @@ struct UhdmImporter {
     // the compile-time evaluator, for 'left / 'right / 'high / 'low /
     // 'length (#2124).  Scoped to one call like array_local_element_widths.
     std::map<std::string, std::pair<int64_t, int64_t>> vhdl_local_ranges_;
+    // Those of them that are NULL ranges (`9 to 3`, or a 0-element actual
+    // of an unconstrained formal): no elements (#2307).
+    std::set<std::string> vhdl_local_null_;
     // Set by evaluate_recursive_function_call for the call it makes: its
     // result stays in the evaluator's own array layout (#2124).
     bool feval_nested_call_ = false;
@@ -2224,6 +2231,22 @@ struct UhdmImporter {
     RTLIL::SigSpec import_part_select(const UHDM::part_select* uhdm_part, const UHDM::scope* inst = nullptr, const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
     void apply_block_local_range(RTLIL::Wire* w, const UHDM::any* var);
     bool attribute_prefix_range(const UHDM::any* prefix, int& left, int& right);
+    // The direction of the range attribute_prefix_range last found: +1 to,
+    // -1 downto, 0 not known (then left <= right is taken as ascending).
+    // A VHDL null range (`40 to 25`) needs it (#2307).
+    int attribute_prefix_dir_ = 0;
+    // A VHDL NULL range (#2307): ascending with left > right (`40 to 25`)
+    // or descending with left < right (`2 downto 5`) has no elements.
+    // Surelog marks an ascending VHDL range with vhpiIsUpP; a range whose
+    // bounds are attributes of an object (`c'range` arrives as `c'left ..
+    // c'right`) has that object's direction.  A SystemVerilog range has no
+    // direction and is never null.
+    bool vhdl_null_range(const UHDM::range* rg, long long l, long long r);
+    // Elements in a range: |l - r| + 1, or 0 for a VHDL null range.
+    long long range_elems(const UHDM::range* rg, long long l, long long r) {
+        if (vhdl_null_range(rg, l, r)) return 0;
+        return (l > r ? l - r : r - l) + 1;
+    }
     // Prefixes whose range is being computed: a cyclic constant (Surelog
     // binds `constant e : string := alias.c` back to itself, GhdlGna
     // issue2473) re-enters through the value fold and must not recurse.

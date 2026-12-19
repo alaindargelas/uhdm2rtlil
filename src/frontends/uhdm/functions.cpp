@@ -233,6 +233,8 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     array_local_element_widths.clear();
     auto saved_vhdl_ranges = vhdl_local_ranges_;
     vhdl_local_ranges_.clear();
+    auto saved_vhdl_null = vhdl_local_null_;
+    vhdl_local_null_.clear();
     auto saved_array_dims = array_local_unpacked_dims;
     array_local_unpacked_dims.clear();
     auto saved_array_names = array_local_unpacked_names;
@@ -295,6 +297,7 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                     is_unconstrained_vector_ts(io->Typespec()->Actual_typespec())) {
                     formal_width = const_args[arg_idx].size();
                     vhdl_local_ranges_[std::string(io->VpiName())] = {formal_width - 1, 0};
+                    if (formal_width == 0) vhdl_local_null_.insert(std::string(io->VpiName()));
                 }
                 bool formal_signed = false;
                 if (io->Typespec() && io->Typespec()->Actual_typespec())
@@ -500,6 +503,7 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     recursion_depth--;
     array_local_element_widths = saved_array_widths;
     vhdl_local_ranges_ = saved_vhdl_ranges;
+    vhdl_local_null_ = saved_vhdl_null;
     array_local_unpacked_dims = saved_array_dims;
     array_local_unpacked_names = saved_array_names;
     array_local_1d_bounds = saved_array_1d;
@@ -585,6 +589,7 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
 
     array_local_element_widths = saved_array_widths;
     vhdl_local_ranges_ = saved_vhdl_ranges;
+    vhdl_local_null_ = saved_vhdl_null;
     array_local_unpacked_dims = saved_array_dims;
     array_local_unpacked_names = saved_array_names;
     array_local_1d_bounds = saved_array_1d;
@@ -737,15 +742,17 @@ int UhdmImporter::declare_function_local(const UHDM::any* var,
                         RTLIL::Const r = evaluate_single_operand((*rgs)[0]->Right_expr(), scope_vars);
                         if (l.size() > 0 && r.size() > 0 && l.is_fully_def() && r.is_fully_def()) {
                             int64_t lv = const_as_int64(l), rv = const_as_int64(r);
-                            int64_t n = lv >= rv ? lv - rv + 1 : rv - lv + 1;
-                            if (n > 0 && n <= (1 << 24)) {
+                            int64_t n = range_elems((*rgs)[0], lv, rv);
+                            if (n >= 0 && n <= (1 << 24)) {
                                 width = (int)n;
                                 vhdl_local_ranges_[var_name] = {lv, rv};
+                                if (n == 0) vhdl_local_null_.insert(var_name);
+                                else vhdl_local_null_.erase(var_name);
                             }
                         }
                     }
                 }
-        if (width == 0) width = get_width(var, current_instance);
+        if (width == 0 && !vhdl_local_null_.count(var_name)) width = get_width(var, current_instance);
         // A packed multi-dimensional local (`logic [4:0][1:0]
         // result`, often via a typedef) needs its inner element
         // width registered so element / part-select access
@@ -2178,8 +2185,10 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
         if (at->Prefix() && at->Prefix()->UhdmType() == uhdmhier_path &&
             (a == "length" || a == "left" || a == "right" || a == "high" || a == "low") &&
             attribute_prefix_range(at->Prefix(), hl, hr)) {
-            int64_t v = a == "length" ? std::abs(hl - hr) + 1 : a == "left" ? hl : a == "right" ? hr
-                      : a == "high" ? std::max(hl, hr) : std::min(hl, hr);
+            const bool hasc = attribute_prefix_dir_ ? attribute_prefix_dir_ > 0 : hl < hr;
+            const bool hnull = attribute_prefix_dir_ && (hasc ? hl > hr : hl < hr);
+            int64_t v = a == "length" ? (hnull ? 0 : std::abs(hl - hr) + 1) : a == "left" ? hl : a == "right" ? hr
+                      : a == "high" ? (hasc ? hr : hl) : (hasc ? hl : hr);
             RTLIL::Const c(0, kVhdlIntegerWidth);
             for (int i = 0; i < kVhdlIntegerWidth; i++)
                 c.set(i, ((uint64_t)v >> i) & 1 ? RTLIL::State::S1 : RTLIL::State::S0);
@@ -2196,7 +2205,7 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
             if (rg != vhdl_local_ranges_.end()) { l = rg->second.first; r = rg->second.second; }
             int64_t v = 0;
             bool ok = true;
-            if (a == "length") v = l >= r ? l - r + 1 : r - l + 1;
+            if (a == "length") v = vhdl_local_null_.count(pn) ? 0 : l >= r ? l - r + 1 : r - l + 1;
             else if (a == "left") v = l;
             else if (a == "right") v = r;
             else if (a == "high") v = std::max(l, r);

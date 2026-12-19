@@ -1,0 +1,4 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_null_range_attr
+proc; flatten; opt
+sat -verify -set a 4'b1010 -set x 8'b11001100 -prove o_len 1 -prove cnt 0 -prove y1 4'b1010 -prove y2 4'b1010 -prove s1 0 -prove s2 0 -prove s3 4 -prove s4 3
