@@ -37,6 +37,7 @@ GhdlGna/gna/issue2141/test.vhdl read-fail test.vhdl:16: select 'a[0]' of the arr
 GhdlGna/gna/issue2141/test2.vhdl read-fail test2.vhdl:16: select 'a[0]' of the array formal 'a' is not supported
 GhdlGna/gna/issue2141/test3.vhdl read-fail test3.vhdl:16: select 'a[0]' of the array formal 'a' is not supported
 GhdlGna/gna/issue2166/sram.vhdl read-fail MemoryGenericPkg.vhd:1463.12-1463.44: method 'memread' of protected-type variable 'memorystore': only a PROCESS variable of a protected type is supported (a sha
+GhdlGna/gna/issue2216/ent.vhdl read-fail pkg.vhdl:28.26-28.46: the array 'baseu' concatenated whole in a function folded at compile time would be laid out wrong; not supported yet (#2286)
 GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Signal taps[1] not found in module
 GhdlGna/gna/issue2460/test_ghdl.vhdl read-fail test_ghdl.vhdl:11.5-11.32: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clk'
 GhdlGna/gna/issue2481/test.vhdl read-fail test.vhdl:47.5-47.22: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
@@ -164,6 +165,7 @@ GhdlGnaCob/gna/issue50/idct.d/tb.cob.vhd read-fail tb.cob.vhd:40.2-40.34: an osc
 GhdlGnaCob/gna/issue50/vector.d/tb.cob.vhd read-fail tb.cob.vhd:40.2-40.34: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clock' i
 GhdlGnaCob/gna/issue563/counter.cob.vhdl read-fail counter.cob.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGnaCob/gna/issue598/tb.cob.vhd read-fail tb.cob.vhd:24.10-24.22: to_string of a composite value (a string whose length depends on the value) is simulation-only state, but the design reads the value it 
+GhdlGnaCob/gna/issue620/type_declaration_pkg.use.vhd read-fail type_declaration_pkg.use.vhd:26.19-26.35: the array value of a call of 'unity' assigned to the DESCENDING array 'unity_result' would land element-reversed; not 
 GhdlGnaCob/gna/issue795/tb_ex.cob.vhdl read-fail ex.vhdl:45.13-45.28: VHDL subprogram 'end_of_file' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (correct refusal: file-driven stimulus with timed waits)
 GhdlGnaCob/gna/ticket32/arith_prefix_and_tb.cob.vhdl read-fail simulation.vhdl:77.3-77.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm does not  (#2256)
 GhdlGnaCob/gna/ticket71/bug.cob.vhdl read-fail bug.cob.vhdl:30.3-36.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'prt' it writes (#2249)
@@ -180,6 +182,7 @@ GhdlSynth/synth/issue1069/tb_ram41.vhdl read-fail ram41.vhdl:34: unsupported VHD
 GhdlSynth/synth/issue1074/blinky.vhdl read-fail blinky.vhdl:21: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue1244/ram_protected_sharedvar.vhd read-fail ram_protected_sharedvar.vhd:99.24-99.39: method 'read' of protected-type variable 'ram': only a PROCESS variable of a protected type is supported (a shared vari (#2252)
 GhdlSynth/synth/issue1324/st.vhdl read-fail st.vhdl:13.40-13.41: VHDL subprogram 'f' assigns state outside itself (cnt) in a combinational process, which the reader does not thread through yet (#2044)
+GhdlSynth/synth/issue1993/repro1.vhdl read-fail repro1.vhdl:33.12-33.26: the array 'empty' concatenated whole in a function folded at compile time would be laid out wrong; not supported yet (#2286)
 GhdlSynth/synth/issue2037/crc_entity_draft.vhd read-fail crc_entity_draft.vhd:36.17-36.27: VHDL subprogram 'initcrc4' assigns state outside itself (crcreg) in a process the reader cannot thread it through yet (an asyn
 GhdlSynth/synth/issue2049/engine.vhdl timeout yosys
 GhdlSynth/synth/issue2079/ent.vhdl timeout yosys
@@ -228,6 +231,12 @@ GhdlVests/vhdl-93/billowitch/compliant/tc3077.vhd read-fail tc3077.vhd:50.3-73.1
 GhdlVests/vhdl-93/billowitch/compliant/tc3078.vhd read-fail tc3078.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/compliant/tc3079.vhd read-fail tc3079.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/compliant/tc3080.vhd read-fail tc3080.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc416.vhd read-fail tc416.vhd:86.7-86.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2286)
+GhdlVests/vhdl-93/billowitch/compliant/tc417.vhd read-fail tc417.vhd:86.7-86.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2286)
+GhdlVests/vhdl-93/billowitch/compliant/tc418.vhd read-fail tc418.vhd:86.7-86.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2286)
+GhdlVests/vhdl-93/billowitch/compliant/tc419.vhd read-fail tc419.vhd:86.7-86.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2286)
+GhdlVests/vhdl-93/billowitch/compliant/tc420.vhd read-fail tc420.vhd:86.7-86.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2286)
+GhdlVests/vhdl-93/billowitch/compliant/tc421.vhd read-fail tc421.vhd:86.7-86.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2286)
 GhdlVests/vhdl-93/billowitch/compliant/tc744.vhd read-fail tc744.vhd:99.3-168.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's1' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1041.vhd read-fail Could not find wire 'k' for bit select
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1068.vhd read-fail Could not find wire 'str' for bit select
@@ -260,11 +269,19 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc3078.cob.vhd read-fail tc3078.cob.vh
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3079.cob.vhd read-fail tc3079.cob.vhd:53.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3080.cob.vhd read-fail tc3080.cob.vhd:53.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3086.cob.vhd read-fail tc3086.cob.vhd:46.10-46.13: `now` (the simulation time) is simulation-only state, but the design reads the value it computes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc416.cob.vhd read-fail tc416.cob.vhd:98.7-98.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc417.cob.vhd read-fail tc417.cob.vhd:98.7-98.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc418.cob.vhd read-fail tc418.cob.vhd:98.7-98.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc419.cob.vhd read-fail tc419.cob.vhd:98.7-98.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc420.cob.vhd read-fail tc420.cob.vhd:98.7-98.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc421.cob.vhd read-fail tc421.cob.vhd:98.7-98.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc81.cob.vhd read-fail tc81.cob.vhd:47.28-47.31: `now` (the simulation time) is simulation-only state, but the design reads the value it computes (#2249)
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_std_logic_type.cob.vhdl read-fail test_std_logic_type.cob.vhdl:57.13-57.28: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but th
+IeeeVhdlPackages/testbench/complex_tests.vhdl read-fail complex_tests.vhdl:115: an operator on a record operand is a user-defined overload, which the UHDM model does not bind to its function (Surelog #4704); not supp
 IeeeVhdlPackages/testbench/test_fixed2.vhdl read-fail function 'to_sulv' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it (#2281)
 IeeeVhdlPackages/testbench/test_fp32.vhdl read-fail Could not find wire 'mvl9_to_char' for bit select
 IeeeVhdlPackages/testbench/test_fphdlbase.vhdl read-fail function 'to_sulv' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it (#2281)
+NvcRegress/regress/array16.vhd read-fail array16.vhd:18.30-18.50: the array 'baseu' concatenated whole in a function folded at compile time would be laid out wrong; not supported yet (#2286)
 NvcRegress/regress/assign8.vhd read-fail assign8.vhd:16: procedure local 'x' is sized by its formals and its range does not fold to a non-null constant range under this call; not supported
 NvcRegress/regress/bounds22.vhd read-fail bounds22.vhd:33.5-43.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegress/regress/bounds23.vhd read-fail bounds23.vhd:31.5-37.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o' it writes (#2249)
@@ -290,6 +307,7 @@ NvcRegress/regress/elab35.vhd read-fail Could not find wire 'ram_init' for bit s
 NvcRegress/regress/elab8.vhd read-fail elab8.vhd:9.5-17.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'foo' it writes (#2249)
 NvcRegress/regress/ieee2.vhd read-fail ieee2.vhd:15.5-15.35: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clk_i' it
 NvcRegress/regress/issue1185.vhd read-fail issue1185.vhd:77.24-77.25: procedural continuous assignment (`force`) in an always block is not synthesizable.
+NvcRegress/regress/issue1186.vhd read-fail issue1186.vhd:18.12-18.22: the array 'hdr' concatenated whole in a function folded at compile time would be laid out wrong; not supported yet (#2286)
 NvcRegress/regress/issue414.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
 NvcRegress/regress/issue432.vhd read-fail issue432.vhd:10.5-22.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sync' it writes (#2249)
 NvcRegress/regress/issue469.vhd read-fail issue469.vhd:28.9-28.19: shared variable 'shared_var' declared in package 'test_pkg' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
@@ -297,7 +315,6 @@ NvcRegress/regress/issue615.vhd timeout yosys: memory limit
 NvcRegress/regress/issue726.vhd read-fail issue726.vhd:79.25-79.65: method 'get_val' of protected-type variable 'shared_config': only a PROCESS variable of a protected type is supported (a shared variab (#2252)
 NvcRegress/regress/issue820.vhd read-fail issue820.vhd:61.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's_clk' it writes (#2249)
 NvcRegress/regress/issue831.vhd read-fail issue831.vhd:55: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
-NvcRegress/regress/issue843.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegress/regress/issue877.vhd read-fail issue877.vhd:27.13-27.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
 NvcRegress/regress/open1.vhd read-fail open1.vhd:12.5-20.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o0' it writes (#2249)
 NvcRegress/regress/protected6.vhd read-fail protected6.vhd:33.20-33.25: method 'sum' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is not yet)
@@ -315,6 +332,7 @@ NvcRegress/regress/vests41.vhd read-fail vests41.vhd:99.3-168.23: a process that
 NvcRegress/regress/wait21.vhd read-fail wait21.vhd:57.5-63.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ctl' it writes (#2249)
 NvcRegressCob/regress/alias15.cob.vhd read-fail alias15.cob.vhd:36.18-36.24: method 'get' of protected-type variable 'pt': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
 NvcRegressCob/regress/array14.cob.vhd read-fail array14.cob.vhd:64.31-64.41: an access-type dereference (.all) is simulation-only state, but the design reads the value it computes (#2248)
+NvcRegressCob/regress/array16.cob.vhd read-fail array16.cob.vhd:23.30-23.50: the array 'baseu' concatenated whole in a function folded at compile time would be laid out wrong; not supported yet (#2286)
 NvcRegressCob/regress/attr18.cob.vhd read-fail attr18.cob.vhd:25.17-25.24: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but the design reads
 NvcRegressCob/regress/bounds22.cob.vhd read-fail bounds22.cob.vhd:36.5-46.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249
 NvcRegressCob/regress/bounds23.cob.vhd read-fail bounds23.cob.vhd:34.5-40.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o' it writes (#2249)
@@ -348,7 +366,6 @@ NvcRegressCob/regress/issue726.cob.vhd read-fail issue726.cob.vhd:87.25-87.65: m
 NvcRegressCob/regress/issue750.cob.vhd read-fail issue750.cob.vhd:71.17-71.26: method 'get' of protected-type variable 'pt': only a PROCESS variable of a protected type is supported (a shared variable is not y (#2252)
 NvcRegressCob/regress/issue831.cob.vhd read-fail issue831.cob.vhd:58: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
 NvcRegressCob/regress/issue842.cob.vhd read-fail issue842.cob.vhd:18.31-18.52: to_string of a composite value (a string whose length depends on the value) is simulation-only state, but the design reads the val
-NvcRegressCob/regress/issue843.cob.vhd read-fail Assert `offset + length <= size()' failed in kernel/rtlil.cc:5179.
 NvcRegressCob/regress/issue877.cob.vhd read-fail issue877.cob.vhd:32.13-32.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
 NvcRegressCob/regress/issue943.cob.vhd read-fail issue943.cob.vhd:64.9-64.19: method 'put' of protected-type variable 'sv': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
 NvcRegressCob/regress/open1.cob.vhd read-fail open1.cob.vhd:15.5-23.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o0' it writes (#2249)
