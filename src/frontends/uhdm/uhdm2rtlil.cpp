@@ -5121,14 +5121,57 @@ void UhdmImporter::check_sim_only_writes() {
         }
         return seen;
     };
+    // A TOP that nothing instantiates and that has no output port -- a test
+    // bench driving its design under test from a `wait for` clock generator
+    // -- has nothing observable: its design is read as its own module, and
+    // the bench's own netlist is dead.  Simulation-TIME behaviour there is
+    // harmless (#2249: refusing it turned 800 GHDL / nvc test benches into
+    // read failures).  The other simulation-only state keeps its rule.
+    auto unobservable_top = [&](RTLIL::Module* mod) {
+        for (auto pid : mod->ports)
+            if (RTLIL::Wire* pw = mod->wire(pid); pw && pw->port_output) return false;
+        for (auto dm : design->modules())
+            for (auto c : dm->cells())
+                if (c->type == mod->name) return false;
+        return true;
+    };
     for (auto& w : sim_only_writes_) {
         if (!w.mod || !design->module(w.mod->name)) continue;
         RTLIL::Wire* wire = w.mod->wire(uid(RTLIL::escape_id(w.signal)));
         if (!wire) continue;
-        if (wire->port_output || wire->port_input || live(w.mod).count(wire))
+        if (!w.why.empty() && unobservable_top(w.mod)) {
+            // ... but what the timed process or oscillator drives must not
+            // read as a CONSTANT: a bench's clock generator imported as `clk
+            // = 1` would, once flattened, let opt remove every flop of the
+            // design under test -- a pass resting on a gutted design.  Its
+            // drivers are dropped and the signal is left undriven (X).
+            std::vector<RTLIL::IdString> drop;
+            for (auto& [pn, pr] : w.mod->processes) {
+                bool writes = false;
+                for (auto sy : pr->syncs)
+                    for (auto& act : sy->actions)
+                        for (auto& b : act.first)
+                            writes |= b.wire == wire;
+                if (writes) drop.push_back(pn);
+            }
+            for (auto& pn : drop) w.mod->remove(w.mod->processes.at(pn));
+            std::vector<RTLIL::SigSig> keep;
+            for (auto& c : w.mod->connections()) {
+                bool hits = false;
+                for (auto& b : c.first) hits |= b.wire == wire;
+                if (!hits) keep.push_back(c);
+            }
+            if (keep.size() != w.mod->connections().size()) w.mod->new_connections(keep);
+            continue;
+        }
+        if (wire->port_output || wire->port_input || live(w.mod).count(wire)) {
+            if (!w.why.empty())
+                log_error("%s: %s, which only a simulator can run, but the design reads the signal "
+                          "'%s' it writes (#2249)\n", w.src.c_str(), w.why.c_str(), w.signal.c_str());
             log_error("%s: procedure '%s' uses simulation-only state (an allocator or a shared "
                       "variable) and is skipped, but the design reads the signal '%s' it writes\n",
                       w.src.c_str(), w.procedure.c_str(), w.signal.c_str());
+        }
     }
     sim_only_writes_.clear();
     for (auto& v : sim_only_values_) {
@@ -5136,9 +5179,10 @@ void UhdmImporter::check_sim_only_writes() {
         for (auto dm : design->modules()) alive |= dm == v.mod;   // never dereference a removed module
         if (!alive) continue;
         RTLIL::Wire* wire = v.mod->wire(v.wire);
+        if (v.issue == "#2249" && unobservable_top(v.mod)) continue;
         if (wire && live(v.mod).count(wire))
             log_error("%s: %s is simulation-only state, but the design reads the value it computes "
-                      "(#2248)\n", v.src.c_str(), v.construct.c_str());
+                      "(%s)\n", v.src.c_str(), v.construct.c_str(), v.issue.c_str());
     }
     sim_only_values_.clear();
 }

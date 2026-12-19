@@ -1144,13 +1144,19 @@ struct UhdmImporter {
     // skip would then drop a value that reaches hardware.
     // Set when a package constant's initialiser called such a function.
     bool sim_state_call_ = false;
-    struct SimOnlyWrite { RTLIL::Module* mod; std::string signal, procedure, src; };
+    // `why`, when set, is the whole description of the writer (a process
+    // with timed waits, an oscillator: #2249); empty, the #2222 procedure.
+    struct SimOnlyWrite { RTLIL::Module* mod; std::string signal, procedure, src, why; };
     std::vector<SimOnlyWrite> sim_only_writes_;
     // A value of simulation-only state imported as an X placeholder wire
     // (an access-type allocator / dereference, #2248): `wire` is its name.
-    struct SimOnlyValue { RTLIL::Module* mod; std::string wire, construct, src; };
+    struct SimOnlyValue { RTLIL::Module* mod; std::string wire, construct, src, issue; };
     std::vector<SimOnlyValue> sim_only_values_;
-    RTLIL::SigSpec sim_only_placeholder(int width, const std::string& construct, const UHDM::any* src);
+    RTLIL::SigSpec sim_only_placeholder(int width, const std::string& construct, const UHDM::any* src,
+                                        const std::string& issue = "#2248");
+    // VHDL simulation-time behaviour (#2249): timed waits, oscillators.
+    bool vhdl_delayed_assign_oscillates(const UHDM::cont_assign* ca);
+    void record_vhdl_timed_process(const UHDM::any* body, const UHDM::any* src, const std::string& why);
     bool vhdl_access_object(const UHDM::any* o);
     void create_vhdl_protected_state(const UHDM::any* v, const std::string& vname, bool module_level);
     // VHDL shared protected variable (full name) -> the processes (by source

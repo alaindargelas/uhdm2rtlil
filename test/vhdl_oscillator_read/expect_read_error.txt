@@ -1,0 +1,1 @@
+an oscillator \(a delayed assignment that reads its own target\), which only a simulator can run, but the design reads the signal 'ck2'

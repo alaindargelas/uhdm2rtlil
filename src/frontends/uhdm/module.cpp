@@ -2410,6 +2410,14 @@ void UhdmImporter::import_continuous_assign(const cont_assign* uhdm_assign) {
     const expr* lhs_expr = uhdm_assign->Lhs();
     const expr* rhs_expr = uhdm_assign->Rhs();
 
+    // A DELAYED assignment that reads its own target (`ck2 <= not ck2 after
+    // 5 ns`) is an oscillator: time is all it computes.  Imported without
+    // its delay it is a combinational loop, and opt folded it away (`ck2`
+    // read `q2`).  Recorded: the read fails if the design reads it (#2249).
+    if (module && is_vhdl_source(uhdm_assign) && uhdm_assign->Delay() && vhdl_delayed_assign_oscillates(uhdm_assign))
+        record_vhdl_timed_process(nullptr, uhdm_assign,
+                                  "an oscillator (a delayed assignment that reads its own target)");
+
     // VHDL `q <= d when rising_edge(clk) else q;` (GhdlVests ap_a_fg_a_01,
     // #2027) arrives as the continuous assignment `q = rising_edge(clk) ? d :
     // q`: the else HOLDS q, so it is a flop.  Imported as a value, the IEEE

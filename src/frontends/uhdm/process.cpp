@@ -6389,6 +6389,180 @@ static void vhdl_written_objects(const any* st, std::set<const any*>& out,
     }
 }
 
+// A statement tree that waits for a TIME (`wait for 5 ns`, `wait on a for
+// 1 ns`), directly or in a procedure it calls: behaviour only a simulator
+// runs (#2249).
+static bool vhdl_has_timed_wait(const any* st, std::set<const UHDM::task*>& active) {
+    if (!st) return false;
+    switch (st->UhdmType()) {
+    case uhdmwait_stmt:
+        return any_cast<const UHDM::wait_stmt*>(st)->Timeout() != nullptr;
+    case uhdmtask_call: {
+        const UHDM::task* t = any_cast<const UHDM::task_call*>(st)->Task();
+        if (!t || !active.insert(t).second) return false;
+        bool r = vhdl_has_timed_wait(t->Stmt(), active);
+        active.erase(t);
+        return r;
+    }
+    case uhdmbegin:
+    case uhdmnamed_begin: {
+        const VectorOfany* v = st->UhdmType() == uhdmbegin ? any_cast<const UHDM::begin*>(st)->Stmts()
+                                                           : any_cast<const named_begin*>(st)->Stmts();
+        if (v)
+            for (auto x : *v)
+                if (vhdl_has_timed_wait(x, active)) return true;
+        return false;
+    }
+    case uhdmevent_control:
+        return vhdl_has_timed_wait(any_cast<const event_control*>(st)->Stmt(), active);
+    case uhdmif_stmt: return vhdl_has_timed_wait(any_cast<const if_stmt*>(st)->VpiStmt(), active);
+    case uhdmif_else:
+        return vhdl_has_timed_wait(any_cast<const if_else*>(st)->VpiStmt(), active) ||
+               vhdl_has_timed_wait(any_cast<const if_else*>(st)->VpiElseStmt(), active);
+    case uhdmcase_stmt: {
+        auto cs = any_cast<const case_stmt*>(st);
+        if (cs->Case_items())
+            for (auto ci : *cs->Case_items())
+                if (vhdl_has_timed_wait(ci->Stmt(), active)) return true;
+        return false;
+    }
+    case uhdmfor_stmt: return vhdl_has_timed_wait(any_cast<const for_stmt*>(st)->VpiStmt(), active);
+    case uhdmwhile_stmt: return vhdl_has_timed_wait(any_cast<const while_stmt*>(st)->VpiStmt(), active);
+    case uhdmforever_stmt: return vhdl_has_timed_wait(any_cast<const forever_stmt*>(st)->VpiStmt(), active);
+    default:
+        return false;
+    }
+}
+
+// Every object a statement or expression tree names (reads or writes).
+static void vhdl_mentioned_objects(const any* n, std::set<const any*>& out, int d = 0, bool* clocked = nullptr) {
+    if (!n || d > 512) return;
+    auto all = [&](auto* vec) { if (vec) for (auto x : *vec) vhdl_mentioned_objects(x, out, d + 1, clocked); };
+    switch (n->UhdmType()) {
+    case uhdmref_obj: out.insert(any_cast<const ref_obj*>(n)->Actual_group()); return;
+    case uhdmbit_select: {
+        auto b = any_cast<const bit_select*>(n);
+        out.insert(b->Actual_group());
+        vhdl_mentioned_objects(b->VpiIndex(), out, d + 1, clocked);
+        return;
+    }
+    case uhdmpart_select: out.insert(any_cast<const part_select*>(n)->Actual_group()); return;
+    case uhdmoperation: {
+        int ot = any_cast<const operation*>(n)->VpiOpType();
+        if (clocked && (ot == vpiPosedgeOp || ot == vpiNegedgeOp)) *clocked = true;
+        all(any_cast<const operation*>(n)->Operands());
+        return;
+    }
+    case uhdmattribute_name:
+        if (clocked && any_cast<const attribute_name*>(n)->VpiName() == "event") *clocked = true;
+        return;
+    case uhdmfunc_call: {
+        std::string fn(any_cast<const func_call*>(n)->VpiName());
+        if (clocked && (fn == "rising_edge" || fn == "falling_edge")) *clocked = true;
+        all(any_cast<const func_call*>(n)->Tf_call_args());
+        return;
+    }
+    case uhdmtask_call: all(any_cast<const task_call*>(n)->Tf_call_args()); return;
+    case uhdmassignment:
+        vhdl_mentioned_objects(any_cast<const assignment*>(n)->Lhs(), out, d + 1, clocked);
+        vhdl_mentioned_objects(any_cast<const assignment*>(n)->Rhs(), out, d + 1, clocked);
+        return;
+    case uhdmbegin: all(any_cast<const UHDM::begin*>(n)->Stmts()); return;
+    case uhdmnamed_begin: all(any_cast<const named_begin*>(n)->Stmts()); return;
+    case uhdmevent_control: vhdl_mentioned_objects(any_cast<const event_control*>(n)->Stmt(), out, d + 1, clocked); return;
+    case uhdmif_stmt:
+        vhdl_mentioned_objects(any_cast<const if_stmt*>(n)->VpiCondition(), out, d + 1, clocked);
+        vhdl_mentioned_objects(any_cast<const if_stmt*>(n)->VpiStmt(), out, d + 1, clocked);
+        return;
+    case uhdmif_else:
+        vhdl_mentioned_objects(any_cast<const if_else*>(n)->VpiCondition(), out, d + 1, clocked);
+        vhdl_mentioned_objects(any_cast<const if_else*>(n)->VpiStmt(), out, d + 1, clocked);
+        vhdl_mentioned_objects(any_cast<const if_else*>(n)->VpiElseStmt(), out, d + 1, clocked);
+        return;
+    case uhdmcase_stmt: {
+        auto cs = any_cast<const case_stmt*>(n);
+        vhdl_mentioned_objects(cs->VpiCondition(), out, d + 1, clocked);
+        if (cs->Case_items())
+            for (auto ci : *cs->Case_items()) {
+                all(ci->VpiExprs());
+                vhdl_mentioned_objects(ci->Stmt(), out, d + 1, clocked);
+            }
+        return;
+    }
+    case uhdmfor_stmt: vhdl_mentioned_objects(any_cast<const for_stmt*>(n)->VpiStmt(), out, d + 1, clocked); return;
+    case uhdmwhile_stmt:
+        vhdl_mentioned_objects(any_cast<const while_stmt*>(n)->VpiCondition(), out, d + 1, clocked);
+        vhdl_mentioned_objects(any_cast<const while_stmt*>(n)->VpiStmt(), out, d + 1, clocked);
+        return;
+    default: return;
+    }
+}
+
+// A DELAYED continuous assignment whose right-hand side depends on its own
+// target -- directly, through other continuous assignments, or through a
+// process that writes a signal it reads (`a <= not b after 5 ns; process (a)
+// begin b <= a; end process;`) -- is an oscillator (#2249).  Conservative on
+// processes: one that names the target anywhere counts.
+bool UhdmImporter::vhdl_delayed_assign_oscillates(const UHDM::cont_assign* ca) {
+    auto lr = dynamic_cast<const ref_obj*>(ca->Lhs());
+    const any* target = lr ? lr->Actual_group() : nullptr;
+    if (!target || !ca->Rhs()) return false;
+    std::map<const any*, std::vector<const any*>> drivers;   // object -> trees that compute it
+    if (auto mi = dynamic_cast<const UHDM::module_inst*>(ca->VpiParent())) {
+        if (mi->Cont_assigns())
+            for (auto c : *mi->Cont_assigns())
+                if (auto r = dynamic_cast<const ref_obj*>(c->Lhs()); r && r->Actual_group() && c->Rhs())
+                    drivers[r->Actual_group()].push_back(c->Rhs());
+        if (mi->Process())
+            for (auto p : *mi->Process()) {
+                // A CLOCKED process breaks the loop: through a register it
+                // is a counter, not an oscillator.
+                std::set<const any*> names;
+                bool clocked = false;
+                vhdl_mentioned_objects(p->Stmt(), names, 0, &clocked);
+                if (clocked) continue;
+                const any* body = p->Stmt();
+                if (auto ec = dynamic_cast<const event_control*>(body)) body = ec->Stmt();
+                std::set<const any*> w;
+                vhdl_written_objects(body, w);
+                for (auto o : w)
+                    if (o) drivers[o].push_back(p->Stmt());
+            }
+    }
+    std::set<const any*> seen;
+    std::vector<const any*> todo{ca->Rhs()};
+    while (!todo.empty()) {
+        const any* t = todo.back();
+        todo.pop_back();
+        std::set<const any*> named;
+        vhdl_mentioned_objects(t, named);
+        for (auto o : named) {
+            if (o == target) return true;
+            if (!o || !seen.insert(o).second) continue;
+            auto it = drivers.find(o);
+            if (it != drivers.end())
+                for (auto x : it->second) todo.push_back(x);
+        }
+        if (seen.size() > 4096) return false;
+    }
+    return false;
+}
+
+// A VHDL process (or a delayed self-assignment) whose behaviour is in
+// simulation TIME: what it writes is recorded, and the read fails if the
+// design reads one of those signals (check_sim_only_writes, #2249).  The
+// process is still imported, as before; only a read of its result is an
+// error.  `body` null: nothing to scan, `src`'s target is recorded.
+void UhdmImporter::record_vhdl_timed_process(const UHDM::any* body, const UHDM::any* src,
+                                             const std::string& why) {
+    std::set<const any*> written;
+    if (auto ca = dynamic_cast<const UHDM::cont_assign*>(src)) written.insert(vhdl_lvalue_object(ca->Lhs()));
+    else vhdl_written_objects(body, written);
+    for (auto o : written)
+        if (auto n = dynamic_cast<const UHDM::nets*>(o))
+            sim_only_writes_.push_back({module, std::string(n->VpiName()), "", get_src_attribute(src), why});
+}
+
 // True when an expression or statement under `x` reads an unpacked-array
 // variable (a process-local memory).
 static bool vhdl_reads_array_variable(const any* x, int depth = 0) {
@@ -8653,6 +8827,16 @@ bool UhdmImporter::vhdl_process_reads_signal(const UHDM::any* body) {
 
 void UhdmImporter::import_always(const process_stmt* uhdm_process, RTLIL::Process* yosys_proc) {
     uhdm_trace("    Importing always block\n");
+    // A process that waits for a TIME (a clock generator, a pulse procedure)
+    // has no hardware meaning: Surelog -synth keeps it when the design
+    // observes what it writes (#4700), and imported it became a constant
+    // (`clk_out` read 1).  Its writes are recorded (#2249).
+    if (is_vhdl_source(uhdm_process) && module) {
+        std::set<const UHDM::task*> active;
+        if (vhdl_has_timed_wait(uhdm_process->Stmt(), active))
+            record_vhdl_timed_process(uhdm_process->Stmt(), uhdm_process,
+                                      "a process that waits for a time ('wait for')");
+    }
 
 
     if (const process_stmt* lowered = lower_vhdl_edge_process(
