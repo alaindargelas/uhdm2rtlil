@@ -11010,6 +11010,13 @@ RTLIL::SigSpec UhdmImporter::vhdl_array_aggregate_actual(const UHDM::expr* arg, 
 bool UhdmImporter::vhdl_array_ordering_elems(const any* e, int& ew, bool& sgn,
                                              const std::map<std::string, RTLIL::SigSpec>* input_mapping,
                                              std::vector<RTLIL::SigSpec>& out) {
+    // A QUALIFIED expression (`integer_vector'(a, b)`) is its aggregate: it
+    // names the type, which the object side already gives.  Compared as
+    // packed bits instead, a prefix never ordered before the longer array
+    // (#2208, Vhdl2019Cob real5 check_6).
+    if (auto q = dynamic_cast<const operation*>(e);
+        q && q->VpiOpType() == vpiCastOp && q->Operands() && q->Operands()->size() == 1)
+        return vhdl_array_ordering_elems((*q->Operands())[0], ew, sgn, input_mapping, out);
     if (auto ref = dynamic_cast<const ref_obj*>(e); ref && ref->VpiType() == vpiRefObj) {
         int n = 0, w = 0;
         bool asc = false;
