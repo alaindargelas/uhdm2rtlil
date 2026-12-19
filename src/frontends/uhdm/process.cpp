@@ -9992,6 +9992,73 @@ bool UhdmImporter::array_is_proc_out_actual(const UHDM::any* st, const std::stri
     return hit;
 }
 
+// Does `st` use the array `name` WHOLE or by a slice -- `t := (xb, xc, xa)`,
+// `q <= t`, `t(1 to 2)` -- rather than element by element?  The memory path
+// knows only element reads and writes (#2273).
+bool UhdmImporter::array_used_whole(const UHDM::any* st, const std::string& name) {
+    if (!st) return false;
+    bool hit = false;
+    std::function<void(const UHDM::any*)> ex = [&](const UHDM::any* x) {
+        if (!x || hit) return;
+        switch (x->UhdmType()) {
+        case uhdmref_obj:
+        case uhdmpart_select:
+        case uhdmindexed_part_select:
+            if (std::string(any_cast<const UHDM::expr*>(x)->VpiName()) == name) hit = true;
+            return;
+        case uhdmoperation:
+            if (auto ops = any_cast<const UHDM::operation*>(x)->Operands())
+                for (auto o : *ops) ex(o);
+            return;
+        case uhdmtagged_pattern: ex(any_cast<const UHDM::tagged_pattern*>(x)->Pattern()); return;
+        case uhdmfunc_call:
+        case uhdmsys_func_call:
+        case uhdmtask_call:
+            if (auto args = any_cast<const UHDM::tf_call*>(x)->Tf_call_args())
+                for (auto a : *args) ex(a);
+            return;
+        default: return;
+        }
+    };
+    std::function<void(const UHDM::any*)> walk = [&](const UHDM::any* x) {
+        if (!x || hit) return;
+        switch (x->UhdmType()) {
+        case uhdmassignment:
+            ex(any_cast<const UHDM::assignment*>(x)->Lhs());
+            ex(any_cast<const UHDM::assignment*>(x)->Rhs());
+            return;
+        case uhdmtask_call: ex(x); return;
+        case uhdmbegin:
+        case uhdmnamed_begin: {
+            const VectorOfany* v = x->UhdmType() == uhdmbegin ? any_cast<const UHDM::begin*>(x)->Stmts()
+                                                              : any_cast<const UHDM::named_begin*>(x)->Stmts();
+            if (v) for (auto y : *v) walk(y);
+            return;
+        }
+        case uhdmif_stmt:
+            ex(any_cast<const UHDM::if_stmt*>(x)->VpiCondition());
+            walk(any_cast<const UHDM::if_stmt*>(x)->VpiStmt());
+            return;
+        case uhdmif_else:
+            ex(any_cast<const UHDM::if_else*>(x)->VpiCondition());
+            walk(any_cast<const UHDM::if_else*>(x)->VpiStmt());
+            walk(any_cast<const UHDM::if_else*>(x)->VpiElseStmt());
+            return;
+        case uhdmcase_stmt:
+            ex(any_cast<const UHDM::case_stmt*>(x)->VpiCondition());
+            if (auto items = any_cast<const UHDM::case_stmt*>(x)->Case_items())
+                for (auto ci : *items) walk(ci->Stmt());
+            return;
+        case uhdmfor_stmt: walk(any_cast<const UHDM::for_stmt*>(x)->VpiStmt()); return;
+        case uhdmwhile_stmt: walk(any_cast<const UHDM::while_stmt*>(x)->VpiStmt()); return;
+        case uhdmevent_control: walk(any_cast<const UHDM::event_control*>(x)->Stmt()); return;
+        default: return;
+        }
+    };
+    walk(st);
+    return hit;
+}
+
 // A memory's declaration initial value, an aggregate over the whole array
 // (`variable myram : t_myram := (x"0", ...)`, `signal ram : ram_t := (others
 // => (others => '0'))`): one $meminit_v2.  The aggregate's FIRST element is
@@ -10166,6 +10233,14 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
                 if (mode_debug)
                     uhdm_trace("UHDM: Block-local array %s is a procedure out actual: not a memory\n",
                         vname.c_str());
+            } else if (static_only && v->UhdmType() == uhdmarray_var && early_body_ &&
+                       is_vhdl_source(v) && array_used_whole(early_body_, vname)) {
+                // A VHDL variable assigned or read WHOLE (`t := (xb, xc,
+                // xa); q <= t;`): as a memory, the whole-array reference
+                // found no signal and the register it feeds was undriven
+                // (#2273).  As one wire, like a module-level array signal.
+                if (mode_debug)
+                    uhdm_trace("UHDM: Block-local array %s is used whole: not a memory\n", vname.c_str());
             } else if (static_only && v->UhdmType() == uhdmarray_var) {
                 if (RTLIL::Memory* m = static_local_array_memory(v)) {
                     block_local_promoted.insert(vname);
@@ -25089,6 +25164,18 @@ bool UhdmImporter::emit_dynamic_packed_select_write(
             }
         }
     }
+    // A BLOCKING write earlier in this clocked activation (a VHDL process
+    // variable, `m := (1, 2, 3, 4); m(i) := d;`, #2273) left the in-flight
+    // value in ff_blocking_temps: the element write lands on that, not on
+    // the registered value, or the whole assignment was lost.
+    const bool on_blocking_temp = in_always_ff_body_mode &&
+        ff_blocking_temps.count(base_name) && ff_blocking_temps[base_name].size() == base_w;
+    if (on_blocking_temp) {
+        cur = ff_blocking_temps[base_name];
+        if (mode_debug)
+            uhdm_trace("    dyn_packed_select_write: on the blocking in-flight value of '%s'\n",
+                       base_name.c_str());
+    }
     if (mode_debug)
         uhdm_trace("    dyn_packed_select_write: base='%s' ccv_hit=%d base_w=%d elem_w=%d write_w=%d elem_shift=%s inner_shift=%s\n", base_name.c_str(),
             (!in_always_ff_body_mode && current_comb_values.count(base_name)) ? 1 : 0,
@@ -25156,6 +25243,12 @@ bool UhdmImporter::emit_dynamic_packed_select_write(
             remove_target_from_switches(case_rule, tgt);
             case_rule->actions.push_back(RTLIL::SigSig(tgt, new_val));
         }
+    }
+    if (on_blocking_temp) {
+        RTLIL::SigSpec bt = cur;
+        if (ce_off >= 0) bt.replace(ce_off, new_val);
+        else bt = new_val;
+        ff_blocking_temps[base_name] = bt;
     }
     if (!in_always_ff_body_mode) {
         // Record only the element that was written: splicing it into `cur`

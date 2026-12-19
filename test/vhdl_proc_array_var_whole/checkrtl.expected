@@ -1,0 +1,22 @@
+==== checkrtl report ====
+
+Clocks: 1 domain, 271 flip-flop bits
+  clk                          271 flip-flop bits (271 on the clock itself)
+
+Resets: 0 asynchronous, 1 synchronous
+  s                            6 flip-flop bits (synchronous, active high)
+  (no reset)                   265 flip-flop bits
+
+Violations: 2
+
+  stuck: a register that only ever gets one constant, or its own value
+    1. vhdl_proc_array_var_whole.q [4:1]  [constant]  dut.vhd:14.10-14.11
+        the register only ever gets the constant 2'b00, for 2 bits in 2 places: q [1], q [4]
+    2. vhdl_proc_array_var_whole.t [4:1]  [constant]  dut.vhd:27.14-27.15
+        the register only ever gets the constant 2'b00, for 2 bits in 2 places: t [1], t [4]
+
+Summary
+  rule           violations   waived
+  stuck                   2        0
+  total                   2        0
+==== end of checkrtl report ====
