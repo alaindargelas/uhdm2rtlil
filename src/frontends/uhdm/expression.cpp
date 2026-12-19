@@ -8784,6 +8784,36 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     module->addMux(NEW_ID, v[1], v[0], pick_l, out);
                     return out;
                 }
+                // An UNBOUND call in a VHDL subprogram body: Surelog leaves
+                // the copy of a generic subprogram instance's body that the
+                // elaborated call reaches without the binding it gave the
+                // definition copy (`procedure bp is new gp ...` whose `hit`
+                // box defaults to the package's `hit`, #2201).  Resolve it by
+                // name and arity in the packages / scopes around the call: a
+                // unique match only.
+                if (!func_def && is_vhdl_source(fc)) {
+                    size_t nargs = fc->Tf_call_args() ? fc->Tf_call_args()->size() : 0;
+                    for (const UHDM::any* p = fc->VpiParent(); p && !func_def; p = p->VpiParent()) {
+                        const UHDM::VectorOftask_func* tfs = nullptr;
+                        if (auto pk = dynamic_cast<const UHDM::package*>(p)) tfs = pk->Task_funcs();
+                        else if (auto in = dynamic_cast<const UHDM::instance*>(p)) tfs = in->Task_funcs();
+                        if (!tfs) continue;
+                        const function* found = nullptr;
+                        int n = 0;
+                        for (auto tf : *tfs)
+                            if (auto f = dynamic_cast<const function*>(tf);
+                                f && std::string(f->VpiName()) == func_name && f->Stmt() &&
+                                (f->Io_decls() ? f->Io_decls()->size() : 0) == nargs) {
+                                found = f;
+                                n++;
+                            }
+                        if (n == 1) func_def = found;
+                        if (n > 1) break;   // overloads: not decidable by arity
+                    }
+                    if (func_def)
+                        uhdm_trace("UHDM: unbound VHDL call %s resolved by name in an enclosing scope\n",
+                                   func_name.c_str());
+                }
                 if (!func_def) {
                     log_warning("Function definition not found for %s\n", func_name.c_str());
                     return RTLIL::SigSpec();
