@@ -1,0 +1,19 @@
+==== checkrtl report ====
+
+Clocks: 1 domain, 6 flip-flop bits
+  clk                          6 flip-flop bits (6 on the clock itself)
+
+Resets: 0 asynchronous, 1 synchronous
+  s                            6 flip-flop bits (synchronous, active high)
+
+Violations: 1
+
+  stuck: a register that only ever gets one constant, or its own value
+    1. vhdl_char_enum_string_literal.q [4:1]  [constant]  dut.vhd:12.16-12.17
+        the register only ever gets the constant 2'b00, for 2 bits in 2 places: q [1], q [4]
+
+Summary
+  rule           violations   waived
+  stuck                   1        0
+  total                   1        0
+==== end of checkrtl report ====
