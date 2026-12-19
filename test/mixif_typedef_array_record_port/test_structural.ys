@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top mixif_typedef_array_record_port
+proc
+flatten
+opt
+# prs[0] is the VHDL prs(0), left to left (#2197)
+sat -set en 1 -set n 160 -set p 7 -prove lo0 160 -prove hi0 7 -prove lo1 7 -prove hi1 160 -verify
+sat -set en 0 -set n 3 -set p 0 -prove lo0 3 -prove hi0 1 -prove lo1 0 -prove hi1 0 -verify
