@@ -1165,6 +1165,9 @@ struct UhdmImporter {
     // does not model (VHDL `abs`, an assignment pattern, ...): its value is
     // not known, and the result is X rather than a fold that read it as 0.
     bool feval_unsupported_ = false;
+    // An outermost compile-time evaluation is running (expression import
+    // inside it reports what it cannot compute through feval_unsupported_).
+    bool feval_active_ = false;
     int64_t process_steps_ = 0;
     // Counted only while a process import runs (ProcessBudgetScope at its
     // call sites, each inside a catch): statements imported for anything

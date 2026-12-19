@@ -206,10 +206,12 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
         feval_over_budget_ = false;
         feval_unsupported_ = false;
         RTLIL::Const r;
+        feval_active_ = true;
         try {
             r = evaluate_function_call(func_def, const_args, output_params);
-        } catch (...) { outer_running = false; throw; }
+        } catch (...) { outer_running = false; feval_active_ = false; throw; }
         outer_running = false;
+        feval_active_ = false;
         if (feval_over_budget_) {
             warn_once(stringf("compile-time evaluation of function '%s' exceeds %lld "
                               "statements; its value is not a constant",
@@ -459,6 +461,37 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
             int width = declare_function_local(var, local_vars);
             local_vars[var_name] = RTLIL::Const(0, width);
             if (width > 0) local_declared_widths[var_name] = width;
+            // A VHDL RECORD local with a record constraint over the formals
+            // (`mc : rec(prefix(1 to prefix'length), memory(0 to
+            // memory_size - 1))`, VHDL-2008): its fields are sized by the
+            // typespec code, which cannot see the formals, so the local is
+            // laid out at the wrong field widths and the fold's fields land
+            // at the wrong offsets of the target (nvc issue852's init(8):
+            // a prefix bit read in mc.memory).  The fold is not a constant.
+            if (is_vhdl_source(var))
+                if (auto ex = dynamic_cast<const UHDM::expr*>(var); ex && ex->Typespec())
+                    if (auto st = dynamic_cast<const UHDM::struct_typespec*>(ex->Typespec()->Actual_typespec());
+                        st && st->Members()) {
+                        auto nonconst = [](const UHDM::VectorOfrange* rs) {
+                            if (!rs) return false;
+                            for (auto r : *rs)
+                                for (auto b : {(const UHDM::any*)r->Left_expr(), (const UHDM::any*)r->Right_expr()})
+                                    if (b && b->UhdmType() != UHDM::uhdmconstant) return true;
+                            return false;
+                        };
+                        for (auto m : *st->Members()) {
+                            const UHDM::typespec* mt = m->Typespec() ? m->Typespec()->Actual_typespec() : nullptr;
+                            bool dep = false;
+                            if (auto s2 = dynamic_cast<const UHDM::string_typespec*>(mt)) dep = nonconst(s2->Ranges());
+                            else if (auto a2 = dynamic_cast<const UHDM::array_typespec*>(mt)) dep = nonconst(a2->Ranges());
+                            if (dep) {
+                                log_warning("Unsupported record local '%s' constrained by the formals in "
+                                            "compile-time evaluation\n", var_name.c_str());
+                                feval_unsupported_ = true;
+                                break;
+                            }
+                        }
+                    }
             uhdm_trace("    Declared local variable %s in function scope (width=%d)\n",
                 var_name.c_str(), width);
             if (auto v = dynamic_cast<const UHDM::variables*>(var)) {
@@ -2326,6 +2359,32 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
 
     if (!operands || operands->empty()) {
         return RTLIL::Const();
+    }
+
+    // `(others => '0')` / `(others => (others => '0'))`: an aggregate whose
+    // ONLY choice is `others` with an all-zero value.  The evaluator does
+    // not model aggregates, but this one is the zero-extended empty value
+    // it always read as, and it is the common VHDL reset (`mc.memory :=
+    // (others => (others => '0'))`, nvc issue852): it must not make the
+    // whole fold X.  Any other aggregate stays unsupported.
+    if (op_type == vpiAssignmentPatternOp && operands->size() == 1 &&
+        (*operands)[0] && (*operands)[0]->UhdmType() == UHDM::uhdmtagged_pattern) {
+        auto tp = any_cast<const UHDM::tagged_pattern*>((*operands)[0]);
+        std::string tn(tp->VpiName());
+        if (tn.empty() && tp->Typespec()) {
+            tn = std::string(tp->Typespec()->VpiName());
+            if (tn.empty() && tp->Typespec()->Actual_typespec()) tn = std::string(tp->Typespec()->Actual_typespec()->VpiName());
+        }
+        if ((tn == "others" || tn == "default") && tp->Pattern()) {
+            const bool saved_unsupported = feval_unsupported_;
+            feval_unsupported_ = false;
+            RTLIL::Const v = evaluate_single_operand(tp->Pattern(), local_vars);
+            const bool inner_unsupported = feval_unsupported_;
+            feval_unsupported_ = saved_unsupported;
+            bool zero = !inner_unsupported;
+            for (int i = 0; zero && i < v.size(); i++) zero = v[i] == RTLIL::State::S0;
+            if (zero) return RTLIL::Const();
+        }
     }
 
     // A VHDL operator other than `=` / `/=` with a RECORD operand is a
