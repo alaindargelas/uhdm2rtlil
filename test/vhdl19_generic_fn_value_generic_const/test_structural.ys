@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl19_generic_fn_value_generic_const
+proc
+flatten
+opt
+# add1(1) = 2, add1(10) = 11, fact_int(4) = 24, fact_int(5) = 120 (#2198)
+sat -set k 0 -set s 0 -prove a_o 2 -prove b_o 1 -verify
+sat -set k 1 -set s 5 -prove a_o 16 -prove b_o 6 -verify
+sat -set k 2 -set s 0 -prove a_o 24 -verify
+sat -set k 3 -set s -20 -prove a_o 100 -verify
