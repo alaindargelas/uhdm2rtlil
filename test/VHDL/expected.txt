@@ -54,7 +54,7 @@ GhdlGna/gna/issue1655/absenc_master.vhdl read-fail absenc_master_endat.vhdl:14: 
 GhdlGna/gna/issue1655/absenc_master_endat.vhdl read-fail absenc_master.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply
 GhdlGna/gna/issue1655/absenc_pkg.vhdl read-fail absenc_master.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply
 GhdlGna/gna/issue1672/dut.vhdl read-fail dut.vhdl:6: generic 'num_ports' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL),
-GhdlGna/gna/issue1833/test.vhdl read-fail test.vhdl:40.13-40.24: method 'inc' of protected-type variable 'tcnt': only a PROCESS variable of a protected type is supported (a shared variable is not yet) ( (#2252)
+GhdlGna/gna/issue1833/test.vhdl read-fail test.vhdl:40.13-40.24: method 'inc' of protected-type variable 'tcnt': a shared variable of a protected type is supported only when ONE process uses it (#2252)
 GhdlGna/gna/issue1876/ent.vhdl read-fail ent.vhdl:2: generic 'mygeneric' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL),
 GhdlGna/gna/issue1876/pkgent.vhdl read-fail pkgent.vhdl:8: generic 'mygeneric' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHD
 GhdlGna/gna/issue1914/tb_delayline-orig.vhdl read-fail tb_delayline-orig.vhdl:10: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not
@@ -73,26 +73,26 @@ GhdlGna/gna/issue2038/types_pkg.vhdl read-fail modulator.vhdl:18.3-44.26: a proc
 GhdlGna/gna/issue2141/test.vhdl read-fail test.vhdl:16: select 'a[0]' of the array formal 'a' is not supported
 GhdlGna/gna/issue2141/test2.vhdl read-fail test2.vhdl:16: select 'a[0]' of the array formal 'a' is not supported
 GhdlGna/gna/issue2141/test3.vhdl read-fail test3.vhdl:16: select 'a[0]' of the array formal 'a' is not supported
-GhdlGna/gna/issue2166/sram.vhdl read-fail MemoryGenericPkg.vhd:1463.12-1463.44: method 'memread' of protected-type variable 'memorystore': only a PROCESS variable of a protected type is supported (a sha
+GhdlGna/gna/issue2166/sram.vhdl read-fail MemoryGenericPkg.vhd:1463.12-1463.44: method 'memread' of protected-type variable 'memorystore': a shared variable of a protected type is supported only when ON
 GhdlGna/gna/issue2185/avm_arbit.vhd read-fail avm_arbit.vhd:10: generic 'g_address_size' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not appl
 GhdlGna/gna/issue2185/avm_master.vhd read-fail avm_master.vhd:15: generic 'g_address_size' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not app
 GhdlGna/gna/issue2185/avm_master_general.vhd read-fail avm_master.vhd:15: generic 'g_address_size' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not app
 GhdlGna/gna/issue2185/avm_memory.vhd read-fail avm_memory.vhd:7: generic 'g_address_size' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not appl
 GhdlGna/gna/issue2185/avm_pause.vhd read-fail avm_pause.vhd:13: generic 'g_pause' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VH
-GhdlGna/gna/issue2216/ent.vhdl read-fail pkg.vhdl:28.26-28.46: the array 'baseu' concatenated whole in a function folded at compile time would be laid out wrong; not supported yet (#2286)
+GhdlGna/gna/issue2201/test.vhdl read-fail test.vhdl:131.9-131.23: 'arr_arr1(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
 GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Signal taps[1] not found in module
 GhdlGna/gna/issue2454/repro1.vhdl read-fail repro1.vhdl:16: call of 'to_ufixed' with a REAL argument #1: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGna/gna/issue2460/test_ghdl.vhdl read-fail test_ghdl.vhdl:11.5-11.32: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clk'
 GhdlGna/gna/issue2481/test.vhdl read-fail test.vhdl:47.5-47.22: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
 GhdlGna/gna/issue2566/test.vhdl read-fail test.vhdl:10.2-17.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'foo' it writes (#2249)
-GhdlGna/gna/issue2572/tb.vhdl read-fail fft.vhdl:42: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
-GhdlGna/gna/issue2572/tb2.vhdl read-fail fft.vhdl:42: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
+GhdlGna/gna/issue2572/tb.vhdl read-fail tb.vhdl:12: 'x' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
+GhdlGna/gna/issue2572/tb2.vhdl read-fail tb2.vhdl:12: 'x' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlGna/gna/issue2598/test.vhdl read-fail test.vhdl:41: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGna/gna/issue2610/repro1.vhdl read-fail repro1.vhdl:77.5-77.26: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
 GhdlGna/gna/issue2610/repro5.vhdl read-fail repro5.vhdl:51.7-51.24: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
 GhdlGna/gna/issue2624/bug.vhdl read-fail bug.vhdl:7: generic 'gc_reset_value' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to V
-GhdlGna/gna/issue263/mac.vhdl read-fail mac.vhdl:46: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
-GhdlGna/gna/issue263/mac_test.vhdl read-fail mac.vhdl:46: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
+GhdlGna/gna/issue263/mac.vhdl read-fail mac.vhdl:24: call of 'to_real' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
+GhdlGna/gna/issue263/mac_test.vhdl read-fail mac.vhdl:24: call of 'to_real' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGna/gna/issue2654/orig.vhdl read-fail orig.vhdl:8: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL
 GhdlGna/gna/issue2691/synchro.vhdl read-fail synchro.vhdl:26: generic 'g_init_value' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply t
 GhdlGna/gna/issue2691/synchro_tb.vhdl read-fail synchro.vhdl:26: generic 'g_init_value' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply t
@@ -158,7 +158,7 @@ GhdlGna/gna/issue828/test.vhdl read-fail test.vhdl:11.3-40.15: a process that wa
 GhdlGna/gna/issue828/test1.vhdl read-fail test1.vhdl:11.3-36.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'tx' it writes (#2249)
 GhdlGna/gna/issue828/test2.vhdl read-fail test2.vhdl:11.5-35.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'tx' it writes (#2249)
 GhdlGna/gna/issue984/generic_check.vhd read-fail generic_check.vhd:7: generic 'i' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL)
-GhdlGna/gna/lsp27/mwe.vhdl read-fail mwe.vhdl:66.13-66.28: method 'reset' of protected-type variable 'shrd_cnt': only a PROCESS variable of a protected type is supported (a shared variable is not y (#2252)
+GhdlGna/gna/lsp27/mwe.vhdl read-fail mwe.vhdl:66.13-66.28: method 'reset' of protected-type variable 'shrd_cnt': a shared variable of a protected type is supported only when ONE process uses it (#2
 GhdlGna/gna/ticket31/tb2.vhdl read-fail tb2.vhdl:9: the value of 'int_2' needs real arithmetic (a call of 'get_m15'), which read_uhdm does not model: it would read the reals as integers (#2313)
 GhdlGna/gna/ticket32/arith_prefix_and.vhdl read-fail simulation.vhdl:77.3-77.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm does not  (#2256)
 GhdlGna/gna/ticket32/arith_prefix_and_tb.vhdl read-fail simulation.vhdl:77.3-77.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm does not  (#2256)
@@ -184,7 +184,7 @@ GhdlGna/gna/ticket90/test.vhdl read-fail test.vhdl:3: generic 'a' has no default
 GhdlGna/gna/ticket90/test2.vhdl read-fail test2.vhdl:3: generic 'a' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL), and t
 GhdlGnaCob/gna/bug0141/LFSR_segfault.cob.vhdl read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 GhdlGnaCob/gna/bug019/PoC/src/common/components.use.vhdl read-fail uart_bclk.vhdl:67: the value of 'time_unit_interval' needs real arithmetic (a call of 'to_real'), which read_uhdm does not model: it would read the reals as int
-GhdlGnaCob/gna/bug019/PoC/src/common/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
+GhdlGnaCob/gna/bug019/PoC/src/common/config.use.vhdl read-fail uart_bclk.vhdl:67: the value of 'time_unit_interval' needs real arithmetic (a call of 'to_real'), which read_uhdm does not model: it would read the reals as int
 GhdlGnaCob/gna/bug019/PoC/src/common/physical.use.vhdl read-fail uart_bclk.vhdl:67: the value of 'time_unit_interval' needs real arithmetic (a call of 'to_real'), which read_uhdm does not model: it would read the reals as int
 GhdlGnaCob/gna/bug019/PoC/src/common/strings.use.vhdl read-fail uart_bclk.vhdl:67: the value of 'time_unit_interval' needs real arithmetic (a call of 'to_real'), which read_uhdm does not model: it would read the reals as int
 GhdlGnaCob/gna/bug019/PoC/src/common/utils.use.vhdl read-fail uart_bclk.vhdl:67: the value of 'time_unit_interval' needs real arithmetic (a call of 'to_real'), which read_uhdm does not model: it would read the reals as int
@@ -215,8 +215,8 @@ GhdlGnaCob/gna/issue1602/repro1.cob.vhdl read-fail repro1.cob.vhdl:5: generic 'c
 GhdlGnaCob/gna/issue1655/absenc_master.cob.vhdl read-fail absenc_master_endat.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not
 GhdlGnaCob/gna/issue1655/absenc_master_endat.cob.vhdl read-fail absenc_master.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply
 GhdlGnaCob/gna/issue1655/absenc_master_endat.cob.vhdl#1 read-fail absenc_master.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply
-GhdlGnaCob/gna/issue18/integer_ambig.cob.vhdl read-fail integer_ambig.cob.vhdl:20.17-20.31: VHDL subprogram 'foo' assigns state outside itself (a protected type's state) in a combinational process, which the reader d (#2252)
-GhdlGnaCob/gna/issue1833/test.cob.vhdl read-fail test.cob.vhdl:46.13-46.24: method 'inc' of protected-type variable 'tcnt': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
+GhdlGnaCob/gna/issue18/integer_ambig.cob.vhdl read-fail integer_ambig.cob.vhdl:20: call of 'foo' with the REAL formal 'input': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
+GhdlGnaCob/gna/issue1833/test.cob.vhdl read-fail test.cob.vhdl:46.13-46.24: method 'inc' of protected-type variable 'tcnt': a shared variable of a protected type is supported only when ONE process uses it (#22
 GhdlGnaCob/gna/issue1914/tb_delayline-orig.cob.vhdl read-fail tb_delayline-orig.cob.vhdl:13: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does
 GhdlGnaCob/gna/issue2/repro.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGnaCob/gna/issue2/repro2.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
@@ -225,24 +225,25 @@ GhdlGnaCob/gna/issue2/sortnet_BitonicSort_tb.cob.vhdl read-fail sortnet_BitonicS
 GhdlGnaCob/gna/issue2/sortnet_OddEvenSort_tb.cob.vhdl read-fail sortnet_OddEvenSort_tb.cob.vhdl:103: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGnaCob/gna/issue2038/testbench.cob.vhdl read-fail modulator.vhdl:18.3-44.26: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'busy' it writes (#2249
 GhdlGnaCob/gna/issue2038/types_pkg.use.vhdl read-fail modulator.vhdl:18.3-44.26: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'busy' it writes (#2249
-GhdlGnaCob/gna/issue2166/sram.cob.vhdl read-fail MemoryGenericPkg.vhd:1463.12-1463.44: method 'memread' of protected-type variable 'memorystore': only a PROCESS variable of a protected type is supported (a sha
+GhdlGnaCob/gna/issue2166/sram.cob.vhdl read-fail MemoryGenericPkg.vhd:1463.12-1463.44: method 'memread' of protected-type variable 'memorystore': a shared variable of a protected type is supported only when ON
 GhdlGnaCob/gna/issue2185/avm_arbit.cob.vhd read-fail avm_arbit.cob.vhd:13: generic 'g_address_size' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not
 GhdlGnaCob/gna/issue2185/avm_master.cob.vhd read-fail avm_master.cob.vhd:31: generic 'g_address_size' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not
 GhdlGnaCob/gna/issue2185/avm_master_general.cob.vhd read-fail avm_master.vhd:15: generic 'g_address_size' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not app
 GhdlGnaCob/gna/issue2185/avm_memory.cob.vhd read-fail avm_memory.cob.vhd:10: generic 'g_address_size' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not
 GhdlGnaCob/gna/issue2185/avm_pause.cob.vhd read-fail avm_pause.cob.vhd:16: generic 'g_pause' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply t
+GhdlGnaCob/gna/issue2201/test.cob.vhdl read-fail test.cob.vhdl:152.19-152.31: 'arra_r(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
 GhdlGnaCob/gna/issue2299/tb_dct.cob.vhdl read-fail tb_dct.cob.vhdl:11: port 'r' connects 'r', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlGnaCob/gna/issue2299/tb_dct8.cob.vhdl read-fail tb_dct8.cob.vhdl:11: port 'y' connects 'y', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlGnaCob/gna/issue2437/tapped_delay_line.cob.vhdl read-fail Signal taps[1] not found in module
 GhdlGnaCob/gna/issue2454/repro1.cob.vhdl read-fail repro1.cob.vhdl:23: call of 'to_ufixed' with a REAL argument #1: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
-GhdlGnaCob/gna/issue2510/repro2.cob.vhdl read-fail repro2.cob.vhdl:56.24-56.30: method 'get' of protected-type variable 'sh': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
-GhdlGnaCob/gna/issue2510/repro3.cob.vhdl read-fail repro3.cob.vhdl:60.24-60.30: method 'get' of protected-type variable 'sh': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
+GhdlGnaCob/gna/issue2510/repro2.cob.vhdl read-fail repro2.cob.vhdl:56.24-56.30: method 'get' of protected-type variable 'sh': a shared variable of a protected type is supported only when ONE process uses it (#22
+GhdlGnaCob/gna/issue2510/repro3.cob.vhdl read-fail repro3.cob.vhdl:60.24-60.30: method 'get' of protected-type variable 'sh': a shared variable of a protected type is supported only when ONE process uses it (#22
 GhdlGnaCob/gna/issue2566/test.cob.vhdl read-fail test.cob.vhdl:13.2-20.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'foo' it writes (#2249)
-GhdlGnaCob/gna/issue2572/tb.cob.vhdl read-fail fft.vhdl:42: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
-GhdlGnaCob/gna/issue2572/tb2.cob.vhdl read-fail fft.vhdl:42: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
+GhdlGnaCob/gna/issue2572/tb.cob.vhdl read-fail tb.cob.vhdl:24: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
+GhdlGnaCob/gna/issue2572/tb2.cob.vhdl read-fail tb2.cob.vhdl:24: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlGnaCob/gna/issue2598/test.cob.vhdl read-fail test.cob.vhdl:64: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
-GhdlGnaCob/gna/issue263/mac.cob.vhdl read-fail mac.cob.vhdl:52: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
-GhdlGnaCob/gna/issue263/mac_test.cob.vhdl read-fail mac.vhdl:46: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
+GhdlGnaCob/gna/issue263/mac.cob.vhdl read-fail mac.cob.vhdl:17: port 'x_complex' connects 'x_complex', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
+GhdlGnaCob/gna/issue263/mac_test.cob.vhdl read-fail mac.vhdl:24: call of 'to_real' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGnaCob/gna/issue2666/ent2.cob.vhdl read-fail ent2.cob.vhdl:16: the value of 'cst' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlGnaCob/gna/issue2691/synchro_tb.cob.vhdl read-fail synchro.vhdl:26: generic 'g_init_value' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply t
 GhdlGnaCob/gna/issue2720/timer.cob.vhdl read-fail timer.cob.vhdl:9: generic 'clockfrequency' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not appl
@@ -282,7 +283,6 @@ GhdlGnaCob/gna/issue50/idct.d/tb.cob.vhd read-fail tb.cob.vhd:40.2-40.34: an osc
 GhdlGnaCob/gna/issue50/vector.d/tb.cob.vhd read-fail tb.cob.vhd:40.2-40.34: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clock' i
 GhdlGnaCob/gna/issue563/counter.cob.vhdl read-fail counter.cob.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGnaCob/gna/issue598/tb.cob.vhd read-fail tb.cob.vhd:24.10-24.22: to_string of a composite value (a string whose length depends on the value) is simulation-only state, but the design reads the value it 
-GhdlGnaCob/gna/issue620/type_declaration_pkg.use.vhd read-fail type_declaration_pkg.use.vhd:26.19-26.35: the array value of a call of 'unity' assigned to the DESCENDING array 'unity_result' would land element-reversed; not 
 GhdlGnaCob/gna/issue648/ice.cob.vhdl read-fail ice.cob.vhdl:6: call of 'ceil' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGnaCob/gna/issue690/source.cob.vhdl read-fail source.cob.vhdl:11: generic 'stm_file' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to
 GhdlGnaCob/gna/issue795/tb_ex.cob.vhdl read-fail ex.vhdl:45.13-45.28: VHDL subprogram 'end_of_file' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (correct refusal: file-driven stimulus with timed waits)
@@ -293,7 +293,7 @@ GhdlGnaCob/gna/ticket89/x_ieee_proposed/src/standard_additions_c.use.vhdl read-f
 GhdlGnaCob/gna/ticket89/x_ieee_proposed/src/std_logic_1164_additions.use.vhdl read-fail methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
 GhdlSanity/vpi/issue3149/mydesign.vhdl read-fail mydesign.vhdl:8: port 'in3' connects 'in3', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlSanity/vpi/vpi007/mydesign.vhdl read-fail mydesign.vhdl:12.3-17.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'out1' it writes (#2249)
-GhdlSanity/vpi/vpi012/mydesign.vhdl read-fail mydesign.vhdl:14.3-38.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'inl' it writes (#2249)
+GhdlSanity/vpi/vpi012/mydesign.vhdl read-fail mydesign.vhdl:8: port 'inr' connects 'inr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlSynth/synth/comp02/cmask.vhdl read-fail cmask.vhdl:6: generic 'mask' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL), an
 GhdlSynth/synth/comp02/pkg.vhdl read-fail cmask.vhdl:6: generic 'mask' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL), an
 GhdlSynth/synth/err01/err_elab01.vhdl read-fail Could not find wire 'mem' for bit select
@@ -308,7 +308,7 @@ GhdlSynth/synth/issue1069/ram41.vhdl read-fail ram41.vhdl:34: unsupported VHDL c
 GhdlSynth/synth/issue1069/tb_ram41.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue1074/blinky.vhdl read-fail blinky.vhdl:21: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue1117/ent.vhdl read-fail ent.vhdl:7: generic 'g' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL), and the
-GhdlSynth/synth/issue1244/ram_protected_sharedvar.vhd read-fail ram_protected_sharedvar.vhd:99.24-99.39: method 'read' of protected-type variable 'ram': only a PROCESS variable of a protected type is supported (a shared vari (#2252)
+GhdlSynth/synth/issue1244/ram_protected_sharedvar.vhd read-fail ram_protected_sharedvar.vhd:99.24-99.39: method 'read' of protected-type variable 'ram': a shared variable of a protected type is supported only when ONE proces
 GhdlSynth/synth/issue1271/issue.vhdl read-fail issue.vhdl:11: the value of 'k_foo' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlSynth/synth/issue1324/st.vhdl read-fail st.vhdl:13.40-13.41: VHDL subprogram 'f' assigns state outside itself (cnt) in a combinational process, which the reader does not thread through yet (#2044)
 GhdlSynth/synth/issue1460/tb_division_float.vhdl read-fail tb_division_float.vhdl:11: call of 'to_float' with a REAL argument #1: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
@@ -316,9 +316,7 @@ GhdlSynth/synth/issue1911/neorv32_fifo.vhd read-fail neorv32_fifo.vhd:47: generi
 GhdlSynth/synth/issue1911/neorv32_package.vhd read-fail neorv32_fifo.vhd:47: generic 'fifo_safe' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply
 GhdlSynth/synth/issue1920/ent1.vhdl read-fail ent1.vhdl:24: the value of 'c' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlSynth/synth/issue1920/ent2.vhdl read-fail ent2.vhdl:20: the value of 'c' is not a constant read_uhdm can compute, and the design reads it (#2313)
-GhdlSynth/synth/issue1993/repro1.vhdl read-fail repro1.vhdl:33.12-33.26: the array 'empty' concatenated whole in a function folded at compile time would be laid out wrong; not supported yet (#2286)
 GhdlSynth/synth/issue2037/crc_entity_draft.vhd read-fail crc_entity_draft.vhd:36.17-36.27: VHDL subprogram 'initcrc4' assigns state outside itself (crcreg) in a process the reader cannot thread it through yet (an asyn
-GhdlSynth/synth/issue2049/engine.vhdl timeout yosys
 GhdlSynth/synth/issue2079/ent.vhdl timeout yosys
 GhdlSynth/synth/issue2146/rom_test.vhdl read-fail rom_test.vhdl:7: generic 'config' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL
 GhdlSynth/synth/issue2149/rom_test.vhdl read-fail rom_test.vhdl:7: generic 'config' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL
@@ -401,7 +399,7 @@ GhdlVests/vhdl-93/ashenden/compliant/ch_11_fg_11_09.vhd read-fail ch_11_fg_11_10
 GhdlVests/vhdl-93/ashenden/compliant/ch_11_fg_11_10.vhd read-fail ch_11_fg_11_10.vhd:30.3-47.24: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'synch' it writes (
 GhdlVests/vhdl-93/ashenden/compliant/ch_14_fg_14_02.vhd read-fail ch_14_fg_14_02.vhd:40: 'p' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#
 GhdlVests/vhdl-93/ashenden/compliant/ch_14_fg_14_06.vhd read-fail ch_14_fg_14_09.vhd:47: port 'bus_stats' connects 'bus_stats', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (
-GhdlVests/vhdl-93/ashenden/compliant/ch_14_fg_14_09.vhd read-fail ch_14_fg_14_09.vhd:133.3-176.24: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'mem_req' it writ
+GhdlVests/vhdl-93/ashenden/compliant/ch_14_fg_14_09.vhd read-fail ch_14_fg_14_09.vhd:47: port 'bus_stats' connects 'bus_stats', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (
 GhdlVests/vhdl-93/ashenden/compliant/ch_15_cg-b.vhd read-fail ch_15_cg-b.vhd:36.3-47.28: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'phi1' it writes (#2249
 GhdlVests/vhdl-93/ashenden/compliant/ch_15_cg.vhd read-fail ch_15_cg-b.vhd:36.3-47.28: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'phi1' it writes (#2249
 GhdlVests/vhdl-93/ashenden/compliant/ch_19_ds-qn.vhd read-fail ch_19_srvr-b.vhd:42: 'random_info' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as int
@@ -431,32 +429,27 @@ GhdlVests/vhdl-93/billowitch/compliant/tc188.vhd read-fail tc188.vhd:33: port 'v
 GhdlVests/vhdl-93/billowitch/compliant/tc1974.vhd read-fail Could not find wire 'na' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc1993.vhd read-fail tc1993.vhd:39: 'm' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc1998.vhd read-fail tc1998.vhd:39: 'm' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
-GhdlVests/vhdl-93/billowitch/compliant/tc2959.vhd read-fail tc2959.vhd:116.3-153.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ii' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc2959.vhd read-fail tc2959.vhd:99: port 'rr' connects 'rr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc2960.vhd read-fail tc2960.vhd:98: port 'rr' connects 'rr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
-GhdlVests/vhdl-93/billowitch/compliant/tc2961.vhd read-fail tc2961.vhd:107.3-141.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ii' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc2961.vhd read-fail tc2961.vhd:98: port 'rr' connects 'rr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc3046.vhd read-fail tc3046.vhd:42: 'sr' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
-GhdlVests/vhdl-93/billowitch/compliant/tc3068.vhd read-fail tc3068.vhd:101.7-101.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#22
+GhdlVests/vhdl-93/billowitch/compliant/tc3068.vhd read-fail tc3068.vhd:49.3-72.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/compliant/tc3069.vhd read-fail tc3069.vhd:49.3-72.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
-GhdlVests/vhdl-93/billowitch/compliant/tc3070.vhd read-fail tc3070.vhd:101.7-101.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#22
-GhdlVests/vhdl-93/billowitch/compliant/tc3071.vhd read-fail tc3071.vhd:101.7-101.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#22
-GhdlVests/vhdl-93/billowitch/compliant/tc3072.vhd read-fail tc3072.vhd:101.7-101.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#22
-GhdlVests/vhdl-93/billowitch/compliant/tc3073.vhd read-fail tc3073.vhd:101.7-101.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#22
+GhdlVests/vhdl-93/billowitch/compliant/tc3070.vhd read-fail tc3070.vhd:49.3-72.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3071.vhd read-fail tc3071.vhd:49.3-72.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3072.vhd read-fail tc3072.vhd:49.3-72.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3073.vhd read-fail tc3073.vhd:49.3-72.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/compliant/tc3074.vhd read-fail tc3074.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/compliant/tc3075.vhd read-fail tc3075.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/compliant/tc3076.vhd read-fail tc3076.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
-GhdlVests/vhdl-93/billowitch/compliant/tc3077.vhd read-fail tc3077.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc3077.vhd read-fail tc3077.vhd:42: port 'f3' connects 'f3', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc3078.vhd read-fail tc3078.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/compliant/tc3079.vhd read-fail tc3079.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/compliant/tc3080.vhd read-fail tc3080.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/compliant/tc3123.vhd read-fail tc3123.vhd:47: port 'socket_p6' connects 'socket_p6', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc32.vhd read-fail tc32.vhd:81: the value of 'us1_con_1' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc411.vhd read-fail tc411.vhd:86: call of 'scalar_complex' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
-GhdlVests/vhdl-93/billowitch/compliant/tc416.vhd read-fail tc416.vhd:86.7-86.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2286)
-GhdlVests/vhdl-93/billowitch/compliant/tc417.vhd read-fail tc417.vhd:86.7-86.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2286)
-GhdlVests/vhdl-93/billowitch/compliant/tc418.vhd read-fail tc418.vhd:86.7-86.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2286)
-GhdlVests/vhdl-93/billowitch/compliant/tc419.vhd read-fail tc419.vhd:86.7-86.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2286)
-GhdlVests/vhdl-93/billowitch/compliant/tc420.vhd read-fail tc420.vhd:86.7-86.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2286)
-GhdlVests/vhdl-93/billowitch/compliant/tc421.vhd read-fail tc421.vhd:86.7-86.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2286)
+GhdlVests/vhdl-93/billowitch/compliant/tc417.vhd read-fail tc417.vhd:80: 's1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc425.vhd read-fail tc425.vhd:81: 's1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc434.vhd read-fail tc434.vhd:82: 's1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc438.vhd read-fail tc438.vhd:102: 's2' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
@@ -475,7 +468,7 @@ GhdlVests/vhdl-93/billowitch/compliant/tc483.vhd read-fail tc483.vhd:113: 's2' i
 GhdlVests/vhdl-93/billowitch/compliant/tc484.vhd read-fail tc484.vhd:127: 's2' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc485.vhd read-fail tc485.vhd:135: 's2' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc486.vhd read-fail tc486.vhd:249: 's2' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
-GhdlVests/vhdl-93/billowitch/compliant/tc744.vhd read-fail tc744.vhd:99.3-168.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/compliant/tc744.vhd read-fail tc744.vhd:88: port 's4' connects 's4', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc745.vhd read-fail tc745.vhd:173: port 's4' connects 's4', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc746.vhd read-fail tc746.vhd:172: port 's4' connects 's4', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc747.vhd read-fail tc747.vhd:172: port 's4' connects 's4', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -516,11 +509,11 @@ GhdlVests/vhdl-93/billowitch/disputed/tc851.vhd read-fail tc851.vhd:117: port 's
 GhdlVests/vhdl-93/billowitch/disputed/tc865.vhd read-fail tc865.vhd:88: port 'sigin6' connects 'sigin6', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1041.vhd read-fail Could not find wire 'k' for bit select
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1068.vhd read-fail Could not find wire 'str' for bit select
-GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1312.vhd read-fail Found logic loop through $mux cell `\c08s04b00x00p07n03i01312ent.$auto$expression.cpp:18845:import_bit_select_inner$17' (). (correct refusal: illegal VHDL, a non-static aggregate target)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1312.vhd read-fail Found logic loop through $mux cell `\c08s04b00x00p07n03i01312ent.$auto$expression.cpp:19922:import_bit_select_inner$17' ().
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1314.vhd read-fail tc1314.vhd:32: generic 'gen' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL), an
-GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc140.vhd read-fail tc140.vhd:50.3-58.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'oint' it writes (#2249)
-GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc142.vhd read-fail tc142.vhd:50.3-58.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'oint' it writes (#2249)
-GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc161.vhd read-fail tc161.vhd:50.3-58.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'oint' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc140.vhd read-fail tc140.vhd:36: port 'e' connects 'e', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc142.vhd read-fail tc142.vhd:36: port 'e' connects 'e', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc161.vhd read-fail tc161.vhd:36: port 'e' connects 'e', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1838.vhd read-fail tc1838.vhd:39: generic 'bus_width' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHD
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1898.vhd read-fail tc1898.vhd:40: generic 'bus_width' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHD
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1899.vhd read-fail tc1899.vhd:40: generic 'bus_width' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHD
@@ -558,6 +551,7 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc1367.cob.vhd read-fail tc1367.cob.vh
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1370.cob.vhd read-fail tc1370.cob.vhd:168: 'v_st_arr3' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as intege
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1371.cob.vhd read-fail tc1371.cob.vhd:168: 'v_st_rec3' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as intege
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1374.cob.vhd read-fail tc1374.cob.vhd:168: 'v_st_arr3' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as intege
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc1409.cob.vhd read-fail tc1409.cob.vhd:48.5-48.15: 'xc(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1412.cob.vhd read-fail tc1412.cob.vhd:53: 'v1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#231
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1413.cob.vhd read-fail tc1413.cob.vhd:62: call of 'check' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc148.cob.vhd read-fail tc148.cob.vhd:59: call of 'float' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
@@ -614,16 +608,16 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc2964.cob.vhd read-fail tc2964.cob.vh
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3034.cob.vhd read-fail tc3034.cob.vhd:49: port 's1' connects 's1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3046.cob.vhd read-fail tc3046.cob.vhd:47: port 'sr' connects 'sr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3051.cob.vhd read-fail tc3051.cob.vhd:36: port 'sr' connects 'sr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc3068.cob.vhd read-fail tc3068.cob.vhd:108.7-108.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3068.cob.vhd read-fail tc3068.cob.vhd:52.3-75.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3069.cob.vhd read-fail tc3069.cob.vhd:52.3-75.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc3070.cob.vhd read-fail tc3070.cob.vhd:108.7-108.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2249)
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc3071.cob.vhd read-fail tc3071.cob.vhd:108.7-108.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2249)
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc3072.cob.vhd read-fail tc3072.cob.vhd:108.7-108.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2249)
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc3073.cob.vhd read-fail tc3073.cob.vhd:108.7-108.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3070.cob.vhd read-fail tc3070.cob.vhd:52.3-75.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3071.cob.vhd read-fail tc3071.cob.vhd:52.3-75.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3072.cob.vhd read-fail tc3072.cob.vhd:52.3-75.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3073.cob.vhd read-fail tc3073.cob.vhd:52.3-75.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3074.cob.vhd read-fail tc3074.cob.vhd:53.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3075.cob.vhd read-fail tc3075.cob.vhd:53.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3076.cob.vhd read-fail tc3076.cob.vhd:53.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc3077.cob.vhd read-fail tc3077.cob.vhd:53.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3077.cob.vhd read-fail tc3077.cob.vhd:45: port 'f3' connects 'f3', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3078.cob.vhd read-fail tc3078.cob.vhd:53.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3079.cob.vhd read-fail tc3079.cob.vhd:53.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc308.cob.vhd read-fail tc308.cob.vhd:47: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
@@ -636,12 +630,8 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc313.cob.vhd read-fail tc313.cob.vhd:
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc32.cob.vhd read-fail tc32.cob.vhd:122: the value of 'us1_con_1' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc320.cob.vhd read-fail tc320.cob.vhd:48: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc326.cob.vhd read-fail tc326.cob.vhd:53: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc416.cob.vhd read-fail tc416.cob.vhd:98.7-98.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc417.cob.vhd read-fail tc417.cob.vhd:98.7-98.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc418.cob.vhd read-fail tc418.cob.vhd:98.7-98.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc419.cob.vhd read-fail tc419.cob.vhd:98.7-98.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc420.cob.vhd read-fail tc420.cob.vhd:98.7-98.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc421.cob.vhd read-fail tc421.cob.vhd:98.7-98.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc341.cob.vhd read-fail tc341.cob.vhd:51.5-51.20: 'v_a1_a1_s(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc417.cob.vhd read-fail tc417.cob.vhd:65: port 's1' connects 's1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc434.cob.vhd read-fail tc434.cob.vhd:67: port 's1' connects 's1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc438.cob.vhd read-fail tc438.cob.vhd:84: port 's1' connects 's1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc439.cob.vhd read-fail tc439.cob.vhd:94: port 's1' connects 's1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -678,15 +668,14 @@ GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1898.cob.vhd re
 GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1899.cob.vhd read-fail tc1899.cob.vhd:43: generic 'bus_width' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_std_logic_type.cob.vhdl read-fail test_std_logic_type.cob.vhdl:57.13-57.28: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but th
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/types/simple-subtypes.cob.vhdl read-fail simple-subtypes.cob.vhdl:38: 'k6' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as inte
-IeeeVhdlPackages/testbench/complex_tests.vhdl read-fail complex_tests.vhdl:130: operator "-" of a type holding REAL values: read_uhdm has no real arithmetic (#2300)
+IeeeVhdlPackages/testbench/complex_tests.vhdl read-fail complex_tests.vhdl:83: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not app
 IeeeVhdlPackages/testbench/real_tests.vhdl read-fail real_tests.vhdl:83: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply
-IeeeVhdlPackages/testbench/test_fixed2.vhdl read-fail function 'to_sulv' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it (#2281)
-IeeeVhdlPackages/testbench/test_fp32.vhdl read-fail Could not find wire 'mvl9_to_char' for bit select
+IeeeVhdlPackages/testbench/test_fixed2.vhdl read-fail test_fixed2.vhdl:13: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply
+IeeeVhdlPackages/testbench/test_fp32.vhdl read-fail test_fp32.vhdl:14: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply t
 IeeeVhdlPackages/testbench/test_fpfixed.vhdl read-fail test_fpfixed.vhdl:16: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not appl
 IeeeVhdlPackages/testbench/test_fphdl64.vhdl read-fail test_fphdl64.vhdl:14: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not appl
-IeeeVhdlPackages/testbench/test_fphdlbase.vhdl read-fail function 'to_sulv' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it (#2281)
+IeeeVhdlPackages/testbench/test_fphdlbase.vhdl read-fail test_fphdlbase.vhdl:16: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not ap
 IeeeVhdlPackages/testbench/test_new1164.vhdl read-fail test_new1164.vhdl:19: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not appl
-NvcRegress/regress/array16.vhd read-fail array16.vhd:18.30-18.50: the array 'baseu' concatenated whole in a function folded at compile time would be laid out wrong; not supported yet (#2286)
 NvcRegress/regress/assign8.vhd read-fail assign8.vhd:16: procedure local 'x' is sized by its formals and its range does not fold to a non-null constant range under this call; not supported
 NvcRegress/regress/bounds22.vhd read-fail bounds22.vhd:33.5-43.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegress/regress/bounds23.vhd read-fail bounds23.vhd:31.5-37.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o' it writes (#2249)
@@ -699,10 +688,10 @@ NvcRegress/regress/const10.vhd read-fail const10.vhd:15.41-15.47: VHDL subprogra
 NvcRegress/regress/conv11.vhd read-fail conv11.vhd:20: 'sr' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegress/regress/conv14.vhd read-fail conv14.vhd:12: select 'x[1]' of the array formal 'x' is not supported
 NvcRegress/regress/conv17.vhd read-fail conv17.vhd:24: call of 'to_logic' with the REAL formal 'x': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
-NvcRegress/regress/conv2.vhd read-fail conv2.vhd:10.5-19.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
+NvcRegress/regress/conv2.vhd read-fail conv2.vhd:3: port 'o2' connects 'o2', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/conv20.vhd read-fail Could not find wire 'pi' for bit select
 NvcRegress/regress/conv21.vhd read-fail Could not find wire 'xx' for bit select
-NvcRegress/regress/conv3.vhd read-fail conv3.vhd:9.5-16.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
+NvcRegress/regress/conv3.vhd read-fail conv3.vhd:3: port 'i1' connects 'i1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/conv4.vhd read-fail conv4.vhd:33.5-43.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegress/regress/conv5.vhd read-fail conv5.vhd:19.5-32.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegress/regress/conv6.vhd read-fail conv6.vhd:33.5-43.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
@@ -712,7 +701,7 @@ NvcRegress/regress/driver11.vhd read-fail driver11.vhd:11.5-27.17: a process tha
 NvcRegress/regress/driver20.vhd read-fail driver20.vhd:32: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027) (correct refusal: rising_edge as a value in a testbench assertion)
 NvcRegress/regress/driver4.vhd read-fail driver4.vhd:9.5-14.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegress/regress/driver8.vhd read-fail driver8.vhd:12.5-62.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
-NvcRegress/regress/elab31.vhd read-fail elab31.vhd:33.22-33.31: method 'next_id' of protected-type variable 'p': only a PROCESS variable of a protected type is supported (a shared variable is not yet) (#2252)
+NvcRegress/regress/elab31.vhd read-fail elab31.vhd:33.22-33.31: method 'next_id' of protected-type variable 'p': a shared variable of a protected type is supported only when ONE process uses it (#2252
 NvcRegress/regress/elab35.vhd read-fail Could not find wire 'ram_init' for bit select
 NvcRegress/regress/elab8.vhd read-fail elab8.vhd:9.5-17.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'foo' it writes (#2249)
 NvcRegress/regress/genpack17.vhd read-fail genpack17.vhd:22: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -726,26 +715,25 @@ NvcRegress/regress/ieee2.vhd read-fail ieee2.vhd:15.5-15.35: an oscillator (a de
 NvcRegress/regress/ieee7.vhd read-fail ieee7.vhd:23: call of 'to_ufixed' with a REAL argument #1: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegress/regress/ieee8.vhd read-fail ieee8.vhd:27: call of 'to_float' with a REAL argument #1: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegress/regress/issue1185.vhd read-fail issue1185.vhd:77.24-77.25: procedural continuous assignment (`force`) in an always block is not synthesizable.
-NvcRegress/regress/issue1186.vhd read-fail issue1186.vhd:18.12-18.22: the array 'hdr' concatenated whole in a function folded at compile time would be laid out wrong; not supported yet (#2286)
 NvcRegress/regress/issue1272.vhd read-fail issue1272.vhd:17: 'my_sig' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#
+NvcRegress/regress/issue1274.vhd read-fail issue1274.vhd:23.12-23.23: 'arr12(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
 NvcRegress/regress/issue397.vhd read-fail issue397.vhd:25: call of 'floor' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegress/regress/issue414.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
 NvcRegress/regress/issue432.vhd read-fail issue432.vhd:10.5-22.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sync' it writes (#2249)
 NvcRegress/regress/issue469.vhd read-fail issue469.vhd:28.9-28.19: shared variable 'shared_var' declared in package 'test_pkg' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
-NvcRegress/regress/issue615.vhd timeout yosys: memory limit
-NvcRegress/regress/issue726.vhd read-fail issue726.vhd:79.25-79.65: method 'get_val' of protected-type variable 'shared_config': only a PROCESS variable of a protected type is supported (a shared variab (#2252)
+NvcRegress/regress/issue726.vhd read-fail issue726.vhd:79.25-79.65: method 'get_val' of protected-type variable 'shared_config': a shared variable of a protected type is supported only when ONE process
 NvcRegress/regress/issue810.vhd read-fail issue810.vhd:521: the value of 'pfb_taps_t12_n16' needs real arithmetic (a call of 'to_sfixed'), which read_uhdm does not model: it would read the reals as inte
 NvcRegress/regress/issue820.vhd read-fail issue820.vhd:61.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's_clk' it writes (#2249)
-NvcRegress/regress/issue831.vhd read-fail issue831.vhd:55: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
+NvcRegress/regress/issue831.vhd read-fail issue831.vhd:95: 'x' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegress/regress/issue843.vhd read-fail issue843.vhd:122: call of 'to_float' with a REAL argument #1: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegress/regress/issue877.vhd read-fail issue877.vhd:27.13-27.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
 NvcRegress/regress/issue881.vhd read-fail issue881.vhd:75: 'ar' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegress/regress/issue983.vhd read-fail issue983.vhd:3: generic 'a' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL), and
 NvcRegress/regress/open1.vhd read-fail open1.vhd:12.5-20.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o0' it writes (#2249)
 NvcRegress/regress/predef6.vhd read-fail predef6.vhd:20: call of 'to_string' with a REAL argument #1: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
-NvcRegress/regress/protected6.vhd read-fail protected6.vhd:33.20-33.25: method 'sum' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is not yet)
-NvcRegress/regress/protected7.vhd read-fail protected7.vhd:30.23-30.39: method 'next_id' of protected-type variable 'id_alloc': only a PROCESS variable of a protected type is supported (a shared variable  (#2252)
-NvcRegress/regress/protected8.vhd read-fail protected8.vhd:35.5-35.29: method 'increment' of protected-type variable 'v': only a PROCESS variable of a protected type is supported (a shared variable is not
+NvcRegress/regress/protected6.vhd read-fail protected6.vhd:33.20-33.25: method 'sum' of protected-type variable 'x': a shared variable of a protected type is supported only when ONE process uses it (#2252
+NvcRegress/regress/protected7.vhd read-fail protected7.vhd:30.23-30.39: method 'next_id' of protected-type variable 'id_alloc': a shared variable of a protected type is supported only when ONE process use
+NvcRegress/regress/protected8.vhd read-fail protected8.vhd:35.5-35.29: method 'increment' of protected-type variable 'v': a shared variable of a protected type is supported only when ONE process uses it (
 NvcRegress/regress/range1.vhd read-fail range1.vhd:53: slice 'big_range(+'range)': the range of '+' is not known here (correct refusal: the range of a function result, `"+"(my_range, stride)'RANGE`, is not static; it was read as an empty slice)
 NvcRegress/regress/record17.vhd read-fail record17.vhd:13: 's' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegress/regress/record22.vhd read-fail record22.vhd:32.5-40.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'y' it writes (#2249)
@@ -758,8 +746,8 @@ NvcRegress/regress/toplevel2.vhd read-fail toplevel2.vhd:3: generic 'i' has no d
 NvcRegress/regress/toplevel3.vhd read-fail toplevel3.vhd:7: port 'p' connects 'p', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/vests11.vhd read-fail vests11.vhd:135: 's2' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegress/regress/vests12.vhd read-fail vests12.vhd:277: port 's4' connects 's4', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
-NvcRegress/regress/vests14.vhd read-fail vests14.vhd:101.7-101.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2
-NvcRegress/regress/vests15.vhd read-fail vests15.vhd:116.3-153.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ii' it writes (#2249)
+NvcRegress/regress/vests14.vhd read-fail vests22.vhd:117: 's1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
+NvcRegress/regress/vests15.vhd read-fail vests15.vhd:99: port 'rr' connects 'rr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/vests16.vhd read-fail vests16.vhd:130: port 'sigin6' connects 'sigin6', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/vests17.vhd read-fail vests17.vhd:118: port 'sigin6' connects 'sigin6', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/vests20.vhd read-fail vests20.vhd:130: port 'sigin6' connects 'sigin6', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -769,12 +757,14 @@ NvcRegress/regress/vests23.vhd read-fail vests23.vhd:274: 'v4' is of a type hold
 NvcRegress/regress/vests3.vhd read-fail vests3.vhd:173: port 's4' connects 's4', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/vests31.vhd read-fail vests31.vhd:95: call of 'scalar_complex' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegress/regress/vests32.vhd read-fail vests32.vhd:47: port 'port_5' connects 'port_5', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
-NvcRegress/regress/vests41.vhd read-fail vests41.vhd:99.3-168.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's1' it writes (#2249)
+NvcRegress/regress/vests41.vhd read-fail vests41.vhd:88: port 's4' connects 's4', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/vital2.vhd read-fail vital2.vhd:24: generic 'timingcheckson' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply t
 NvcRegress/regress/wait21.vhd read-fail wait21.vhd:57.5-63.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ctl' it writes (#2249)
 NvcRegressCob/regress/alias15.cob.vhd read-fail alias15.cob.vhd:36.18-36.24: VHDL subprogram 'get' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (#2252)
 NvcRegressCob/regress/array14.cob.vhd read-fail array14.cob.vhd:64.31-64.41: an access-type dereference (.all) is simulation-only state, but the design reads the value it computes (#2248)
-NvcRegressCob/regress/array16.cob.vhd read-fail array16.cob.vhd:23.30-23.50: the array 'baseu' concatenated whole in a function folded at compile time would be laid out wrong; not supported yet (#2286)
+NvcRegressCob/regress/array16.cob.vhd read-fail array16.cob.vhd:34.25-34.32: 's(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
+NvcRegressCob/regress/array2.cob.vhd read-fail array2.cob.vhd:20.9-20.16: 'a(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
+NvcRegressCob/regress/array6.cob.vhd read-fail array6.cob.vhd:35.9-35.16: 'v(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
 NvcRegressCob/regress/attr18.cob.vhd read-fail attr18.cob.vhd:25.17-25.24: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but the design reads
 NvcRegressCob/regress/bounds22.cob.vhd read-fail bounds22.cob.vhd:36.5-46.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249
 NvcRegressCob/regress/bounds23.cob.vhd read-fail bounds23.cob.vhd:34.5-40.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o' it writes (#2249)
@@ -783,10 +773,10 @@ NvcRegressCob/regress/buffer1.cob.vhd read-fail buffer1.cob.vhd:11.5-19.17: a pr
 NvcRegressCob/regress/const10.cob.vhd read-fail const10.cob.vhd:24.41-24.47: VHDL subprogram 'get_id' assigns state outside itself (count) in a combinational process, which the reader does not thread through 
 NvcRegressCob/regress/conv11.cob.vhd read-fail conv11.cob.vhd:17: port 'sr' connects 'sr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/conv17.cob.vhd read-fail conv17.cob.vhd:32: call of 'to_logic' with the REAL formal 'x': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
-NvcRegressCob/regress/conv2.cob.vhd read-fail conv2.cob.vhd:13.5-22.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
+NvcRegressCob/regress/conv2.cob.vhd read-fail conv2.cob.vhd:6: port 'o2' connects 'o2', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/conv20.cob.vhd read-fail Could not find wire 'pi' for bit select
 NvcRegressCob/regress/conv21.cob.vhd read-fail Could not find wire 'xx' for bit select
-NvcRegressCob/regress/conv3.cob.vhd read-fail conv3.cob.vhd:12.5-19.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
+NvcRegressCob/regress/conv3.cob.vhd read-fail conv3.cob.vhd:6: port 'i1' connects 'i1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/conv4.cob.vhd read-fail conv4.cob.vhd:36.5-46.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegressCob/regress/conv5.cob.vhd read-fail conv5.cob.vhd:22.5-35.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegressCob/regress/conv6.cob.vhd read-fail conv6.cob.vhd:36.5-46.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
@@ -795,9 +785,9 @@ NvcRegressCob/regress/cover5.cob.vhd read-fail cover5.cob.vhd:11: generic 'g_val
 NvcRegressCob/regress/driver11.cob.vhd read-fail driver11.cob.vhd:14.5-30.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegressCob/regress/driver4.cob.vhd read-fail driver4.cob.vhd:12.5-17.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegressCob/regress/driver8.cob.vhd read-fail driver8.cob.vhd:15.5-65.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
-NvcRegressCob/regress/elab31.cob.vhd read-fail elab31.cob.vhd:36.22-36.31: method 'next_id' of protected-type variable 'p': only a PROCESS variable of a protected type is supported (a shared variable is not  (#2252)
+NvcRegressCob/regress/elab31.cob.vhd read-fail elab31.cob.vhd:36.22-36.31: method 'next_id' of protected-type variable 'p': a shared variable of a protected type is supported only when ONE process uses it (#
 NvcRegressCob/regress/elab8.cob.vhd read-fail elab8.cob.vhd:12.5-20.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'foo' it writes (#2249)
-NvcRegressCob/regress/genpack8.cob.vhd read-fail genpack8.cob.vhd:85.17-85.38: method 'value' of protected-type variable 'var': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
+NvcRegressCob/regress/genpack8.cob.vhd read-fail genpack8.cob.vhd:85.17-85.38: method 'value' of protected-type variable 'var': a shared variable of a protected type is supported only when ONE process uses it
 NvcRegressCob/regress/gensub6.cob.vhd read-fail gensub6.cob.vhd:42: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#231
 NvcRegressCob/regress/ieee16.cob.vhd read-fail ieee16.cob.vhd:1151: call of '**' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegressCob/regress/ieee2.cob.vhd read-fail ieee2.cob.vhd:18.5-18.35: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clk_i
@@ -809,16 +799,17 @@ NvcRegressCob/regress/integer1.cob.vhd read-fail integer1.cob.vhd:46.17-46.30: '
 NvcRegressCob/regress/integer2.cob.vhd read-fail integer2.cob.vhd:45.17-45.30: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but the design rea
 NvcRegressCob/regress/issue1185.cob.vhd read-fail issue1185.cob.vhd:40.24-40.25: procedural continuous assignment (`force`) in an always block is not synthesizable.
 NvcRegressCob/regress/issue1272.cob.vhd read-fail issue1272.cob.vhd:26: 'my_sig' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integer
-NvcRegressCob/regress/issue141.cob.vhd read-fail issue141.cob.vhd:56.17-56.31: method 'get_value' of protected-type variable 'prot': only a PROCESS variable of a protected type is supported (a shared variable  (#2252)
+NvcRegressCob/regress/issue1274.cob.vhd read-fail issue1274.cob.vhd:35.12-35.23: 'arr12(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
+NvcRegressCob/regress/issue141.cob.vhd read-fail issue141.cob.vhd:56.17-56.31: method 'get_value' of protected-type variable 'prot': a shared variable of a protected type is supported only when ONE process use
 NvcRegressCob/regress/issue1541.cob.vhd read-fail issue1541.cob.vhd:25: call of 'neg' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegressCob/regress/issue397.cob.vhd read-fail issue397.cob.vhd:35: call of 'floor' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegressCob/regress/issue432.cob.vhd read-fail issue432.cob.vhd:13.5-25.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sync' it writes (#22
 NvcRegressCob/regress/issue520.cob.vhd read-fail issue520.cob.vhd:26.69-26.93: to_string of a composite value (a string whose length depends on the value) is simulation-only state, but the design reads the val
 NvcRegressCob/regress/issue590.cob.vhd read-fail issue590.cob.vhd:16.17-16.27: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but the design rea
-NvcRegressCob/regress/issue726.cob.vhd read-fail issue726.cob.vhd:87.25-87.65: method 'get_val' of protected-type variable 'shared_config': only a PROCESS variable of a protected type is supported (a shared va (#2252)
+NvcRegressCob/regress/issue726.cob.vhd read-fail issue726.cob.vhd:87.25-87.65: method 'get_val' of protected-type variable 'shared_config': a shared variable of a protected type is supported only when ONE proc
 NvcRegressCob/regress/issue750.cob.vhd read-fail issue750.cob.vhd:71.17-71.26: VHDL subprogram 'get' assigns state outside itself (a protected type's state) in a combinational process, which the reader does no (#2252)
 NvcRegressCob/regress/issue810.cob.vhd read-fail issue810.cob.vhd:542: the value of 'pfb_taps_t12_n16' needs real arithmetic (a call of 'to_sfixed'), which read_uhdm does not model: it would read the reals as
-NvcRegressCob/regress/issue831.cob.vhd read-fail issue831.cob.vhd:58: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
+NvcRegressCob/regress/issue831.cob.vhd read-fail issue831.cob.vhd:96: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/issue842.cob.vhd read-fail issue842.cob.vhd:18.31-18.52: to_string of a composite value (a string whose length depends on the value) is simulation-only state, but the design reads the val
 NvcRegressCob/regress/issue843.cob.vhd read-fail issue843.cob.vhd:70: the value of 'w' needs real arithmetic (a call of 'cos'), which read_uhdm does not model: it would read the reals as integers (#2313)
 NvcRegressCob/regress/issue877.cob.vhd read-fail issue877.cob.vhd:32.13-32.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
@@ -829,11 +820,11 @@ NvcRegressCob/regress/issue943.cob.vhd read-fail issue943.cob.vhd:65.17-65.23: V
 NvcRegressCob/regress/issue983.cob.vhd read-fail issue983.cob.vhd:6: generic 'a' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL),
 NvcRegressCob/regress/open1.cob.vhd read-fail open1.cob.vhd:15.5-23.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o0' it writes (#2249)
 NvcRegressCob/regress/predef6.cob.vhd read-fail predef6.cob.vhd:6: port 'r' connects 'r', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
-NvcRegressCob/regress/protected1.cob.vhd read-fail protected1.cob.vhd:49.17-49.24: method 'value' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
+NvcRegressCob/regress/protected1.cob.vhd read-fail protected1.cob.vhd:49.17-49.24: method 'value' of protected-type variable 'x': a shared variable of a protected type is supported only when ONE process uses it
 NvcRegressCob/regress/protected12.cob.vhd read-fail protected12.cob.vhd:61.17-61.23: VHDL subprogram 'sum' assigns state outside itself (a protected type's state) in a combinational process, which the reader does (#2252)
-NvcRegressCob/regress/protected2.cob.vhd read-fail protected2.cob.vhd:60.17-60.24: method 'value' of protected-type variable 'x': only a PROCESS variable of a protected type is supported (a shared variable is no (#2252)
+NvcRegressCob/regress/protected2.cob.vhd read-fail protected2.cob.vhd:60.17-60.24: method 'value' of protected-type variable 'x': a shared variable of a protected type is supported only when ONE process uses it
 NvcRegressCob/regress/protected3.cob.vhd read-fail protected3.cob.vhd:52.17-52.24: VHDL subprogram 'value' assigns state outside itself (a protected type's state) in a combinational process, which the reader doe (#2252)
-NvcRegressCob/regress/protected8.cob.vhd read-fail protected8.cob.vhd:42.5-42.29: method 'increment' of protected-type variable 'v': only a PROCESS variable of a protected type is supported (a shared variable is
+NvcRegressCob/regress/protected8.cob.vhd read-fail protected8.cob.vhd:42.5-42.29: method 'increment' of protected-type variable 'v': a shared variable of a protected type is supported only when ONE process uses
 NvcRegressCob/regress/real1.cob.vhd read-fail real1.cob.vhd:23: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegressCob/regress/real2.cob.vhd read-fail real2.cob.vhd:19: 'a' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegressCob/regress/real5.cob.vhd read-fail real5.cob.vhd:21: 'v' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
@@ -849,7 +840,7 @@ NvcRegressCob/regress/toplevel3.cob.vhd read-fail toplevel3.cob.vhd:29: port 's'
 NvcRegressCob/regress/vests11.cob.vhd read-fail vests11.cob.vhd:116: port 's1' connects 's1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/vests12.cob.vhd read-fail vests12.cob.vhd:282: port 's4' connects 's4', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/vests13.cob.vhd read-fail vests13.cob.vhd:169: 'v_st_rec3' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integ
-NvcRegressCob/regress/vests14.cob.vhd read-fail vests14.cob.vhd:108.7-108.31: the array value of a call of 'scalar_complex' assigned to the DESCENDING array 's1' would land element-reversed; not supported yet (#2249)
+NvcRegressCob/regress/vests14.cob.vhd read-fail vests22.vhd:117: 's1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegressCob/regress/vests22.cob.vhd read-fail vests22.cob.vhd:96: port 's1' connects 's1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/vests23.cob.vhd read-fail vests23.cob.vhd:135: port 'v11' connects 'v11', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/vests32.cob.vhd read-fail vests32.cob.vhd:50: port 'port_5' connects 'port_5', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -861,7 +852,7 @@ NvcUnit/elab/signal34.vhd timeout yosys: memory limit
 NvcUnit/elab/tc846.vhd read-fail genpack5.vhd:21: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcUnit/elab/toplevel4.vhd read-fail toplevel4.vhd:2: generic 'config' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL
 NvcUnit/parse/issue1174.vhd read-fail issue1174.vhd:18: generic 'g_test_1' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to V
-NvcUnit/parse/issue1610.vhd read-fail Assert `count_id(id) == 0' failed in kernel/rtlil.cc:2777.
+NvcUnit/parse/issue1610.vhd read-fail Assert `count_id(id) == 0' failed in /home/alain/uhdm2rtlil/third_party/yosys/kernel/rtlil.cc:2777.
 NvcUnit/parse/issue568.vhd read-fail issue568.vhd:8: generic 'x' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL), and
 NvcUnit/parse/issue837.vhd read-fail issue837.vhd:2: generic 'g' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL), and
 NvcUnit/parse/issue956.vhd read-fail issue956.vhd:4: generic 'size' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL),
@@ -874,12 +865,12 @@ NvcUnit/sem/altera1.vhd read-fail altera1.vhd:2: generic 'g' has no default and 
 NvcUnit/sem/genpack5.vhd read-fail genpack5.vhd:27: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcUnit/sem/protected.vhd read-fail protected.vhd:120.16-120.23: VHDL subprogram 'value' assigns state outside itself (a protected type's state) in a combinational process, which the reader does n (#2252)
 NvcUnit/sem/real.vhd read-fail real.vhd:6: 'x' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
-NvcUnit/simp/allsens.vhd read-fail Found logic loop through $mux cell `\allsens.$procmux$233' (allsens.vhd:58.18-58.21|allsens.vhd:57.9-62.18).
+NvcUnit/simp/allsens.vhd read-fail Found logic loop through $mux cell `\allsens.$procmux$239' (allsens.vhd:58.18-58.21|allsens.vhd:57.9-62.18).
 NvcUnit/simp/ffold.vhd read-fail ffold.vhd:293: call of 'approx' with the REAL formal 'x': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcUnitCob/elab/genpack5.cob.vhd read-fail genpack5.cob.vhd:51: port 'xr' connects 'xr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcUnitCob/elab/signal34.cob.vhd timeout yosys: memory limit
 NvcUnitCob/lower/transfer1.cob.vhd read-fail transfer1.cob.vhd:28.9-28.54: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'd
-NvcUnitCob/parse/issue1610.cob.vhd read-fail Assert `count_id(id) == 0' failed in kernel/rtlil.cc:2777.
+NvcUnitCob/parse/issue1610.cob.vhd read-fail Assert `count_id(id) == 0' failed in /home/alain/uhdm2rtlil/third_party/yosys/kernel/rtlil.cc:2777.
 NvcUnitCob/parse/issue568.cob.vhd read-fail issue568.cob.vhd:11: generic 'x' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL)
 NvcUnitCob/parse/issue956.cob.vhd read-fail issue956.cob.vhd:7: generic 'size' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHD
 NvcUnitCob/parse/seq.cob.vhd read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
@@ -887,9 +878,10 @@ NvcUnitCob/perf/dyn_agg.cob.vhd read-fail UHDM: Exception in process import: pro
 NvcUnitCob/sem/issue1686.cob.vhd read-fail issue1686.cob.vhd:25: port 'source_value' connects 'source_value', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integ
 NvcUnitCob/sem/issue239.cob.vhd read-fail issue239.cob.vhd:11: the value of 'cb' is not a constant read_uhdm can compute, and the design reads it (#2313)
 NvcUnitCob/sem/real.cob.vhd read-fail real.cob.vhd:6: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
-NvcUnitCob/simp/allsens.cob.vhd read-fail Found logic loop through $mux cell `\allsens.$procmux$233' (allsens.cob.vhd:64.18-64.21|allsens.cob.vhd:63.9-68.18).
+NvcUnitCob/simp/allsens.cob.vhd read-fail Found logic loop through $mux cell `\allsens.$procmux$239' (allsens.cob.vhd:65.18-65.21|allsens.cob.vhd:64.9-69.18).
 Vhdl2019Cob/nvc/attr18.cob.vhd read-fail attr18.cob.vhd:29.20-29.27: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but the design reads
 Vhdl2019Cob/nvc/image2.cob.vhd read-fail image2.cob.vhd:61.20-61.32: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but the design reads
+Vhdl2019Cob/nvc/issue1274.cob.vhd read-fail issue1274.cob.vhd:48.12-48.23: 'arr12(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
 Vhdl2019Cob/nvc/issue924.cob.vhd read-fail issue924.cob.vhd:27.31-27.43: to_string of a composite value (a string whose length depends on the value) is simulation-only state, but the design reads the val
 VhdlCompliance/vhdl_2008/tb_entity_generic_type.vhd read-fail tb_entity_generic_type.vhd:22: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does
 VhdlCompliance/vhdl_2008/tb_expression_port_maps.vhd read-fail tb_expression_port_maps.vhd:21: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override doe
@@ -899,11 +891,11 @@ VhdlCompliance/vhdl_2008/tb_sensitivity_all.vhd read-fail tb_sensitivity_all.vhd
 VhdlCompliance/vhdl_2019/tb_075.vhd read-fail tb_075.vhd:38: 'b' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 VhdlCompliance/vhdl_2019/tb_086.vhd read-fail tb_086.vhd:5: generic 'g3' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL), and
 VhdlCompliance/vhdl_2019/tb_reading_function_return_value.vhd read-fail tb_reading_function_return_value.vhd:8: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P over
-VhdlComplianceCob/vhdl_2008/tb_expression_port_maps.cob.vhd read-fail tb_expression_port_maps.cob.vhd:38.5-47.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ina' 
-VhdlComplianceCob/vhdl_2008/tb_external_names.cob.vhd read-fail tb_external_names.cob.vhd:36.5-41.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'tb_sig' it 
-VhdlComplianceCob/vhdl_2008/tb_read_out_port.cob.vhd read-fail tb_read_out_port.cob.vhd:39.5-46.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ina' it writ
-VhdlComplianceCob/vhdl_2008/tb_sensitivity_all.cob.vhd read-fail tb_sensitivity_all.cob.vhd:45.5-55.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'in_a' it w
-VhdlLibraryRecordOperator read-fail dut.vhd:19: operator "+" of a type holding REAL values: read_uhdm has no real arithmetic (#2300) (correct refusal: math_complex operators are real arithmetic, #2300)
+VhdlComplianceCob/vhdl_2008/tb_expression_port_maps.cob.vhd read-fail tb_expression_port_maps.cob.vhd:24: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override
+VhdlComplianceCob/vhdl_2008/tb_external_names.cob.vhd read-fail tb_external_names.cob.vhd:23: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does
+VhdlComplianceCob/vhdl_2008/tb_read_out_port.cob.vhd read-fail tb_read_out_port.cob.vhd:26: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does n
+VhdlComplianceCob/vhdl_2008/tb_sensitivity_all.cob.vhd read-fail tb_sensitivity_all.cob.vhd:29: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does
+VhdlLibraryRecordOperator read-fail dut.vhd:13: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 VhdlReflectFold read-fail dut.vhd:146.12-146.30: the query 'stm.get_type_class' of a mirror or access object is simulation-only state, but the design reads the value it computes (#2248)
 VhdlRunOnceProcess read-fail dut.vhd:39.3-45.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 't' it writes (#2249)
 VhdlSynthDrop read-fail dut.vhd:30.10-30.13: `now` (the simulation time) is simulation-only state, but the design reads the value it computes (#2249)
