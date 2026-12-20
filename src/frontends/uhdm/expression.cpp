@@ -4483,6 +4483,34 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 std::string base_name = std::string(vs->VpiName());
                 log("  import_expression: vpiVarSelect base='%s'\n", base_name.c_str());
 
+                // `s(i)(j)` on a VHDL array whose ELEMENT is itself an array
+                // of multi-bit elements (`array (integer range <>) of
+                // integer_vector`): the second index selects an element of
+                // the inner array, but the paths below take it as a BIT of
+                // s(i) -- one bit of an integer, silently (nvc array16's
+                // check read FALSE).  Refused until the inner geometry is
+                // followed (#2320).
+                if (is_vhdl_source(vs) && vs->Exprs() && vs->Exprs()->size() >= 2) {
+                    const UHDM::ref_typespec* vrt = nullptr;
+                    const UHDM::VectorOfrange* vrg = nullptr;
+                    if (auto an = dynamic_cast<const array_net*>(vs->Actual_group())) { vrt = an->Typespec(); vrg = an->Ranges(); }
+                    else if (auto av = dynamic_cast<const array_var*>(vs->Actual_group())) { vrt = av->Typespec(); vrg = av->Ranges(); }
+                    auto oat = vrt ? dynamic_cast<const array_typespec*>(vrt->Actual_typespec()) : nullptr;
+                    size_t ndim = vrg && !vrg->empty() ? vrg->size() : (oat && oat->Ranges() ? oat->Ranges()->size() : 1);
+                    auto iat = oat && oat->Elem_typespec()
+                                   ? dynamic_cast<const array_typespec*>(oat->Elem_typespec()->Actual_typespec()) : nullptr;
+                    // (An inner array of VECTORS -- `array (0 to 1) of row_t`, row_t
+                    // an array (0 to 1) of std_logic_vector -- is read element by
+                    // element already, #2136; the integer element is what is lost.)
+                    const typespec* iet = iat && iat->Elem_typespec() ? iat->Elem_typespec()->Actual_typespec() : nullptr;
+                    if (iat && iet && (iet->UhdmType() == uhdminteger_typespec || iet->UhdmType() == uhdmint_typespec) &&
+                        vs->Exprs()->size() > ndim && iat->Elem_typespec() && iat->Elem_typespec()->Actual_typespec() &&
+                        get_width_from_typespec(iat->Elem_typespec()->Actual_typespec(), current_instance) > 1)
+                        log_error("%s: '%s(..)(..)' selects an element of an element of a VHDL array of arrays, which "
+                                  "is not supported yet (#2320)\n",
+                                  get_src_attribute(vs).c_str(), base_name.c_str());
+                }
+
                 // Get the indices from Exprs()
                 auto exprs = vs->Exprs();
                 if (!exprs || exprs->empty()) {
@@ -9039,9 +9067,16 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 bool all_const = true;
                 std::vector<RTLIL::Const> const_args;
 
-                for (const auto& arg : args) {
+                for (size_t ai2 = 0; ai2 < args.size(); ai2++) {
+                    const auto& arg = args[ai2];
                     if (arg.is_fully_const()) {
-                        const_args.push_back(arg.as_const());
+                        // A descending array CONSTANT named whole: the evaluator
+                        // binds a formal in the object layout (#2286).  The
+                        // inliner reads such an actual right as it is.
+                        if (fc->Tf_call_args() && ai2 < fc->Tf_call_args()->size())
+                            const_args.push_back(vhdl_const_array_actual((*fc->Tf_call_args())[ai2], arg).as_const());
+                        else
+                            const_args.push_back(arg.as_const());
                     } else {
                         all_const = false;
                         break;
@@ -32288,6 +32323,34 @@ RTLIL::SigSpec UhdmImporter::vhdl_local_array_return(const UHDM::any* e, const R
         for (int k = n - 1; k >= 0; k--) out.append(v.extract(k * ew, ew));
         return out;
     }
+    // `return val;` of a FORMAL (`function unity(val : myType) return
+    // myType`, myType an array (3 downto 0)): the formal is bound to its
+    // actual's bits, the lowest index at the low end -- for a descending
+    // type that is NOT the value layout.  Converted, so that the reorder
+    // into a descending target hands the actual back unchanged (GhdlGna
+    // issue620's unity(v) came back reversed).  A formal of an
+    // unconstrained type takes the actual's direction, unknown here: left.
+    if (auto r = dynamic_cast<const ref_obj*>(e); r && r->VpiType() == vpiRefObj && is_vhdl_source(r) && !v.empty())
+        if (auto io = dynamic_cast<const io_decl*>(r->Actual_group()); io && io->Typespec())
+            if (auto fat = dynamic_cast<const array_typespec*>(io->Typespec()->Actual_typespec());
+                fat && fat->Ranges() && fat->Ranges()->size() == 1 && (*fat->Ranges())[0]->Left_expr() &&
+                (*fat->Ranges())[0]->Right_expr()) {
+                bool sf = force_const_fold;
+                force_const_fold = true;
+                RTLIL::SigSpec ls = import_expression((*fat->Ranges())[0]->Left_expr());
+                RTLIL::SigSpec rs = import_expression((*fat->Ranges())[0]->Right_expr());
+                force_const_fold = sf;
+                if (ls.is_fully_const() && rs.is_fully_const() && ls.size() && rs.size()) {
+                    int l = ls.as_const().as_int(true), rr = rs.as_const().as_int(true);
+                    int n = l - rr + 1;
+                    if (l > rr && n >= 2 && v.size() % n == 0) {
+                        int ew = v.size() / n;
+                        RTLIL::SigSpec out;
+                        for (int k = n - 1; k >= 0; k--) out.append(v.extract(k * ew, ew));
+                        return out;
+                    }
+                }
+            }
     // `return result;` of a function-LOCAL array: the inliner keeps the
     // local with its LEFT element at the low end, as an array value is, so
     // it is returned as it is.  #2277 reversed a DESCENDING local here, which
@@ -32295,6 +32358,39 @@ RTLIL::SigSpec UhdmImporter::vhdl_local_array_return(const UHDM::any* e, const R
     // ascending one got it reversed (#2286); the target's own layout is now
     // handled where the call is assigned (reorder_vhdl_call_to_descending).
     return v;
+}
+
+// A VHDL ARRAY constant named whole as a call's actual (`idf(CD)`, CD :
+// integer_vector(2 downto 0)): read whole it is a value, its LEFT element at
+// the low end (#2193), while a formal is bound to its actual's bits as an
+// object holds them, the LOWEST index at the low end -- as a signal actual
+// is.  The two differ for a descending range: put it in the object layout
+// (#2286: the folded idf(CD) came back reversed).
+RTLIL::SigSpec UhdmImporter::vhdl_const_array_actual(const UHDM::any* arg, const RTLIL::SigSpec& v) {
+    auto r = dynamic_cast<const ref_obj*>(arg);
+    if (!r || r->VpiType() != vpiRefObj || !is_vhdl_source(r) || v.empty()) return v;
+    auto prm = dynamic_cast<const parameter*>(r->Actual_group());
+    if (!prm || !prm->Typespec()) return v;
+    auto at = dynamic_cast<const array_typespec*>(prm->Typespec()->Actual_typespec());
+    if (!at || !at->Ranges() || at->Ranges()->size() != 1) return v;
+    const range* rg = (*at->Ranges())[0];
+    if (!rg->Left_expr() || !rg->Right_expr()) return v;
+    if (at->Elem_typespec() && at->Elem_typespec()->Actual_typespec() &&
+        get_width_from_typespec(at->Elem_typespec()->Actual_typespec(), current_instance) == 1)
+        return v;   // a vector: its element order is its bit order
+    bool sf = force_const_fold;
+    force_const_fold = true;
+    RTLIL::SigSpec ls = import_expression(rg->Left_expr());
+    RTLIL::SigSpec rs = import_expression(rg->Right_expr());
+    force_const_fold = sf;
+    if (!ls.is_fully_const() || !rs.is_fully_const() || !ls.size() || !rs.size()) return v;
+    int l = ls.as_const().as_int(true), rr = rs.as_const().as_int(true);
+    int n = l - rr + 1;
+    if (l <= rr || n < 2 || v.size() % n) return v;
+    int ew = v.size() / n;
+    RTLIL::SigSpec out;
+    for (int k = n - 1; k >= 0; k--) out.append(v.extract(k * ew, ew));
+    return out;
 }
 
 // An ARRAY-valued VHDL call assigned whole to a DESCENDING array target

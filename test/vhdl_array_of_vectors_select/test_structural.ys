@@ -1,0 +1,11 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_array_of_vectors_select
+proc
+flatten
+opt
+# s(i)(j) is bit j of row i (#2320's twin)
+sat -set d 8'b10110010 -set i 0 -set j 1 -prove o 1 -verify
+sat -set d 8'b10110010 -set i 1 -set j 1 -prove o 0 -verify
+sat -set d 8'b10110010 -set i 2 -set j 0 -prove o 1 -verify
+sat -set d 8'b10110010 -set i 3 -set j 7 -prove o 1 -verify
+sat -set d 8'b10110010 -set i 3 -set j 0 -prove o 0 -verify
