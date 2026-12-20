@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_generic_const_name_actual
+proc
+flatten
+opt
+# C(sel) = TAB(sel) whether C's actual is TAB's name or its aggregate (#2337)
+sat -set s 0 -prove y_name 4'h3 -prove y_aggr 4'h3 -verify
+sat -set s 1 -prove y_name 4'h5 -prove y_aggr 4'h5 -verify
+sat -set s 2 -prove y_name 4'ha -prove y_aggr 4'ha -verify
+sat -set s 3 -prove y_name 4'hc -prove y_aggr 4'hc -verify
