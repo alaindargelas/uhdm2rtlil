@@ -1,0 +1,13 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_record_string_elem_select
+proc
+flatten
+opt
+# r.b(k) is the k-th character of b, 8 bits (#2311); also through a port, an
+# unconstrained string element, a dynamic index and an element write
+sat -set c0 65 -set c1 66 -set c2 45 -set c3 67 -set i 2 -prove y3 45 -prove yi 45 -prove yf 65 -prove yu 66 -prove yw 134 -verify
+sat -set c0 10 -set c1 20 -set c2 30 -set c3 40 -set i 1 -prove y3 30 -prove yi 20 -prove yf 10 -prove yu 20 -prove yw 107 -verify
+sat -set c0 200 -set c1 1 -set c2 2 -set c3 255 -set i 3 -prove yi 255 -prove yf 200 -prove yu 1 -prove yw 322 -verify
+sat -set i 0 -set c0 7 -prove yi 7 -verify
+sat -set a 1 -prove ya 1 -prove yk 0 -verify
+sat -set a 0 -prove ya 0 -prove yk 1 -verify
