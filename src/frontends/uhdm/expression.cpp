@@ -777,6 +777,23 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                     // (only truly-undriven bits) avoids double-driving a local
                     // that IS assigned; an undriven net is incomplete synthesis.
                     pending_func_local_inits.push_back(local_wire);
+                    // A VHDL block variable's declared initial value
+                    // (`blk : block is variable t : integer := 7;`, #2328):
+                    // its value until written.  It read X.
+                    if (is_vhdl_source(var))
+                        if (auto vv = dynamic_cast<const UHDM::variables*>(var))
+                            if (auto ie = dynamic_cast<const UHDM::expr*>(vv->Expr())) {
+                                int saved_ctx = expression_context_width;
+                                expression_context_width = width;
+                                RTLIL::SigSpec iv = import_expression(ie, &input_mapping);
+                                expression_context_width = saved_ctx;
+                                if (iv.size() > 0) {
+                                    bool sg = iv.is_wire() && iv.as_wire()->is_signed;
+                                    if (iv.size() < width) iv.extend_u0(width, sg || local_wire->is_signed);
+                                    else if (iv.size() > width) iv = iv.extract(0, width);
+                                    case_rule->actions.push_back(RTLIL::SigSig(RTLIL::SigSpec(local_wire), iv));
+                                }
+                            }
 
                     if (mode_debug) {
                         uhdm_trace("    Created block-local variable %s (width=%d)\n", var_name.c_str(), width);
@@ -850,6 +867,23 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                     // Track for lazy X-init of never-assigned bits (see the
                     // plain-begin case above).
                     pending_func_local_inits.push_back(local_wire);
+                    // A VHDL block variable's declared initial value
+                    // (`blk : block is variable t : integer := 7;`, #2328):
+                    // its value until written.  It read X.
+                    if (is_vhdl_source(var))
+                        if (auto vv = dynamic_cast<const UHDM::variables*>(var))
+                            if (auto ie = dynamic_cast<const UHDM::expr*>(vv->Expr())) {
+                                int saved_ctx = expression_context_width;
+                                expression_context_width = width;
+                                RTLIL::SigSpec iv = import_expression(ie, &input_mapping);
+                                expression_context_width = saved_ctx;
+                                if (iv.size() > 0) {
+                                    bool sg = iv.is_wire() && iv.as_wire()->is_signed;
+                                    if (iv.size() < width) iv.extend_u0(width, sg || local_wire->is_signed);
+                                    else if (iv.size() > width) iv = iv.extract(0, width);
+                                    case_rule->actions.push_back(RTLIL::SigSig(RTLIL::SigSpec(local_wire), iv));
+                                }
+                            }
 
                     if (mode_debug) {
                         uhdm_trace("    Created block-local variable %s in named block %s (width=%d)\n",

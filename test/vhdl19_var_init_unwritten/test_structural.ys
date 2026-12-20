@@ -1,0 +1,11 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl19_var_init_unwritten
+proc
+flatten
+opt
+# n := 7, r defaults to 3 (its left bound), t := 7 in a function's block (#2328)
+sat -set a 0 -prove y1 7 -prove y2 3 -prove y3 7 -verify
+sat -set a 8 -prove y1 15 -prove y2 11 -prove y3 15 -verify
+# v := "1010" and b defaults to '0': y4 = v when a > 4, else not v
+sat -set a 5 -prove y4 4'b1010 -verify
+sat -set a 4 -prove y4 4'b0101 -verify
