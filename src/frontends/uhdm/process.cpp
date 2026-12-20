@@ -2411,9 +2411,20 @@ static void drop_block_local_assigned(const any* stmt, std::vector<UhdmImporter:
 void UhdmImporter::apply_block_local_range(RTLIL::Wire* w, const UHDM::any* var) {
     auto ve = dynamic_cast<const UHDM::expr*>(var);
     if (!w || !ve || !ve->Typespec() || !ve->Typespec()->Actual_typespec()) return;
-    auto lt = dynamic_cast<const UHDM::logic_typespec*>(ve->Typespec()->Actual_typespec());
-    if (!lt || !lt->Ranges() || lt->Ranges()->size() != 1 || lt->Elem_typespec()) return;
-    auto rg = (*lt->Ranges())[0];
+    // A `bit` vector (VHDL `bit_vector(0 to 3)`, SystemVerilog `bit [0:3]`)
+    // carries its range on a bit_typespec: without it an ascending
+    // variable was imported descending, and `v(3)` read the mirrored bit
+    // (#2365).
+    const UHDM::VectorOfrange* rgs = nullptr;
+    const UHDM::typespec* ats = ve->Typespec()->Actual_typespec();
+    if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(ats)) {
+        if (lt->Elem_typespec()) return;
+        rgs = lt->Ranges();
+    } else if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(ats)) {
+        rgs = bt->Ranges();
+    }
+    if (!rgs || rgs->size() != 1) return;
+    auto rg = (*rgs)[0];
     if (!rg->Left_expr() || !rg->Right_expr()) return;
     bool sf = force_const_fold;
     force_const_fold = true;
