@@ -1,0 +1,19 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_fold_string_record_local
+proc
+flatten
+opt
+# sK(i + 1) is the (i+1)-th character of the folded string (nvc issue852)
+sat -set m 0 -set i 0 -prove o1 97 -prove o2 100 -prove o3 103 -prove o4 106 -prove o5 109 -prove o6 112 -prove o7 115 -prove o8 118 -verify
+sat -set m 0 -set i 1 -prove o1 98 -prove o2 101 -prove o3 104 -prove o4 107 -prove o5 110 -prove o6 113 -prove o7 116 -prove o8 119 -verify
+sat -set m 0 -set i 2 -prove o1 99 -prove o2 102 -prove o3 105 -prove o4 108 -prove o5 111 -prove o6 114 -prove o7 117 -prove o8 120 -verify
+# mc, a record local sized by the formals: prefix, memory, counts
+sat -set m 0 -set i 0 -prove pc 97 -prove wc 8 -verify
+sat -set m 0 -set i 1 -prove pc 112 -prove wc 8 -verify
+sat -set m 0 -set i 2 -prove pc 98 -prove wc 8 -verify
+sat -set m 0 -set sel 4 -set d4 32'h12345678 -prove q 32'h12345678 -verify
+sat -set m 0 -set sel 7 -set d7 32'hcafef00d -prove q 32'hcafef00d -verify
+sat -set m 0 -set sel 0 -prove q 0 -verify
+sat -set m 0 -set sel 3 -prove q 0 -verify
+sat -set m 0 -set sel 5 -prove q 0 -verify
+sat -set m 3 -prove wc 11 -verify
