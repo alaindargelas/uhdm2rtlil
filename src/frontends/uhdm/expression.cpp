@@ -8455,6 +8455,7 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
 
                 std::string func_name = std::string(fc->VpiName());
                 uhdm_trace("UHDM: Processing function call: %s\n", func_name.c_str());
+                refuse_vhdl_real_call(fc);
                 refuse_vhdl_array_call_to_descending(fc);
 
                 // Get the function definition.  Surelog binds the
@@ -11075,6 +11076,72 @@ bool UhdmImporter::vhdl_fixed_info(const UHDM::any* e, int& left, int& right, bo
         return true;
     }
     return false;
+}
+
+// A VHDL call whose function takes or returns a scalar REAL (`to_sfixed(-0.5,
+// 0, -18)`, `ceil(real(n))`, a user `from_real(x : real ...)`).  read_uhdm
+// has no real arithmetic: a real literal became the nearest integer and a
+// real formal an integer, so NvcRegress issue810's sfixed coefficient
+// table `(to_sfixed(-0.000048, 0, -18), ...)` was imported as all zeros and
+// the design read on with it.  The read fails, naming the call (#2313).
+// A function returning a STRING (`to_string(x)` for a report) builds no
+// hardware value and is left alone.
+void UhdmImporter::refuse_vhdl_real_call(const UHDM::func_call* fc) {
+    if (!fc || !is_vhdl_source(fc)) return;
+    const UHDM::function* f = fc->Function();
+    auto is_real = [](const UHDM::ref_typespec* rt) {
+        const UHDM::typespec* ts = rt ? rt->Actual_typespec() : nullptr;
+        return ts && (ts->UhdmType() == uhdmreal_typespec || ts->UhdmType() == uhdmshort_real_typespec);
+    };
+    if (f && f->Return()) {
+        const UHDM::typespec* rts = f->Return()->Typespec() ? f->Return()->Typespec()->Actual_typespec() : nullptr;
+        if (rts && rts->UhdmType() == uhdmstring_typespec) return;
+    }
+    bool real = f && f->Return() && is_real(f->Return()->Typespec());
+    std::string formal;
+    if (!real && f && f->Io_decls())
+        for (auto io : *f->Io_decls())
+            // A REAL formal the body never reads (vests tc2485's `z`)
+            // carries no value anywhere.
+            if (is_real(io->Typespec()) && vhdl_name_referenced(f, std::string(io->VpiName()), io)) {
+                real = true; formal = std::string(io->VpiName()); break;
+            }
+    // A REAL literal actual (`to_sfixed(-0.000048, 0, -18)`), whatever
+    // overload the call is bound to.
+    std::function<bool(const UHDM::any*)> real_lit = [&](const UHDM::any* a) -> bool {
+        if (auto c = dynamic_cast<const UHDM::constant*>(a)) return c->VpiConstType() == vpiRealConst;
+        if (auto op = dynamic_cast<const UHDM::operation*>(a))
+            if ((op->VpiOpType() == vpiMinusOp || op->VpiOpType() == vpiPlusOp) && op->Operands() &&
+                op->Operands()->size() == 1)
+                return real_lit((*op->Operands())[0]);
+        return false;
+    };
+    if (!real && fc->Tf_call_args())
+        for (size_t k = 0; k < fc->Tf_call_args()->size(); k++)
+            if (real_lit((*fc->Tf_call_args())[k])) {
+                // ... that the bound body reads (tc1617's f1(2.3) returns 12).
+                const UHDM::any* io = (f && f->Io_decls() && k < f->Io_decls()->size()) ? (*f->Io_decls())[k] : nullptr;
+                if (io && !vhdl_name_referenced(f, std::string(io->VpiName()), io)) continue;
+                real = true; formal = "#" + std::to_string(k + 1); break;
+            }
+    if (!real) return;
+    // Inside a compile-time evaluation or a parameter's value: the value is
+    // not known (X).  import_parameter refuses the parameter when the design
+    // reads it, and leaves an unread one (math_real's own TWO_AT_MINUS) X.
+    if (feval_active_ || vhdl_param_import_depth_ > 0) {
+        if (vhdl_real_hits_++ == 0 || vhdl_real_first_.empty())
+            vhdl_real_first_ = std::string(fc->VpiName());
+        if (feval_active_) feval_unsupported_ = true;
+        return;
+    }
+    std::string fn(fc->VpiFile());
+    if (auto sl = fn.rfind('/'); sl != std::string::npos) fn = fn.substr(sl + 1);
+    log_error("%s:%d: call of '%s' %s: read_uhdm has no real arithmetic, and would read the "
+              "value as an integer (#2313)\n",
+              fn.c_str(), (int)fc->VpiLineNo(), std::string(fc->VpiName()).c_str(),
+              formal.empty() ? "returns a REAL"
+              : formal[0] == '#' ? ("with a REAL argument " + formal).c_str()
+              : ("with the REAL formal '" + formal + "'").c_str());
 }
 
 RTLIL::SigSpec UhdmImporter::vhdl_fixed_value(const UHDM::any* e, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {

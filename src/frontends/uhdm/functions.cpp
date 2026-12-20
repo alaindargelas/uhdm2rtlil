@@ -2843,6 +2843,7 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
 RTLIL::Const UhdmImporter::evaluate_recursive_function_call(const func_call* fc,
                                                            const std::map<std::string, RTLIL::Const>& parent_vars) {
     if (!fc) return RTLIL::Const();
+    refuse_vhdl_real_call(fc);
     
     const function* func_def = fc->Function();
     if (!func_def) {

@@ -604,6 +604,7 @@ struct UhdmImporter {
     std::map<const UHDM::module_inst*, std::string> inst_to_modname_;
     // Definitions with at least one instance that overrides no parameter.
     std::set<std::string> defs_default_instantiated;
+    bool vhdl_generic_without_default(const UHDM::module_inst* module_def, const std::string& name);
     bool string_default_never_elaborated(const UHDM::module_inst* module_def, const std::string& name);
     // Authoritative RTLIL module name per dedup signature: the typaram widths
     // probed at signature time are approximate, so a dedup HIT cannot
@@ -2323,6 +2324,17 @@ struct UhdmImporter {
     void repoint_unpacked_port_twin_cells();
     void mixed_array_port_per_element(RTLIL::Cell* cell, const UHDM::port* port, const std::string& port_name,
                                       const UHDM::expr* high_conn, RTLIL::SigSpec& conn);
+    void refuse_vhdl_real_call(const UHDM::func_call* fc);
+    // #2313: real-valued calls met while a VHDL parameter's value is imported.
+    int vhdl_param_import_depth_ = 0;
+    int vhdl_real_hits_ = 0;
+    std::string vhdl_real_first_;
+    bool vhdl_name_referenced(const UHDM::any* scope, const std::string& name, const UHDM::any* self);
+    const UHDM::any* vhdl_real_object_in(const UHDM::any* e, int depth);
+    void refuse_vhdl_real_connection(const UHDM::any* port, const UHDM::any* actual);
+    void refuse_vhdl_real_wires(const UHDM::module_inst* m);
+    void vhdl_real_param_result(const UHDM::any* param_obj, const std::string& name, RTLIL::SigSpec& value_spec, int hits0);
+    bool vhdl_name_referenced_depth(const UHDM::any* scope, const std::string& name, const UHDM::any* self, int depth);
     int vhdl_literal_actual_width(const UHDM::port* uhdm_port);
     void vhdl_bit_vector_select_geometry(const UHDM::any* ag, int total, int& elem_w, int& outer_lo,
                                          int& outer_hi, bool& packed_dim);

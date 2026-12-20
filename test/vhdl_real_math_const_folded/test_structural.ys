@@ -1,0 +1,6 @@
+# #2313: u16's WB = ceil(log2(16)) = 4, u5's WB = ceil(log2(5)) = 3.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_real_math_const_folded
+proc; flatten; opt
+sat -verify -set a 8'hff -prove q16 8'h0f -prove q5 8'h07
+sat -verify -set a 8'ha5 -prove q16 8'h05 -prove q5 8'h05

@@ -1,0 +1,1 @@
+'r' is of a type holding REAL values and the design reads it

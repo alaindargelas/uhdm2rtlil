@@ -78,11 +78,16 @@ void UhdmImporter::import_package(const package* uhdm_package) {
                     module = nullptr;
                     
                     sim_state_call_ = false;
+                    const int real_hits0 = vhdl_real_hits_;
+                    vhdl_param_import_depth_++;
                     RTLIL::SigSpec value_spec = import_expression(expr);
+                    vhdl_param_import_depth_--;
                     
                     module = saved_module;
-                    // An initialiser over simulation-only state (#2222).
-                    if (sim_state_call_) value_spec = RTLIL::SigSpec();
+                    // An initialiser over simulation-only state (#2222), or
+                    // one needing real arithmetic (#2313, math_real's
+                    // TWO_AT_MINUS): the constant has no value.
+                    if (sim_state_call_ || vhdl_real_hits_ > real_hits0) value_spec = RTLIL::SigSpec();
                     sim_state_call_ = false;
                     
                     if (!value_spec.empty() && value_spec.is_fully_const()) {
@@ -161,12 +166,16 @@ void UhdmImporter::import_package(const package* uhdm_package) {
                                 }
                             }
                             sim_state_call_ = false;
+                            const int real_hits0 = vhdl_real_hits_;
+                            vhdl_param_import_depth_++;
                             if (value_spec.empty())
                                 value_spec = import_expression(re);
+                            vhdl_param_import_depth_--;
                             module = saved_module;
                             // An initialiser over simulation-only state
-                            // (#2222): the constant has no value.
-                            if (sim_state_call_) value_spec = RTLIL::SigSpec();
+                            // (#2222), or one needing real arithmetic
+                            // (#2313): the constant has no value.
+                            if (sim_state_call_ || vhdl_real_hits_ > real_hits0) value_spec = RTLIL::SigSpec();
                             sim_state_call_ = false;
                             if (!value_spec.empty() && value_spec.is_fully_const()) {
                                 int width = 32;
