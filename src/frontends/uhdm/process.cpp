@@ -10206,6 +10206,75 @@ RTLIL::Memory* UhdmImporter::static_local_array_memory(const UHDM::any* v) {
     return m;
 }
 
+// Does `st` WRITE the variable `name` anywhere (#2328)?  Conservative:
+// an assignment whose target's base is `name`, a subprogram call that
+// names it among its arguments, and any statement shape not known here
+// all count as writes, so a variable is only ever tied to its initial
+// value when it certainly holds it.
+static bool vhdl_stmt_may_write(const any* st, const std::string& name, int depth = 0) {
+    if (!st) return false;
+    if (depth > 64) return true;
+    auto base_is = [&](const any* lhs) -> bool {
+        if (!lhs) return false;
+        if (auto hp = dynamic_cast<const hier_path*>(lhs)) {
+            if (hp->Path_elems() && !hp->Path_elems()->empty())
+                return std::string((*hp->Path_elems())[0]->VpiName()) == name;
+            return false;
+        }
+        if (lhs->UhdmType() == uhdmoperation) {   // a concatenation target
+            auto op = any_cast<const operation*>(lhs);
+            if (op->Operands())
+                for (auto o : *op->Operands())
+                    if (vhdl_stmt_may_write(o, name, depth + 1) ||
+                        std::string(o->VpiName()) == name) return true;
+            return false;
+        }
+        return std::string(lhs->VpiName()) == name;
+    };
+    auto args_name = [&](const VectorOfany* args) -> bool {
+        if (args)
+            for (auto a : *args)
+                if (local_reads_name(a, name)) return true;
+        return false;
+    };
+    switch (st->UhdmType()) {
+        case uhdmassignment: return base_is(any_cast<const assignment*>(st)->Lhs());
+        case uhdmbegin: {
+            auto b = any_cast<const begin*>(st);
+            if (b->Stmts()) for (auto s : *b->Stmts()) if (vhdl_stmt_may_write(s, name, depth + 1)) return true;
+            return false;
+        }
+        case uhdmnamed_begin: {
+            auto b = any_cast<const named_begin*>(st);
+            if (b->Stmts()) for (auto s : *b->Stmts()) if (vhdl_stmt_may_write(s, name, depth + 1)) return true;
+            return false;
+        }
+        case uhdmif_stmt: return vhdl_stmt_may_write(any_cast<const if_stmt*>(st)->VpiStmt(), name, depth + 1);
+        case uhdmif_else: {
+            auto ie = any_cast<const if_else*>(st);
+            return vhdl_stmt_may_write(ie->VpiStmt(), name, depth + 1) ||
+                   vhdl_stmt_may_write(ie->VpiElseStmt(), name, depth + 1);
+        }
+        case uhdmcase_stmt: {
+            auto cs = any_cast<const case_stmt*>(st);
+            if (cs->Case_items()) for (auto ci : *cs->Case_items()) if (vhdl_stmt_may_write(ci->Stmt(), name, depth + 1)) return true;
+            return false;
+        }
+        case uhdmfor_stmt: {
+            auto fs = any_cast<const for_stmt*>(st);
+            return vhdl_stmt_may_write(fs->VpiStmt(), name, depth + 1);
+        }
+        case uhdmwhile_stmt: return vhdl_stmt_may_write(any_cast<const while_stmt*>(st)->VpiStmt(), name, depth + 1);
+        case uhdmtask_call: return args_name(any_cast<const task_call*>(st)->Tf_call_args());
+        case uhdmfunc_call: return args_name(any_cast<const func_call*>(st)->Tf_call_args());
+        case uhdmsys_func_call: case uhdmsys_task_call: case uhdmreturn_stmt: case uhdmbreak_stmt:
+        case uhdmcontinue_stmt: case uhdmnull_stmt: case uhdmassert_stmt: case uhdmevent_control:
+        case uhdmwait_stmt: case uhdmdelay_control:
+            return false;
+        default: return true;
+    }
+}
+
 void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_only) {
     if (!stmt) return;
     int type = stmt->VpiType();
@@ -10396,6 +10465,49 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
                         wire->attributes[ID::init] = iv.as_const();
                     } else if (mode_debug)
                         uhdm_trace("UHDM: initial value of %s not constant\n", wire_name.c_str());
+                }
+            }
+            // A VHDL process variable the process READS but never WRITES
+            // (`variable n : integer := 7;`, #2328): its initial value is its
+            // only value.  It was imported as an undriven wire.
+            if (!static_only && is_vhdl_source(v)) {
+                // NOT read_before_write: it stops at the first READ, so
+                // `v := v xor a` looked unwritten and v was tied to its
+                // initial value under the process's own driver.
+                bool written = vhdl_stmt_may_write(stmt, vname);
+                RTLIL::SigSpec iv;
+                if (written) {
+                    // written somewhere: the process drives it
+                } else if (auto ie = dynamic_cast<const UHDM::expr*>(v->Expr())) {
+                    int saved_ctx = expression_context_width;
+                    expression_context_width = w;
+                    iv = import_expression(ie);
+                    expression_context_width = saved_ctx;
+                } else if (v->Typespec() && v->Typespec()->Actual_typespec()) {
+                    // No initial value: the type's LEFT bound, T'left
+                    // (`variable r : integer range 3 to 9;` reads 3).  A
+                    // ranged integer and a bit type only; std_logic's 'U'
+                    // is the X an undriven wire already is.
+                    const UHDM::typespec* ts = v->Typespec()->Actual_typespec();
+                    if (ts->UhdmType() == uhdminteger_typespec || ts->UhdmType() == uhdmint_typespec) {
+                        int l = 0, r = 0;
+                        // Only an explicit range: the plain `integer`'s low
+                        // bound depends on the standard (32 or 64 bits), so
+                        // it stays X rather than a guess.
+                        auto nts = dynamic_cast<const UHDM::int_typespec*>(ts);
+                        bool ranged = nts && nts->Ranges() && !nts->Ranges()->empty();
+                        if (ranged && attribute_prefix_range(ts, l, r)) {
+                            iv = RTLIL::SigSpec(RTLIL::Const(l, 32));
+                            iv.extend_u0(w, true);
+                        }
+                    } else if (ts->UhdmType() == uhdmbit_typespec) {
+                        iv = RTLIL::SigSpec(RTLIL::State::S0, w);
+                    }
+                }
+                if (iv.is_fully_const() && iv.size() > 0) {
+                    iv.extend_u0(w, wire->is_signed);
+                    if (iv.size() > w) iv = iv.extract(0, w);
+                    module->connect(RTLIL::SigSpec(wire), iv);
                 }
             }
             // A same-process sibling (wire_name != base_key) keeps the bare
