@@ -1,0 +1,12 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_array_value_single_layout
+proc
+flatten
+opt
+# element i counted from the LEFT, for every kind of array value (#2286)
+sat -set a 100 -set b 0 -set i 0 -prove o_fa 10 -prove o_fd 10 -prove o_ia 100 -prove o_id 100 -prove o_xa 100 -prove o_ca 100 -prove o_cd 10 -prove o_la 100 -prove o_ld 10 -prove o_lp 10 -prove o_kd 100 -prove o_hd 10 -prove o_c 1 -verify
+sat -set a 100 -set b 0 -set i 1 -prove o_fa 11 -prove o_fd 11 -prove o_ia 101 -prove o_id 101 -prove o_xa 101 -prove o_ca 101 -prove o_cd 11 -prove o_la 101 -prove o_ld 11 -prove o_lp -10 -prove o_kd -100 -prove o_hd -10 -prove o_c 2 -verify
+sat -set a 100 -set b 0 -set i 2 -prove o_fa 12 -prove o_fd 12 -prove o_ia 102 -prove o_id 102 -prove o_xa 102 -prove o_ca 102 -prove o_cd 12 -prove o_la 102 -prove o_ld 12 -prove o_lp 15 -prove o_kd 101 -prove o_hd 11 -prove o_c 3 -verify
+sat -set a -7 -set b -1000 -set i 0 -prove o_fa -990 -prove o_fd -990 -prove o_ia -7 -prove o_id -7 -prove o_xa -7 -prove o_ca -7 -prove o_cd -990 -prove o_la -7 -prove o_ld -990 -prove o_lp -990 -prove o_kd -7 -prove o_hd -990 -prove o_c -999 -verify
+sat -set a -7 -set b -1000 -set i 1 -prove o_fa -989 -prove o_fd -989 -prove o_ia -6 -prove o_id -6 -prove o_xa -6 -prove o_ca -6 -prove o_cd -989 -prove o_la -6 -prove o_ld -989 -prove o_lp -1010 -prove o_kd 7 -prove o_hd -1010 -prove o_c -998 -verify
+sat -set a -7 -set b -1000 -set i 2 -prove o_fa -988 -prove o_fd -988 -prove o_ia -5 -prove o_id -5 -prove o_xa -5 -prove o_ca -5 -prove o_cd -988 -prove o_la -5 -prove o_ld -988 -prove o_lp -985 -prove o_kd -6 -prove o_hd -989 -prove o_c -997 -verify

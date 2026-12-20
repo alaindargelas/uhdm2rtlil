@@ -98,6 +98,7 @@ bool UhdmImporter::is_stream_op(const UHDM::any* e) {
 // declared ascending.  The flattening itself is left alone: function-argument
 // passing (`mat[i] == a[i]`) relies on its index order.
 RTLIL::SigSpec UhdmImporter::reorder_whole_array_copy(const UHDM::any* lhs_e, const UHDM::any* rhs_e, RTLIL::SigSpec rhs) {
+    if (rhs_e && rhs_e->UhdmType() == uhdmfunc_call) return reorder_vhdl_call_to_descending(lhs_e, rhs_e, rhs);
     auto dir = [&](const UHDM::any* e, int& nelem) -> int {
         if (!e || e->VpiType() != vpiRefObj) return 0;
         const any* ag = any_cast<const ref_obj*>(e)->Actual_group();
@@ -18848,7 +18849,6 @@ const UHDM::any* UhdmImporter::find_enclosing_tf_decl(const UHDM::any* node,
 }
 
 RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::Process* proc) {
-    refuse_vhdl_array_call_to_descending(fc);
     auto func_def = fc->Function();
     if (!func_def) {
         log_warning("Function call has no function definition\n");

@@ -441,6 +441,84 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
             if (!pa || !pa->Lhs() || !pa->Rhs()) continue;
             std::string pn(pa->Lhs()->VpiName());
             if (pn.empty() || local_vars.count(pn)) continue;
+            // A function-local ARRAY constant with an aggregate value
+            // (`constant two : integer_vector(0 to 1) := (init + 1, init +
+            // 2);`): laid out against its type, then kept as the evaluator
+            // keeps every array local, its lowest index at the low end.  The
+            // aggregate was an operation the evaluator does not model, so the
+            // whole call folded to X (#2286 (a)).
+            if (auto agg = dynamic_cast<const operation*>(pa->Rhs());
+                agg && agg->VpiOpType() == vpiAssignmentPatternOp)
+                if (auto prm = dynamic_cast<const parameter*>(pa->Lhs()); prm && prm->Typespec())
+                    if (auto pat = dynamic_cast<const array_typespec*>(prm->Typespec()->Actual_typespec());
+                        pat && pat->Ranges() && pat->Ranges()->size() == 1 && pat->Elem_typespec() &&
+                        pat->Elem_typespec()->Actual_typespec()) {
+                        const range* rg = (*pat->Ranges())[0];
+                        RTLIL::Const lc = rg->Left_expr() ? evaluate_single_operand(rg->Left_expr(), local_vars) : RTLIL::Const();
+                        RTLIL::Const rc = rg->Right_expr() ? evaluate_single_operand(rg->Right_expr(), local_vars) : RTLIL::Const();
+                        int ew = get_width_from_typespec(pat->Elem_typespec()->Actual_typespec(), current_instance);
+                        if (lc.size() && rc.size() && lc.is_fully_def() && rc.is_fully_def() && ew > 0) {
+                            int64_t l = const_as_int64(lc), r = const_as_int64(rc);
+                            int n = (int)(std::llabs(l - r) + 1);
+                            // Each choice evaluated on its own and placed at its
+                            // index: positional, `k => e` and `others => e`.
+                            const bool esg = is_typespec_signed(pat->Elem_typespec()->Actual_typespec()) ||
+                                             is_vhdl_integer_ts(pat->Elem_typespec()->Actual_typespec());
+                            auto elem = [&](const any* e) {
+                                RTLIL::Const c = e->VpiType() == vpiOperation
+                                                     ? evaluate_operation_const(any_cast<const operation*>(e), local_vars)
+                                                     : evaluate_single_operand(e, local_vars);
+                                if (c.size() == 0) return c;
+                                RTLIL::SigSpec sg(c);
+                                if (sg.size() < ew) sg.extend_u0(ew, esg); else sg = sg.extract(0, ew);
+                                return sg.as_const();
+                            };
+                            const int64_t lo = std::min(l, r);
+                            std::vector<RTLIL::Const> el(n);
+                            RTLIL::Const others;
+                            bool ok = true;
+                            int pos = 0;
+                            for (auto o : *agg->Operands()) {
+                                if (auto tp = dynamic_cast<const tagged_pattern*>(o)) {
+                                    std::string nm(tp->VpiName());
+                                    if (nm.empty() && tp->Typespec() && tp->Typespec()->Actual_typespec())
+                                        nm = std::string(tp->Typespec()->Actual_typespec()->VpiName());
+                                    if (!tp->Pattern()) { ok = false; break; }
+                                    RTLIL::Const c = elem(tp->Pattern());
+                                    if (c.size() == 0) { ok = false; break; }
+                                    if (nm == "default" || nm == "others") { others = c; continue; }
+                                    char* endp = nullptr;
+                                    long long k = nm.empty() ? 0 : std::strtoll(nm.c_str(), &endp, 10);
+                                    if (nm.empty() || !endp || *endp || k < lo || k >= lo + n) { ok = false; break; }
+                                    el[k - lo] = c;
+                                } else {
+                                    RTLIL::Const c = elem(o);
+                                    if (c.size() == 0 || pos >= n) { ok = false; break; }
+                                    // the pos-th choice is the pos-th element from the LEFT
+                                    el[l <= r ? pos : n - 1 - pos] = c;
+                                    pos++;
+                                }
+                            }
+                            RTLIL::Const v;
+                            if (ok) {
+                                RTLIL::Const::Builder bld;
+                                for (int k = 0; k < n; k++) {
+                                    const RTLIL::Const& c = el[k].size() ? el[k] : others;
+                                    if (c.size() != ew) { ok = false; break; }
+                                    for (int b = 0; b < ew; b++) bld.push_back(c[b]);
+                                }
+                                if (ok) v = bld.build();
+                            }
+                            if (v.size() == n * ew) {
+                                local_vars[pn] = v;
+                                array_local_element_widths[pn] = ew;
+                                array_local_unpacked_names.insert(pn);
+                                array_local_1d_bounds[pn] = {(int)std::min(l, r), n};
+                                vhdl_local_ranges_[pn] = {l, r};
+                                continue;
+                            }
+                        }
+                    }
             RTLIL::Const v = pa->Rhs()->VpiType() == vpiOperation
                 ? evaluate_operation_const(any_cast<const operation*>(pa->Rhs()), local_vars)
                 : evaluate_single_operand(pa->Rhs(), local_vars);
@@ -2635,24 +2713,29 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
             break;
 
         case vpiConcatOp: {  // Concatenation ({a, b, ...})
-            // A VHDL ARRAY local (a constant or variable of an array type)
-            // used WHOLE in a folded concatenation (`return init & one;`):
-            // the evaluator keeps it lowest index first, the folded result
-            // wants its left element first -- the two-layout gap of #2286.
-            // It read (0, 9) for (9, -9); refused rather than folded wrong.
+            // A VHDL ARRAY local used WHOLE (`return init & two;`): the
+            // evaluator keeps it lowest index first, the concatenation
+            // wants its LEFT element first (at the high end) -- the same
+            // thing only for a descending range (#2286 (a)).
             if (is_vhdl_source(op))
-                for (auto o : *operands)
-                    if (auto r = dynamic_cast<const ref_obj*>(o); r && r->VpiType() == vpiRefObj)
-                        if (auto ex = dynamic_cast<const expr*>(r->Actual_group()); ex && ex->Typespec())
-                            if (dynamic_cast<const array_typespec*>(ex->Typespec()->Actual_typespec())) {
-                                bool local = false;
-                                for (const any* p = ex->VpiParent(); p && !local; p = p->VpiParent())
-                                    local = dynamic_cast<const task_func*>(p) != nullptr;
-                                if (local)
-                                    log_error("%s: the array '%s' concatenated whole in a function folded at "
-                                              "compile time would be laid out wrong; not supported yet (#2286)\n",
-                                              get_src_attribute(op).c_str(), std::string(r->VpiName()).c_str());
-                            }
+                for (size_t i = 0; i < operands->size() && i < operand_values.size(); i++)
+                    if (auto r = dynamic_cast<const ref_obj*>((*operands)[i]); r && r->VpiType() == vpiRefObj) {
+                        std::string nm(r->VpiName());
+                        auto rg = vhdl_local_ranges_.find(nm);
+                        auto ewi = array_local_element_widths.find(nm);
+                        if (!local_vars.count(nm) || rg == vhdl_local_ranges_.end() ||
+                            ewi == array_local_element_widths.end() || !array_local_unpacked_names.count(nm))
+                            continue;
+                        int64_t l = rg->second.first, rr = rg->second.second;
+                        int ew = ewi->second, n = (int)(std::llabs(l - rr) + 1);
+                        RTLIL::Const& ov = operand_values[i];
+                        if (l >= rr || n < 2 || ew <= 0 || ov.size() != n * ew) continue;
+                        RTLIL::Const rev = ov;
+                        for (int k = 0; k < n; k++)
+                            for (int b = 0; b < ew; b++)
+                                rev.set(k * ew + b, ov[(n - 1 - k) * ew + b]);
+                        ov = rev;
+                    }
             RTLIL::Const::Builder builder;
             // Concatenation: MSB first, so iterate in reverse to build LSB-first RTLIL::Const
             for (int i = (int)operand_values.size() - 1; i >= 0; i--) {
