@@ -6057,6 +6057,19 @@ UhdmImporter::declaring_instance_of_typeparam_default(const UHDM::any* typespec)
 }
 
 // Helper function to get width from typespec
+// A descending VHDL range with left < right.  Diagnostic for #2307: set
+// UHDM_NULL_RANGE_LOG to a file to list where one is met.
+bool vhdl_null_range_trace(const UHDM::range* rg, long long l, long long r) {
+    if (l >= r) return false;
+    if (const char* f = getenv("UHDM_NULL_RANGE_LOG"))
+        if (FILE* fp = fopen(f, "a")) {
+            fprintf(fp, "%s:%d %lld downto %lld\n", std::string(rg->VpiFile()).c_str(),
+                    (int)rg->VpiLineNo(), l, r);
+            fclose(fp);
+        }
+    return true;
+}
+
 int UhdmImporter::get_width_from_typespec(const UHDM::any* typespec, const UHDM::scope* inst) {
     if (typespec && typespec->UhdmType() == uhdmlogic_typespec)
         typespec = resolve_iface_port_typedef(any_cast<const UHDM::typespec*>(typespec));
@@ -6246,7 +6259,7 @@ int UhdmImporter::get_width_from_typespec(const UHDM::any* typespec, const UHDM:
                             auto s = import_expression(r->Right_expr());
                             if (s.is_fully_const()) rr = s.as_const().as_int();
                         }
-                        n *= std::abs(l - rr) + 1;
+                        n *= (int)range_elems(r, l, rr);
                     }
                 }
                 if (n < 1) n = 1;
@@ -6343,7 +6356,7 @@ int UhdmImporter::get_width_from_typespec(const UHDM::any* typespec, const UHDM:
                             if (lspec.is_fully_const() && rspec.is_fully_const()) {
                                 int l = lspec.as_int();
                                 int rv = rspec.as_int();
-                                range_total *= std::abs(l - rv) + 1;
+                                range_total *= (int)range_elems(r, l, rv);
                             }
                         }
                     }
@@ -6389,7 +6402,7 @@ int UhdmImporter::get_width_from_typespec(const UHDM::any* typespec, const UHDM:
                             if (lspec.is_fully_const() && rspec.is_fully_const()) {
                                 int l = lspec.as_int();
                                 int rv = rspec.as_int();
-                                range_total *= std::abs(l - rv) + 1;
+                                range_total *= (int)range_elems(r, l, rv);
                             }
                         }
                     }
@@ -6464,7 +6477,7 @@ int UhdmImporter::get_width_from_typespec(const UHDM::any* typespec, const UHDM:
                     RTLIL::SigSpec ls = import_expression(r->Left_expr());
                     RTLIL::SigSpec rs = import_expression(r->Right_expr());
                     if (ls.is_fully_const() && rs.is_fully_const())
-                        return 8 * (std::abs(ls.as_int() - rs.as_int()) + 1);
+                        return 8 * (int)range_elems(r, ls.as_int(), rs.as_int());
                 }
             }
         }
@@ -6477,7 +6490,7 @@ int UhdmImporter::get_width_from_typespec(const UHDM::any* typespec, const UHDM:
                         RTLIL::SigSpec ls = import_expression(r->Left_expr());
                         RTLIL::SigSpec rs = import_expression(r->Right_expr());
                         if (ls.is_fully_const() && rs.is_fully_const())
-                            total *= std::abs(ls.as_int() - rs.as_int()) + 1;
+                            total *= (int)range_elems(r, ls.as_int(), rs.as_int());
                     }
                 }
                 uhdm_trace("UHDM: bit_typespec width = %d\n", total);
@@ -6519,7 +6532,7 @@ int UhdmImporter::get_width_from_typespec(const UHDM::any* typespec, const UHDM:
                         // select index 0 is out of range" (CVA6's hpdcache
                         // arbiters, whose `parameter int unsigned N = 0`
                         // yields exactly this range).
-                        int range_size = std::abs(ls.as_int() - rs.as_int()) + 1;
+                        int range_size = (int)range_elems(r, ls.as_int(), rs.as_int());
                         uhdm_trace("UHDM: logic_typespec simple range width = %d\n", range_size);
                         return range_size;
                     }
@@ -6548,10 +6561,10 @@ int UhdmImporter::get_width_from_typespec(const UHDM::any* typespec, const UHDM:
                     RTLIL::SigSpec l = import_expression(r->Left_expr());
                     RTLIL::SigSpec rr = import_expression(r->Right_expr());
                     if (!l.is_fully_const() || !rr.is_fully_const()) { ok = false; break; }
-                    total *= (long)std::abs(l.as_int() - rr.as_int()) + 1;
+                    total *= (long)range_elems(r, l.as_int(), rr.as_int());
                 }
                 force_const_fold = saved_fcf;
-                if (ok && total > 0) {
+                if (ok && total >= 0) {
                     uhdm_trace("UHDM: logic_typespec multi-range width = %ld\n", total);
                     return (int)total;
                 }
@@ -6696,10 +6709,10 @@ int UhdmImporter::get_width_from_typespec(const UHDM::any* typespec, const UHDM:
                     RTLIL::SigSpec l = import_expression(r->Left_expr());
                     RTLIL::SigSpec rr = import_expression(r->Right_expr());
                     if (!l.is_fully_const() || !rr.is_fully_const()) { ok = false; break; }
-                    total *= (long)std::abs(l.as_int() - rr.as_int()) + 1;
+                    total *= (long)range_elems(r, l.as_int(), rr.as_int());
                 }
                 force_const_fold = saved_fcf3;
-                if (ok && total > 0) {
+                if (ok && total >= 0) {
                     uhdm_trace("UHDM: range-product fallback width=%ld\n", total);
                     return (int)total;
                 }

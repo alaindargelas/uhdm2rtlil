@@ -15071,7 +15071,11 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 auto zero_repl = [&](size_t i) -> bool {
                     if (!uhdm_op->Operands() || i >= uhdm_op->Operands()->size()) return false;
                     auto o = dynamic_cast<const UHDM::operation*>((*uhdm_op->Operands())[i]);
-                    return o && o->VpiOpType() == vpiMultiConcatOp;
+                    if (o && o->VpiOpType() == vpiMultiConcatOp) return true;
+                    // ... and a VHDL object of a NULL range: no bits (#2307).
+                    auto r = dynamic_cast<const UHDM::ref_obj*>((*uhdm_op->Operands())[i]);
+                    return r && r->Actual_group() && is_vhdl_source(r) &&
+                           get_width(r->Actual_group(), current_instance) == 0;
                 };
                 if (uhdm_op->VpiReordered()) {
                     for (size_t i = 0; i < operands.size(); i++) {
@@ -18363,6 +18367,41 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
 // typespec, which SystemVerilog never produces) takes the index subtype's
 // range from 0 ascending, its length that of its value.  False when the
 // range is not known here.
+bool UhdmImporter::vhdl_null_range(const UHDM::range* rg, long long l, long long r) {
+    if (!rg || l == r || !is_vhdl_source(rg)) return false;
+    if (rg->VhpiIsUpP()) return l > r;
+    auto la = dynamic_cast<const attribute_name*>(rg->Left_expr());
+    auto ra = dynamic_cast<const attribute_name*>(rg->Right_expr());
+    if (la || ra) {
+        // `x'left .. x'right` (x'range), `x'right .. x'left`
+        // (x'reverse_range) or 'low / 'high: the prefix's direction, the
+        // other way round for a reversed pair.
+        const attribute_name* an = la ? la : ra;
+        int pl = 0, pr = 0;
+        const int saved_dir = attribute_prefix_dir_;
+        bool known = an->Prefix() && attribute_prefix_range(an->Prefix(), pl, pr);
+        int dir = attribute_prefix_dir_;
+        attribute_prefix_dir_ = saved_dir;
+        if (!known || !dir) {
+            uhdm_trace("UHDM: range bounded by attributes of an unresolved prefix: taken as not null\n");
+            return false;
+        }
+        std::string ln = la ? std::string(la->VpiName()) : "";
+        std::string rn = ra ? std::string(ra->VpiName()) : "";
+        bool reversed = ln == "right" || rn == "left";
+        bool by_value = ln == "low" || ln == "high" || rn == "low" || rn == "high";
+        if (by_value) {
+            // x'low to x'high is ascending, x'high downto x'low descending:
+            // null exactly when x is.
+            bool pasc = dir > 0;
+            return pasc ? pl > pr : pl < pr;
+        }
+        bool asc = (dir > 0) != reversed;
+        return asc ? l > r : l < r;
+    }
+    return vhdl_null_range_trace(rg, l, r);
+}
+
 bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& right) {
     if (!prefix || !attribute_prefix_range_active_.insert(prefix).second) return false;
     struct ActiveGuard {
@@ -18370,6 +18409,7 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
         const any* p;
         ~ActiveGuard() { s.erase(p); }
     } active_guard{attribute_prefix_range_active_, prefix};
+    attribute_prefix_dir_ = 0;
     // A FIELD of a record object (`r.f'range`, #2207): the field's own type.
     if (auto hp = dynamic_cast<const hier_path*>(prefix); hp && hp->Path_elems() && hp->Path_elems()->size() >= 2) {
         auto& pe = *hp->Path_elems();
@@ -18404,6 +18444,13 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
         if (l.is_fully_const() && r.is_fully_const() && l.size() && r.size()) {
             left = l.as_const().as_int(true);
             right = r.as_const().as_int(true);
+            // A slice runs in its prefix's direction (LRM 8.5): `x(5 to 2)`
+            // of an ascending x is NULL (#2307).  UHDM's part_select has no
+            // direction of its own, so take the array's.
+            int bl = 0, br = 0, dir = 0;
+            if (ps->Actual_group() && attribute_prefix_range(ps->Actual_group(), bl, br))
+                dir = attribute_prefix_dir_ ? attribute_prefix_dir_ : bl < br ? 1 : bl > br ? -1 : 0;
+            attribute_prefix_dir_ = is_vhdl_source(ps) ? dir : 0;
             return true;
         }
     }
@@ -18495,6 +18542,8 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
         if (!l.is_fully_const() || !r.is_fully_const() || !l.size() || !r.size()) return false;
         left = l.as_const().as_int(true);
         right = r.as_const().as_int(true);
+        if (is_vhdl_source(r0))
+            attribute_prefix_dir_ = r0->VhpiIsUpP() ? 1 : -1;
         return true;
     }
     // An ARRAY constant of an unconstrained type declared in a process or
@@ -18660,9 +18709,14 @@ RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an,
         attr != "length" && attr != "ascending")
         return RTLIL::SigSpec();
     if (!attribute_prefix_range(an->Prefix(), l, r)) return RTLIL::SigSpec();
-    if (attr == "ascending") return RTLIL::SigSpec(l < r ? RTLIL::State::S1 : RTLIL::State::S0);
-    int v = attr == "left" ? l : attr == "right" ? r : attr == "low" ? std::min(l, r)
-          : attr == "high" ? std::max(l, r) : std::abs(l - r) + 1;
+    // The direction, when the range carries one: a VHDL NULL range (`40
+    // to 25`, `2 downto 5`) has no elements, its 'low its left bound when
+    // ascending (#2307).
+    const bool asc = attribute_prefix_dir_ ? attribute_prefix_dir_ > 0 : l < r;
+    const bool null_range = attribute_prefix_dir_ && (asc ? l > r : l < r);
+    if (attr == "ascending") return RTLIL::SigSpec(asc ? RTLIL::State::S1 : RTLIL::State::S0);
+    int v = attr == "left" ? l : attr == "right" ? r : attr == "low" ? (asc ? l : r)
+          : attr == "high" ? (asc ? r : l) : null_range ? 0 : std::abs(l - r) + 1;
     return RTLIL::SigSpec(RTLIL::Const(v, 32));
 }
 

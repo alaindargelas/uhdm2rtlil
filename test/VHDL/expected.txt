@@ -266,7 +266,6 @@ IeeeVhdlPackages/testbench/test_fixed2.vhdl read-fail function 'to_sulv' recurse
 IeeeVhdlPackages/testbench/test_fp32.vhdl read-fail Could not find wire 'mvl9_to_char' for bit select
 IeeeVhdlPackages/testbench/test_fphdlbase.vhdl read-fail function 'to_sulv' recurses without end: more than 1000 nested calls at elaboration, so no hardware implements it (#2281)
 NvcRegress/regress/assign8.vhd read-fail assign8.vhd:16: procedure local 'x' is sized by its formals and its range does not fold to a non-null constant range under this call; not supported
-NvcRegress/regress/attr15.vhd read-fail attr15.vhd:22: select 'x[1]' of the array formal 'x' is not supported
 NvcRegress/regress/bounds22.vhd read-fail bounds22.vhd:33.5-43.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegress/regress/bounds23.vhd read-fail bounds23.vhd:31.5-37.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o' it writes (#2249)
 NvcRegress/regress/bounds38.vhd read-fail bounds38.vhd:14: select 'x[1]' of the array formal 'x' is not supported
@@ -316,7 +315,6 @@ NvcRegress/regress/vests41.vhd read-fail vests41.vhd:99.3-168.23: a process that
 NvcRegress/regress/wait21.vhd read-fail wait21.vhd:57.5-63.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ctl' it writes (#2249)
 NvcRegressCob/regress/alias15.cob.vhd read-fail alias15.cob.vhd:36.18-36.24: method 'get' of protected-type variable 'pt': only a PROCESS variable of a protected type is supported (a shared variable is not ye (#2252)
 NvcRegressCob/regress/array14.cob.vhd read-fail array14.cob.vhd:64.31-64.41: an access-type dereference (.all) is simulation-only state, but the design reads the value it computes (#2248)
-NvcRegressCob/regress/attr15.cob.vhd read-fail attr15.cob.vhd:35: select 'x[1]' of the array formal 'x' is not supported
 NvcRegressCob/regress/attr18.cob.vhd read-fail attr18.cob.vhd:25.17-25.24: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but the design reads
 NvcRegressCob/regress/bounds22.cob.vhd read-fail bounds22.cob.vhd:36.5-46.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249
 NvcRegressCob/regress/bounds23.cob.vhd read-fail bounds23.cob.vhd:34.5-40.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o' it writes (#2249)

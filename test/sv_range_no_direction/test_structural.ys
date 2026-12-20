@@ -1,0 +1,5 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+select -assert-count 1 w:y s:4 %i
+select -assert-count 1 w:z s:2 %i
+select -assert-count 1 w:c s:8 %i

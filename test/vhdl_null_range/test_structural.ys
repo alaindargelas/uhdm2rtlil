@@ -1,0 +1,5 @@
+# The null signals, constant and port are 0 bits: every y is `a`.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_null_range
+proc; flatten; opt
+sat -verify -set a 4'b1010 -prove y1 4'b1010 -prove y2 4'b1010 -prove y3 4'b1010 -prove y4 4'b1010 -prove l1 0 -prove l2 4 -prove l3 0 -prove l4 2 -prove c1 0 -prove r1 4'b1010 -prove r2 4'b1010 -prove r3 4'b1100 -prove r4 4'b1010 -prove m1 0 -prove m2 0 -prove m3 3 -prove m4 0
