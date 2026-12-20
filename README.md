@@ -15,14 +15,14 @@ plugin imports it into Yosys RTLIL (Register Transfer Level Intermediate
 Language): a VHDL entity can instantiate a SystemVerilog module and the other
 way round, and both come out of the same read as one netlist.  The goal is
 post-synthesis (gate-level) netlists that match RTL simulation, with
-Verilator as the golden reference for SystemVerilog and GHDL for VHDL.
+Verilator as the golden reference for SystemVerilog and GHDL/NVC for VHDL.
 
 ## Supported language standards
 
 | Language | Standard | Status |
 |---|---|---|
 | SystemVerilog | the synthesizable subset of **IEEE 1800-2023**, including the constructs new in 2023 (soft packed unions, tolerance ranges in `inside`) | mature: every processor core and IP family in [docs/supported_ip.md](docs/supported_ip.md) is swept every other day, plus the chipsalliance sv-tests suite |
-| VHDL | **IEEE 1076-2019** (VHDL-2019, and so VHDL-2008 and earlier), with the IEEE libraries (`std_logic_1164`, `numeric_std`, `fixed_pkg`, `float_pkg`, `math_real`, ...) precompiled | alpha, in active development: Surelog's VHDL test suites (GHDL, NVC, VESTs, the IEEE packages: 13,172 cases) run through the reader every other day |
+| VHDL | **IEEE 1076-2019** (VHDL-2019, and so VHDL-2008 and earlier), with the IEEE libraries (`std_logic_1164`, `numeric_std`, `fixed_pkg`, `float_pkg`, `math_real`, ...) precompiled | alpha, in active development: Surelog's VHDL test suites (GHDL/NVC, VESTs, the IEEE packages: 13,172 cases) run through the reader every other day |
 | Mixed | VHDL and SystemVerilog in one design, instantiating each other in either direction | alpha, as VHDL |
 
 The VHDL synthesizable core reads today: clocked processes (sensitivity-list
@@ -41,8 +41,8 @@ conversion functions.  The open gaps are tracked in
 > Verilog-frontend golden — **and/or** by **high-activity randomized Verilator
 > co-simulation** against the original RTL. A SAT miter also adjudicates every
 > divergence so an inductive-proof gap is never mistaken for a real bug.  VHDL
-> has no Yosys golden, so a VHDL test is proven against **GHDL**'s own
-> synthesis of the same source, and GHDL's simulator settles any disagreement.
+> has no Yosys golden, so a VHDL test is proven against **GHDL/NVC**'s own
+> synthesis of the same source, and GHDL/NVC's simulator settles any disagreement.
 > See **[docs/verification.md](docs/verification.md)**.
 
 ## Quick Start
