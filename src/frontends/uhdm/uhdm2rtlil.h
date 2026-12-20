@@ -2321,6 +2321,8 @@ struct UhdmImporter {
                                          const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
     RTLIL::SigSpec vhdl_piecewise_array_actual(const UHDM::port* p, const UHDM::any* hc);
     void repoint_unpacked_port_twin_cells();
+    void mixed_array_port_per_element(RTLIL::Cell* cell, const UHDM::port* port, const std::string& port_name,
+                                      const UHDM::expr* high_conn, RTLIL::SigSpec& conn);
     int vhdl_literal_actual_width(const UHDM::port* uhdm_port);
     void vhdl_bit_vector_select_geometry(const UHDM::any* ag, int total, int& elem_w, int& outer_lo,
                                          int& outer_hi, bool& packed_dim);

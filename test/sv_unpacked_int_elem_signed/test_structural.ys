@@ -1,0 +1,4 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top sv_unpacked_int_elem_signed
+proc; flatten; opt
+sat -verify -set c 8'h80 -set i0 32'hffffff00 -set b0 8'h80 -set p 8'hff -set w 5 -prove e_int 1 -prove e_byte 1 -prove e_uns 0 -prove e_bit 0 -prove e_md 1 -prove e_mix 0 -prove e_fn 0 -prove e_fn_mod 1

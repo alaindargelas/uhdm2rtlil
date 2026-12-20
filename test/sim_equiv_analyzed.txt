@@ -1344,3 +1344,13 @@ Test: vhdl19_inferred_constraint
     A recorded read_uhdm defect (structural_expected_fail.txt, which names
     the construct); the nvc co-sim sees the same wrong values.  Remove this
     entry with the structural one when it is fixed.
+
+Test: sv_packed_array_elem_signed
+    Verilator 5.032 gets the sign of a select of a signed packed-array
+    element backwards. `p[0]` of `logic signed [3:0][7:0] p [2]` is a whole
+    element, which is a signed packed array (LRM 7.4.6, 7.4.1), and
+    `p[0][1]` selects into it, which is unsigned (LRM 7.4.1, 11.8.1).
+    Verilator evaluates `p[0] < 0` as unsigned and `p[0][1] < 0` as signed.
+    read_slang agrees with the LRM and with read_uhdm (the test's
+    Slang-Miter proves read_uhdm == read_slang), and test_structural.ys
+    asserts the LRM values (#2316).

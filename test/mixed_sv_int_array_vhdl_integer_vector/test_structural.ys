@@ -1,0 +1,4 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top mixed_sv_int_array_vhdl_integer_vector
+proc; flatten; opt
+sat -verify -prove check_1 1 -prove check_2 1 -prove check_3 1
