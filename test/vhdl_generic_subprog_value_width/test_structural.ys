@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_generic_subprog_value_width
+proc
+flatten
+opt
+# with a = 0 and b = 0 each output is the function's value (#2339)
+sat -set a 4'b0000 -set b 4'b0000 -prove y1 4'b0101 -prove y2 4'b1001 -prove y3 4'b0110 -prove y4 4'b0101 -prove y5 4'b1100 -verify
+sat -set a 4'b1111 -set b 4'b1111 -prove y1 4'b1010 -prove y2 4'b0110 -prove y3 4'b1001 -prove y4 4'b1010 -prove y5 4'b0011 -verify

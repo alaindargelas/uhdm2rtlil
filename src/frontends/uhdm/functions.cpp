@@ -5463,6 +5463,44 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                     int g = get_width_from_typespec(rt->Actual_typespec(), current_instance);
                     return g > 0 ? g : -1;
                 }
+                // A VALUE GENERIC of an unconstrained array type on a
+                // generic subprogram instance (`function id1 is new gid
+                // generic map (init => to_unsigned(5, 4))`, #2339): as wide
+                // as its actual, the instance's param_assign.  Measured by
+                // its type it was one bit.
+                // Only an actual over constants: a function-LOCAL constant
+                // (`constant rv : t(...) := (others => init)`) is a
+                // param_assign too, and importing its value outside the
+                // call fabricated a wire for the formal it names.
+                std::function<bool(const UHDM::any*)> names_formal = [&](const UHDM::any* x) -> bool {
+                    if (!x) return false;
+                    if (auto rr = dynamic_cast<const UHDM::ref_obj*>(x))
+                        return !rr->Actual_group() || rr->Actual_group()->UhdmType() == UHDM::uhdmio_decl ||
+                               dynamic_cast<const UHDM::variables*>(rr->Actual_group());
+                    if (auto op = dynamic_cast<const UHDM::operation*>(x)) {
+                        if (op->Operands())
+                            for (auto o : *op->Operands())
+                                if (names_formal(o)) return true;
+                        return false;
+                    }
+                    if (auto tp = dynamic_cast<const UHDM::tagged_pattern*>(x)) return names_formal(tp->Pattern());
+                    if (auto fc = dynamic_cast<const UHDM::tf_call*>(x)) {
+                        if (fc->Tf_call_args())
+                            for (auto o : *fc->Tf_call_args())
+                                if (names_formal(o)) return true;
+                    }
+                    return false;
+                };
+                if (a->UhdmType() == UHDM::uhdmparameter && f->Param_assigns())
+                    for (auto pa : *f->Param_assigns())
+                        if (pa->Lhs() == a && pa->Rhs() && !names_formal(pa->Rhs())) {
+                            bool sf = force_const_fold;
+                            force_const_fold = true;
+                            RTLIL::SigSpec gv = import_expression(any_cast<const UHDM::expr*>(pa->Rhs()));
+                            force_const_fold = sf;
+                            if (gv.size() > 0 && gv.is_fully_const()) return gv.size();
+                            break;
+                        }
                 // ... or a formal reached through the function's own object
                 // for it (Surelog binds `p` in the body to a variable, not to
                 // the io_decl).
@@ -5524,9 +5562,15 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                             return n * ew;
                         }
                     }
+                // A local of `x'subtype` (or another range-less type) with an
+                // initial value is as wide as that value (#2339's gsum:
+                // `variable rv : init'subtype := init;`).
                 if (local && (!ex || !ex->Typespec() ||
-                              !vhdl_static_range_ts(ex->Typespec()->Actual_typespec())))
+                              !vhdl_static_range_ts(ex->Typespec()->Actual_typespec()))) {
+                    if (auto lv = dynamic_cast<const UHDM::variables*>(a); lv && lv->Expr() && lv->Expr() != e)
+                        return ew(lv->Expr());
                     return -1;
+                }
                 if (!ex || !ex->Typespec() || is_unconstrained_vector_ts(ex->Typespec()->Actual_typespec()))
                     return -1;
                 // A constant (`return M;`) by its declared type: get_width()
