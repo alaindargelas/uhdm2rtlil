@@ -2967,7 +2967,17 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                                 // first with the iteration values the outer
                                 // loops have published in loop_values.
                                 const operation* op = any_cast<const operation*>(rhs);
-                                if (!loop_values.empty()) {
+                                // A VHDL init over an attribute of a FORMAL
+                                // (`for i in p'length - 1 downto 0`, #2359):
+                                // only import_expression knows the formal's
+                                // actual; ExprEval folded it wrong and the
+                                // loop assigned no element.
+                                if (is_vhdl_source(op)) {
+                                    RTLIL::SigSpec v = import_expression(any_cast<const expr*>(rhs), &input_mapping);
+                                    if (v.is_fully_const() && v.is_fully_def() && v.size() > 0)
+                                        init_spec = v;
+                                }
+                                if (init_spec.empty() && !loop_values.empty()) {
                                     std::map<std::string, RTLIL::Const> lv;
                                     for (auto& kv : loop_values)
                                         lv[kv.first] = RTLIL::Const(kv.second, 32);

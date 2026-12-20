@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_desc_loop_attr_init
+proc
+flatten
+opt
+# the three copy loops return x; rev reverses it; K = rev("1101") (#2359)
+sat -set x 4'b0010 -prove y_desc 4'b0010 -prove y_asc 4'b0010 -prove y_hl 4'b0010 -prove y_rev 4'b0100 -prove y_k 4'b1001 -verify
+sat -set x 4'b1101 -prove y_desc 4'b1101 -prove y_asc 4'b1101 -prove y_hl 4'b1101 -prove y_rev 4'b1011 -prove y_k 4'b0110 -verify
