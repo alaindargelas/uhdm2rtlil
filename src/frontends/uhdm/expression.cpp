@@ -4923,6 +4923,28 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                 if (!dims_ok) break;
                                 cur = at->Elem_typespec() ? at->Elem_typespec()->Actual_typespec() : nullptr;
                             }
+                            // A generic of an UNCONSTRAINED multi-dimensional
+                            // type: the shape its value gave it (#2171).
+                            auto uat = dynamic_cast<const UHDM::array_typespec*>(ats0);
+                            const bool vhdl_unc_md = uat && is_vhdl_source(vs) &&
+                                (!uat->Ranges() || uat->Ranges()->empty()) &&
+                                uat->Index_typespecs() && uat->Index_typespecs()->size() >= 2;
+                            if (vhdl_unc_md) {
+                                pcnt.clear(); plow.clear(); pasc.clear();
+                                dims_ok = false;
+                                auto rec = vhdl_param_dims_.find({module ? module->name.str() : std::string(), base_name});
+                                if (rec != vhdl_param_dims_.end()) {
+                                    long n = 1;
+                                    for (auto& d : rec->second) {
+                                        pcnt.push_back(d.count); plow.push_back(d.low); pasc.push_back(d.asc);
+                                        n *= d.count;
+                                    }
+                                    if (n > 0 && pval.size() % n == 0) {
+                                        leaf_w = pval.size() / n;
+                                        dims_ok = true;
+                                    }
+                                }
+                            }
                             long prod = 1; for (int c : pcnt) prod *= c;
                             if (dims_ok && pcnt.size() >= 2 && leaf_w > 0 &&
                                 prod * leaf_w == (long)pval.size()) {
@@ -4984,6 +5006,20 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                     }
                                 }
                             }
+                            // Not in an entity's own definition, where a generic
+                            // with no default has no value at all.
+                            bool par_has_value = par->Expr() != nullptr;
+                            if (!par_has_value && current_instance && current_instance->Param_assigns())
+                                for (auto pa : *current_instance->Param_assigns())
+                                    if (pa->Lhs() && pa->Lhs()->VpiName() == base_name) par_has_value = true;
+                            if (vhdl_unc_md && par_has_value)
+                                log_error("%s:%d: select of the generic '%s' of the unconstrained "
+                                          "multi-dimensional array type '%s': %s (#2171)\n",
+                                          [&] { std::string f(vs->VpiFile()); auto sl = f.rfind('/'); return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(),
+                                          (int)vs->VpiLineNo(), base_name.c_str(),
+                                          std::string(uat->VpiName()).c_str(),
+                                          dims_ok ? "only constant indices are supported"
+                                                  : "its shape is not known (the value is not a positional aggregate or a function result)");
                             int elem_w = 0, count = 0, low = 0;
                             bool asc = true;   // [N] shorthand = [0:N-1]
                             const UHDM::typespec* ats2 =

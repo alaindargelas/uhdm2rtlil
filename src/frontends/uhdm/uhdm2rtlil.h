@@ -1938,6 +1938,35 @@ struct UhdmImporter {
     void rewrite_vhdl_variable_slice_writes(const UHDM::any* stmt, UHDM::Serializer* ser);
     RTLIL::Const evaluate_pattern_const(const UHDM::operation* op, const UHDM::typespec* ts,
                                         const std::map<std::string, RTLIL::Const>& local_vars, int width = 0);
+    // One dimension of a VHDL array type: element count, direction, low
+    // index.  Outermost first.
+    struct VhdlDim { int count; bool asc; int low; };
+    // The dimensions of the VHDL array type `ts`.  An UNCONSTRAINED level
+    // takes its counts from the positional aggregate `agg` and its left
+    // bound from the index subtype; false when that cannot be known.
+    bool vhdl_array_dims(const UHDM::typespec* ts, const UHDM::operation* agg,
+                         std::vector<VhdlDim>& dims, const UHDM::typespec*& leaf, bool& unconstrained);
+    // A positional (nested) aggregate laid out MSB-first, the left element on top.
+    bool vhdl_positional_aggregate(const UHDM::operation* agg, const std::vector<VhdlDim>& dims,
+                                   size_t d, int leaf_w,
+                                   const std::map<std::string, RTLIL::Const>& local_vars,
+                                   RTLIL::SigSpec& out);
+    // Between the reader's array layout (positional element 0 of every
+    // dimension on top) and the evaluator's (offset i - low from the bottom):
+    // each ascending dimension is reversed.  Its own inverse.
+    static RTLIL::Const vhdl_flip_ascending_dims(const RTLIL::Const& v, const std::vector<VhdlDim>& dims);
+    // Dimensions of the last VHDL array aggregate evaluate_pattern_const laid out.
+    std::vector<VhdlDim> last_pattern_dims_;
+    // Dimensions of the value the function being evaluated returns, when
+    // its `return` hands over an aggregate of an unconstrained type.
+    std::vector<VhdlDim> fn_return_dims_;
+    // Dimensions (two or more) of the VHDL array the last top-level
+    // evaluate_function_call returned; the layout it is in.
+    std::vector<VhdlDim> last_vhdl_array_result_dims_;
+    bool last_vhdl_array_result_reader_layout_ = false;
+    // A generic of an UNCONSTRAINED multi-dimensional array type takes its
+    // shape from its value: (module, generic) -> dimensions (#2171).
+    std::map<std::pair<std::string, std::string>, std::vector<VhdlDim>> vhdl_param_dims_;
     void rewrite_vhdl_block_var_inits(const UHDM::any* stmt, UHDM::Serializer* ser, bool top);
     std::set<const UHDM::any*> vhdl_block_var_init_done_;
     bool same_uhdm_expr(const UHDM::any* a, const UHDM::any* b);

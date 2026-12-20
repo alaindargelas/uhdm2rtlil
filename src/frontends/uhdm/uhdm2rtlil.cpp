@@ -6189,7 +6189,12 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                         param_value = value_spec.as_const();
                         have_value = true;
                     }
-                    if (have_value) {
+                    // A generic of an unconstrained multi-dimensional type
+                    // was laid out by import_parameter from the shape of its
+                    // value (#2171); this re-import has no shape.
+                    if (vhdl_param_dims_.count({module->name.str(), param_name})) {
+                        uhdm_trace("UHDM: Parameter '%s' keeps its shaped value (#2171)\n", param_name.c_str());
+                    } else if (have_value) {
                         param_value = relayout_function_unpacked_table(
                             param_assign->Lhs(), rhs_expr, param_value, param_name);
                         int_atom_param_resize(param_assign->Lhs(), rhs_expr, param_value);

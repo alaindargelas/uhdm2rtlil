@@ -1,0 +1,5 @@
+# fa returns (1, 2, 3) of `array (0 to 2)`: C(0) = 1 and C(2) = 3 (nvc: TRUE).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_asc_aggregate_return
+proc; opt
+sat -verify -prove ok 1
