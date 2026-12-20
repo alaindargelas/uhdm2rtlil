@@ -21111,6 +21111,37 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
         }
     }
 
+    // A VHDL STRING signal (`signal z : string(1 to 3)`): one index is one
+    // CHARACTER, 8 bits, the left character at the MSB as a literal lays
+    // it out.  Without this `z(2)` read bit 2 (#2311).
+    if (packed_elem_w <= 1 && wire && is_vhdl_source(uhdm_bit)) {
+        const UHDM::ref_typespec* srt = nullptr;
+        if (auto ag = uhdm_bit->Actual_group()) {
+            if (auto v = dynamic_cast<const UHDM::variables*>(ag)) srt = v->Typespec();
+            else if (auto n = dynamic_cast<const UHDM::net*>(ag)) srt = n->Typespec();
+            else if (auto io = dynamic_cast<const UHDM::io_decl*>(ag)) srt = io->Typespec();
+        }
+        auto sts = srt ? dynamic_cast<const UHDM::string_typespec*>(srt->Actual_typespec()) : nullptr;
+        if (sts && sts->Ranges() && sts->Ranges()->size() == 1) {
+            auto r0 = (*sts->Ranges())[0];
+            bool saved_fcf = force_const_fold;
+            force_const_fold = true;
+            RTLIL::SigSpec ls = import_expression(r0->Left_expr());
+            RTLIL::SigSpec rs = import_expression(r0->Right_expr());
+            force_const_fold = saved_fcf;
+            if (ls.is_fully_const() && rs.is_fully_const() && ls.size() && rs.size()) {
+                int l = ls.as_int(), r = rs.as_int();
+                if (l >= 0 && r >= 0 && (std::abs(l - r) + 1) * 8 == base.size()) {
+                    packed_elem_w = 8;
+                    packed_outer_l = l;
+                    packed_outer_r = r;
+                    if (mode_debug)
+                        uhdm_trace("    bit select on a VHDL string (%d to %d): one character\n", l, r);
+                }
+            }
+        }
+    }
+
     // Flattened interface unpacked-ARRAY signal (`req_t req_dly [0:DLY]`,
     // materialized as one wide wire in import_interface_instances): `req_dly[i]`
     // selects the i-th element (elem_w bits, 0-based), not bit i.
@@ -29947,7 +29978,7 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                     // packed UNION overshot the bounds check and collapsed to a
                     // single bit via the decodeHierPath fallback (CVA6 decoder
                     // FCVT source-format check accepted illegal encodings).
-                    int decl_low = 0, decl_high = 0, sel_elem_w = 1;
+                    int decl_low = 0, decl_high = 0, sel_elem_w = 1, char_w = 1;
                     bool decl_asc = false, have_decl = false;
                     if (final_field_ts) {
                         const UHDM::VectorOfrange* mranges = nullptr;
@@ -29963,6 +29994,12 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                         } else if (auto at = dynamic_cast<const UHDM::array_typespec*>(final_field_ts)) {
                             mranges = at->Ranges();
                             elem_rts = at->Elem_typespec();
+                        } else if (auto st = dynamic_cast<const UHDM::string_typespec*>(final_field_ts)) {
+                            // A VHDL `string(1 to 4)` record element (#2311):
+                            // its range counts CHARACTERS, 8 bits each.  Read
+                            // as a bit vector, `r.b(3)` selected bit 3.
+                            mranges = st->Ranges();
+                            char_w = 8;
                         }
                         if (mranges && !mranges->empty()) {
                             auto r0 = (*mranges)[0];
@@ -29992,7 +30029,7 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                             // co-simulated cycles).  Measured 4, declared 2:
                             // drop the declared range and index from bit 0.
                             if (have_decl && mranges->size() == 1 && !elem_rts &&
-                                decl_high - decl_low + 1 != field_width) {
+                                (decl_high - decl_low + 1) * char_w != field_width) {
                                 if (mode_debug)
                                     uhdm_trace("    declared range [%d:%d] disagrees with the "
                                         "measured field width %d -- indexing from 0\n",
@@ -30001,6 +30038,7 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                                 decl_low = 0;
                                 decl_high = field_width - 1;
                                 decl_asc = false;
+                                char_w = 1;
                             }
                             for (size_t ri = 1; ri < mranges->size(); ri++) {
                                 auto rn = (*mranges)[ri];
@@ -30010,7 +30048,7 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                                     inner_w *= std::abs(il.as_const().as_int() -
                                                         ir.as_const().as_int()) + 1;
                             }
-                            sel_elem_w = inner_w;
+                            sel_elem_w = inner_w * char_w;
                             if (elem_rts && elem_rts->Actual_typespec()) {
                                 int ew = get_width_from_typespec(
                                     elem_rts->Actual_typespec(), inst);

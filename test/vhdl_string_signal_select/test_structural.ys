@@ -1,0 +1,13 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_string_signal_select
+proc
+flatten
+opt
+# z(k) / q(k) is the k-th character, 8 bits (#2311)
+sat -set m 0 -set i 0 -prove o 97 -verify
+sat -set m 0 -set i 1 -prove o 98 -verify
+sat -set m 0 -set i 2 -prove o 99 -verify
+sat -set m 0 -set c 66 -prove o2 66 -verify
+sat -set m 0 -set c 66 -set i 1 -prove o3 66 -verify
+sat -set m 0 -set i 2 -prove o3 122 -verify
+sat -set m 0 -set i 0 -prove o3 120 -verify
