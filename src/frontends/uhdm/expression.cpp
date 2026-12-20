@@ -19474,6 +19474,11 @@ bool UhdmImporter::vhdl_signed_elem(const UHDM::any* pattern, const UHDM::expr* 
 
 RTLIL::SigSpec UhdmImporter::vhdl_array_const_signal_layout(const ref_obj* ro, const RTLIL::SigSpec& v) {
     if (!ro || !v.is_fully_const() || !is_vhdl_source(ro)) return RTLIL::SigSpec();
+    // The actual of a GENERIC (`generic map (C => TAB)`, the param_assign's
+    // RHS) becomes another constant's value, which every read of a
+    // constant takes in the folded layout: converted, `C(sel)` read
+    // TAB(3 - sel) (#2337).
+    if (ro->VpiParent() && ro->VpiParent()->UhdmType() == uhdmparam_assign) return RTLIL::SigSpec();
     auto prm = dynamic_cast<const parameter*>(ro->Actual_group());
     if (!prm || !prm->Typespec()) return RTLIL::SigSpec();
     auto at = dynamic_cast<const array_typespec*>(prm->Typespec()->Actual_typespec());
