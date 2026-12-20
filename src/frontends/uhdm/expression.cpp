@@ -2945,6 +2945,36 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                 // the direction is that of the range: down when the loop does
                 // not start at the low bound.
                 bool vhdl_range_loop = false;
+                // A VHDL range whose HIGH bound is a RUN-TIME value
+                // (`for i in 1 to k loop`, k a formal, #2332): unrolled up to
+                // the largest value the bound's significant bits can hold,
+                // each iteration stopping the loop once i > k (the break
+                // flag below).  The loop was dropped, silently: the function
+                // returned its variable from before the loop.
+                RTLIL::SigSpec dyn_hi;
+                // The largest value a run-time bound can take, from its
+                // significant bits.  A formal maps to its own temp wire,
+                // driven by the actual (`k$4 = {61'0, n}`): measure the
+                // driver; leading constant-0 bits (a narrow actual
+                // zero-extended to the formal's natural) do not count.
+                auto dyn_bound_max = [&](RTLIL::SigSpec& b, int64_t& mx) -> bool {
+                    if (b.is_wire()) {
+                        RTLIL::SigSpec drv;
+                        for (auto& act : case_rule->actions)
+                            if (act.first == b) drv = act.second;
+                        if (drv.empty())
+                            for (auto& pr : module->processes)
+                                for (auto& act : pr.second->root_case.actions)
+                                    if (act.first == b) drv = act.second;
+                        if (drv.size() == b.size()) b = drv;
+                    }
+                    int sw = b.size();
+                    while (sw > 0 && b[sw - 1].wire == nullptr && b[sw - 1].data == RTLIL::State::S0) sw--;
+                    bool sgn = b.is_wire() && b.as_wire()->is_signed && sw == b.size();
+                    if (sw <= 0 || sw > 8 || sgn) return false;
+                    mx = (int64_t(1) << sw) - 1;
+                    return true;
+                };
                 if (can_unroll && condition->UhdmType() == uhdmoperation) {
                     auto cop = any_cast<const operation*>(condition);
                     if ((cop->VpiOpType() == vpiLogAndOp || cop->VpiOpType() == vpiBitAndOp) &&
@@ -2963,9 +2993,23 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                                 continue;
                             RTLIL::SigSpec b = import_expression(
                                 any_cast<const expr*>((*top->Operands())[1]), &input_mapping);
+                            if (!b.empty() && !b.is_fully_const() && top->VpiOpType() == vpiLeOp &&
+                                is_vhdl_source(cop)) {
+                                int64_t mx = 0;
+                                if (dyn_bound_max(b, mx)) {
+                                    dyn_hi = b;
+                                    hi = mx;
+                                    have_hi = true;
+                                }
+                                continue;
+                            }
                             if (!b.is_fully_const() || !b.is_fully_def() || b.empty()) continue;
                             if (top->VpiOpType() == vpiGeOp) { lo = b.as_const().as_int(true); have_lo = true; }
                             if (top->VpiOpType() == vpiLeOp) { hi = b.as_const().as_int(true); have_hi = true; }
+                        }
+                        if (!dyn_hi.empty() && (!have_lo || start_value != lo)) {
+                            dyn_hi = RTLIL::SigSpec();   // only an ascending loop from its constant low bound
+                            have_hi = false;
                         }
                         if (have_lo && have_hi) {
                             vhdl_range_loop = true;
@@ -3016,8 +3060,14 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                                 const ref_obj* param_ref = any_cast<const ref_obj*>(right_op);
                                 RTLIL::SigSpec param_value = import_ref_obj(param_ref, nullptr, &input_mapping);
                                 
+                                int64_t mx = 0;
                                 if (param_value.is_fully_const()) {
                                     end_value = param_value.as_const().as_int();
+                                } else if (op_type == vpiLeOp && !downward && is_vhdl_source(cond_op) &&
+                                           dyn_bound_max(param_value, mx)) {
+                                    // `for i in lo to k` with a run-time k (#2332).
+                                    dyn_hi = param_value;
+                                    end_value = mx;
                                 } else {
                                     can_unroll = false;
                                 }
@@ -3276,6 +3326,7 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                     // Check if the loop body contains an accumulative assignment pattern
                     bool is_accumulative = false;
                     std::string accumulator_var;
+                    const bool dyn_bound = !dyn_hi.empty();
                     
                     // Check if the loop body contains an accumulative assignment pattern
                     // The loop body might be a begin block containing the assignment
@@ -3374,6 +3425,10 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                         }
                     }
 
+                    // A run-time bound stops iterations behind a flag, which the
+                    // accumulator chaining below does not see (#2332).
+                    if (dyn_bound) is_accumulative = false;
+
                     // Track the current accumulated value for chaining.
                     // `loop_accumulators` must mean exactly "this variable is
                     // being threaded by the loop RIGHT NOW": the per-iteration
@@ -3462,7 +3517,7 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                     // flag's value after each iteration so the loop
                     // variable's post-loop value can be built below.  An
                     // enclosing loop's flag is shadowed, not shared.
-                    bool body_breaks = stmt_contains_break(loop_body);
+                    bool body_breaks = stmt_contains_break(loop_body) || dyn_bound;
                     bool had_outer_brk = false;
                     RTLIL::SigSpec outer_brk;
                     std::vector<std::pair<int64_t, RTLIL::SigSpec>> brk_after;
@@ -3490,6 +3545,15 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                             input_mapping[loop_var_name] =
                                 RTLIL::SigSpec(RTLIL::Const((int)i, lv_map_width));
 
+                        if (dyn_bound) {
+                            // Stop once i > k: everything from here on runs
+                            // behind the break flag.
+                            RTLIL::SigSpec k32 = dyn_hi;
+                            k32.extend_u0(32, false);
+                            RTLIL::SigSpec past = module->Lt(NEW_ID, k32, RTLIL::Const((int)i, 32), false);
+                            RTLIL::SigSpec& bf = input_mapping["$__brk_taken$"];
+                            bf = bf.is_fully_const() && !bf.as_bool() ? past : module->Or(NEW_ID, bf, past);
+                        }
                         bool is_last_iteration = downward ? (i + increment < loop_end)
                                                           : (i + increment > loop_end);
                         
@@ -3685,6 +3749,14 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                 } else {
                     uhdm_trace("UHDM: Warning - for loop in function %s cannot be unrolled (can_unroll=%d, loop_var=%s, start=%lld, end=%lld)\n", 
                         func_name.c_str(), can_unroll, loop_var_name.c_str(), (long long)start_value, (long long)end_value);
+                    // A VHDL loop dropped here took its body with it: the
+                    // function returned its variables from before the loop,
+                    // silently (#2332).  Refused instead.
+                    if (is_vhdl_source(stmt))
+                        log_error("%s: the for loop over '%s' in function '%s' has a bound read_uhdm cannot unroll "
+                                  "(a run-time value wider than 8 bits, or a shape it does not know), which is not "
+                                  "supported yet (#2332)\n",
+                                  get_src_attribute(stmt).c_str(), loop_var_name.c_str(), func_name.c_str());
                 }
         }
         break;

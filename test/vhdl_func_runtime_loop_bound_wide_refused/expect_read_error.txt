@@ -1,0 +1,1 @@
+the for loop over 'i' in function 'tri' has a bound read_uhdm cannot unroll .*\(#2332\)
