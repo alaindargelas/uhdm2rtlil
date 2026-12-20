@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_keyed_aggregate_not_elem
+proc
+flatten
+opt
+# each element is `not x` / `not y` at its own width (#2364)
+sat -set x 0 -prove t 3'b111 -prove v 4'b1110 -prove o 4'b0111 -verify
+sat -set x 1 -prove t 3'b000 -prove v 4'b0001 -prove o 4'b1000 -verify
+sat -set y 2'b01 -prove w0 2'b10 -prove w1 2'b10 -prove w2 2'b10 -verify
+sat -set y 2'b10 -prove w0 2'b01 -prove w1 2'b01 -prove w2 2'b01 -verify
