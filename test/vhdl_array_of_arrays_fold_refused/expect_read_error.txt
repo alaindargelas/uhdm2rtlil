@@ -1,0 +1,1 @@
+'r\(\.\.\)\(\.\.\)' writes an element of an element of a VHDL array of arrays in a function evaluated at compile time, which is not supported yet \(#2320\)

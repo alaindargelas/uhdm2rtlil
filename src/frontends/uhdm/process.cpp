@@ -24407,8 +24407,37 @@ bool UhdmImporter::emit_dynamic_unpacked_2d_flat_write(
     int elem_w, outer_low, inner_low, inner_size, outer_size;
     if (!attr("unpacked_elem_width", elem_w) || !attr("unpacked_outer_low", outer_low) ||
         !attr("unpacked_inner_low", inner_low) || !attr("unpacked_inner_size", inner_size) ||
-        !attr("unpacked_outer_size", outer_size))
-        return false;
+        !attr("unpacked_outer_size", outer_size)) {
+        // A VHDL array SIGNAL whose element is itself an array
+        // (`array (integer range <>) of integer_vector`, #2320) is the same
+        // geometry: row i at (i - low) * row width, element j of the row at
+        // (j - low) * element width.  Its wire carries no unpacked_* stamp.
+        auto an = is_vhdl_source(vs) ? dynamic_cast<const UHDM::array_net*>(vs->Actual_group()) : nullptr;
+        if (!an || !an->Ranges() || an->Ranges()->size() != 1 || !an->Nets() || an->Nets()->empty() ||
+            !(*an->Nets())[0]->Typespec())
+            return false;
+        auto rat = dynamic_cast<const UHDM::array_typespec*>((*an->Nets())[0]->Typespec()->Actual_typespec());
+        if (!rat || !rat->Ranges() || rat->Ranges()->size() != 1 || !rat->Elem_typespec() ||
+            !rat->Elem_typespec()->Actual_typespec())
+            return false;
+        auto bounds = [&](const UHDM::range* r, int& lo, int& n) -> bool {
+            if (!r || !r->Left_expr() || !r->Right_expr()) return false;
+            bool sf = force_const_fold; force_const_fold = true;
+            RTLIL::SigSpec l = import_expression(r->Left_expr());
+            RTLIL::SigSpec rr = import_expression(r->Right_expr());
+            force_const_fold = sf;
+            if (!l.is_fully_const() || !rr.is_fully_const() || l.empty() || rr.empty()) return false;
+            int lv = l.as_const().as_int(true), rv = rr.as_const().as_int(true);
+            lo = std::min(lv, rv);
+            n = std::abs(lv - rv) + 1;
+            return true;
+        };
+        if (!bounds((*an->Ranges())[0], outer_low, outer_size) ||
+            !bounds((*rat->Ranges())[0], inner_low, inner_size))
+            return false;
+        elem_w = get_width_from_typespec(rat->Elem_typespec()->Actual_typespec(), current_instance);
+        if (elem_w <= 1) return false;
+    }
     long cells = (long)outer_size * inner_size;
     // Exactly two unpacked dims over an element: a third dim makes the two
     // indices a sub-array select, which this does not model.
