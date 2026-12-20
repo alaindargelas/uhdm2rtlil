@@ -1,0 +1,16 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_runtime_loop_bound
+proc
+flatten
+opt
+# tri(n) = 11 * n * (n + 1) / 2 for every n, including the empty loop n = 0 (#2332)
+sat -set n 0 -prove y 0 -verify
+sat -set n 1 -prove y 11 -verify
+sat -set n 3 -prove y 66 -verify
+sat -set n 6 -prove y 231 -verify
+# ones_up_to(v, k): the set bits of v(k downto 0)
+sat -set v 8'b11111111 -set k 0 -prove c 1 -verify
+sat -set v 8'b11111111 -set k 7 -prove c 8 -verify
+sat -set v 8'b10110101 -set k 3 -prove c 2 -verify
+sat -set v 8'b10110101 -set k 5 -prove c 4 -verify
+sat -set v 8'b10110100 -set k 1 -prove c 0 -verify
