@@ -149,6 +149,62 @@ bool UhdmImporter::is_expr_signed(const UHDM::expr* e) {
                         if (et->UhdmType() == uhdmint_typespec || et->UhdmType() == uhdminteger_typespec)
                             return is_typespec_signed(et);
         }
+    // SV selects of an UNPACKED array (#2316).  A select naming a whole
+    // ELEMENT is a value of the element type, not a bit-select of a vector
+    // (LRM 7.4.6): `r[0]` of `int r [0:2]` and `m[0][1]` of `int m [2][3]`
+    // are signed ints, `p[0]` of `logic signed [3:0][7:0] p [2]` a signed
+    // packed array.  A select going further, into the packed element
+    // (`p[0][1]`), is unsigned (LRM 7.4.1, 11.8.1).  Read as unsigned,
+    // `r[0] == 2 * c` zero-extended a negative c (#2312); `p[0][1]` took the
+    // array's sign through the ref_obj branch below.
+    if ((e->VpiType() == vpiBitSelect || e->VpiType() == vpiVarSelect) && !is_vhdl_source(e)) {
+        auto ro = any_cast<const UHDM::ref_obj*>(e);
+        const UHDM::any* ag = ro->Actual_group();
+        const std::string_view nm = ro->VpiName();
+        if (!ag) {
+            // The select carries no actual: find the variable by name in
+            // the innermost enclosing scope that declares it -- a function's
+            // or block's own `r` shadows the module's.
+            auto in_vars = [&](const UHDM::VectorOfvariables* vs) -> const UHDM::any* {
+                if (vs) for (auto v : *vs) if (v->VpiName() == nm) return v;
+                return nullptr;
+            };
+            for (const UHDM::any* p = e->VpiParent(); p && !ag; p = p->VpiParent()) {
+                if (auto sc = dynamic_cast<const UHDM::scope*>(p)) {
+                    if (dynamic_cast<const UHDM::instance*>(p)) break;
+                    ag = in_vars(sc->Variables());
+                    if (auto tf = dynamic_cast<const UHDM::task_func*>(p); tf && !ag && tf->Io_decls())
+                        for (auto io : *tf->Io_decls()) if (io->VpiName() == nm) { ag = io; break; }
+                    // Stop at the subprogram: it does not see the caller's
+                    // locals, only the module's.
+                    if (dynamic_cast<const UHDM::task_func*>(p)) break;
+                }
+            }
+            if (!ag && current_instance) ag = in_vars(current_instance->Variables());
+        }
+        if (auto av = dynamic_cast<const UHDM::array_var*>(ag)) {
+            const UHDM::array_typespec* at = av->Typespec()
+                ? dynamic_cast<const UHDM::array_typespec*>(av->Typespec()->Actual_typespec()) : nullptr;
+            const size_t ndims = at && at->Ranges() && !at->Ranges()->empty() ? at->Ranges()->size()
+                               : av->Ranges() ? av->Ranges()->size() : 0;
+            size_t nidx = 1;
+            if (e->VpiType() == vpiVarSelect) {
+                auto vs = any_cast<const UHDM::var_select*>(e);
+                nidx = vs->Exprs() ? vs->Exprs()->size() : 0;
+            }
+            if (ndims > 0 && nidx == ndims) {
+                // Surelog may give the element type only as the variable's
+                // own signing (`int r [0:2]`: no element typespec, vpiSigned 1).
+                const UHDM::any* et = at && at->Elem_typespec() ? at->Elem_typespec()->Actual_typespec() : nullptr;
+                return av->VpiSigned() || (et && is_typespec_signed(et));
+            }
+            return false;  // a sub-array, or a select into the packed element
+        }
+        // A var_select of a packed (non-array) variable selects inside the
+        // vector: unsigned, as a bit-select is.
+        if (e->VpiType() == vpiVarSelect && ag && dynamic_cast<const UHDM::variables*>(ag))
+            return false;
+    }
     switch (e->VpiType()) {
         case vpiPartSelect:
         case vpiBitSelect:

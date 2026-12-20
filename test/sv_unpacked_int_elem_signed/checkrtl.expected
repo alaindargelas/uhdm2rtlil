@@ -1,0 +1,25 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 5
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. sv_unpacked_int_elem_signed.p [7:1]  [unused]  dut.sv:10.29-10.30
+        input port is never used (7 bits)
+    2. sv_unpacked_int_elem_signed.q[1] [7:0]  [unused]  dut.sv:17.15-17.16
+        wire is driven but never used (8 bits); driven by: constant in connect \q[1] = 8'00000000
+    3. sv_unpacked_int_elem_signed.r  [unused]  dut.sv:13.7-13.8
+        2 of 3 array elements are driven but never used (64 bits): [1-2]
+    4. sv_unpacked_int_elem_signed.s[1] [7:0]  [unused]  dut.sv:14.22-14.23
+        wire is driven but never used (8 bits); driven by: constant in connect \s[1] = 8'00000000
+    5. sv_unpacked_int_elem_signed.u[1] [7:0]  [unused]  dut.sv:15.15-15.16
+        wire is driven but never used (8 bits); driven by: constant in connect \u[1] = 8'00000000
+
+Summary
+  rule           violations   waived
+  unused                  5        0
+  total                   5        0
+==== end of checkrtl report ====

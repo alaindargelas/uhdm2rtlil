@@ -1,0 +1,18 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 1
+
+  portwidth: a signal connected to a wider port
+    1. mixed_sv_int_array_vhdl_integer_vector.sum [31:0]  [output]  top.sv:5.15-5.18
+        32 bits wide, connected to the 64-bit output port u.sum: the upper 32 bits of the port are
+        lost
+
+Summary
+  rule           violations   waived
+  portwidth               1        0
+  total                   1        0
+==== end of checkrtl report ====

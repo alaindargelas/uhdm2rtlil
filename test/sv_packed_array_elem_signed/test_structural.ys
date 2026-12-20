@@ -1,0 +1,4 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top sv_packed_array_elem_signed
+proc; flatten; opt
+sat -verify -set b0 8'h80 -prove e_pk 1 -prove e_pk_bit 0

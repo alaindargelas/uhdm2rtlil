@@ -3995,6 +3995,7 @@ void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool 
                             // that would be a multi-driver conflict.  Just
                             // let the cell drive the wide intermediate and
                             // honour the explicit assignment.
+                            mixed_array_port_per_element(cell, port, port_name, high_conn, conn);
                             if (!conn.is_fully_const()) {
                                 RTLIL::Module* target_module = design->module(cell->type);
                                 if (target_module) {
@@ -9524,6 +9525,68 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
 // is connected after the reversal and found the public wire by name, so the
 // child read the elements reversed.  Such a connection means the body's
 // layout: repoint it to the twin.
+// An unpacked-array actual at an array port of the OTHER language whose
+// elements are a different width: an SV `int v [0:2]` (3 x 32) at a VHDL
+// `integer_vector(0 to 2)` port (3 x 64).  Resized as one vector, element 0
+// of the port took SV elements 0 and 1 together (#2312).  Each element is
+// converted on its own: an input actual is extended (sign-extended when the
+// SV element is signed) into a port-wide wire; an output port drives a
+// port-wide wire whose elements are truncated into the actual.
+void UhdmImporter::mixed_array_port_per_element(RTLIL::Cell* cell, const UHDM::port* port, const std::string& port_name,
+                                                const UHDM::expr* high_conn, RTLIL::SigSpec& conn) {
+    if (!cell || !high_conn || conn.empty()) return;
+    RTLIL::Module* target = design->module(cell->type);
+    if (!target) return;
+    RTLIL::Wire* pw = target->wire(RTLIL::escape_id(port_name));
+    if (!pw || pw->width == conn.size()) return;
+    auto cit = pw->attributes.find(uid(RTLIL::escape_id("unpacked_count")));
+    auto eit = pw->attributes.find(uid(RTLIL::escape_id("unpacked_elem_width")));
+    if (cit == pw->attributes.end() || eit == pw->attributes.end()) return;
+    const int cnt = cit->second.as_int(), pe = eit->second.as_int();
+    if (cnt <= 1 || pe <= 0 || cnt * pe != pw->width || conn.size() % cnt) return;
+    const int ae = conn.size() / cnt;
+    // The actual must itself be an unpacked array of the same element count.
+    const UHDM::any* obj = high_conn;
+    if (auto ro = dynamic_cast<const UHDM::ref_obj*>(high_conn); ro && ro->Actual_group())
+        obj = ro->Actual_group();
+    const UHDM::array_typespec* ats = nullptr;
+    if (auto ex = dynamic_cast<const UHDM::expr*>(obj); ex && ex->Typespec())
+        ats = dynamic_cast<const UHDM::array_typespec*>(ex->Typespec()->Actual_typespec());
+    if (!ats) {
+        if (auto av = dynamic_cast<const UHDM::array_var*>(obj); av && av->Typespec())
+            ats = dynamic_cast<const UHDM::array_typespec*>(av->Typespec()->Actual_typespec());
+        else if (auto an = dynamic_cast<const UHDM::array_net*>(obj); an && an->Typespec())
+            ats = dynamic_cast<const UHDM::array_typespec*>(an->Typespec()->Actual_typespec());
+    }
+    if (!ats || !port || is_vhdl_source(obj) == is_vhdl_source(port)) return;
+    bool sgn = false;
+    if (auto et = ats->Elem_typespec())
+        sgn = is_typespec_signed(et->Actual_typespec());
+    if (auto av = dynamic_cast<const UHDM::array_var*>(obj))
+        sgn = sgn || av->VpiSigned();
+    if (pw->port_input && !pw->port_output) {
+        RTLIL::SigSpec wide;
+        for (int i = 0; i < cnt; i++) {
+            RTLIL::SigSpec e = conn.extract(i * ae, ae);
+            if (ae < pe) e.extend_u0(pe, sgn); else e = e.extract(0, pe);
+            wide.append(e);
+        }
+        conn = wide;
+    } else if (pw->port_output && !pw->port_input) {
+        RTLIL::Wire* wide = module->addWire(NEW_ID, pw->width);
+        for (int i = 0; i < cnt; i++) {
+            RTLIL::SigSpec e = RTLIL::SigSpec(wide).extract(i * pe, pe);
+            if (pe < ae) e.extend_u0(ae, sgn); else e = e.extract(0, ae);
+            module->connect(conn.extract(i * ae, ae), e);
+        }
+        conn = RTLIL::SigSpec(wide);
+    } else {
+        return;
+    }
+    uhdm_trace("UHDM: port %s: %d elements of %d bits connected per element to %d-bit elements (#2312)\n",
+               port_name.c_str(), cnt, ae, pe);
+}
+
 void UhdmImporter::repoint_unpacked_port_twin_cells() {
     for (auto mod : design->modules()) {
         dict<RTLIL::Wire*, RTLIL::Wire*> twin;
