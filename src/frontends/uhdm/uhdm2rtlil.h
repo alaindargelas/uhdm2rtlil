@@ -1166,6 +1166,21 @@ struct UhdmImporter {
     // does not model (VHDL `abs`, an assignment pattern, ...): its value is
     // not known, and the result is X rather than a fold that read it as 0.
     bool feval_unsupported_ = false;
+    // A VHDL record LOCAL of a function under compile-time evaluation whose
+    // element ranges come from the formals (`mc : rec(prefix(1 to
+    // prefix'length), memory(0 to n - 1))`): each field's (offset, width)
+    // measured against the call's actuals, keyed by the variable (nvc
+    // issue852).  The typespec code cannot see the formals.
+    struct VhdlRecLocalField { std::string name; int off; int width; };
+    std::map<const UHDM::any*, std::vector<VhdlRecLocalField>> vhdl_record_local_layout_;
+    bool vhdl_record_local_field(const UHDM::any* var, const std::string& member,
+                                 int& off, int& width) const {
+        auto it = vhdl_record_local_layout_.find(var);
+        if (it == vhdl_record_local_layout_.end()) return false;
+        for (auto& f : it->second)
+            if (f.name == member) { off = f.off; width = f.width; return true; }
+        return false;
+    }
     // An outermost compile-time evaluation is running (expression import
     // inside it reports what it cannot compute through feval_unsupported_).
     bool feval_active_ = false;

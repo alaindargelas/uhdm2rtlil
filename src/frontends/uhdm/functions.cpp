@@ -91,6 +91,31 @@ static bool vhdl_others_fill(const UHDM::any* e, RTLIL::State& bit) {
     return false;
 }
 
+// A whole VHDL string FORMAL read as a value.  The evaluator seeds such a
+// formal in index layout, its first character at the LSB, so that `p(i)`
+// indexes it (#2278); a value copied out of it whole -- into a local, a
+// record field or a `return` -- is laid out like a literal, the first
+// character at the MSB.  Without this `mc.prefix := prefix` and `return
+// prefix` folded the string reversed (nvc issue852).
+static bool vhdl_whole_string_formal(const UHDM::any* e) {
+    auto r = dynamic_cast<const UHDM::ref_obj*>(e);
+    if (!r || r->UhdmType() != UHDM::uhdmref_obj) return false;
+    auto io = dynamic_cast<const UHDM::io_decl*>(r->Actual_group());
+    if (!io || !io->Typespec()) return false;
+    auto st = dynamic_cast<const UHDM::string_typespec*>(io->Typespec()->Actual_typespec());
+    return st && (!st->Ranges() || st->Ranges()->empty());
+}
+
+static RTLIL::Const reverse_chars8(const RTLIL::Const& v) {
+    if (v.size() < 16 || v.size() % 8 != 0) return v;
+    int n = v.size() / 8;
+    RTLIL::Const rev = v;
+    for (int k = 0; k < n; k++)
+        for (int b = 0; b < 8; b++)
+            rev.set(k * 8 + b, v[(n - 1 - k) * 8 + b]);
+    return rev;
+}
+
 RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def,
                                                   const std::vector<RTLIL::Const>& const_args,
                                                   std::map<std::string, RTLIL::Const>& output_params) {
@@ -432,9 +457,26 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     // was clamped to it (#2269, Vhdl2019Cob issue1460).
     bool ret_unconstrained = false;
     const UHDM::VectorOfrange* ret_ranges_override = nullptr;
-    if (is_vhdl_source(func_def) && func_def->Return() && func_def->Return()->Typespec())
+    if (is_vhdl_source(func_def) && func_def->Return() && func_def->Return()->Typespec()) {
         if (auto rat = dynamic_cast<const UHDM::array_typespec*>(func_def->Return()->Typespec()->Actual_typespec()))
             ret_unconstrained = !rat->Ranges() || rat->Ranges()->empty();
+        // `return string` whose returns are not all literals of one length
+        // (`return prefix`): sized by the value, not the one-character type.
+        else if (auto rstr = dynamic_cast<const UHDM::string_typespec*>(func_def->Return()->Typespec()->Actual_typespec()))
+            ret_unconstrained = !rstr->Ranges() || rstr->Ranges()->empty();
+        else if (auto rst = dynamic_cast<const UHDM::struct_typespec*>(func_def->Return()->Typespec()->Actual_typespec());
+                 rst && rst->Members()) {
+            // A record with an UNCONSTRAINED element (`prefix : string`)
+            // is sized by the value returned (nvc issue852's init).
+            for (auto m : *rst->Members()) {
+                const UHDM::typespec* mt = m->Typespec() ? m->Typespec()->Actual_typespec() : nullptr;
+                if (auto s2 = dynamic_cast<const UHDM::string_typespec*>(mt))
+                    ret_unconstrained |= !s2->Ranges() || s2->Ranges()->empty();
+                else if (auto a2 = dynamic_cast<const UHDM::array_typespec*>(mt))
+                    ret_unconstrained |= !a2->Ranges() || a2->Ranges()->empty();
+            }
+        }
+    }
     local_vars[func_name] = RTLIL::Const(0, ret_width);
 
     // The VALUE generics of a generic subprogram instance (`function add1
@@ -563,17 +605,63 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                                     if (b && b->UhdmType() != UHDM::uhdmconstant) return true;
                             return false;
                         };
+                        bool any_dep = false;
                         for (auto m : *st->Members()) {
                             const UHDM::typespec* mt = m->Typespec() ? m->Typespec()->Actual_typespec() : nullptr;
-                            bool dep = false;
-                            if (auto s2 = dynamic_cast<const UHDM::string_typespec*>(mt)) dep = nonconst(s2->Ranges());
-                            else if (auto a2 = dynamic_cast<const UHDM::array_typespec*>(mt)) dep = nonconst(a2->Ranges());
-                            if (dep) {
-                                log_warning("Unsupported record local '%s' constrained by the formals in "
-                                            "compile-time evaluation\n", var_name.c_str());
-                                feval_unsupported_ = true;
-                                break;
+                            if (auto s2 = dynamic_cast<const UHDM::string_typespec*>(mt)) any_dep |= nonconst(s2->Ranges());
+                            else if (auto a2 = dynamic_cast<const UHDM::array_typespec*>(mt)) any_dep |= nonconst(a2->Ranges());
+                        }
+                        // Measure each field against the actuals: a string
+                        // counts 8-bit characters, an array its element
+                        // width; the LAST field sits at the LSB, as in the
+                        // record signal the fold initialises.
+                        std::vector<VhdlRecLocalField> fields;
+                        bool ok = any_dep;
+                        for (auto m : *st->Members()) {
+                            if (!ok) break;
+                            const UHDM::typespec* mt = m->Typespec() ? m->Typespec()->Actual_typespec() : nullptr;
+                            const UHDM::VectorOfrange* rs = nullptr;
+                            int ew = 0;
+                            if (auto s2 = dynamic_cast<const UHDM::string_typespec*>(mt)) {
+                                rs = s2->Ranges();
+                                ew = 8;
+                            } else if (auto a2 = dynamic_cast<const UHDM::array_typespec*>(mt)) {
+                                rs = a2->Ranges();
+                                if (a2->Elem_typespec() && a2->Elem_typespec()->Actual_typespec())
+                                    ew = get_width_from_typespec(a2->Elem_typespec()->Actual_typespec(), current_instance);
                             }
+                            int w = 0;
+                            if (rs && !rs->empty() && nonconst(rs)) {
+                                if (rs->size() != 1 || ew <= 0) { ok = false; break; }
+                                auto r0 = (*rs)[0];
+                                RTLIL::Const l = r0->Left_expr() ? evaluate_single_operand(r0->Left_expr(), local_vars) : RTLIL::Const();
+                                RTLIL::Const r = r0->Right_expr() ? evaluate_single_operand(r0->Right_expr(), local_vars) : RTLIL::Const();
+                                if (l.size() == 0 || r.size() == 0 || !l.is_fully_def() || !r.is_fully_def()) { ok = false; break; }
+                                long long li = const_as_int64(l), ri = const_as_int64(r);
+                                long long n = std::abs(li - ri) + 1;
+                                w = (int)(n * ew);
+                            } else {
+                                w = mt ? get_width_from_typespec(mt, current_instance) : 0;
+                            }
+                            if (w <= 0) { ok = false; break; }
+                            fields.push_back({std::string(m->VpiName()), 0, w});
+                        }
+                        if (any_dep && !ok) {
+                            log_warning("Unsupported record local '%s' constrained by the formals in "
+                                        "compile-time evaluation\n", var_name.c_str());
+                            feval_unsupported_ = true;
+                        } else if (any_dep) {
+                            int off = 0;
+                            for (auto it = fields.rbegin(); it != fields.rend(); ++it) {
+                                it->off = off;
+                                off += it->width;
+                            }
+                            vhdl_record_local_layout_[var] = fields;
+                            width = off;
+                            local_vars[var_name] = RTLIL::Const(0, width);
+                            local_declared_widths[var_name] = width;
+                            uhdm_trace("    record local %s sized by the formals: %d bits\n",
+                                var_name.c_str(), width);
                         }
                     }
             uhdm_trace("    Declared local variable %s in function scope (width=%d)\n",
@@ -1309,10 +1397,13 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                         }
                         int moff = 0, mw = 0;
                         const UHDM::typespec* fts = nullptr;
-                        if (ok && bts && local_vars.count(bn) &&
-                            calculate_struct_member_offset(bts, mpath,
-                                                           current_instance,
-                                                           moff, mw, &fts) &&
+                        bool rec_local = ok && local_vars.count(bn) && base_r->Actual_group() &&
+                            vhdl_record_local_field(base_r->Actual_group(), mpath, moff, mw);
+                        if (ok && local_vars.count(bn) &&
+                            (rec_local || (bts &&
+                             calculate_struct_member_offset(bts, mpath,
+                                                            current_instance,
+                                                            moff, mw, &fts))) &&
                             mw > 0) {
                             if (tail_bs) {
                                 int fl = 0, fr = 0;
@@ -1491,6 +1582,8 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     std::string var_name = std::string(ref->VpiName());
                     if (local_vars.count(var_name)) {
                         rhs_value = local_vars[var_name];
+                        if (is_vhdl_source(ref) && vhdl_whole_string_formal(ref))
+                            rhs_value = reverse_chars8(rhs_value);
                     } else {
                         // Not a local — could be an enum const or package parameter.
                         rhs_value = evaluate_single_operand(ref, local_vars);
@@ -1994,6 +2087,8 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                                 any_cast<const operation*>(rs->VpiCondition()), local_vars);
                     else
                         v = evaluate_single_operand(rs->VpiCondition(), local_vars);
+                    if (is_vhdl_source(rs) && vhdl_whole_string_formal(rs->VpiCondition()))
+                        v = reverse_chars8(v);
                 }
                 local_vars[func_name] = v;
                 func_returned_ = true;
@@ -2135,8 +2230,22 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
                 rt = e->Typespec();
             else if (auto io = dynamic_cast<const UHDM::io_decl*>(bs->Actual_group()))
                 rt = io->Typespec();
+            int sel_w = 1;
             if (const UHDM::any* a = rt ? rt->Actual_typespec() : nullptr) {
-                if (a->UhdmType() == uhdmlogic_typespec) {
+                // A constrained VHDL string LOCAL (`v : string(1 to 3)`) is
+                // kept as a literal lays it out, its LEFT character at the
+                // MSB: `v(i)` is a character, 8 bits (nvc issue852).
+                if (auto sts = dynamic_cast<const UHDM::string_typespec*>(a);
+                    sts && sts->Ranges() && sts->Ranges()->size() == 1 &&
+                    sts->Ranges()->at(0)->Left_expr() && sts->Ranges()->at(0)->Right_expr()) {
+                    auto r0 = sts->Ranges()->at(0);
+                    int l = evaluate_single_operand(r0->Left_expr(), local_vars).as_int();
+                    int r = evaluate_single_operand(r0->Right_expr(), local_vars).as_int();
+                    if ((std::abs(l - r) + 1) * 8 == target.size()) {
+                        idx = (l <= r ? r - idx : idx - r) * 8;
+                        sel_w = 8;
+                    }
+                } else if (a->UhdmType() == uhdmlogic_typespec) {
                     auto lt = any_cast<const UHDM::logic_typespec*>(a);
                     if (lt->Ranges() && lt->Ranges()->size() == 1) {
                         auto r0 = lt->Ranges()->at(0);
@@ -2151,7 +2260,10 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
                     }
                 }
             }
-            if (idx >= 0 && idx < target.size())
+            if (sel_w > 1) {
+                if (idx >= 0 && idx + sel_w <= target.size())
+                    val = target.extract(idx, sel_w);
+            } else if (idx >= 0 && idx < target.size())
                 val = RTLIL::Const(std::vector<RTLIL::State>{target[idx]});
         } else if (bs->VpiIndex() && bs->Actual_group() &&
                    bs->Actual_group()->VpiType() == vpiParameter) {
@@ -2511,7 +2623,11 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
                     mpath += std::string(pe[i]->VpiName());
                 }
                 int off = 0, w = 0;
-                if (ts && calculate_struct_member_offset(ts, mpath, nullptr, off, w) && w > 0) {
+                bool rec_local = false;
+                if (auto r0 = dynamic_cast<const ref_obj*>(pe[0]))
+                    rec_local = r0->Actual_group() &&
+                        vhdl_record_local_field(r0->Actual_group(), mpath, off, w);
+                if ((rec_local || (ts && calculate_struct_member_offset(ts, mpath, nullptr, off, w))) && w > 0) {
                     const RTLIL::Const& bc = local_vars.at(base);
                     std::vector<RTLIL::State> bits;
                     for (int b = 0; b < w; b++)
