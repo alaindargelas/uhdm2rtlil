@@ -12589,6 +12589,30 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                                 lc && lc->Typespec())
                                 ats2 = lc->Typespec()->Actual_typespec();
                     }
+                // An ARRAY signal or variable target (`w <= (0 to 2 => not
+                // y)` on an array of bit_vector, #2364): the array's own
+                // type.  assignment_lhs_typespec gives the ELEMENT type, whose
+                // range is not the keys'.
+                if (!ats2 && is_vhdl_source(uhdm_op) && uhdm_op->VpiParent()) {
+                    const UHDM::any* lhs = nullptr;
+                    if (auto ca = dynamic_cast<const UHDM::cont_assign*>(uhdm_op->VpiParent()); ca && ca->Rhs() == uhdm_op)
+                        lhs = ca->Lhs();
+                    else if (auto as = dynamic_cast<const UHDM::assignment*>(uhdm_op->VpiParent()); as && as->Rhs() == uhdm_op)
+                        lhs = as->Lhs();
+                    if (auto r = dynamic_cast<const UHDM::ref_obj*>(lhs); r && r->UhdmType() == uhdmref_obj) {
+                        const UHDM::ref_typespec* lrt = nullptr;
+                        if (auto an = dynamic_cast<const UHDM::array_net*>(r->Actual_group())) lrt = an->Typespec();
+                        else if (auto av = dynamic_cast<const UHDM::array_var*>(r->Actual_group())) lrt = av->Typespec();
+                        // ...or a vector VARIABLE / signal (`pv := (3 downto 1
+                        // => not x, 0 => x)` in a process): its own vector type.
+                        else if (auto ve = dynamic_cast<const UHDM::expr*>(r->Actual_group())) lrt = ve->Typespec();
+                        const UHDM::typespec* lts = lrt ? lrt->Actual_typespec() : nullptr;
+                        if (lts && (dynamic_cast<const UHDM::array_typespec*>(lts) ||
+                                    dynamic_cast<const UHDM::bit_typespec*>(lts) ||
+                                    dynamic_cast<const UHDM::logic_typespec*>(lts)))
+                            ats2 = lts;
+                    }
+                }
                 if (!ats2) ats2 = assignment_lhs_typespec(uhdm_op);
                 if ((!ats2 || !dynamic_cast<const UHDM::array_typespec*>(ats2)) && expression_context_typespec &&
                     dynamic_cast<const UHDM::array_typespec*>(expression_context_typespec))
@@ -12611,9 +12635,17 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                             if (pp->Typespec()) ats2 = pp->Typespec()->Actual_typespec();
                 }
                 const UHDM::array_typespec* arr_ts = ats2 ? dynamic_cast<const UHDM::array_typespec*>(ats2) : nullptr;
-                const UHDM::logic_typespec* vec_ts =
-                    (!arr_ts && ats2) ? dynamic_cast<const UHDM::logic_typespec*>(ats2) : nullptr;
-                const VectorOfrange* key_ranges = arr_ts ? arr_ts->Ranges() : vec_ts ? vec_ts->Ranges() : nullptr;
+                // A VHDL `bit_vector` target is a bit_typespec: keyed the same
+                // way.  Read by the generic loop instead, each element was
+                // imported at the WHOLE target's width, and `(2 downto 0 =>
+                // not x)` became ~{2'h0, x} (#2364).
+                const UHDM::typespec* vec_ts = nullptr;
+                const VectorOfrange* vec_ranges = nullptr;
+                if (!arr_ts && ats2) {
+                    if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(ats2)) { vec_ts = lt; vec_ranges = lt->Ranges(); }
+                    else if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(ats2)) { vec_ts = bt; vec_ranges = bt->Ranges(); }
+                }
+                const VectorOfrange* key_ranges = arr_ts ? arr_ts->Ranges() : vec_ranges;
                 if (any_key && (arr_ts || vec_ts) && key_ranges &&
                     (arr_ts ? key_ranges->size() == 1 : key_ranges->size() >= 1)) {
                     auto r = (*key_ranges)[0];
