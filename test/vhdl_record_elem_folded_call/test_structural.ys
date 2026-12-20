@@ -1,0 +1,12 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_record_elem_folded_call
+proc
+flatten
+opt
+# value(k) = 10 * k + 1 whether the field came from a folded call (an
+# initial value, an assignment, a positional aggregate) or an aggregate (#2334)
+sat -set a 0 -set k 0 -prove o1 1 -prove o2 1 -prove o3 1 -prove o4 1 -verify
+sat -set a 0 -set k 1 -prove o1 11 -prove o2 11 -prove o3 11 -prove o4 11 -verify
+sat -set a 0 -set k 2 -prove o1 21 -prove o2 21 -prove o3 21 -prove o4 21 -verify
+sat -set a 0 -set k 3 -prove o1 31 -prove o2 31 -prove o3 31 -prove o4 31 -verify
+sat -set a -50 -set k 2 -prove o1 -29 -prove o3 -29 -prove o4 -29 -verify

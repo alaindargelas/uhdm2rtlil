@@ -665,6 +665,8 @@ bool UhdmImporter::resolve_struct_array_elem_member_lhs(
     return true;
 }
 
+static const UHDM::typespec* assignment_lhs_typespec(const UHDM::operation* uhdm_op);
+
 // The condition of an `if` inside an inlined function body is SELF-DETERMINED
 // (LRM 11.6.1): `if (~found)` tests the 1-bit local.  process_stmt_to_case runs
 // with the CALL SITE's expression_context_width still active (`assign ptr =
@@ -9301,7 +9303,25 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                                    dynamic_cast<const UHDM::nets*>(fcp) ||
                                                    dynamic_cast<const UHDM::variables*>(fcp) ||
                                                    fcp->UhdmType() == uhdmarray_net);
-                    if (int n = last_vhdl_array_result_n_; n > 1 && !decl_init && is_vhdl_source(fc) &&
+                    // An ELEMENT of a RECORD aggregate (`(value => init_words(4))`,
+                    // #2334) is a record field, packed like the aggregate's
+                    // own array elements with the left element at the MSB:
+                    // the folded layout.  Converted, the field held its
+                    // elements reversed.
+                    bool record_elem = false;
+                    if (is_vhdl_source(fc) && fcp) {
+                        const UHDM::any* pat = fcp->UhdmType() == uhdmtagged_pattern ? fcp->VpiParent() : fcp;
+                        if (auto pop = dynamic_cast<const UHDM::operation*>(pat);
+                            pop && pop->VpiOpType() == vpiAssignmentPatternOp) {
+                            const UHDM::typespec* pts = pop->Typespec() ? pop->Typespec()->Actual_typespec() : nullptr;
+                            if (!pts && pop->VpiParent())
+                                if (auto pe = dynamic_cast<const UHDM::expr*>(pop->VpiParent()); pe && pe->Typespec())
+                                    pts = pe->Typespec()->Actual_typespec();
+                            if (!pts) pts = assignment_lhs_typespec(pop);
+                            record_elem = pts && pts->UhdmType() == uhdmstruct_typespec;
+                        }
+                    }
+                    if (int n = last_vhdl_array_result_n_; n > 1 && !decl_init && !record_elem && is_vhdl_source(fc) &&
                         result.size() % n == 0) {
                         int ew = result.size() / n;
                         RTLIL::Const lay = result;
@@ -28816,6 +28836,12 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                                          : (i - range_right);
                     };
 
+                    // A VHDL record field of INTEGER elements reads signed:
+                    // `r.value(k) + a` zero-extended -50 + 21 to 227 (#2334's
+                    // co-sim; the same as #2320's array rows).
+                    const bool elem_signed = is_vhdl_source(pe[1]) && field_elem_rts &&
+                                             field_elem_rts->Actual_typespec() &&
+                                             is_typespec_signed(field_elem_rts->Actual_typespec());
                     if (pe[1]->UhdmType() == uhdmbit_select) {
                         const bit_select* bs = any_cast<const bit_select*>(pe[1]);
                         RTLIL::SigSpec idx_sig = import_expression(bs->VpiIndex(), input_mapping);
@@ -28829,7 +28855,14 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                                         "%s[%d+:%d]\n",
                                         base_name.c_str(), field_name.c_str(), idx,
                                         base_wire->name.str().c_str(), abs_start, elem_width);
-                                return RTLIL::SigSpec(base_wire).extract(abs_start, elem_width);
+                                RTLIL::SigSpec el = RTLIL::SigSpec(base_wire).extract(abs_start, elem_width);
+                                if (elem_signed) {
+                                    RTLIL::Wire* sw = module->addWire(NEW_ID, elem_width);
+                                    sw->is_signed = true;
+                                    module->connect(RTLIL::SigSpec(sw), el);
+                                    el = RTLIL::SigSpec(sw);
+                                }
+                                return el;
                             }
                         }
                         // Dynamic index: emit $shiftx reading the field slice.
@@ -28867,6 +28900,7 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                                            RTLIL::SigSpec(RTLIL::Const(elem_width, shamt_w)),
                                            shift_w, true);
                             RTLIL::Wire* result_w = module->addWire(NEW_ID, elem_width);
+                            result_w->is_signed = elem_signed;
                             module->addShiftx(NEW_ID, field_slice,
                                               RTLIL::SigSpec(shift_w),
                                               RTLIL::SigSpec(result_w), true);
