@@ -2862,6 +2862,13 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
             // (`unsigned(b)`) keeps the operand's width, as on the import
             // path; measured by its rangeless type it truncated to 1 bit.
             if (ts && is_vhdl_source(op) && is_unconstrained_vector_ts(ts)) return cv;
+            // ...and so does a qualified aggregate of an unconstrained ARRAY
+            // type (`MemBlockType'(0 to 15 => BaseU)`, a replication by the
+            // time it gets here): measured by its type it kept ONE element
+            // (nvc array16 initialised 1 of 16 rows).
+            if (ts && is_vhdl_source(op))
+                if (auto uat = dynamic_cast<const array_typespec*>(ts); uat && (!uat->Ranges() || uat->Ranges()->empty()))
+                    return cv;
             if (ts) {
                 // Literal / parameterized size cast `N'(...)` / `WIDTH'(...)`:
                 // Surelog stores the width as the integer_typespec's VpiValue.
