@@ -1,0 +1,18 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_record_intvec_field_write
+proc
+flatten
+opt
+# element writes, folded (o1) and inlined (o2) (#2338)
+sat -set a 0 -set k 0 -prove o1 7 -verify
+sat -set a 0 -set k 1 -prove o1 -8 -verify
+sat -set a 0 -set k 2 -prove o1 9 -verify
+sat -set a -30 -set b 40 -set k 0 -prove o2 -30 -verify
+sat -set a -30 -set b 40 -set k 1 -prove o2 2 -verify
+sat -set a -30 -set b 40 -set k 2 -prove o2 40 -verify
+# whole-field aggregates, folded (o3) and inlined (o4)
+sat -set b 0 -set k 0 -prove o3 -1 -verify
+sat -set b 0 -set k 2 -prove o3 30 -verify
+sat -set b -55 -set k 0 -prove o4 5 -verify
+sat -set b -55 -set k 1 -prove o4 -55 -verify
+sat -set b -55 -set k 2 -prove o4 6 -verify

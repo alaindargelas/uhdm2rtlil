@@ -1362,6 +1362,7 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
             // `result[i][hi:lo] = ...` on a packed multi-dim local: splice a
             // RANGE of bits starting at lhs_range_offset.
             bool lhs_is_range = false;
+            const typespec* lhs_field_ts = nullptr;   // a whole record FIELD target's type (#2338)
             int lhs_range_offset = 0;
             int lhs_range_width = 0;
 
@@ -1431,15 +1432,22 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                                 int fl = 0, fr = 0;
                                 RTLIL::Const ix = tail_bs->VpiIndex()
                                     ? evaluate_single_operand(tail_bs->VpiIndex(), local_vars) : RTLIL::Const();
-                                if (fts && attribute_prefix_range(fts, fl, fr) && std::abs(fl - fr) + 1 == mw &&
+                                // An element is mw / n bits: one bit of a
+                                // bit_vector field, an integer of an
+                                // integer_vector one (#2338, whose writes
+                                // were dropped).
+                                int n_el = std::abs(fl - fr) + 1;
+                                if (fts && attribute_prefix_range(fts, fl, fr) &&
+                                    (n_el = std::abs(fl - fr) + 1) > 0 && mw % n_el == 0 &&
                                     ix.size() > 0 && ix.is_fully_def()) {
+                                    int ew = mw / n_el;
                                     int i = (int)const_as_int64(ix);
-                                    int bit = fl >= fr ? i - fr : fr - i;   // the RIGHT bound at the LSB
-                                    if (bit >= 0 && bit < mw) {
+                                    int pos = fl >= fr ? i - fr : fr - i;   // the RIGHT bound at the LSB
+                                    if (pos >= 0 && pos < n_el) {
                                         lhs_name = bn;
                                         lhs_is_range = true;
-                                        lhs_range_offset = moff + bit;
-                                        lhs_range_width = 1;
+                                        lhs_range_offset = moff + pos * ew;
+                                        lhs_range_width = ew;
                                     }
                                 }
                             } else {
@@ -1447,6 +1455,7 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                                 lhs_is_range = true;
                                 lhs_range_offset = moff;
                                 lhs_range_width = mw;
+                                lhs_field_ts = fts;
                             }
                         }
                     }
@@ -1598,6 +1607,13 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                                 lts = ve->Typespec()->Actual_typespec();
                         rhs_value = evaluate_pattern_const(op, lts, local_vars);
                     }
+                    // A whole record FIELD target (`r.f := (1, 2, 3)`, #2338):
+                    // the field's type lays the aggregate out.  Untyped, its
+                    // integers were packed at their own widths and the field
+                    // read 0.
+                    if (rhs_value.size() == 0 && op->VpiOpType() == vpiAssignmentPatternOp &&
+                        lhs_is_range && lhs_field_ts && is_vhdl_source(op))
+                        rhs_value = evaluate_pattern_const(op, lhs_field_ts, local_vars, lhs_range_width);
                     if (rhs_value.size() == 0)
                         rhs_value = evaluate_operation_const(op, local_vars);
                 } else if (assign->Rhs()->VpiType() == vpiConstant) {
