@@ -164,6 +164,8 @@ void UhdmImporter::import_port(const port* uhdm_port, int positional_idx) {
     
     if (mode_debug)
         log("  Importing port: %s (dir=%d)\n", portname.c_str(), direction);
+    // A REAL-typed VHDL port (#2313).
+    refuse_vhdl_real_connection(uhdm_port, nullptr);
     
     // Get port width
     int width = get_width(uhdm_port, current_instance);
@@ -3587,8 +3589,18 @@ void UhdmImporter::import_parameter(const any* uhdm_param) {
                 override_eval_child_ = current_instance;
             int saved_pctx = expression_context_width;
             expression_context_width = typed_param_context_width(param_obj, expr);
+            const bool vhdl_param = is_vhdl_source(param_obj);
+            const int real_hits0 = vhdl_real_hits_;
+            if (vhdl_param) { if (vhdl_param_import_depth_++ == 0) vhdl_real_first_.clear(); }
             RTLIL::SigSpec value_spec = import_expression(expr);
+            if (vhdl_param) vhdl_param_import_depth_--;
             expression_context_width = saved_pctx;
+            // The value needs REAL arithmetic (#2313): `constant H :
+            // sfixed_vector := (to_sfixed(-0.000048, 0, -18), ...)` read the
+            // reals as integers -- all zeros -- and the design read on with
+            // them.  A parameter the design reads is refused; an unread one
+            // (a package's own real constants) is X.
+            if (vhdl_param) vhdl_real_param_result(param_obj, param_name, value_spec, real_hits0);
             override_eval_child_ = saved_oc3;
             force_const_fold = saved_fcf;
             // `'1` unbased-unsized fill RHS: import_constant returns a single
@@ -3643,6 +3655,25 @@ void UhdmImporter::import_parameter(const any* uhdm_param) {
                 uhdm_trace("UHDM: Parameter '%s' has value: %s\n", param_name.c_str(),
                     param_value.as_string().c_str());
             } else {
+                // A VHDL generic / constant the design READS (a width, a
+                // value) cannot be taken as 0 (#2313): its value is unknown.
+                // A TIME one (a delay of a wait / after) builds no hardware.
+                if (is_vhdl_source(param_obj)) {
+                    const UHDM::typespec* pts = param_obj->Typespec() ? param_obj->Typespec()->Actual_typespec() : nullptr;
+                    const bool is_time = pts && pts->UhdmType() == uhdmtime_typespec;
+                    if (!is_time && vhdl_name_referenced(current_instance, param_name, param_obj)) {
+                        std::string fn(param_obj->VpiFile());
+                        if (auto sl = fn.rfind('/'); sl != std::string::npos) fn = fn.substr(sl + 1);
+                        if (!param_obj->VpiLocalParam() && !param_obj->Expr())
+                            log_error("%s:%d: generic '%s' has no default and nothing maps it (a top-level "
+                                      "entity's generic needs a default; Surelog's -P override does not "
+                                      "apply to VHDL), and the design reads it (#2313)\n",
+                                      fn.c_str(), (int)param_obj->VpiLineNo(), param_name.c_str());
+                        log_error("%s:%d: the value of '%s' is not a constant read_uhdm can compute, and "
+                                  "the design reads it (#2313)\n",
+                                  fn.c_str(), (int)param_obj->VpiLineNo(), param_name.c_str());
+                    }
+                }
                 log_warning("UHDM: Parameter '%s' has non-constant value, defaulting to 0\n",
                            param_name.c_str());
                 param_value = RTLIL::Const(0, 32);
@@ -3650,6 +3681,40 @@ void UhdmImporter::import_parameter(const any* uhdm_param) {
             }
         } else {
             uhdm_trace("UHDM: Parameter '%s' has no expression, defaulting to 0\n", param_name.c_str());
+            // A VHDL generic with no default that nothing maps, on an entity
+            // the design reads it in (#2313): nvc refuses it ("generic W of
+            // top-level entity must have default value"); 0 was a guess.
+            // `positive` / `natural` take their 'left below, as GHDL does
+            // (#2040).
+            if (is_vhdl_source(param_obj) && !param_obj->VpiLocalParam()) {
+                const UHDM::typespec* pts = param_obj->Typespec() ? param_obj->Typespec()->Actual_typespec() : nullptr;
+                std::string tn = pts ? std::string(pts->VpiName()) : std::string();
+                bool mapped = false;
+                if (auto mi = dynamic_cast<const UHDM::module_inst*>(current_instance))
+                    if (mi->Param_assigns())
+                        for (auto pa : *mi->Param_assigns())
+                            if (pa->Lhs() == param_obj && pa->Rhs()) { mapped = true; break; }
+                // An instantiated entity: its instance maps the generic
+                // (VHDL requires it), with a value Surelog did not compute.
+                bool instantiated = false;
+                if (current_instance)
+                    for (const UHDM::any* p = current_instance->VpiParent(); p; p = p->VpiParent())
+                        if (p->UhdmType() == uhdmmodule_inst) { instantiated = true; break; }
+                if (!mapped && tn != "positive" && tn != "natural" &&
+                    !(pts && pts->UhdmType() == uhdmtime_typespec) &&
+                    vhdl_name_referenced(current_instance, param_name, param_obj)) {
+                    std::string fn(param_obj->VpiFile());
+                    if (auto sl = fn.rfind('/'); sl != std::string::npos) fn = fn.substr(sl + 1);
+                    if (instantiated)
+                        log_error("%s:%d: generic '%s' has no default, and its instance maps it to a "
+                                  "value Surelog did not compute; the design reads it (#2313)\n",
+                                  fn.c_str(), (int)param_obj->VpiLineNo(), param_name.c_str());
+                    log_error("%s:%d: generic '%s' has no default and nothing maps it (a top-level "
+                              "entity's generic needs a default; Surelog's -P override does not "
+                              "apply to VHDL), and the design reads it (#2313)\n",
+                              fn.c_str(), (int)param_obj->VpiLineNo(), param_name.c_str());
+                }
+            }
             param_value = RTLIL::Const(0, 32);
             has_value = true;
         }
@@ -4369,6 +4434,9 @@ void UhdmImporter::import_instance(const module_inst* uhdm_inst) {
                         // Not the definition with its `"inv"` defaults.
                         if (string_default_never_elaborated(mod_def, def_name))
                             break;
+                        // Nor with a generic that has no default (#2313).
+                        if (vhdl_generic_without_default(mod_def, def_name))
+                            break;
                         RTLIL::Module* saved_module2 = module;
                         const module_inst* saved_instance2 = current_instance;
                         auto saved_wire_map2 = wire_map;
@@ -4452,6 +4520,7 @@ void UhdmImporter::import_instance(const module_inst* uhdm_inst) {
             if (port->High_conn()) {
                 const any* high_conn = port->High_conn();
                 uhdm_trace("    Port %s has High_conn of type %s\n", port_name.c_str(), UhdmName(high_conn->UhdmType()).c_str());
+                refuse_vhdl_real_connection(port, high_conn);
 
                 // An explicitly EMPTY named port connection (`.tcb_xen()`) is
                 // encoded by Surelog as a `vpiNullOp` operation.  It means "leave
@@ -8174,5 +8243,195 @@ int UhdmImporter::typed_param_context_width(const UHDM::any* param, const UHDM::
     return (w > 0 && w <= 4096) ? w : 0;
 }
 
-YOSYS_NAMESPACE_END
+// Whether `name` is read anywhere under `scope` other than inside `self`
+// (the declaration whose value is being imported): a ref_obj by that name.
+bool UhdmImporter::vhdl_name_referenced(const UHDM::any* scope, const std::string& name, const UHDM::any* self) {
+    return vhdl_name_referenced_depth(scope, name, self, 0);
+}
 
+bool UhdmImporter::vhdl_name_referenced_depth(const UHDM::any* scope, const std::string& name,
+                                              const UHDM::any* self, int depth) {
+    if (!scope) return true;  // nothing to look in: assume it is read
+    struct Finder : public UHDM::UhdmListener {
+        const std::string& nm; const UHDM::any* self; const UHDM::any* scope; UhdmImporter* imp; int depth;
+        bool found = false;
+        Finder(const std::string& n, const UHDM::any* s, const UHDM::any* sc, UhdmImporter* i, int d)
+            : nm(n), self(s), scope(sc), imp(i), depth(d) {}
+        void enterRef_obj(const UHDM::ref_obj* const r) override { check(r); }
+        // `H(0)`: a select names its prefix itself.
+        void enterBit_select(const UHDM::bit_select* const r) override { check(r); }
+        void enterVar_select(const UHDM::var_select* const r) override { check(r); }
+        void enterPart_select(const UHDM::part_select* const r) override { check(r); }
+        void enterIndexed_part_select(const UHDM::indexed_part_select* const r) override { check(r); }
+        void check(const UHDM::any* r) {
+            if (found) return;
+            std::string rn(r->VpiName());
+            if (rn.size() != nm.size()) return;
+            for (size_t i = 0; i < rn.size(); i++)
+                if (std::tolower((unsigned char)rn[i]) != std::tolower((unsigned char)nm[i])) return;
+            // Under `scope` itself: the listener also walks into the
+            // bodies of the functions it calls (math_real's own `b`).
+            bool in_scope = false;
+            const UHDM::any* via = nullptr;  // another constant's value reads it
+            for (const UHDM::any* p = r->VpiParent(); p; p = p->VpiParent()) {
+                if (p == self) return;
+                if (p == scope) { in_scope = true; break; }
+                if (!via && p->UhdmType() == uhdmparam_assign)
+                    via = static_cast<const UHDM::param_assign*>(p)->Lhs();
+                if (!via && p->UhdmType() == uhdmparameter) via = p;
+                if (p->UhdmType() == uhdmfunction || p->UhdmType() == uhdmtask ||
+                    p->UhdmType() == uhdmpackage) return;
+            }
+            if (!in_scope) return;
+            // `constant a4 : real := ceil(a3)`: a3 is read only if a4 is.
+            if (via) {
+                if (via == self || depth >= 8) return;
+                std::string vn(via->VpiName());
+                if (vn.empty() || !imp->vhdl_name_referenced_depth(scope, vn, via, depth + 1)) return;
+            }
+            found = true;
+        }
+    };
+    Finder f(name, self, scope, this, depth);
+    f.listenAny(scope);
+    return f.found;
+}
+
+// The value of VHDL constant / generic `name` was imported with `hits0` real
+// calls counted before; if it met one (#2313) the value is unknown: refuse
+// it when the design reads it, otherwise leave it X.
+void UhdmImporter::vhdl_real_param_result(const UHDM::any* param_obj, const std::string& name,
+                                          RTLIL::SigSpec& value_spec, int hits0) {
+    if (vhdl_real_hits_ <= hits0) return;
+    if (vhdl_name_referenced(current_instance, name, param_obj)) {
+        std::string fn(param_obj->VpiFile());
+        if (auto sl = fn.rfind('/'); sl != std::string::npos) fn = fn.substr(sl + 1);
+        log_error("%s:%d: the value of '%s' needs real arithmetic (a call of '%s'), which "
+                  "read_uhdm does not model: it would read the reals as integers (#2313)\n",
+                  fn.c_str(), (int)param_obj->VpiLineNo(), name.c_str(), vhdl_real_first_.c_str());
+    }
+    uhdm_trace("UHDM: parameter '%s' needs real arithmetic and is not read: X (#2313)\n", name.c_str());
+    value_spec = RTLIL::SigSpec(RTLIL::State::Sx, value_spec.size() > 0 ? value_spec.size() : 32);
+}
+
+// #2313: the REAL-holding VHDL object a port connection reads or drives --
+// the port itself, or a signal the actual names.  read_uhdm has no real
+// type: a real signal was a 64-bit integer wire, and 3.0 arrived as 3.
+const UHDM::any* UhdmImporter::vhdl_real_object_in(const UHDM::any* e, int depth) {
+    if (!e || depth > 16) return nullptr;
+    auto ts_of = [](const UHDM::any* o) -> const UHDM::typespec* {
+        const UHDM::ref_typespec* rt = nullptr;
+        if (auto ex = dynamic_cast<const UHDM::expr*>(o)) rt = ex->Typespec();
+        else if (auto pt = dynamic_cast<const UHDM::port*>(o)) rt = pt->Typespec();
+        return rt ? rt->Actual_typespec() : nullptr;
+    };
+    switch (e->UhdmType()) {
+        case uhdmref_obj: {
+            auto r = static_cast<const UHDM::ref_obj*>(e);
+            const UHDM::any* a = r->Actual_group();
+            if (a && vhdl_typespec_has_real(ts_of(a))) return a;
+            return nullptr;
+        }
+        case uhdmoperation: {
+            auto op = static_cast<const UHDM::operation*>(e);
+            if (op->Operands())
+                for (auto o : *op->Operands())
+                    if (auto r = vhdl_real_object_in(o, depth + 1)) return r;
+            return nullptr;
+        }
+        case uhdmfunc_call: {
+            auto fc = static_cast<const UHDM::func_call*>(e);
+            if (fc->Tf_call_args())
+                for (auto o : *fc->Tf_call_args())
+                    if (auto r = vhdl_real_object_in(o, depth + 1)) return r;
+            return nullptr;
+        }
+        case uhdmport:
+            return vhdl_typespec_has_real(ts_of(e)) ? e : nullptr;
+        default:
+            if (e->UhdmType() == uhdmconstant) return nullptr;
+            return vhdl_typespec_has_real(ts_of(e)) ? e : nullptr;
+    }
+}
+
+void UhdmImporter::refuse_vhdl_real_connection(const UHDM::any* port, const UHDM::any* actual) {
+    if (!port || !is_vhdl_source(port)) return;
+    const UHDM::any* r = vhdl_real_object_in(port, 0);
+    if (!r && actual) r = vhdl_real_object_in(actual, 0);
+    if (!r) return;
+    const UHDM::any* at = actual ? actual : port;
+    std::string fn(at->VpiFile());
+    if (auto sl = fn.rfind('/'); sl != std::string::npos) fn = fn.substr(sl + 1);
+    log_error("%s:%d: port '%s' connects '%s', of a type holding REAL values: read_uhdm has no "
+              "real type, and would carry the reals as integers (#2313)\n",
+              fn.c_str(), (int)at->VpiLineNo(), std::string(port->VpiName()).c_str(),
+              std::string(r->VpiName()).c_str());
+}
+
+// #2313: a REAL-holding VHDL signal or variable that the module's netlist
+// READS (a compare, an add, an output) -- read_uhdm has no real type, so it
+// was a 64-bit integer wire: `r := r + 0.5` added 0, `r > 1.0` compared
+// with 1.  An unread one is left (dead, it builds nothing).
+void UhdmImporter::refuse_vhdl_real_wires(const UHDM::module_inst* m) {
+    if (!m || !module || !is_vhdl_source(m)) return;
+    std::vector<const UHDM::any*> objs;
+    auto add_all = [&](auto* vec) { if (vec) for (auto o : *vec) objs.push_back(o); };
+    add_all(m->Nets());
+    add_all(m->Array_nets());
+    add_all(m->Variables());
+    std::function<void(const UHDM::any*, int)> scan = [&](const UHDM::any* st, int d) {
+        if (!st || d > 32) return;
+        if (auto sc = dynamic_cast<const UHDM::scope*>(st)) add_all(sc->Variables());
+        if (auto b = dynamic_cast<const UHDM::begin*>(st); b && b->Stmts())
+            for (auto x : *b->Stmts()) scan(x, d + 1);
+        if (auto nb = dynamic_cast<const UHDM::named_begin*>(st); nb && nb->Stmts())
+            for (auto x : *nb->Stmts()) scan(x, d + 1);
+        if (auto ec = dynamic_cast<const UHDM::event_control*>(st)) scan(ec->Stmt(), d + 1);
+    };
+    if (m->Process())
+        for (auto pr : *m->Process()) scan(pr->Stmt(), 0);
+    std::vector<std::pair<RTLIL::Wire*, const UHDM::any*>> real_wires;
+    for (auto o : objs) {
+        const UHDM::ref_typespec* rt = nullptr;
+        if (auto ex = dynamic_cast<const UHDM::expr*>(o)) rt = ex->Typespec();
+        const UHDM::typespec* ts = rt ? rt->Actual_typespec() : nullptr;
+        if (!vhdl_typespec_has_real(ts)) continue;
+        RTLIL::Wire* w = module->wire(RTLIL::escape_id(std::string(o->VpiName())));
+        if (w) real_wires.push_back({w, o});
+    }
+    if (real_wires.empty()) return;
+    pool<RTLIL::Wire*> read;
+    auto mark = [&](const RTLIL::SigSpec& sig) { for (auto& b : sig) if (b.wire) read.insert(b.wire); };
+    for (auto c : module->cells())
+        for (auto& conn : c->connections())
+            if (!c->known() || c->input(conn.first)) mark(conn.second);
+    for (auto& conn : module->connections()) mark(conn.second);
+    std::function<void(const RTLIL::CaseRule*)> walk_case;
+    std::function<void(const RTLIL::SwitchRule*)> walk_sw = [&](const RTLIL::SwitchRule* sw) {
+        mark(sw->signal);
+        for (auto c : sw->cases) walk_case(c);
+    };
+    walk_case = [&](const RTLIL::CaseRule* cr) {
+        for (auto& cmp : cr->compare) mark(cmp);
+        for (auto& a : cr->actions) mark(a.second);
+        for (auto sw : cr->switches) walk_sw(sw);
+    };
+    for (auto& it : module->processes) {
+        walk_case(&it.second->root_case);
+        for (auto sy : it.second->syncs) {
+            mark(sy->signal);
+            for (auto& a : sy->actions) mark(a.second);
+            for (auto& mw : sy->mem_write_actions) { mark(mw.address); mark(mw.data); mark(mw.enable); }
+        }
+    }
+    for (auto& [w, o] : real_wires)
+        if (read.count(w)) {
+            std::string fn(o->VpiFile());
+            if (auto sl = fn.rfind('/'); sl != std::string::npos) fn = fn.substr(sl + 1);
+            log_error("%s:%d: '%s' is of a type holding REAL values and the design reads it: "
+                      "read_uhdm has no real type, and would compute with the reals as integers (#2313)\n",
+                      fn.c_str(), (int)o->VpiLineNo(), std::string(o->VpiName()).c_str());
+        }
+}
+
+YOSYS_NAMESPACE_END

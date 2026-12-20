@@ -535,6 +535,28 @@ YOSYS_NAMESPACE_BEGIN
 // and one of whose parameter DEFAULTS is a string: the definition with its
 // defaults is not part of the design and must not be elaborated.  See the
 // AllModules pass in import_design.
+// A VHDL entity with a GENERIC that has no default (`H : sfixed_vector`):
+// every instance must map it, so the definition on its own is not a design
+// -- read with the generic as "no value", its constants and widths built
+// from it were 0 (NvcRegress issue810's TAPS_PER_LEG from H'length, #2313).
+// Each instance imports its own specialization from the elaborated
+// hierarchy.
+bool UhdmImporter::vhdl_generic_without_default(const module_inst* module_def, const std::string& name) {
+    if (!module_def || hierarchy_reachable_modules.empty() || defs_default_instantiated.count(name) ||
+        !is_vhdl_source(module_def) || !module_def->Parameters())
+        return false;
+    for (auto p : *module_def->Parameters()) {
+        auto prm = dynamic_cast<const UHDM::parameter*>(p);
+        if (!prm || prm->VpiLocalParam() || prm->Expr()) continue;
+        bool assigned = false;
+        if (module_def->Param_assigns())
+            for (auto pa : *module_def->Param_assigns())
+                if (pa->Lhs() == p && pa->Rhs()) { assigned = true; break; }
+        if (!assigned) return true;
+    }
+    return false;
+}
+
 bool UhdmImporter::string_default_never_elaborated(const module_inst* module_def, const std::string& name) {
     if (!module_def || hierarchy_reachable_modules.empty() || defs_default_instantiated.count(name) ||
         !module_def->Param_assigns())
@@ -876,6 +898,11 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
             // into the RTLIL width limit.  The definition with defaults is
             // not part of the design: every instance imports its own
             // specialization from the elaborated hierarchy.
+            if (vhdl_generic_without_default(module_def, mod_name)) {
+                uhdm_trace("UHDM: Skipping %s from AllModules (a generic without a default: "
+                    "every instance maps it)\n", mod_name.c_str());
+                continue;
+            }
             if (string_default_never_elaborated(module_def, mod_name)) {
                 uhdm_trace("UHDM: Skipping %s from AllModules (string parameter default, "
                     "always overridden)\n", mod_name.c_str());
@@ -3312,6 +3339,8 @@ void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool 
                         std::string port_name = std::string(port->VpiName());
                         positional_port_idx++;
                         bool positional = port_name.empty();
+                        // A REAL-holding port or actual (#2313, tc417).
+                        refuse_vhdl_real_connection(port, port->High_conn());
                         // A NAMED connection whose port and signal share a
                         // name (`.i(i)`) looks the same by name alone; its port
                         // object spans the whole `.i(i)`, while a positional
@@ -6039,7 +6068,14 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                         int saved_pctx = expression_context_width;
                         expression_context_width =
                             typed_param_context_width(param_assign->Lhs(), rhs_expr);
+                        const bool vhdl_pa = is_vhdl_source(param_assign->Lhs());
+                        const int real_hits0 = vhdl_real_hits_;
+                        if (vhdl_pa && vhdl_param_import_depth_++ == 0) vhdl_real_first_.clear();
                         value_spec = import_expression(rhs_expr);
+                        if (vhdl_pa) {
+                            vhdl_param_import_depth_--;
+                            vhdl_real_param_result(param_assign->Lhs(), param_name, value_spec, real_hits0);
+                        }
                         expression_context_width = saved_pctx;
                         force_const_fold = saved_fcf;
                     }
@@ -6065,7 +6101,12 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                             const module_inst* saved_ci2 = current_instance;
                             this->module = pmod;
                             current_instance = pmi;
+                            // (a REAL call here counts as a parameter's, #2313)
+                            const int real_hits1 = vhdl_real_hits_;
+                            vhdl_param_import_depth_++;
                             RTLIL::SigSpec pv = import_expression(rhs_expr);
+                            vhdl_param_import_depth_--;
+                            if (vhdl_real_hits_ > real_hits1) pv = RTLIL::SigSpec();
                             this->module = saved_m2;
                             current_instance = saved_ci2;
                             if (pv.is_fully_const() && pv.is_fully_def() && pv.size() > 0) {
@@ -9499,6 +9540,9 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
     // the data unless the instance actual were reversed to match.
     if (is_top_level)
         reverse_unpacked_array_ports();
+
+    // A REAL signal / variable the netlist reads (#2313).
+    refuse_vhdl_real_wires(uhdm_module);
 
     // Finalize module
     module->fixup_ports();

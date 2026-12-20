@@ -1,0 +1,19 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 2
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. vhdl_real_math_const_folded_cnt#(n=5).a [7:3]  [unused]  dut.vhd:13.9-13.10
+        input port is never used (5 bits)
+    2. vhdl_real_math_const_folded_cnt#(n=16).a [7:4]  [unused]  dut.vhd:13.9-13.10
+        input port is never used (4 bits)
+
+Summary
+  rule           violations   waived
+  unused                  2        0
+  total                   2        0
+==== end of checkrtl report ====
