@@ -1,0 +1,15 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_asc_var_bit_select
+proc
+flatten
+opt
+# v = (x, '0', z, w) indexed 0 to 3 (#2365)
+sat -set x 1 -set z 0 -set w 0 -prove y0 1 -prove y3 0 -verify
+sat -set x 0 -set z 1 -set w 1 -prove y0 0 -prove y3 1 -verify
+sat -set x 0 -set z 1 -set i 2 -prove yi 1 -verify
+sat -set x 1 -set z 0 -set i 1 -prove yi 0 -verify
+sat -set x 1 -set z 1 -set i 0 -prove yi 1 -verify
+sat -set x 1 -set z 0 -prove yw 1 -verify
+sat -set x 1 -set z 1 -prove yw 0 -verify
+# the descending control: d = (x, z, w, not x) as 3 downto 0
+sat -set x 1 -set z 0 -set w 1 -prove yd 4'b1010 -verify
