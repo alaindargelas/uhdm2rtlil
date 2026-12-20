@@ -1,0 +1,4 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_generic_unconstrained_2d
+proc; flatten; delete t:$check t:$print; opt
+sat -verify -prove ok 1

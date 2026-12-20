@@ -3592,8 +3592,11 @@ void UhdmImporter::import_parameter(const any* uhdm_param) {
             const bool vhdl_param = is_vhdl_source(param_obj);
             const int real_hits0 = vhdl_real_hits_;
             if (vhdl_param) { if (vhdl_param_import_depth_++ == 0) vhdl_real_first_.clear(); }
+            last_vhdl_array_result_dims_.clear();
             RTLIL::SigSpec value_spec = import_expression(expr);
             if (vhdl_param) vhdl_param_import_depth_--;
+            const std::vector<VhdlDim> call_dims = last_vhdl_array_result_dims_;
+            const bool call_reader_layout = last_vhdl_array_result_reader_layout_;
             expression_context_width = saved_pctx;
             // The value needs REAL arithmetic (#2313): `constant H :
             // sfixed_vector := (to_sfixed(-0.000048, 0, -18), ...)` read the
@@ -3652,6 +3655,40 @@ void UhdmImporter::import_parameter(const any* uhdm_param) {
                 param_value = value_spec.as_const();
                 param_value = relayout_function_unpacked_table(param_obj, expr, param_value, param_name);
                 has_value = true;
+                // A generic of an UNCONSTRAINED multi-dimensional array type
+                // (`G : int_vec_2d`, `array (natural range <>, natural range
+                // <>) of integer`): its shape is its value's -- the function
+                // result's, or the aggregate's -- and the type cannot size
+                // the aggregate (each row was cut to one element).  Lay it
+                // out as a ranged table and keep the shape for the selects
+                // (#2171).
+                auto pat = param_obj->Typespec() ? dynamic_cast<const UHDM::array_typespec*>(
+                               param_obj->Typespec()->Actual_typespec()) : nullptr;
+                if (pat && is_vhdl_source(param_obj) && (!pat->Ranges() || pat->Ranges()->empty()) &&
+                    pat->Index_typespecs() && pat->Index_typespecs()->size() >= 2) {
+                    std::vector<VhdlDim> dims;
+                    RTLIL::Const laid;
+                    auto agg = dynamic_cast<const UHDM::operation*>(expr);
+                    if (expr->UhdmType() == uhdmfunc_call && call_dims.size() >= 2) {
+                        dims = call_dims;
+                        laid = call_reader_layout ? value_spec.as_const()
+                                                  : vhdl_flip_ascending_dims(value_spec.as_const(), dims);
+                    } else if (agg && agg->VpiOpType() == vpiAssignmentPatternOp) {
+                        RTLIL::Const ev = evaluate_pattern_const(agg, pat, {});
+                        if (ev.size() > 0) {
+                            dims = last_pattern_dims_;
+                            laid = ev;
+                        }
+                    }
+                    long long nel = 1;
+                    for (auto& d : dims) nel *= d.count;
+                    if (dims.size() >= 2 && laid.size() > 0 && nel > 0 && laid.size() % nel == 0) {
+                        param_value = laid;
+                        vhdl_param_dims_[{module ? module->name.str() : std::string(), param_name}] = dims;
+                        uhdm_trace("UHDM: Parameter '%s': %zu-dimensional value of an unconstrained "
+                                   "type, %lld elements\n", param_name.c_str(), dims.size(), nel);
+                    }
+                }
                 uhdm_trace("UHDM: Parameter '%s' has value: %s\n", param_name.c_str(),
                     param_value.as_string().c_str());
             } else {

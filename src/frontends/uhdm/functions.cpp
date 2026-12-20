@@ -111,6 +111,12 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     // folded body) or to the reader; the body's own calls start clear.
     const bool nested_call = feval_nested_call_;
     feval_nested_call_ = false;
+    // The shape of an aggregate this body returns is its own.
+    struct FnRetDimsScope {
+        std::vector<VhdlDim>& ref; std::vector<VhdlDim> saved;
+        FnRetDimsScope(std::vector<VhdlDim>& r) : ref(r), saved(std::move(r)) { ref.clear(); }
+        ~FnRetDimsScope() { ref = std::move(saved); }
+    } fn_ret_dims_scope(fn_return_dims_);
 
     // A function over simulation-only state (an allocator or a shared
     // variable) has no value at elaboration (#2222).  Initialising a
@@ -726,6 +732,38 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                         last_vhdl_array_result_n_ = result.size() / ew;
                 }
         }
+        if (!nested_call) last_vhdl_array_result_dims_.clear();
+        // The shape of a multi-dimensional result, for a generic of an
+        // unconstrained type (#2171): the type's, else the returned
+        // aggregate's.  It stays in the evaluator's layout here.
+        // Only a MULTI-dimensional result: measuring a one-dimensional
+        // local's range (`data_vector(0 to n-1)`) imported the formal `n`
+        // into the caller's netlist (GhdlGna issue2592).
+        auto multi_dim = [](const UHDM::array_typespec* at) {
+            if (!at) return false;
+            if (at->Ranges() && at->Ranges()->size() >= 2) return true;
+            if (at->Index_typespecs() && at->Index_typespecs()->size() >= 2) return true;
+            return at->Elem_typespec() &&
+                   dynamic_cast<const UHDM::array_typespec*>(at->Elem_typespec()->Actual_typespec()) != nullptr;
+        };
+        if (!nested_call && is_vhdl_source(func_def) && ret_at &&
+            (!fn_return_dims_.empty() || multi_dim(dynamic_cast<const UHDM::array_typespec*>(ret_at)))) {
+            std::vector<VhdlDim> rd;
+            const UHDM::typespec* leaf = nullptr;
+            bool unc = false;
+            if (!fn_return_dims_.empty())
+                rd = fn_return_dims_;
+            else if (!vhdl_array_dims(ret_at, nullptr, rd, leaf, unc))
+                rd.clear();
+            long long nel = 1;
+            for (auto& d : rd) nel *= d.count;
+            if (rd.size() >= 2 && nel > 0 && result.size() % nel == 0) {
+                last_vhdl_array_result_dims_ = rd;
+                // A returned aggregate is in the reader's layout already; a
+                // returned local, in the evaluator's.
+                last_vhdl_array_result_reader_layout_ = !fn_return_dims_.empty();
+            }
+        }
         if (!nested_call && is_vhdl_source(func_def) && ret_at)
             if (auto at = ret_at)
                 if (ret_ranges && ret_ranges->size() == 1 &&
@@ -974,10 +1012,147 @@ int UhdmImporter::declare_function_local(const UHDM::any* var,
 // returned 0 (#2206).  Import it as a constant expression against its
 // target's type, with the function's locals as the input mapping.  Empty
 // when the type is unknown or the value does not fold.
+bool UhdmImporter::vhdl_array_dims(const typespec* ts, const operation* agg,
+                                   std::vector<VhdlDim>& dims, const typespec*& leaf,
+                                   bool& unconstrained) {
+    dims.clear();
+    unconstrained = false;
+    leaf = nullptr;
+    const any* level = agg;       // the aggregate at the current depth
+    for (const typespec* cur = ts; cur; ) {
+        auto at = dynamic_cast<const array_typespec*>(cur);
+        if (!at) { leaf = cur; break; }
+        if (at->Ranges() && !at->Ranges()->empty()) {
+            for (auto rg : *at->Ranges()) {
+                RTLIL::SigSpec l = import_expression(rg->Left_expr());
+                RTLIL::SigSpec r = import_expression(rg->Right_expr());
+                if (!l.is_fully_const() || !r.is_fully_const() || l.empty() || r.empty()) return false;
+                int li = l.as_const().as_int(true), ri = r.as_const().as_int(true);
+                dims.push_back({std::abs(li - ri) + 1, li <= ri, std::min(li, ri)});
+                auto lop = dynamic_cast<const operation*>(level);
+                level = (lop && lop->VpiOpType() == vpiAssignmentPatternOp && lop->Operands() &&
+                         !lop->Operands()->empty()) ? (*lop->Operands())[0] : nullptr;
+            }
+        } else {
+            // `array (natural range <>, natural range <>) of ...`: one index
+            // subtype per dimension; a positional aggregate's index range
+            // starts at the subtype's left bound and runs ascending.
+            unconstrained = true;
+            if (!at->Index_typespecs() || at->Index_typespecs()->empty()) return false;
+            for (auto irt : *at->Index_typespecs()) {
+                const typespec* its = irt ? irt->Actual_typespec() : nullptr;
+                int left = 0;
+                bool known = false;
+                if (auto it = dynamic_cast<const int_typespec*>(its)) {
+                    if (it->Ranges() && !it->Ranges()->empty()) {
+                        RTLIL::SigSpec l = import_expression((*it->Ranges())[0]->Left_expr());
+                        RTLIL::SigSpec r = import_expression((*it->Ranges())[0]->Right_expr());
+                        if (l.is_fully_const() && r.is_fully_const() && !l.empty() && !r.empty() &&
+                            l.as_const().as_int(true) <= r.as_const().as_int(true)) {
+                            left = l.as_const().as_int(true);
+                            known = true;
+                        }
+                    } else if (its->VpiName() == "natural") {
+                        left = 0; known = true;
+                    } else if (its->VpiName() == "positive") {
+                        left = 1; known = true;
+                    }
+                }
+                if (!known) return false;
+                auto lop = dynamic_cast<const operation*>(level);
+                if (!lop || lop->VpiOpType() != vpiAssignmentPatternOp || !lop->Operands() ||
+                    lop->Operands()->empty())
+                    return false;
+                for (auto o : *lop->Operands())
+                    if (o->UhdmType() == uhdmtagged_pattern) return false;   // named / others
+                dims.push_back({(int)lop->Operands()->size(), true, left});
+                level = (*lop->Operands())[0];
+            }
+        }
+        cur = at->Elem_typespec() ? at->Elem_typespec()->Actual_typespec() : nullptr;
+    }
+    return !dims.empty() && leaf;
+}
+
+bool UhdmImporter::vhdl_positional_aggregate(const operation* agg, const std::vector<VhdlDim>& dims,
+                                             size_t d, int leaf_w,
+                                             const std::map<std::string, RTLIL::Const>& local_vars,
+                                             RTLIL::SigSpec& out) {
+    if (!agg || agg->VpiOpType() != vpiAssignmentPatternOp || !agg->Operands() ||
+        (int)agg->Operands()->size() != dims[d].count)
+        return false;
+    RTLIL::SigSpec res;
+    for (auto it = agg->Operands()->rbegin(); it != agg->Operands()->rend(); ++it) {
+        const any* o = *it;
+        if (o->UhdmType() == uhdmtagged_pattern) return false;
+        RTLIL::SigSpec part;
+        if (d + 1 < dims.size()) {
+            if (!vhdl_positional_aggregate(dynamic_cast<const operation*>(o), dims, d + 1, leaf_w,
+                                           local_vars, part))
+                return false;
+        } else {
+            RTLIL::Const c = o->VpiType() == vpiOperation
+                ? evaluate_operation_const(any_cast<const operation*>(o), local_vars)
+                : evaluate_single_operand(o, local_vars);
+            if (c.empty() || !c.is_fully_def()) return false;
+            part = RTLIL::SigSpec(c);
+            if (part.size() < leaf_w) part.extend_u0(leaf_w, (c.flags & RTLIL::CONST_FLAG_SIGNED) != 0);
+            else part = part.extract(0, leaf_w);
+        }
+        res.append(part);   // the later operands below, the first on top
+    }
+    out = res;
+    return true;
+}
+
+RTLIL::Const UhdmImporter::vhdl_flip_ascending_dims(const RTLIL::Const& v, const std::vector<VhdlDim>& dims) {
+    long long nel = 1;
+    for (auto& d : dims) nel *= d.count;
+    if (dims.empty() || nel <= 0 || v.size() % nel != 0) return v;
+    int ew = v.size() / (int)nel;
+    RTLIL::Const out = v;
+    std::vector<int> off(dims.size(), 0);
+    for (long long f = 0; f < nel; f++) {
+        long long rem = f;
+        for (int k = (int)dims.size() - 1; k >= 0; k--) {
+            off[k] = (int)(rem % dims[k].count);
+            rem /= dims[k].count;
+        }
+        long long pos = 0;
+        for (size_t k = 0; k < dims.size(); k++)
+            pos = pos * dims[k].count + (dims[k].asc ? dims[k].count - 1 - off[k] : off[k]);
+        for (int b = 0; b < ew; b++)
+            out.set(pos * ew + b, v[f * ew + b]);
+    }
+    return out;
+}
+
 RTLIL::Const UhdmImporter::evaluate_pattern_const(const operation* op, const typespec* ts,
                                                   const std::map<std::string, RTLIL::Const>& local_vars,
                                                   int width) {
     if (!op || op->VpiOpType() != vpiAssignmentPatternOp || !ts) return RTLIL::Const();
+    last_pattern_dims_.clear();
+    // A VHDL aggregate of an UNCONSTRAINED multi-dimensional array type
+    // measures nothing from its type: its shape is the aggregate's
+    // (`return ((1, 2, 3), (4, 5, 6))` of `array (natural range <>,
+    // natural range <>) of integer` kept one element per row, #2171).
+    // Laid out as the reader lays out an aggregate, the left element of
+    // each dimension on top; last_pattern_dims_ carries the shape.
+    if (is_vhdl_source(op) && dynamic_cast<const array_typespec*>(ts)) {
+        std::vector<VhdlDim> dims;
+        const typespec* leaf = nullptr;
+        bool unc = false;
+        if (vhdl_array_dims(ts, op, dims, leaf, unc) && unc && dims.size() >= 2) {
+            int leaf_w = get_width_from_typespec(leaf, current_instance);
+            RTLIL::SigSpec mod;
+            if (leaf_w > 0 && vhdl_positional_aggregate(op, dims, 0, leaf_w, local_vars, mod) &&
+                mod.is_fully_const()) {
+                last_pattern_dims_ = dims;
+                return mod.as_const();
+            }
+            return RTLIL::Const();
+        }
+    }
     // `width`: the target's width when the caller measured it already -- a
     // local `ArrayType(1 to Size)` is sized by a FORMAL, which the typespec
     // cannot be measured against outside the call (#2269).
@@ -1811,6 +1986,7 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     if (fd && fd->Return() && fd->Return()->Typespec())
                         rts = fd->Return()->Typespec()->Actual_typespec();
                     v = evaluate_pattern_const(any_cast<const operation*>(rs->VpiCondition()), rts, local_vars);
+                    if (v.size() > 0 && is_vhdl_source(rs)) fn_return_dims_ = last_pattern_dims_;
                 }
                 if (v.size() == 0) {
                     if (rs->VpiCondition()->VpiType() == vpiOperation)
