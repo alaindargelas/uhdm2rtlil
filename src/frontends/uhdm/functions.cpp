@@ -5310,6 +5310,46 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
     // bits) took the width of its 4-bit argument.  A function-LOCAL sized by
     // a formal's range is left to the argument rule below.
     int w = -1;
+    // The formals bound to their CONSTANT actuals: a recursion's width
+    // (`rep(size, init)` returning `init & rep(size - 1, init)`, #2330)
+    // follows from them, and so does the branch a `return` sits in.
+    std::map<std::string, RTLIL::SigSpec> const_formals;
+    if (f->Io_decls()) {
+        size_t k = 0;
+        for (auto io : *f->Io_decls()) {
+            if (k < args.size() && args[k].is_fully_const() && args[k].is_fully_def())
+                const_formals[std::string(io->VpiName())] = args[k];
+            k++;
+        }
+    }
+    // Only an expression over formals bound here and constants: importing
+    // any other name (a formal with a run-time actual) fabricated a 1-bit
+    // module wire for it.
+    std::function<bool(const UHDM::any*)> foldable = [&](const UHDM::any* x) -> bool {
+        if (!x) return false;
+        if (x->UhdmType() == UHDM::uhdmconstant) return true;
+        if (auto r = dynamic_cast<const UHDM::ref_obj*>(x)) {
+            if (r->UhdmType() != UHDM::uhdmref_obj) return false;
+            if (const_formals.count(std::string(r->VpiName()))) return true;
+            return r->Actual_group() && r->Actual_group()->UhdmType() == UHDM::uhdmparameter;
+        }
+        if (auto op = dynamic_cast<const UHDM::operation*>(x)) {
+            if (!op->Operands()) return false;
+            for (auto o : *op->Operands())
+                if (!foldable(o)) return false;
+            return true;
+        }
+        return false;
+    };
+    auto fold_const = [&](const UHDM::any* x, RTLIL::SigSpec& v) -> bool {
+        auto xe = dynamic_cast<const UHDM::expr*>(x);
+        if (!xe || const_formals.empty() || !foldable(x)) return false;
+        bool sf = force_const_fold;
+        force_const_fold = true;
+        v = import_expression(xe, &const_formals);
+        force_const_fold = sf;
+        return v.size() > 0 && v.is_fully_const() && v.is_fully_def();
+    };
     {
         // An UNCONSTRAINED formal is as wide as its actual (#2133: `return x
         // & '0'` returned x's width, the concatenation measured nothing).
@@ -5480,6 +5520,42 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                             : get_width(a, current_instance);
                 return g > 0 ? g : -1;
             }
+            // A CALL returned as the value (`return g(v);`, #2330): the
+            // callee's width -- its declared one when constrained, else
+            // measured the same way against the call's actuals.  A call of
+            // the function itself (recursion) is not sized here.
+            if (auto fc = dynamic_cast<const UHDM::func_call*>(e)) {
+                const UHDM::function* g = fc->Function();
+                if (!g || !g->Return() || !g->Return()->Typespec()) return -1;
+                const UHDM::typespec* grt = g->Return()->Typespec()->Actual_typespec();
+                auto gat = dynamic_cast<const UHDM::array_typespec*>(grt);
+                bool g_unc = is_unconstrained_vector_ts(grt) ||
+                             (gat && (!gat->Ranges() || gat->Ranges()->empty())) ||
+                             (grt && grt->UhdmType() == UHDM::uhdmstring_typespec);
+                if (!g_unc) {
+                    int gw = get_width_from_typespec(grt, current_instance);
+                    return gw > 0 ? gw : -1;
+                }
+                static int depth = 0;
+                if (depth > 64) return -1;
+                std::vector<RTLIL::SigSpec> gargs;
+                bool all_const = true;
+                if (fc->Tf_call_args())
+                    for (auto a : *fc->Tf_call_args()) {
+                        RTLIL::SigSpec cv;
+                        if (fold_const(a, cv)) { gargs.push_back(cv); continue; }
+                        all_const = false;
+                        int aw = ew(a);
+                        gargs.push_back(aw > 0 ? RTLIL::SigSpec(RTLIL::State::Sx, aw) : RTLIL::SigSpec());
+                    }
+                // A recursion is sized only when its arguments fold, so the
+                // branch that ends it can be told apart.
+                if (g == f && !all_const) return -1;
+                depth++;
+                int gw = vhdl_unconstrained_return_width(g, gargs, fc);
+                depth--;
+                return gw;
+            }
             if (auto op = dynamic_cast<const UHDM::operation*>(e)) {
                 if (!op->Operands() || op->Operands()->empty()) return -1;
                 switch (op->VpiOpType()) {
@@ -5522,6 +5598,27 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                         if (op->Operands()->size() != 3) return -1;
                         return std::max(ew((*op->Operands())[1]), ew((*op->Operands())[2]));
                     }
+                    // A positional or keyed aggregate of the return type
+                    // (`return (0 => init);`, the base case of #2330's
+                    // recursion): one element per choice; `others` has no
+                    // length of its own.
+                    case vpiAssignmentPatternOp: {
+                        int n = 0;
+                        for (auto o : *op->Operands()) {
+                            auto tp = dynamic_cast<const UHDM::tagged_pattern*>(o);
+                            if (tp && tp->Typespec() && tp->Typespec()->Actual_typespec() &&
+                                tp->Typespec()->Actual_typespec()->VpiName() == "default")
+                                return -1;
+                            n++;
+                        }
+                        int elw = 1;
+                        if (ret_unc_array) {
+                            elw = (ret_arr->Elem_typespec() && ret_arr->Elem_typespec()->Actual_typespec())
+                                      ? get_width_from_typespec(ret_arr->Elem_typespec()->Actual_typespec(), current_instance)
+                                      : -1;
+                        }
+                        return n > 0 && elw > 0 ? n * elw : -1;
+                    }
                     case vpiConcatOp: {
                         int sum = 0;
                         for (auto o : *op->Operands()) {
@@ -5549,10 +5646,17 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
             // else return p(0); end if;`) sizes it too: the width fell back
             // to the rangeless type's one bit.
             if (auto ie = dynamic_cast<const UHDM::if_else*>(st)) {
+                RTLIL::SigSpec cv;
+                if (fold_const(ie->VpiCondition(), cv))
+                    return scan(cv.as_bool() ? ie->VpiStmt() : ie->VpiElseStmt(), d + 1);
                 if (int k = scan(ie->VpiStmt(), d + 1); k > 0) return k;
                 return scan(ie->VpiElseStmt(), d + 1);
             }
-            if (auto is = dynamic_cast<const UHDM::if_stmt*>(st)) return scan(is->VpiStmt(), d + 1);
+            if (auto is = dynamic_cast<const UHDM::if_stmt*>(st)) {
+                RTLIL::SigSpec cv;
+                if (fold_const(is->VpiCondition(), cv) && !cv.as_bool()) return -1;   // not taken
+                return scan(is->VpiStmt(), d + 1);
+            }
             if (auto cs = dynamic_cast<const UHDM::case_stmt*>(st)) {
                 if (cs->Case_items())
                     for (auto ci : *cs->Case_items())
