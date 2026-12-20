@@ -2566,6 +2566,29 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                                               const RTLIL::SigSpec& base_now) -> bool {
                     if (!tail_sel) return true;
                     int dl = w - 1, dr = 0;
+                    // An ARRAY member of multi-bit elements (`f :
+                    // integer_vector(1 to 3)`, #2338): the select indexes
+                    // ELEMENTS, w / n bits each, the right bound at the LSB.
+                    // Only bits and vectors were known and the write was
+                    // dropped.
+                    if (auto ats = dynamic_cast<const UHDM::array_typespec*>(mts)) {
+                        if (!ats->Ranges() || ats->Ranges()->size() != 1 || !tail_dyn_core.empty()) return false;
+                        auto rg = (*ats->Ranges())[0];
+                        RTLIL::SigSpec a = import_expression(rg->Left_expr());
+                        RTLIL::SigSpec b = import_expression(rg->Right_expr());
+                        if (!a.is_fully_const() || !b.is_fully_const()) return false;
+                        int al = a.as_const().as_int(true), ar = b.as_const().as_int(true);
+                        int n = std::abs(al - ar) + 1;
+                        if (n <= 0 || w % n != 0) return false;
+                        int ew = w / n;
+                        auto pos_of = [&](int i) { return al >= ar ? i - ar : ar - i; };
+                        int p0 = pos_of(tail_sel_l), p1 = pos_of(tail_sel_r);
+                        int lo = std::min(p0, p1), cnt = std::abs(p0 - p1) + 1;
+                        if (lo < 0 || lo + cnt > n) return false;
+                        off += lo * ew;
+                        w = cnt * ew;
+                        return true;
+                    }
                     if (auto lts = dynamic_cast<const UHDM::logic_typespec*>(mts)) {
                         if (lts->Ranges() && lts->Ranges()->size() == 1) {
                             auto rg = (*lts->Ranges())[0];
