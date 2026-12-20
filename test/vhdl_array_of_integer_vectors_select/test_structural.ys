@@ -1,0 +1,35 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_array_of_integer_vectors_select
+proc
+flatten
+opt
+# u(i)(j): element j of row i, dynamic indices (#2320)
+sat -set a 11 -set b -22 -set i 0 -set j 0 -prove o1 11 -verify
+sat -set a 11 -set b -22 -set i 0 -set j 1 -prove o1 -22 -verify
+sat -set a 11 -set b -22 -set i 0 -set j 2 -prove o1 7 -verify
+sat -set a 11 -set b -22 -set i 1 -set j 0 -prove o1 -22 -verify
+sat -set a 11 -set b -22 -set i 1 -set j 2 -prove o1 -3 -verify
+# s(i)(j) <= a over a nested fill of 5
+sat -set a 11 -set i 1 -set j 2 -set k 2 -prove o2 11 -verify
+sat -set a 11 -set i 1 -set j 2 -set k 1 -prove o2 5 -verify
+sat -set a 11 -set i 0 -set j 2 -set k 2 -prove o2 5 -verify
+sat -set a -9 -set i 1 -set j 0 -set k 0 -prove o2 -9 -verify
+# (others => (others => b)) fills every integer with b
+sat -set b 37 -set i 1 -set k 2 -prove o3 37 -verify
+sat -set b -37 -set i 0 -set k 1 -prove o3 -37 -verify
+# a constant row, dynamic column
+sat -set a 11 -set b -22 -set k 1 -prove o4 11 -verify
+# nested positional aggregates: a constant read whole, an initial value, an assignment
+sat -set a 0 -set i 0 -set k 0 -prove o5 1 -verify
+sat -set a 0 -set i 0 -set k 2 -prove o5 3 -verify
+sat -set a 0 -set i 1 -set k 1 -prove o5 5 -verify
+sat -set a 0 -set i 0 -set k 1 -prove o6 20 -verify
+sat -set a 0 -set i 1 -set k 2 -prove o6 60 -verify
+sat -set a 0 -set i 1 -set k 0 -prove o6 40 -verify
+sat -set a 9 -set b 8 -set i 0 -set j 0 -prove o7 59 -verify
+sat -set a 9 -set b 8 -set i 0 -set j 2 -prove o7 53 -verify
+sat -set a 9 -set b 8 -set i 1 -set j 1 -prove o7 58 -verify
+sat -set a 9 -set b 8 -set i 1 -set j 0 -prove o7 54 -verify
+# an integer element is signed: g(1)(1) + (-40) is -39, not 217
+sat -set a -40 -set i 0 -set k 0 -prove o5 -39 -verify
+sat -set a -90 -set i 1 -set k 2 -prove o6 -30 -verify

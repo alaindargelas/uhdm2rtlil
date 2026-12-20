@@ -116,6 +116,28 @@ static RTLIL::Const reverse_chars8(const RTLIL::Const& v) {
     return rev;
 }
 
+// A two-index select `r(k)(m)` of a VHDL ARRAY-OF-ARRAYS local of
+// multi-bit elements (`variable r : arr2_t(0 to 99)(0 to 3)`, arr2_t an array
+// of integer arrays): the evaluator's array locals take the second index as a
+// BIT of the row, so such a fold computed garbage (nvc issue1274's init, a
+// constant whose rows then initialise signals).  Not modelled yet (#2320).
+static bool vhdl_local_array_of_arrays_2idx(const UHDM::var_select* vs) {
+    if (!vs || !vs->Exprs() || vs->Exprs()->size() != 2) return false;
+    auto av = dynamic_cast<const UHDM::array_var*>(vs->Actual_group());
+    if (!av || !av->Typespec()) return false;
+    auto oat = dynamic_cast<const UHDM::array_typespec*>(av->Typespec()->Actual_typespec());
+    if (!oat || !oat->Elem_typespec()) return false;
+    // ONE outer dimension: `res(i, j)` on a two-dimensional array is one
+    // element select, not row then element (GhdlVests tc517, nvc vests1).
+    size_t ndim = av->Ranges() && !av->Ranges()->empty() ? av->Ranges()->size()
+                : (oat->Ranges() ? oat->Ranges()->size() : 1);
+    if (ndim != 1) return false;
+    auto iat = dynamic_cast<const UHDM::array_typespec*>(oat->Elem_typespec()->Actual_typespec());
+    if (!iat || !iat->Elem_typespec() || !iat->Elem_typespec()->Actual_typespec()) return false;
+    auto et = iat->Elem_typespec()->Actual_typespec();
+    return et->UhdmType() != UHDM::uhdmbit_typespec && et->UhdmType() != UHDM::uhdmlogic_typespec;
+}
+
 RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def,
                                                   const std::vector<RTLIL::Const>& const_args,
                                                   std::map<std::string, RTLIL::Const>& output_params) {
@@ -1496,6 +1518,13 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     // `state[i][j]` — element `i`, bit `j` within the element.
                     const var_select* vs = any_cast<const var_select*>(assign->Lhs());
                     lhs_name = std::string(vs->VpiName());
+                    // Refused, not dropped: a constant or a signal's initial
+                    // value has no other way to get the value, and a fold that
+                    // gives up leaves it undriven.
+                    if (is_vhdl_source(vs) && vhdl_local_array_of_arrays_2idx(vs))
+                        log_error("%s: '%s(..)(..)' writes an element of an element of a VHDL array of arrays in a "
+                                  "function evaluated at compile time, which is not supported yet (#2320)\n",
+                                  get_src_attribute(vs).c_str(), lhs_name.c_str());
                     std::vector<int> nd_idx;
                     int nd_flat = 0;
                     bool nd_hit = false;
@@ -2413,6 +2442,10 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
         // `state[i][j]` read on a flattened function-local array_var.
         const var_select* vs = any_cast<const var_select*>(operand);
         std::string nm = std::string(vs->VpiName());
+        if (is_vhdl_source(vs) && vhdl_local_array_of_arrays_2idx(vs))
+            log_error("%s: '%s(..)(..)' reads an element of an element of a VHDL array of arrays in a "
+                      "function evaluated at compile time, which is not supported yet (#2320)\n",
+                      get_src_attribute(vs).c_str(), nm.c_str());
         std::vector<int> nd_idx;
         int nd_flat = 0;
         bool nd_hit = false;
