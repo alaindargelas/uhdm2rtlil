@@ -22,7 +22,7 @@ Verilator as the golden reference for SystemVerilog and GHDL/NVC for VHDL.
 | Language | Standard | Status |
 |---|---|---|
 | SystemVerilog | the synthesizable subset of **IEEE 1800-2023**, including the constructs new in 2023 (soft packed unions, tolerance ranges in `inside`) | mature: every processor core and IP family in [docs/supported_ip.md](docs/supported_ip.md) is swept every other day, plus the chipsalliance sv-tests suite |
-| VHDL | **IEEE 1076-2019** (VHDL-2019, and so VHDL-2008 and earlier), with the IEEE libraries (`std_logic_1164`, `numeric_std`, `fixed_pkg`, `float_pkg`, `math_real`, ...) precompiled | alpha, in active development: Surelog's VHDL test suites (GHDL/NVC, VESTs, the IEEE packages: 13,172 cases) run through the reader every other day |
+| VHDL | **IEEE 1076-2019** (VHDL-2019, and so VHDL-2008 and earlier), with the IEEE libraries (`std_logic_1164`, `numeric_std`, `fixed_pkg`, `float_pkg`, `math_real`, ...) precompiled | alpha, in active development: Surelog's VHDL test suites (GHDL/NVC, VESTs, the IEEE packages: 16,776 cases, 5,277 of them `*Cob` variants whose checks are ports) run through the reader every other day, and 524 VHDL and mixed-language regression tests are proven against GHDL/NVC on every PR |
 | Mixed | VHDL and SystemVerilog in one design, instantiating each other in either direction | alpha, as VHDL |
 
 The VHDL synthesizable core reads today: clocked processes (sensitivity-list
@@ -144,10 +144,10 @@ both netlists against the RTL.  Results, scopes and commits are in
 
 | | designs / rows | passing | measured by |
 |---|---:|---:|---|
-| Internal SystemVerilog and VHDL tests | 2424 | 2377 functional, 2 recorded failures (`test/failing_tests.txt`) | the regression (`run_parallel.sh`), [docs/verification.md](docs/verification.md) |
+| Internal SystemVerilog and VHDL tests (524 of them VHDL or mixed-language) | 2715 | 2666 functional, 2 recorded failures (`test/failing_tests.txt`) | the regression (`run_parallel.sh`), [docs/verification.md](docs/verification.md) |
 | Upstream Yosys tests | 521 | 509 functional, 12 recorded failures | the same regression |
 | Sweep rows (25 workflows, each every other day) | 13032 | 9926 proven, 10406 co-sim passes (a run whose RTL never changes an output is not counted), 0 undriven — the latest passing run of each sweep (2026-12-13 to 2026-12-14), counted by `test/sweep_table.py` | the sweep reports, [docs/benchmarking.md](docs/benchmarking.md) |
-| **All** | **15977** | | |
+| **All** | **16268** | | |
 
 - RISC-V cores: [Ibex](https://github.com/lowRISC/ibex), [rp32](https://github.com/jeras/rp32), [Syntacore SCR1](https://github.com/syntacore/scr1), [VeeR EH1](https://github.com/chipsalliance/Cores-VeeR-EH1), [VeeR EL2](https://github.com/chipsalliance/Cores-VeeR-EL2), [RSD](https://github.com/rsd-devel/rsd), [BlackParrot](https://github.com/black-parrot/black-parrot), [Ariane CVA6](https://github.com/openhwgroup/cva6) (four configurations), [XiangShan core](https://github.com/OpenXiangShan/XiangShan) (Chisel-generated), [CVE2](https://github.com/openhwgroup/cve2), [CV32E40P](https://github.com/openhwfoundation/cv32e40p), [CV32E40X](https://github.com/openhwfoundation/cv32e40x), [CV32E40S](https://github.com/openhwfoundation/cv32e40s), [CV32E41P](https://github.com/openhwfoundation/cv32e41p), [CORE-V MCU](https://github.com/openhwfoundation/core-v-mcu), [CORE-V Wally](https://github.com/openhwgroup/cvw), [OpenC910](https://github.com/XUANTIE-RV/openc910), [OpenE906](https://github.com/XUANTIE-RV/opene906), [BOOM](https://github.com/riscv-boom/riscv-boom), [Rocket Chip](https://github.com/chipsalliance/rocket-chip), [OpenPiton](https://github.com/PrincetonUniversity/openpiton), [biRISC-V](https://github.com/ultraembedded/biriscv), [ZipCPU](https://github.com/ZipCPU/zipcpu), [Hazard3](https://github.com/Wren6991/Hazard3), [SERV](https://github.com/olofk/serv), [VexRiscv](https://github.com/SpinalHDL/VexRiscv), [NaxRiscv](https://github.com/SpinalHDL/NaxRiscv), [LiteX](https://github.com/enjoy-digital/litex)
 - Other CPUs and SoCs: [fx68k](https://github.com/ijor/fx68k) (Motorola 68000), [Caliptra](https://github.com/chipsalliance/caliptra-rtl) and [caliptra-ss](https://github.com/chipsalliance/caliptra-ss), [Pavona](https://github.com/pavona/pavona) (27 IPs + 2 full chips)
