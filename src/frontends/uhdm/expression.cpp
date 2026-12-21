@@ -16796,7 +16796,20 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
     bool actual_is_unpacked_array = uhdm_ref->Actual_group() &&
         (uhdm_ref->Actual_group()->UhdmType() == uhdmarray_net ||
          uhdm_ref->Actual_group()->UhdmType() == uhdmarray_var);
-    if (!name_map.count(ref_name) || actual_is_unpacked_array) {
+    // A scalar or vector bound to a signal of the CURRENT scope (a VHDL
+    // block's `signal s : bit_vector(1 to 3)`, wire `\b2.s`) is that signal,
+    // even when another scope has an unpacked array of the same simple name
+    // (`s` of a package instantiated in block `b3`, wires `\s[1]`..`\s[3]`):
+    // the by-name probe below connected `b2`'s writes to the package's
+    // elements (#2340).
+    bool scope_local_scalar = false;
+    if (!actual_is_unpacked_array && uhdm_ref->Actual_group() &&
+        (dynamic_cast<const UHDM::net*>(uhdm_ref->Actual_group()) ||
+         dynamic_cast<const UHDM::variables*>(uhdm_ref->Actual_group()))) {
+        std::string gs0 = get_current_gen_scope();
+        scope_local_scalar = !gs0.empty() && name_map.count(gs0 + "." + ref_name);
+    }
+    if (!scope_local_scalar && (!name_map.count(ref_name) || actual_is_unpacked_array)) {
         // Probe the array's low bound — usually 0, but a `[N:1]` declaration
         // (CVA6 perf_counters) starts at 1.
         int wa_low = -1;
@@ -17311,6 +17324,11 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
                                     if (pa->Lhs() &&
                                         std::string(pa->Lhs()->VpiName()) == param_name &&
                                         pa->Rhs()) {
+                                        // A VHDL sequential-block constant
+                                        // elaborated on block entry (#2342).
+                                        if (auto bc = vhdl_block_const_values_.find(pa);
+                                            bc != vhdl_block_const_values_.end())
+                                            return bc->second;
                                         const bool subprog_const = is_vhdl_source(uhdm_ref) && input_mapping &&
                                                                    dynamic_cast<const UHDM::task_func*>(scp);
                                         // Folded WITHOUT the call's mapping, a

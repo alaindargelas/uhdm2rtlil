@@ -3434,10 +3434,7 @@ const UHDM::class_defn* vhdl_protected_class_of(const UHDM::any* v) {
 // `obj` gets the variable's name (the prefix of its state wires).
 bool vhdl_protected_method_object(const UHDM::method_func_call* mc, std::string& obj) {
     if (!mc || !mc->Function() || !mc->Function()->Stmt() || !is_vhdl_source(mc)) return false;
-    auto pr = dynamic_cast<const UHDM::ref_obj*>(mc->Prefix());
-    if (!pr || !vhdl_protected_class_of(pr->Actual_group())) return false;
-    obj = std::string(pr->VpiName());
-    return !obj.empty();
+    return vhdl_protected_prefix_class(mc->Prefix(), obj) != nullptr;
 }
 
 void vhdl_protected_state_keys(const UHDM::class_defn* cd, const std::string& prefix,
@@ -3455,7 +3452,34 @@ void vhdl_protected_state_keys(const UHDM::class_defn* cd, const std::string& pr
 }
 
 // The protected body of the object a method call's PREFIX names, or null.
+// The prefix may be a PATH to a protected member of a protected object
+// (`pv.c1`, a hier_path of ref_objs bound to class_vars): Surelog gives that
+// shape to a call through an ALIAS of a private variable's method (`alias
+// inc1 is c1.increment [];` called as `pv.inc1`, #2348).  The object is then
+// `pv.c1`, whose state is `pv.c1.<member>`.
 const UHDM::class_defn* vhdl_protected_prefix_class(const UHDM::any* prefix, std::string& obj) {
+    if (auto hp = dynamic_cast<const UHDM::hier_path*>(prefix)) {
+        if (!is_vhdl_source(hp) || !hp->Path_elems() || hp->Path_elems()->size() < 2) return nullptr;
+        const UHDM::class_defn* cd = nullptr;
+        std::string path;
+        for (auto el : *hp->Path_elems()) {
+            auto r = dynamic_cast<const UHDM::ref_obj*>(el);
+            if (!r || r->VpiName().empty()) return nullptr;
+            const UHDM::class_defn* c = vhdl_protected_class_of(r->Actual_group());
+            if (!c) return nullptr;
+            // Each further element is a member variable of the previous object.
+            if (cd) {
+                bool member = false;
+                for (auto mv : *cd->Variables())
+                    if (mv == r->Actual_group() || mv->VpiName() == r->VpiName()) member = true;
+                if (!member) return nullptr;
+            }
+            cd = c;
+            path += (path.empty() ? "" : ".") + std::string(r->VpiName());
+        }
+        obj = path;
+        return cd;
+    }
     auto pr = dynamic_cast<const UHDM::ref_obj*>(prefix);
     if (!pr || !is_vhdl_source(pr)) return nullptr;
     auto cd = vhdl_protected_class_of(pr->Actual_group());
@@ -5862,8 +5886,8 @@ void UhdmImporter::fill_default_call_args() {
 RTLIL::SigSpec UhdmImporter::import_vhdl_protected_method_call(
         const UHDM::method_func_call* mc, const std::string& obj,
         const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
-    auto pr = dynamic_cast<const UHDM::ref_obj*>(mc->Prefix());
-    const UHDM::class_defn* cd = pr ? vhdl_protected_class_of(pr->Actual_group()) : nullptr;
+    std::string pobj;
+    const UHDM::class_defn* cd = vhdl_protected_prefix_class(mc->Prefix(), pobj);
     if (!cd) return RTLIL::SigSpec();
     std::vector<std::string> members;
     struct Unalias {

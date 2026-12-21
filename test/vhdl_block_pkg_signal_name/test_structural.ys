@@ -1,0 +1,6 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_block_pkg_signal_name
+proc
+flatten
+opt
+sat -prove ok1 1 -prove ok2 1 -verify

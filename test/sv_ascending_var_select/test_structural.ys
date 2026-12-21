@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top sv_ascending_var_select
+proc
+flatten
+opt
+# c, d, e, f are [0:7] variables: c[0] / d[0] are the MSB (#2335)
+sat -prove ok1 1 -prove ok2 1 -prove ok3 1 -prove ok4 1 -verify
+sat -prove ok5 1 -prove ok6 1 -prove ok7 1 -prove ok8 1 -verify

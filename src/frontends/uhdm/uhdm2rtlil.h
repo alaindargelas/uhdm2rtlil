@@ -2071,6 +2071,24 @@ struct UhdmImporter {
     void import_statement_comb(const UHDM::any* uhdm_stmt, RTLIL::CaseRule* case_rule);
     void import_begin_block_sync(const UHDM::scope* uhdm_begin, RTLIL::SyncRule* sync, bool is_reset);
     void import_begin_block_comb(const UHDM::scope* uhdm_begin, RTLIL::Process* proc);
+    // The CONSTANTS of a VHDL-2019 sequential block are elaborated in
+    // declaration order when the block is entered (LRM 12.3, #2342): `constant
+    // c : integer := a + 1; variable a : integer := 99;` reads the PROCESS
+    // variable `a`, which the block's own `a` hides only from its declaration
+    // on.  Each constant is evaluated once, before the first statement that
+    // follows its declaration, with the block variables declared after it
+    // still showing the outer values; references to it read that value.
+    struct VhdlBlockConsts {
+        std::vector<std::pair<const UHDM::param_assign*, std::pair<int, int>>> pending;
+        std::vector<std::pair<std::string, std::pair<int, int>>> vars;
+        std::map<std::string, RTLIL::SigSpec> outer_val;
+        std::map<std::string, RTLIL::Wire*> outer_wire;
+        std::vector<const UHDM::param_assign*> done;
+    };
+    void vhdl_block_consts_prepare(const UHDM::scope* blk, VhdlBlockConsts& st);
+    void vhdl_block_consts_eval(VhdlBlockConsts& st, const UHDM::any* before);
+    void vhdl_block_consts_finish(VhdlBlockConsts& st);
+    std::map<const UHDM::any*, RTLIL::SigSpec> vhdl_block_const_values_;
     void import_assignment_sync(const UHDM::assignment* uhdm_assign, RTLIL::SyncRule* sync);
     void import_assignment_comb(const UHDM::assignment* uhdm_assign, RTLIL::Process* proc);
     void import_assignment_comb(const UHDM::assignment* uhdm_assign, RTLIL::CaseRule* case_rule);

@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_paramod_wide_generic
+proc
+flatten
+opt
+# 2**36, 2**37 (literal and through a generic) and 5: four modules (#2336)
+sat -prove ok0 1 -prove ok1 1 -prove ok2 1 -prove ok3 1 -verify

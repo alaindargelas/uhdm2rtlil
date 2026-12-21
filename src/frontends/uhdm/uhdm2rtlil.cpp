@@ -592,9 +592,14 @@ std::string UhdmImporter::encode_param_bits32(const std::string& value_type,
     int base = 10;
     if (value_type == "BIN") base = 2;
     else if (value_type == "HEX") base = 16;
+    // A value outside the 32-bit range (a VHDL-2019 INTEGER generic `G =>
+    // 2**37`, an SV `longint` parameter) keeps all 64 bits: truncated, the
+    // generics 2**36 and 2**37 named ONE module and the second instance read
+    // the first's value (#2336).  A 32-bit value keeps the historical form.
     auto bits32 = [](long v) {
-        std::string s(32, '0');
-        for (int i = 0; i < 32; i++) if ((v >> i) & 1) s[31 - i] = '1';
+        const int n = (v >= -(1L << 31) && v <= 0xFFFFFFFFL) ? 32 : 64;
+        std::string s(n, '0');
+        for (int i = 0; i < n; i++) if ((v >> i) & 1) s[n - 1 - i] = '1';
         return s;
     };
     // A REAL value (`REAL:3.250000`, #2054): stol reads only its integer
@@ -7626,6 +7631,14 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                     wire_map[var] = wire;
                     name_map[var_name] = wire;
                     add_src_attribute(wire->attributes, var);
+                    // An ASCENDING vector variable (`logic [0:7] c`) keeps its
+                    // order on the wire, as a port, a net or a block-local
+                    // does (#2335, #2317): created plain, `c[0]` read the LSB
+                    // and `c[1:2] = ...` wrote the wrong bits.  A descending
+                    // one keeps start_offset 0; its selects map a non-zero
+                    // LSB (`[31:1]`) through the typespec.
+                    apply_block_local_range(wire, var);
+                    if (!wire->upto) wire->start_offset = 0;
 
                     // Elaboration drops the anonymous outer packed dims of
                     // `data_t [3:0] arr` — the width above already recovered
@@ -10022,7 +10035,17 @@ void UhdmImporter::tie_unassigned_two_state_to_zero(const UHDM::module_inst* uhd
 // whole design exists.  An input is driven from outside, so it is left alone.
 void UhdmImporter::note_vhdl_net_initial_values(const UHDM::module_inst* uhdm_module)
 {
-    if (!uhdm_module || !module || !is_vhdl_source(uhdm_module)) return;
+    if (!uhdm_module || !module) return;
+    // An INSTANCE of a VHDL entity imported on its own (one with generics,
+    // a $paramod) under a SystemVerilog parent is located at the
+    // instantiation, in the .sv file: decide by the entity's own nets, which
+    // are in the .vhd file (#2345).  Its unassociated `in` port's default was
+    // dropped and the port left undriven.
+    bool vhdl = is_vhdl_source(uhdm_module);
+    if (!vhdl && uhdm_module->Nets())
+        for (auto n : *uhdm_module->Nets())
+            if (is_vhdl_source(n)) { vhdl = true; break; }
+    if (!vhdl) return;
     // The signals of a BLOCK statement (`b : block signal cnt : unsigned(7
     // downto 0) := (others => '1'); begin ... end block;`) are the nets of
     // its gen_scope, imported as `\b.cnt`: their initial values were

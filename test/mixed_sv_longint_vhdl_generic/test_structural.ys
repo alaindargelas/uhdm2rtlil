@@ -1,0 +1,6 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top mixed_sv_longint_vhdl_generic
+proc
+flatten
+opt
+sat -prove ok0 1 -prove ok1 1 -verify
