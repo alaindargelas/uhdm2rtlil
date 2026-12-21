@@ -2071,6 +2071,9 @@ struct UhdmImporter {
     void import_statement_comb(const UHDM::any* uhdm_stmt, RTLIL::CaseRule* case_rule);
     void import_begin_block_sync(const UHDM::scope* uhdm_begin, RTLIL::SyncRule* sync, bool is_reset);
     void import_begin_block_comb(const UHDM::scope* uhdm_begin, RTLIL::Process* proc);
+    // Indexed part-select writes of an ascending base (#2368, process.cpp).
+    RTLIL::SigSpec asc_select_shamt(RTLIL::Wire* base, const RTLIL::SigSpec& offset, int w, bool up);
+    void place_at_select(const RTLIL::SigSpec& a, RTLIL::Wire* y, const RTLIL::SigSpec& shamt, bool asc);
     // The CONSTANTS of a VHDL-2019 sequential block are elaborated in
     // declaration order when the block is entered (LRM 12.3, #2342): `constant
     // c : integer := a + 1; variable a : integer := 99;` reads the PROCESS

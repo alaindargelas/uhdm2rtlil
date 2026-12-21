@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top sv_ascending_dyn_partsel_write
+proc
+flatten
+opt
+clk2fflogic
+# combinational writes (#2368)
+sat -seq 1 -prove ok1 1 -prove ok2 1 -prove ok3 1 -prove ok4 1 -verify
+# clocked writes, checked one cycle later
+sat -seq 4 -set-init-zero -prove-skip 1 -prove ok5 1 -prove ok6 1 -verify
