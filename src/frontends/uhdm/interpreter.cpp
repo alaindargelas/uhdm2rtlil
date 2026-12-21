@@ -58,8 +58,10 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
             }
             RTLIL::SigSpec val = import_constant(c);
             if (val.is_fully_const()) {
+                if (val.size() > 64) interp_fallback(expr, stringf("a %d-bit constant", val.size()));
                 return const_as_int64(val.as_const());
             }
+            interp_fallback(expr, "a constant that is not two-state");
             return 0;
         }
         
@@ -69,6 +71,11 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
 
             auto it = variables.find(name);
             if (it != variables.end()) {
+                if (interp_tainted_.count(name)) interp_taint_ = true;
+                if (interp_undef_vars_.count(name))
+                    interp_fallback(expr, "the initial value of variable '" + name + "'");
+                if (auto wv = interp_wide_vars_.find(name); wv != interp_wide_vars_.end())
+                    interp_fallback(expr, stringf("the %d-bit variable '%s'", wv->second, name.c_str()));
                 return it->second;
             }
 
@@ -113,6 +120,7 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
                 int64_t mv = 0;
                 if (interp_module_value(name, -1, mv)) return mv;
             }
+            interp_fallback(expr, "the value of '" + name + "'");
             return 0;
         }
 
@@ -126,6 +134,7 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
             }
 
             log_warning("Unknown hier_path variable '%s' in expression\n", name.c_str());
+            interp_fallback(expr, "the path '" + name + "'");
             return 0;
         }
         
@@ -140,6 +149,35 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
             const VectorOfany& operands = *op->Operands();
             
             switch (op_type) {
+                // Unary and width-independent operators (#2383).  Without
+                // them a VHDL `if not (b) then` in a run-once process read
+                // as 0, and so did `-x`, `abs x`, `x mod y`.
+                case vpiNotOp:
+                    return evaluate_expression(operands[0], variables, arrays) ? 0 : 1;
+                case vpiMinusOp:
+                    return -evaluate_expression(operands[0], variables, arrays);
+                case vpiPlusOp:
+                    return evaluate_expression(operands[0], variables, arrays);
+                case vpiAbsOp: {
+                    int64_t a = evaluate_expression(operands[0], variables, arrays);
+                    return a < 0 ? -a : a;
+                }
+                case vpiConditionOp: {
+                    if (operands.size() < 3) break;
+                    return evaluate_expression(operands[0], variables, arrays)
+                               ? evaluate_expression(operands[1], variables, arrays)
+                               : evaluate_expression(operands[2], variables, arrays);
+                }
+                case vpiVhdlModOp: {
+                    // mod takes the sign of the divisor (rem is vpiModOp).
+                    if (operands.size() < 2) break;
+                    int64_t a = evaluate_expression(operands[0], variables, arrays);
+                    int64_t b = evaluate_expression(operands[1], variables, arrays);
+                    if (b == 0) { interp_fallback(expr, "a mod by zero"); return 0; }
+                    int64_t m = a % b;
+                    if (m != 0 && ((m < 0) != (b < 0))) m += b;
+                    return m;
+                }
                 case vpiAddOp: {
                     if (operands.size() >= 2) {
                         int64_t a = evaluate_expression(operands[0], variables, arrays);
@@ -384,13 +422,22 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
                         if (c && c->VpiSize() == 1)
                             return evaluate_expression(c, variables, arrays) ? -1 : 0;
                     }
+                    int64_t folded = 0;
+                    if (!interp_names_variable(expr, variables, arrays) && interp_fold_constant(expr, folded))
+                        return folded;
                     warn_once(stringf("Unsupported operation type %d in expression evaluation\n", op_type));
+                    interp_fallback(expr, stringf("operation %d", op_type));
                     break;
                 }
 
-                default:
+                default: {
+                    int64_t folded = 0;
+                    if (!interp_names_variable(expr, variables, arrays) && interp_fold_constant(expr, folded))
+                        return folded;
                     warn_once(stringf("Unsupported operation type %d in expression evaluation\n", op_type));
+                    interp_fallback(expr, stringf("operation %d", op_type));
                     break;
+                }
             }
             break;
         }
@@ -398,6 +445,9 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
         case uhdmbit_select: {
             const bit_select* bs = any_cast<const bit_select*>(expr);
             std::string array_name = std::string(bs->VpiName());
+            if (auto wv = interp_wide_vars_.find(array_name); wv != interp_wide_vars_.end())
+                interp_fallback(expr, stringf("the %d-bit variable '%s'", wv->second, array_name.c_str()));
+            if (interp_tainted_.count(array_name)) interp_taint_ = true;
             
             if (bs->VpiIndex()) {
                 int64_t index = evaluate_expression(bs->VpiIndex(), variables, arrays);
@@ -412,10 +462,12 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
                     if (interp_module_value(array_name, index, mv)) return mv;
                 }
             }
+            interp_fallback(expr, "the element select '" + array_name + "(...)'");
             break;
         }
         
         case uhdmfunc_call: {
+            if (interp_reads_tainted(expr)) interp_taint_ = true;
             // Handle user function calls by evaluating via import_expression,
             // with the interpreter's variables as the values of their names:
             // without them `to_unsigned(count + x, 8)` read two unknown
@@ -436,6 +488,7 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
                 return const_as_int64(result.as_const());
             }
             log_warning("Function call in interpreter did not resolve to constant\n");
+            interp_fallback(expr, "a call that does not fold to a constant");
             return 0;
         }
 
@@ -446,24 +499,127 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
                 return const_as_int64(result.as_const());
             }
             warn_once("System function call in interpreter did not resolve to constant\n");
+            interp_fallback(expr, "a system call that does not fold to a constant");
             return 0;
         }
 
         case uhdmpart_select: {
+            if (interp_reads_tainted(expr)) interp_taint_ = true;
             // Handle part selects like OUTPUT[15:8]
             RTLIL::SigSpec result = import_expression(any_cast<const UHDM::expr*>(expr));
             if (result.is_fully_const()) {
+                if (result.size() > 64) interp_fallback(expr, stringf("a %d-bit slice", result.size()));
                 return const_as_int64(result.as_const());
             }
+            interp_fallback(expr, "a slice that does not fold to a constant");
             return 0;
         }
 
         default:
             log_warning("Unsupported expression type %d\n", expr_type);
+            interp_fallback(expr, stringf("an expression of kind %d", expr_type));
             break;
     }
 
     return 0;
+}
+
+// #2383: a VHDL local of a run-once process.  More than 64 bits does not
+// fit the interpreter, and with no initializer it starts at T'left, not 0
+// (`variable k : integer range 1 to 10;` is 1); when T'left is not known,
+// a read before the first write is a fallback.
+void UhdmImporter::interp_declare_vhdl_local(const UHDM::variables* var, const std::string& name,
+                                             std::map<std::string, int64_t>& variables) {
+    interp_undef_vars_.erase(name);
+    interp_tainted_.erase(name);
+    if (!interp_fallback_on_ || !var) return;
+    interp_local_names_.insert(name);
+    const UHDM::ref_typespec* rt = var->Typespec();
+    const UHDM::typespec* ts = rt ? rt->Actual_typespec() : nullptr;
+    int w = ts ? get_width_from_typespec(ts, current_instance) : 0;
+    // Only its VALUE is out of reach: its attributes ('length, 'left) fold
+    // statically, so a read or a write of it is the fallback, not the
+    // declaration.
+    if (w > 64) interp_wide_vars_[name] = w;
+    else interp_wide_vars_.erase(name);
+    if (!var->Expr()) {
+        RTLIL::Const d = vhdl_default_value(ts, 0);
+        if (d.size() > 0 && d.size() <= 64) variables[name] = const_as_int64(d);
+        else interp_undef_vars_.insert(name);
+    }
+}
+
+// #2383: whether an expression names a variable of the interpreter (whose
+// value lives only in its maps, not in the netlist).
+bool UhdmImporter::interp_names_variable(const UHDM::any* e, const std::map<std::string, int64_t>& variables,
+                                         const std::map<std::string, std::vector<int64_t>>& arrays, int depth) {
+    if (!e) return false;
+    if (depth > 64) return true;
+    std::string n;
+    switch (e->UhdmType()) {
+        case uhdmref_obj: case uhdmbit_select: case uhdmpart_select: case uhdmindexed_part_select:
+        case uhdmhier_path: case uhdmvar_select:
+            n = std::string(e->VpiName());
+            if (variables.count(n) || arrays.count(n) || interp_wide_vars_.count(n) || interp_undef_vars_.count(n))
+                return true;
+            break;
+        default:
+            break;
+    }
+    if (auto op = dynamic_cast<const UHDM::operation*>(e); op && op->Operands())
+        for (auto o : *op->Operands())
+            if (interp_names_variable(o, variables, arrays, depth + 1)) return true;
+    if (auto tp = dynamic_cast<const UHDM::tagged_pattern*>(e))
+        return interp_names_variable(tp->Pattern(), variables, arrays, depth + 1);
+    if (auto bs = dynamic_cast<const UHDM::bit_select*>(e))
+        return interp_names_variable(bs->VpiIndex(), variables, arrays, depth + 1);
+    if (auto ps = dynamic_cast<const UHDM::part_select*>(e))
+        return interp_names_variable(ps->Left_range(), variables, arrays, depth + 1) ||
+               interp_names_variable(ps->Right_range(), variables, arrays, depth + 1);
+    if (dynamic_cast<const UHDM::func_call*>(e) || dynamic_cast<const UHDM::hier_path*>(e))
+        return true;   // arguments / path elements not walked: assume it may
+    return false;
+}
+
+// #2383: an expression the interpreter does not model but that names none of
+// its variables (an aggregate of literals, a cast of a constant): the
+// regular importer folds it.  Only a defined constant of at most 64 bits
+// is a value here.
+bool UhdmImporter::interp_fold_constant(const UHDM::any* e, int64_t& out) {
+    auto ex = dynamic_cast<const UHDM::expr*>(e);
+    if (!ex || !interp_fallback_on_) return false;
+    const bool sf = force_const_fold;
+    force_const_fold = true;
+    RTLIL::SigSpec v = import_expression(ex);
+    force_const_fold = sf;
+    if (!v.size() || v.size() > 64 || !v.is_fully_const() || !v.is_fully_def()) return false;
+    out = const_as_int64(v.as_const());
+    return true;
+}
+
+// #2383: whether an expression names a variable holding an unknown value.
+bool UhdmImporter::interp_reads_tainted(const UHDM::any* e, int depth) {
+    if (!e || interp_tainted_.empty()) return false;
+    if (depth > 64) return true;
+    switch (e->UhdmType()) {
+        case uhdmref_obj: case uhdmbit_select: case uhdmpart_select: case uhdmindexed_part_select:
+        case uhdmhier_path: case uhdmvar_select:
+            if (interp_tainted_.count(std::string(e->VpiName()))) return true;
+            break;
+        default:
+            break;
+    }
+    if (auto op = dynamic_cast<const UHDM::operation*>(e); op && op->Operands())
+        for (auto o : *op->Operands())
+            if (interp_reads_tainted(o, depth + 1)) return true;
+    if (auto tf = dynamic_cast<const UHDM::tf_call*>(e); tf && tf->Tf_call_args())
+        for (auto o : *tf->Tf_call_args())
+            if (interp_reads_tainted(o, depth + 1)) return true;
+    if (auto bs = dynamic_cast<const UHDM::bit_select*>(e))
+        return interp_reads_tainted(bs->VpiIndex(), depth + 1);
+    if (auto ps = dynamic_cast<const UHDM::part_select*>(e))
+        return interp_reads_tainted(ps->Left_range(), depth + 1) || interp_reads_tainted(ps->Right_range(), depth + 1);
+    return false;
 }
 
 // Interpret a statement
@@ -552,6 +708,10 @@ void UhdmImporter::interpret_statement(const any* stmt,
             const assignment* assign = any_cast<const assignment*>(stmt);
 
             if (assign->Lhs() && assign->Rhs()) {
+                // #2383: whether THIS value is unknown (a fallback in the
+                // right-hand side or the index, or a read of an unknown).
+                const bool saved_taint = interp_taint_;
+                interp_taint_ = false;
                 int64_t rhs_value = evaluate_expression(assign->Rhs(), variables, arrays);
 
                 // Resolve LHS variable name
@@ -583,6 +743,24 @@ void UhdmImporter::interpret_statement(const any* stmt,
                     }
                 }
 
+                if (lhs_name.empty()) {
+                    // The write is dropped: whatever it targets is unknown.
+                    interp_fallback(assign->Lhs(), stringf("an assignment target of kind %d", lhs_type));
+                    interp_commit();
+                }
+                if (auto wv = interp_wide_vars_.find(lhs_name); wv != interp_wide_vars_.end())
+                    interp_fallback(assign->Lhs(), stringf("the %d-bit variable '%s'", wv->second, lhs_name.c_str()));
+                if (is_array && interp_tainted_.count(lhs_name)) interp_taint_ = true;
+                if (!lhs_name.empty() && interp_fallback_on_) {
+                    const int aop = assign->VpiOpType();
+                    if (aop != 82 && aop != 0 && interp_tainted_.count(lhs_name)) interp_taint_ = true;
+                    // An array stays unknown once one element is; a scalar
+                    // takes the new value's state.
+                    if (interp_taint_) interp_tainted_.insert(lhs_name);
+                    else if (!is_array) interp_tainted_.erase(lhs_name);
+                }
+                interp_taint_ = saved_taint;
+                if (!is_array) interp_undef_vars_.erase(lhs_name);
                 if (!lhs_name.empty()) {
                     // Handle compound assignments (+=, -=, *=, etc.)
                     // vpiOpType 82 = simple assignment, 0 = unset
@@ -697,6 +875,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
                     // every block-local started at 0.
                     variables[name] = var->Expr()
                         ? evaluate_expression(var->Expr(), variables, arrays) : 0;
+                    interp_declare_vhdl_local(var, name, variables);
                 }
             }
             if (begin_block->Stmts()) {
@@ -740,6 +919,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
                     // every block-local started at 0.
                     variables[name] = var->Expr()
                         ? evaluate_expression(var->Expr(), variables, arrays) : 0;
+                    interp_declare_vhdl_local(var, name, variables);
                     if (!block_name.empty()) {
                         std::string hier_name = block_name + "." + name;
                         if (!module->wire(RTLIL::escape_id(hier_name))) {
@@ -789,7 +969,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
         case uhdmif_stmt: {
             const if_stmt* if_s = any_cast<const if_stmt*>(stmt);
             if (if_s->VpiCondition()) {
-                int64_t cond_value = evaluate_expression(if_s->VpiCondition(), variables, arrays);
+                int64_t cond_value = interp_cond(if_s->VpiCondition(), variables, arrays);
                 if (cond_value != 0) {
                     if (if_s->VpiStmt()) {
                         interpret_statement(if_s->VpiStmt(), variables, arrays, break_flag, continue_flag);
@@ -802,7 +982,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
         case uhdmif_else: {
             const if_else* if_else_s = any_cast<const if_else*>(stmt);
             if (if_else_s->VpiCondition()) {
-                int64_t cond_value = evaluate_expression(if_else_s->VpiCondition(), variables, arrays);
+                int64_t cond_value = interp_cond(if_else_s->VpiCondition(), variables, arrays);
                 if (cond_value != 0) {
                     if (if_else_s->VpiStmt()) {
                         interpret_statement(if_else_s->VpiStmt(), variables, arrays, break_flag, continue_flag);
@@ -896,7 +1076,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
                     current[n] = variables[n];
                     variables[n] = v;
                 }
-                int64_t c = evaluate_expression(for_s->VpiCondition(), variables, arrays);
+                int64_t c = interp_cond(for_s->VpiCondition(), variables, arrays);
                 for (auto& [n, v] : current) variables[n] = v;
                 return c;
             };
@@ -972,7 +1152,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
             // check this flag after each statement and clear it.  VHDL's
             // `exit when c` carries its condition on the statement.
             auto bs = any_cast<const UHDM::break_stmt*>(stmt);
-            if (!bs->Condition() || evaluate_expression(bs->Condition(), variables, arrays) != 0)
+            if (!bs->Condition() || interp_cond(bs->Condition(), variables, arrays) != 0)
                 break_flag = true;
             break;
         }
@@ -981,7 +1161,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
             // `continue` — skip to the next iteration of the innermost loop
             // (VHDL `next when c`: only when c holds).
             auto cs = any_cast<const UHDM::continue_stmt*>(stmt);
-            if (!cs->Condition() || evaluate_expression(cs->Condition(), variables, arrays) != 0)
+            if (!cs->Condition() || interp_cond(cs->Condition(), variables, arrays) != 0)
                 continue_flag = true;
             break;
         }
@@ -991,7 +1171,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
             const UHDM::repeat* rep = any_cast<const UHDM::repeat*>(stmt);
             int64_t count = 0;
             if (rep->VpiCondition())
-                count = evaluate_expression(rep->VpiCondition(), variables, arrays);
+                count = interp_cond(rep->VpiCondition(), variables, arrays);
             const int64_t MAX_ITERATIONS = 100000;
             if (count > MAX_ITERATIONS) interp_budget_exceeded_ = true;
             for (int64_t i = 0; i < count && i < MAX_ITERATIONS; i++) {
@@ -1011,7 +1191,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
             while (true) {
                 if (iter++ >= MAX_ITERATIONS) { interp_budget_exceeded_ = true; break; }
                 if (!ws->VpiCondition()) break;
-                if (evaluate_expression(ws->VpiCondition(), variables, arrays) == 0) break;
+                if (interp_cond(ws->VpiCondition(), variables, arrays) == 0) break;
                 if (ws->VpiStmt())
                     interpret_statement(ws->VpiStmt(), variables, arrays, break_flag, continue_flag);
                 if (break_flag) { break_flag = false; break; }
@@ -1049,7 +1229,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
                 if (break_flag) { break_flag = false; break; }
                 if (continue_flag) continue_flag = false;
                 if (!dw->VpiCondition()) break;
-                if (evaluate_expression(dw->VpiCondition(), variables, arrays) == 0) break;
+                if (interp_cond(dw->VpiCondition(), variables, arrays) == 0) break;
                 if (iter++ >= MAX_ITERATIONS) { interp_budget_exceeded_ = true; break; }
             } while (true);
             break;
@@ -1058,6 +1238,14 @@ void UhdmImporter::interpret_statement(const any* stmt,
         default:
             if (mode_debug) {
                 uhdm_trace("        Unsupported statement type %d\n", stmt_type);
+            }
+            // #2383: a statement that is skipped may write something (a
+            // case, a procedure call): what it writes is unknown.  An
+            // assertion or a report writes nothing.
+            if (interp_fallback_on_ && stmt_type != uhdmimmediate_assert && stmt_type != uhdmsys_func_call &&
+                stmt_type != uhdmsys_task_call && stmt_type != uhdmnull_stmt) {
+                interp_fallback(stmt, stringf("a statement of kind %d", stmt_type));
+                interp_commit();
             }
             break;
     }

@@ -978,7 +978,10 @@ void UhdmImporter::import_process(const process_stmt* uhdm_process) {
         case vpiInitial:
             log("  Processing initial block\n");
             import_initial(uhdm_process, yosys_proc);
-            if (vhdl_run_once) vhdl_once_process_drivers(yosys_proc);
+            if (vhdl_run_once) {
+                refuse_vhdl_once_interp_fallback(uhdm_process);
+                vhdl_once_process_drivers(yosys_proc);
+            }
             break;
         default:
             log_warning("Unsupported process type: %d (expected vpiAlwaysFF=%d, vpiAlways=%d, etc.)\n", 
@@ -8963,6 +8966,7 @@ void UhdmImporter::import_always(const process_stmt* uhdm_process, RTLIL::Proces
         !vhdl_process_has_real_local(uhdm_process->Stmt())) {
         uhdm_trace("    VHDL process with an empty sensitivity set: evaluated once, as an initial\n");
         import_initial(uhdm_process, yosys_proc);
+        refuse_vhdl_once_interp_fallback(uhdm_process);
         vhdl_once_process_drivers(yosys_proc);
         return;
     }
@@ -11130,6 +11134,14 @@ void UhdmImporter::import_initial(const process_stmt* uhdm_process, RTLIL::Proce
     interp_steps_ = 0;
     unroll_steps_ = 0;
     interp_budget_exceeded_ = false;
+    interp_fallback_on_ = false;
+    interp_fallback_.clear();
+    interp_undef_vars_.clear();
+    interp_wide_vars_.clear();
+    interp_taint_ = false;
+    interp_taint_reason_.clear();
+    interp_tainted_.clear();
+    interp_local_names_.clear();
     // Snapshot what the block may add OUTSIDE its process (cells and
     // connections from unrolled loops) so an abandoned block leaves nothing.
     pool<RTLIL::Cell*> cells_before;
@@ -31259,6 +31271,7 @@ void UhdmImporter::process_reset_block_for_memory(const UHDM::any* reset_stmt, R
 void UhdmImporter::import_initial_interpreted(const process_stmt* uhdm_process, RTLIL::Process* yosys_proc) {
     interp_ce_.reset();   // the netlist changed since the last block
     uhdm_trace("    Importing initial block (interpreter approach - has block-local variables or for-loops)\n");
+    interp_fallback_on_ = is_vhdl_source(uhdm_process);
 
     // Create the "sync always" rule (empty, required by proc pass)
     RTLIL::SyncRule* sync_always = new RTLIL::SyncRule();
