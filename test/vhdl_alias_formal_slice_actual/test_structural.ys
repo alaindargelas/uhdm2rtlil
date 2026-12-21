@@ -1,0 +1,9 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_alias_formal_slice_actual
+proc
+flatten
+opt
+# a = x(0) & x(2) & x(1) & x(0); b = x(1) & x(0) & x(1) & x(0) (#2362)
+sat -set x 3'b100 -prove a 4'b1001 -prove b 4'b0101 -verify
+sat -set x 3'b011 -prove a 4'b0110 -prove b 4'b1010 -verify
+sat -set x 3'b110 -prove a 4'b1011 -prove b 4'b1111 -verify

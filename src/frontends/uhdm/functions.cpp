@@ -3987,9 +3987,15 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                 RTLIL::SigSpec rr = r0->Right_expr() ? import_expression(r0->Right_expr(), &input_mapping) : RTLIL::SigSpec();
                 if (ls.size() > 0 && rr.size() > 0 && ls.is_fully_const() && rr.is_fully_const()) {
                     int al = ls.as_const().as_int(true), ar = rr.as_const().as_int(true);
-                    if (std::abs(al - ar) + 1 != n) continue;   // not a plain renaming
+                    // `alias xa : t(0 to x'length - 1) is x` renames the WHOLE
+                    // formal: a length that disagrees with the actual is a
+                    // fold of x'length that missed this call's actual (a
+                    // slice, #2362), not a sub-range.  Keep the declared left
+                    // bound and direction over the actual's element count;
+                    // skipping the alias failed the read ("Could not find
+                    // wire 'xa'").
                     l = al;
-                    r = ar;
+                    r = (std::abs(al - ar) + 1 == n) ? ar : (al <= ar ? al + (n - 1) : al - (n - 1));
                 }
             }
             input_mapping[aname] = fsig;
