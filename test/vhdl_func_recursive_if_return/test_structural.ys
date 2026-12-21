@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_recursive_if_return
+proc
+flatten
+opt
+check -assert
+sat -set b 2'b10 -prove o3 6'b101010 -prove o4 8'b01010101 -verify
+sat -set b 2'b01 -prove o3 6'b010101 -prove o4 8'b10101010 -verify
