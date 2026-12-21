@@ -1,0 +1,9 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_uninit_composite_var_default
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+# r.X1 = TWO'left = 1, r.RE1 = false, r.C = RED.
+sat -set a 2'b00 -set n 2'd0 -prove y 2'b01 -prove m 2'd1 -verify
+sat -set a 2'b11 -set n 2'd2 -prove y 2'b10 -prove m 2'd3 -verify

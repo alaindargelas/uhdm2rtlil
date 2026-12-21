@@ -10336,6 +10336,60 @@ static bool vhdl_stmt_may_write(const any* st, const std::string& name, int dept
     }
 }
 
+// T'left of every scalar element of `ts`, laid out as the reader lays the
+// type out (a record's first field at the MSB, an array's elements
+// identical): bit, boolean and the other enumerations (encoded by position:
+// 'left is 0), character (NUL), an integer type with a range (its left
+// bound), and records / arrays of those.  Empty when unknown -- std_logic
+// ('U', an X), a plain integer (its 'left depends on the standard).
+RTLIL::Const UhdmImporter::vhdl_default_value(const UHDM::typespec* ts, int depth) {
+    if (!ts || depth > 16) return RTLIL::Const();
+    int w = get_width_from_typespec(ts, current_instance);
+    if (w <= 0) return RTLIL::Const();
+    switch (ts->UhdmType()) {
+        case uhdmbit_typespec:
+            return RTLIL::Const(RTLIL::State::S0, w);
+        case uhdmenum_typespec: {
+            // std_ulogic's position 0 is 'U', an X here, not a 0.
+            std::string n(ts->VpiName());
+            for (auto& c : n) c = (char)std::tolower((unsigned char)c);
+            if (n == "std_ulogic" || n == "std_logic") return RTLIL::Const();
+            return RTLIL::Const(RTLIL::State::S0, w);
+        }
+        case uhdmint_typespec: {
+            auto it = any_cast<const UHDM::int_typespec*>(ts);
+            int l = 0, r = 0;
+            if (!it->Ranges() || it->Ranges()->size() != 1 || !attribute_prefix_range(ts, l, r)) return RTLIL::Const();
+            return RTLIL::Const(l, w);
+        }
+        case uhdmstruct_typespec: {
+            auto st = any_cast<const UHDM::struct_typespec*>(ts);
+            if (!st->Members() || st->Members()->empty()) return RTLIL::Const();
+            std::vector<RTLIL::State> bits;   // LSB first: the LAST field first
+            for (auto it = st->Members()->rbegin(); it != st->Members()->rend(); ++it) {
+                const UHDM::ref_typespec* rt = (*it)->Typespec();
+                RTLIL::Const f = rt ? vhdl_default_value(rt->Actual_typespec(), depth + 1) : RTLIL::Const();
+                if (f.size() == 0) return RTLIL::Const();
+                for (auto b : f) bits.push_back(b);
+            }
+            if ((int)bits.size() != w) return RTLIL::Const();
+            return RTLIL::Const(bits);
+        }
+        case uhdmarray_typespec: {
+            auto at = any_cast<const UHDM::array_typespec*>(ts);
+            if (!at->Elem_typespec()) return RTLIL::Const();
+            RTLIL::Const e = vhdl_default_value(at->Elem_typespec()->Actual_typespec(), depth + 1);
+            if (e.size() == 0 || w % e.size() != 0) return RTLIL::Const();
+            std::vector<RTLIL::State> bits;
+            for (int k = 0; k < w / e.size(); k++)
+                for (auto b : e) bits.push_back(b);
+            return RTLIL::Const(bits);
+        }
+        default:
+            return RTLIL::Const();
+    }
+}
+
 void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_only) {
     if (!stmt) return;
     int type = stmt->VpiType();
@@ -10596,6 +10650,15 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
                         }
                     } else if (ts->UhdmType() == uhdmbit_typespec) {
                         iv = RTLIL::SigSpec(RTLIL::State::S0, w);
+                    } else if (ts->UhdmType() == uhdmstruct_typespec || ts->UhdmType() == uhdmarray_typespec ||
+                               ts->UhdmType() == uhdmenum_typespec) {
+                        // A RECORD, an ARRAY or an enumeration: T'left of
+                        // every element (vhdl_default_value).  Left undriven,
+                        // `V := V1.RE1(1)` of an uninitialised record read x
+                        // (GHDL VESTs tc1028 .., the Cob triage's
+                        // uninit-composite-var-default).
+                        RTLIL::Const dv = vhdl_default_value(ts, 0);
+                        if (dv.size() == w) iv = RTLIL::SigSpec(dv);
                     }
                 }
                 if (iv.is_fully_const() && iv.size() > 0) {
