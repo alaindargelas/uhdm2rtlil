@@ -412,6 +412,29 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                         formal_width = const_args[arg_idx].size();
                         string_formal = true;
                     }
+                // ... and of an unconstrained ARRAY type (`v : integer_vector`,
+                // `m : mat` with `mat` an array of bit_vector): the actual's
+                // elements under the actual's index range.  Measured by its
+                // type it was ONE element: `v(v'left)` on (5, 7) read 0, and
+                // `m(m'left)` on (x"80", x"10") read 1 (#2386).  The actual,
+                // an array object, arrives with its LEFT element at the LSB;
+                // the evaluator keeps the LOWEST index there.
+                int unc_l = 0, unc_r = 0, unc_n = 0;
+                if (is_vhdl_source(io) && io->Typespec())
+                    if (auto uat = dynamic_cast<const UHDM::array_typespec*>(io->Typespec()->Actual_typespec());
+                        uat && (!uat->Ranges() || uat->Ranges()->empty())) {
+                        const UHDM::any* act = (call_exprs && call_exprs->Tf_call_args() &&
+                                                arg_idx < (int)call_exprs->Tf_call_args()->size())
+                                                   ? (*call_exprs->Tf_call_args())[arg_idx] : nullptr;
+                        int al = 0, ar = 0, tot = const_args[arg_idx].size();
+                        if (act && act->UhdmType() == uhdmref_obj && attribute_prefix_range(act, al, ar)) {
+                            int n = std::abs(al - ar) + 1;
+                            if (n >= 1 && tot > 0 && tot % n == 0) {
+                                unc_l = al; unc_r = ar; unc_n = n;
+                                formal_width = tot;
+                            }
+                        }
+                    }
                 bool formal_signed = false;
                 if (io->Typespec() && io->Typespec()->Actual_typespec())
                     formal_signed = typespec_is_signed(io->Typespec()->Actual_typespec());
@@ -440,6 +463,20 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                     array_local_unpacked_names.insert(param_name);
                     array_local_1d_bounds[param_name] = {1, n};
                     vhdl_local_ranges_[param_name] = {1, n};
+                }
+                if (unc_n > 0 && arg.size() == formal_width) {
+                    int ew = formal_width / unc_n;
+                    if (unc_l > unc_r) {
+                        RTLIL::Const rev = arg;
+                        for (int k = 0; k < unc_n; k++)
+                            for (int b = 0; b < ew; b++)
+                                rev.set(k * ew + b, arg[(unc_n - 1 - k) * ew + b]);
+                        arg = rev;
+                    }
+                    array_local_element_widths[param_name] = ew;
+                    array_local_unpacked_names.insert(param_name);
+                    array_local_1d_bounds[param_name] = {std::min(unc_l, unc_r), unc_n};
+                    vhdl_local_ranges_[param_name] = {unc_l, unc_r};
                 }
                 local_vars[param_name] = arg;
                 // A packed multi-dim FORMAL (`bit [N-1:0][15:0] sub_n_list`)
@@ -489,6 +526,7 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     // Initialize function return value with actual width from return type
     int ret_width = 32; // Default 32-bit
     bool ret_signed = false;
+    bool ret_vec_unsized = false;
     if (func_def->Return()) {
         ret_width = get_width(func_def->Return(), current_instance);
         // A VHDL unconstrained return (a vector sized by its argument, a
@@ -496,6 +534,9 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
         std::vector<RTLIL::SigSpec> sargs(const_args.begin(), const_args.end());
         if (int uw = vhdl_unconstrained_return_width(func_def, sargs); uw > 0)
             ret_width = uw;
+        else
+            ret_vec_unsized = func_def->Return()->Typespec() &&
+                              is_unconstrained_vector_ts(func_def->Return()->Typespec()->Actual_typespec());
         if (ret_width <= 0) ret_width = 32;
         if (func_def->Return()->Typespec() && func_def->Return()->Typespec()->Actual_typespec())
             ret_signed = typespec_is_signed(func_def->Return()->Typespec()->Actual_typespec());
@@ -507,6 +548,10 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     // was clamped to it (#2269, Vhdl2019Cob issue1460).
     bool ret_unconstrained = false;
     const UHDM::VectorOfrange* ret_ranges_override = nullptr;
+    // ... and an unconstrained VECTOR type the return width rules could not
+    // size (`return m(m'left)` with `m` an array of bit_vector, #2386): it
+    // measured one bit and the element was clamped to it.
+    if (is_vhdl_source(func_def) && ret_vec_unsized) ret_unconstrained = true;
     if (is_vhdl_source(func_def) && func_def->Return() && func_def->Return()->Typespec()) {
         if (auto rat = dynamic_cast<const UHDM::array_typespec*>(func_def->Return()->Typespec()->Actual_typespec()))
             ret_unconstrained = !rat->Ranges() || rat->Ranges()->empty();
@@ -636,7 +681,41 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
             // block-scope ones: storage width and element geometry.
             int width = declare_function_local(var, local_vars);
             local_vars[var_name] = RTLIL::Const(0, width);
-            if (width > 0) local_declared_widths[var_name] = width;
+            // A VHDL local of an unconstrained vector type (`variable res :
+            // m'element`, which Surelog resolves to m's element subtype, a
+            // bare bit_vector): it is as wide as what it is assigned, not
+            // the type's one bit (#2386).
+            bool unsized_vec = is_vhdl_source(var) && var->Typespec() &&
+                               is_unconstrained_vector_ts(var->Typespec()->Actual_typespec());
+            // Surelog gives it the range `m(m'left)'left to m(m'left)'right`:
+            // an ELEMENT of an unconstrained array formal, whose width the
+            // formal's actual fixed.  Read as unresolved attributes it was
+            // two bits.
+            if (is_vhdl_source(var) && var->Typespec() && var->Typespec()->Actual_typespec()) {
+                const UHDM::VectorOfrange* rgs = nullptr;
+                const UHDM::typespec* vts = var->Typespec()->Actual_typespec();
+                if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(vts)) rgs = bt->Ranges();
+                else if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(vts)) rgs = lt->Ranges();
+                if (rgs && rgs->size() == 1) {
+                    auto elem_formal_width = [&](const UHDM::any* b) -> int {
+                        auto an = dynamic_cast<const UHDM::attribute_name*>(b);
+                        if (!an) return 0;
+                        auto bs = dynamic_cast<const UHDM::bit_select*>(an->Prefix());
+                        if (!bs || !dynamic_cast<const UHDM::io_decl*>(bs->Actual_group())) return 0;
+                        std::string fn(bs->VpiName());
+                        auto ew = array_local_element_widths.find(fn);
+                        if (ew == array_local_element_widths.end() || !array_local_unpacked_names.count(fn)) return 0;
+                        return ew->second;
+                    };
+                    const UHDM::range* rg = (*rgs)[0];
+                    int wl = elem_formal_width(rg->Left_expr()), wr = elem_formal_width(rg->Right_expr());
+                    if (wl > 0 && wl == wr) {
+                        width = wl;
+                        local_vars[var_name] = RTLIL::Const(0, width);
+                    }
+                }
+            }
+            if (width > 0 && !unsized_vec) local_declared_widths[var_name] = width;
             // A VHDL RECORD local with a record constraint over the formals
             // (`mc : rec(prefix(1 to prefix'length), memory(0 to
             // memory_size - 1))`, VHDL-2008): its fields are sized by the

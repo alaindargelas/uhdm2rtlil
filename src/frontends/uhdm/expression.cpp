@@ -10447,6 +10447,36 @@ RTLIL::SigSpec UhdmImporter::import_constant(const constant* uhdm_const) {
 
             return RTLIL::SigSpec(const_val);
         }
+        case vpiTimeConst: {
+            // A VHDL physical literal of type TIME (`1 ns`, `1000 ps`): the
+            // value carries the number and the decompile its unit.  TIME is a
+            // 64-bit integer of femtoseconds (its primary unit, LRM 16.3);
+            // unsupported, `ns = 1000 ps` compared X with X (#2386).
+            std::string d(uhdm_const->VpiDecompile());
+            d.erase(std::remove_if(d.begin(), d.end(), [](char ch) { return ch == ' ' || ch == '_'; }), d.end());
+            size_t k = 0;
+            while (k < d.size() && (std::isdigit((unsigned char)d[k]) || d[k] == '.')) k++;
+            std::string num = d.substr(0, k), unit = d.substr(k);
+            std::transform(unit.begin(), unit.end(), unit.begin(), ::tolower);
+            static const std::map<std::string, long double> scale = {
+                {"fs", 1.0L}, {"ps", 1e3L}, {"ns", 1e6L}, {"us", 1e9L}, {"ms", 1e12L},
+                {"sec", 1e15L}, {"min", 60e15L}, {"hr", 3600e15L}};
+            auto sc = scale.find(unit);
+            if (is_vhdl_source(uhdm_const) && sc != scale.end() &&
+                (num.empty() || num.find_first_not_of("0123456789.") == std::string::npos)) {
+                long double n = num.empty() ? 1.0L : std::strtold(num.c_str(), nullptr);
+                long double fs = n * sc->second;
+                if (fs < 9.2e18L) {
+                    RTLIL::Const c((long long)(fs + 0.5L), kVhdlIntegerWidth);
+                    for (int i = 0; i < kVhdlIntegerWidth; i++)
+                        c.set(i, (((unsigned long long)(fs + 0.5L)) >> i) & 1 ? RTLIL::State::S1 : RTLIL::State::S0);
+                    c.flags |= RTLIL::CONST_FLAG_SIGNED;
+                    return RTLIL::SigSpec(c);
+                }
+            }
+            log_warning("Unsupported constant type: %d ('%s')\n", const_type, d.c_str());
+            return RTLIL::SigSpec(RTLIL::State::Sx);
+        }
         default:
             log_warning("Unsupported constant type: %d\n", const_type);
             return RTLIL::SigSpec(RTLIL::State::Sx);
@@ -11891,16 +11921,25 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 RTLIL::SigSpec arr = import_expression(ref, input_mapping);
                 if (!plain || n < 2 || arr.empty() || arr.size() % n) break;
                 int ew = arr.size() / n;
-                RTLIL::SigSpec lay;   // LSB first: the left element first
+                // ... but only an ARRAY type is read that way
+                // (vhdl_array_const_signal_layout): a STRING or a
+                // bit_vector constant keeps its left element at the MSB, and
+                // `q2 = ('"', ' ')` on `constant q2 : string := """ "`
+                // was false (#2386).
+                const bool left_low = dynamic_cast<const UHDM::array_typespec*>(cts) != nullptr;
+                RTLIL::SigSpec lay;   // LSB first
+                std::vector<RTLIL::SigSpec> elems;
                 int saved_ctx = expression_context_width;
                 expression_context_width = ew;
                 for (auto o : *agg->Operands()) {
                     RTLIL::SigSpec v = import_expression(any_cast<const UHDM::expr*>(o), input_mapping);
                     if (v.size() < ew) v.extend_u0(ew, vhdl_signed_elem(agg, any_cast<const UHDM::expr*>(o), v));
                     else if (v.size() > ew) v = v.extract(0, ew);
-                    lay.append(v);
+                    elems.push_back(v);
                 }
                 expression_context_width = saved_ctx;
+                if (left_low) for (auto& v : elems) lay.append(v);
+                else for (auto it = elems.rbegin(); it != elems.rend(); ++it) lay.append(*it);
                 return op_type == vpiEqOp ? module->Eq(NEW_ID, lay, arr) : module->Ne(NEW_ID, lay, arr);
             }
             int n = 0, ew = 0; bool asc = false;
