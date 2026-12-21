@@ -20627,6 +20627,32 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                     }
                 }
             }
+            // A STRING constant declared in a PROCESS or a block (`process
+            // ... is constant s : string := "1234";`, nvc attr10): its parent
+            // is the block, which holds the param_assign.  Not found, `s(i)`
+            // fell through and read bit i of nothing -- 0 or 1, silently.
+            // Strings only: a block-local bit_vector / array constant
+            // (`constant L : bit_vector := "110"`, ascending from 0) already
+            // reads right further on, under its VHDL layout, which this
+            // path does not apply (vhdl_scope_constant_select).
+            const bool string_param = param->Typespec() && param->Typespec()->Actual_typespec() &&
+                                      param->Typespec()->Actual_typespec()->UhdmType() == uhdmstring_typespec;
+            if (!got && string_param && param->VpiParent())
+                if (auto sc = dynamic_cast<const UHDM::scope*>(param->VpiParent()); sc && sc->Param_assigns())
+                    for (auto pa3 : *sc->Param_assigns()) {
+                        if (pa3->Lhs() != param) continue;
+                        if (auto re = dynamic_cast<const UHDM::expr*>(pa3->Rhs())) {
+                            bool sf = force_const_fold;
+                            force_const_fold = true;
+                            RTLIL::SigSpec rs = import_expression(re, input_mapping);
+                            force_const_fold = sf;
+                            if (rs.is_fully_const() && rs.size() > 0) {
+                                param_value = rs.as_const();
+                                got = true;
+                            }
+                        }
+                        break;
+                    }
             if (got) {
                 // A fill literal default (`parameter fmt_logic_t FpFmtConfig =
                 // '1`) imports as ONE bit; the parameter is as wide as its
@@ -24000,7 +24026,27 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
         } else {
             auto bs = any_cast<const bit_select*>(pe[k]);
             int64_t i, p;
-            if (!const_of(bs->VpiIndex(), i) || !pos(i, vleft, vright, p)) return false;
+            if (!const_of(bs->VpiIndex(), i)) {
+                // A RUN-TIME index, the last select (`integer'image(n)(k)`):
+                // element |k - right| from the LSB end, read through a
+                // $shiftx, which gives x out of range.  Refused, it read 0.
+                if (k + 1 < pe.size() || !module || !bs->VpiIndex()) return false;
+                RTLIL::SigSpec idx = import_expression(bs->VpiIndex(), input_mapping);
+                if (idx.empty()) return false;
+                const int iw = 32;
+                bool isg = is_expr_signed(bs->VpiIndex()) || (idx.is_wire() && idx.as_wire()->is_signed);
+                if (idx.size() < iw) idx.extend_u0(iw, isg);
+                else idx = idx.extract(0, iw);
+                const bool desc = vleft >= vright;
+                RTLIL::SigSpec rv = RTLIL::Const((int)vright, iw);
+                RTLIL::SigSpec d = desc ? module->Sub(NEW_ID, idx, rv, true) : module->Sub(NEW_ID, rv, idx, true);
+                RTLIL::SigSpec off = module->Mul(NEW_ID, d, RTLIL::SigSpec(RTLIL::Const(ew, iw)), true);
+                RTLIL::Wire* res = module->addWire(NEW_ID, ew);
+                module->addShiftx(NEW_ID, v, off, res, true);
+                v = RTLIL::SigSpec(res);
+                continue;
+            }
+            if (!pos(i, vleft, vright, p)) return false;
             v = v.extract(int(p * ew), ew);
             if (k + 1 < pe.size()) return false; // an element of an element: not handled
         }

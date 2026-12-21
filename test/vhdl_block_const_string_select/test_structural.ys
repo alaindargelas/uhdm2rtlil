@@ -1,0 +1,11 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_block_const_string_select
+proc
+flatten
+opt
+# s = "1234" in the process; integer'image(5678) = "5678"; inv(x) = not x.
+# k selects character k + 1.  With d = 0 each output is the character's
+# code ('1' = 0x31).
+sat -set d 8'h00 -set k 0 -set j 0 -set x 4'b0101 -prove o_loc1 8'h31 -prove o_lock 8'h31 -prove o_img 8'h35 -prove o_inv 0 -verify
+sat -set d 8'h00 -set k 2 -set j 1 -set x 4'b0101 -prove o_loc1 8'h31 -prove o_lock 8'h33 -prove o_img 8'h37 -prove o_inv 1 -verify
+sat -set d 8'hff -set k 3 -set j 3 -set x 4'b0101 -prove o_lock 8'hcb -prove o_img 8'hc7 -prove o_inv 1 -verify
