@@ -25519,13 +25519,18 @@ bool UhdmImporter::emit_dynamic_packed_select_write(
     // the earlier one -- would keep only the LAST element.  Both elements
     // belong in the next state, so start from the pending action's RHS, the
     // same way emit_dynamic_array_elem_field_write does.
-    if (in_always_ff_body_mode && case_rule) {
+    // An unconditional write at the TOP of the block arrives with the
+    // process, not a case: the pending writes are then the root case's
+    // (`r <= a; r[i] <= 1'b0;`, #2369: the bit write started from the
+    // register and the whole-vector write was lost).
+    RTLIL::CaseRule* chain_case = case_rule ? case_rule : (proc ? &proc->root_case : nullptr);
+    if (in_always_ff_body_mode && chain_case) {
         RTLIL::Wire* tw0 = find_own_temp_wire(base_name);
         RTLIL::SigSpec want = tw0 ? RTLIL::SigSpec(tw0) : RTLIL::SigSpec(base_wire);
-        for (int ai = (int)case_rule->actions.size() - 1; ai >= 0; ai--) {
-            if (case_rule->actions[ai].first == want &&
-                case_rule->actions[ai].second.size() == base_w) {
-                cur = case_rule->actions[ai].second;
+        for (int ai = (int)chain_case->actions.size() - 1; ai >= 0; ai--) {
+            if (chain_case->actions[ai].first == want &&
+                chain_case->actions[ai].second.size() == base_w) {
+                cur = chain_case->actions[ai].second;
                 if (mode_debug)
                     uhdm_trace("    dyn_packed_select_write: chaining onto the pending "
                         "write of '%s' in this arm\n", base_name.c_str());

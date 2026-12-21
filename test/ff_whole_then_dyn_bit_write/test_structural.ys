@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top ff_whole_then_dyn_bit_write
+proc
+flatten
+opt
+# After the first clock, r is a with bit i cleared and q is a with
+# element i (bit 7 - i) set (#2369).  sat steps the flops as clock cycles:
+# under clk2fflogic the solver may hold clk still, and ok_r then holds
+# vacuously (r and a_r both stay 0).
+sat -seq 4 -set-init-zero -prove-skip 1 -prove ok_r 1 -prove ok_q 1 -verify
