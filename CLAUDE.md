@@ -1511,9 +1511,9 @@ Tests: test/vhdl_counter, test/vhdl_mixed.
 source copied: `test/VHDL/run_vhdl_tests.py` finds every VHDL test of the
 Surelog submodule through its `.sl` command file (one case per line of a
 `-batch` test: GhdlGna, GhdlSynth, GhdlVests, NvcRegress, NvcUnit, ... --
-14,787 cases, 3,300 of them `*Cob` variants whose top-level signals are
+16,776 cases, 5,277 of them `*Cob` variants whose top-level signals are
 ports), runs Surelog and then `read_uhdm; proc; check`.  A case Surelog
-rejects never reaches the reader and is only counted (1,097); a case that
+rejects never reaches the reader and is only counted (1,173); a case that
 reaches it and fails is listed in `test/VHDL/expected.txt`, a ratchet in both
 directions like the other lists (143 at Surelog e552a1f2 after the edge
 cofactoring and the per-bit override, with Surelog `-synth`; 28 are `unsupported VHDL

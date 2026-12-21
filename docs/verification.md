@@ -35,31 +35,31 @@ Yosys suite -- the same run as the sharded
 workflow (every PR + nightly); the developer run is
 `cd test && ./run_parallel.sh 6 --no-cva6` (the internal tests, ~24 min), and
 a PR lands only on a clean run.  The counts are the regression's own summary
-of main at `59c258617` (2026-12-15, Surelog v2.2, run 49448603870), not a
+of main at `72b16ab71` (2026-12-21, Surelog `4b175877`, run 50709777848), not a
 tally kept by hand; "upstream" is the 521 generated yosys tests the suite
 scores.  The 12 upstream failures are each recorded in
 `test/failing_tests.txt`.
 
-| | Total | Internal SV | Upstream Yosys |
+| | Total | Internal SV + VHDL | Upstream Yosys |
 |---|---|---|---|
-| Tests | 2945 | 2424 | 521 |
-| Functional | 2886 (98%) | 2377 | 509 |
+| Tests | 3236 | 2715 | 521 |
+| Functional | 3175 (98%) | 2666 | 509 |
 | True failures | 14 | 2 (recorded in `test/failing_tests.txt`) | 12 |
 | Crashes | **0** | **0** | **0** |
 
 - **0 Miter-Formal escapes** — no UHDM≠Verilog difference slips past
   `equiv_induct`.  This is the number that matters: every equivalence failure
   is one `equiv_induct` caught.
-- **1153** internal tests formally equivalent UHDM vs Verilog; **1224**
+- **1193** internal tests formally equivalent UHDM vs Verilog; **1473**
   UHDM-only (constructs `read_verilog` cannot parse, and every VHDL test, whose
   reference is GHDL) verified against Verilator, GHDL or a structural gate;
-  **860 / 869** SV-only designs also proven against `read_slang` (9 known-fail,
-  each with its reason in `test/slang_miter_expected_fail.txt`), and **1090**
-  carry a `test_structural.ys` netlist-SHAPE gate (**1072 pass, 18 known-fail**,
+  **866 / 875** SV-only designs also proven against `read_slang` (9 known-fail,
+  each with its reason in `test/slang_miter_expected_fail.txt`), and **1342**
+  carry a `test_structural.ys` netlist-SHAPE gate (**1337 pass, 5 known-fail**,
   each listed with its reason in `test/structural_expected_fail.txt`) for defects no formal check
   can see (a dropped flop, a missing `$mem` or a dropped clock connection still
   "works" — it just returns constants).
-- **23 equivalence failures**, each with a recorded verdict in
+- **25 equivalence failures**, each with a recorded verdict in
   `test/failing_tests.txt`.  In several the *reference* is the wrong side
   (`read_verilog` mis-lowers the construct) — a SAT miter against `read_slang`
   proves UHDM correct.
