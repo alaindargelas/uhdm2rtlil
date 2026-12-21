@@ -15647,7 +15647,33 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                     return r && r->Actual_group() && is_vhdl_source(r) &&
                            get_width(r->Actual_group(), current_instance) == 0;
                 };
-                if (uhdm_op->VpiReordered()) {
+                // VHDL `a & b` assigned to a signal or variable of an ARRAY
+                // type (elements other than bits): an array value keeps its
+                // LEFT element at the low end, so the left operand goes there
+                // -- the SystemVerilog order put it at the top and `s <= a &
+                // b` read (b, a) (GHDL VESTs tc2079 .., the Cob triage's
+                // user-array-concat).  The function-return case is
+                // vhdl_local_array_return's.
+                bool vhdl_array_concat = false;
+                if (is_vhdl_source(uhdm_op) && !uhdm_op->VpiReordered())
+                    if (auto par = uhdm_op->VpiParent();
+                        par && (par->UhdmType() == uhdmassignment || par->UhdmType() == uhdmcont_assign)) {
+                        const UHDM::any* lhs = par->UhdmType() == uhdmassignment
+                                                   ? any_cast<const UHDM::assignment*>(par)->Lhs()
+                                                   : any_cast<const UHDM::cont_assign*>(par)->Lhs();
+                        // The target's OWN type: assignment_lhs_typespec
+                        // hands back an array target's element type.
+                        // An array of ONE-BIT elements (numeric_bit's unsigned)
+                        // is a vector, left operand at the top (#2379):
+                        // `v := unsigned(d) & "0000"` (lrm_inferred_constraints).
+                        if (auto r = dynamic_cast<const UHDM::ref_obj*>(lhs); r && r->VpiType() == vpiRefObj)
+                            if (auto ex = dynamic_cast<const UHDM::expr*>(r->Actual_group()); ex && ex->Typespec())
+                                if (auto lat = dynamic_cast<const UHDM::array_typespec*>(ex->Typespec()->Actual_typespec()))
+                                    vhdl_array_concat = !(lat->Elem_typespec() && lat->Elem_typespec()->Actual_typespec() &&
+                                                          get_width_from_typespec(lat->Elem_typespec()->Actual_typespec(),
+                                                                                  current_instance) == 1);
+                    }
+                if (uhdm_op->VpiReordered() || vhdl_array_concat) {
                     for (size_t i = 0; i < operands.size(); i++) {
                         if (operands[i].size() == 0 && !zero_repl(i))
                             log_warning("Empty operand in concatenation at position %zu\n", i);
@@ -19785,6 +19811,18 @@ RTLIL::SigSpec UhdmImporter::vhdl_array_const_signal_layout(const ref_obj* ro, c
     // constant takes in the folded layout: converted, `C(sel)` read
     // TAB(3 - sel) (#2337).
     if (ro->VpiParent() && ro->VpiParent()->UhdmType() == uhdmparam_assign) return RTLIL::SigSpec();
+    // ... and an operand of a concatenation that initialises a constant
+    // (`constant x : t := a & b;`): concatenated in SystemVerilog order,
+    // operands in the constant layout (left element at the high end) give
+    // the constant layout.  Converted, x came back scrambled (GHDL VESTs
+    // tc2079 .., the Cob triage's user-array-concat).
+    {
+        const UHDM::any* p = ro->VpiParent();
+        while (p && p->UhdmType() == uhdmoperation &&
+               any_cast<const operation*>(p)->VpiOpType() == vpiConcatOp)
+            p = p->VpiParent();
+        if (p && p != ro->VpiParent() && p->UhdmType() == uhdmparam_assign) return RTLIL::SigSpec();
+    }
     auto prm = dynamic_cast<const parameter*>(ro->Actual_group());
     if (!prm || !prm->Typespec()) return RTLIL::SigSpec();
     auto at = dynamic_cast<const array_typespec*>(prm->Typespec()->Actual_typespec());
