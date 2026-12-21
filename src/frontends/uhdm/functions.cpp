@@ -4254,6 +4254,19 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                         RTLIL::SigSpec rs = import_expression(r0->Right_expr(), nullptr);
                         if (ls.is_fully_const() && rs.is_fully_const() && ls.size() && rs.size())
                             vhdl_local_array_range_[var] = {ls.as_const().as_int(true), rs.as_const().as_int(true)};
+                    } else if (r0->Left_expr() && r0->Right_expr()) {
+                        // ... or one taken from a FORMAL (`variable r :
+                        // integer_vector(x'range)`, #2370): folded against
+                        // this call, whose actual already gave x its range.
+                        // As 0-based, r(1) .. r(3) landed one slot high and
+                        // the caller read (0, 2, 4) for (2, 4, 6).
+                        bool sf = force_const_fold;
+                        force_const_fold = true;
+                        RTLIL::SigSpec ls = import_expression(r0->Left_expr(), &input_mapping);
+                        RTLIL::SigSpec rs = import_expression(r0->Right_expr(), &input_mapping);
+                        force_const_fold = sf;
+                        if (ls.is_fully_const() && rs.is_fully_const() && ls.size() && rs.size())
+                            vhdl_local_array_range_[var] = {ls.as_const().as_int(true), rs.as_const().as_int(true)};
                     }
                 }
             // A STRUCT / enum / packed-array-typed local (var->UhdmType() is
@@ -5802,6 +5815,15 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
             if (i >= args.size()) break;
             const UHDM::typespec* ts = io->Typespec() ? io->Typespec()->Actual_typespec() : nullptr;
             if (is_unconstrained_vector_ts(ts)) w = std::max(w, args[i].size());
+            // ... and an unconstrained ARRAY formal when the function returns
+            // an unconstrained array (`double (x : integer_vector) return
+            // integer_vector` over a local of `x'range` / `x'subtype`, #2370):
+            // measured by its type the result was ONE element and the
+            // caller read zeros.
+            else if (ret_unc_array)
+                if (auto fat = dynamic_cast<const UHDM::array_typespec*>(ts);
+                    fat && (!fat->Ranges() || fat->Ranges()->empty()))
+                    w = std::max(w, args[i].size());
             i++;
         }
     }

@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_intvec_formal_range
+proc
+flatten
+delete t:$check
+opt
+# double (*3) / twice (*5) over (a0, a1, a2); sum2 over b(4 downto 2) = (a0, a1, a2):
+# 4*a0 + 3*a1 + 2*a2; add1 over the variable (1, 2, 3, 4, 5) plus k (#2370)
+sat -set a0 1 -set a1 2 -set a2 3 -set k 2 -prove d0 3 -prove d1 6 -prove d2 9 -prove t0 5 -prove t1 10 -prove t2 15 -prove sd 16 -prove e1 3 -prove e5 7 -verify
+sat -set a0 15 -set a1 0 -set a2 7 -set k 7 -prove d0 45 -prove d1 0 -prove d2 21 -prove t0 75 -prove t1 0 -prove t2 35 -prove sd 74 -prove e1 8 -prove e5 12 -verify

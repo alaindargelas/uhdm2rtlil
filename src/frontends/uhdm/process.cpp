@@ -10278,6 +10278,15 @@ static bool vhdl_stmt_may_write(const any* st, const std::string& name, int dept
             return vhdl_stmt_may_write(fs->VpiStmt(), name, depth + 1);
         }
         case uhdmwhile_stmt: return vhdl_stmt_may_write(any_cast<const while_stmt*>(st)->VpiStmt(), name, depth + 1);
+        // A VHDL `assert c;` (an immediate_assert) writes nothing; its action
+        // blocks are scanned like any other statement.  Taken as a write by
+        // the default below, every variable of a process with an assert stayed
+        // undriven (nvc func3: all five checks read FALSE, #2370).
+        case uhdmimmediate_assert: {
+            auto ia = any_cast<const immediate_assert*>(st);
+            return vhdl_stmt_may_write(ia->Stmt(), name, depth + 1) ||
+                   vhdl_stmt_may_write(ia->Else_stmt(), name, depth + 1);
+        }
         case uhdmtask_call: return args_name(any_cast<const task_call*>(st)->Tf_call_args());
         case uhdmfunc_call: return args_name(any_cast<const func_call*>(st)->Tf_call_args());
         case uhdmsys_func_call: case uhdmsys_task_call: case uhdmreturn_stmt: case uhdmbreak_stmt:
@@ -10496,6 +10505,39 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
                     expression_context_width = w;
                     iv = import_expression(ie);
                     expression_context_width = saved_ctx;
+                    // A POSITIONAL aggregate into a one-dimensional ARRAY
+                    // variable (`variable a : int_array(1 to 5) := (1, 2, 3,
+                    // 4, 5);`, #2370): an initializer has no assignment to
+                    // give it its target type, so it came in SystemVerilog
+                    // order, the first element at the MSB -- but an array
+                    // value keeps its LEFT element at the LSB, and a(1)
+                    // read 5.
+                    auto av = dynamic_cast<const UHDM::array_var*>(v);
+                    auto agg = dynamic_cast<const UHDM::operation*>(ie);
+                    if (av && av->Ranges() && av->Ranges()->size() == 1 && agg &&
+                        agg->VpiOpType() == vpiAssignmentPatternOp && agg->Operands() &&
+                        iv.is_fully_const() && iv.size() == w) {
+                        int n = (int)agg->Operands()->size();
+                        bool positional = n > 1 && w % n == 0;
+                        for (auto o : *agg->Operands())
+                            if (!o || o->UhdmType() == uhdmtagged_pattern) positional = false;
+                        const UHDM::range* r0 = (*av->Ranges())[0];
+                        RTLIL::SigSpec ls, rs;
+                        if (positional && r0->Left_expr() && r0->Right_expr()) {
+                            bool sf = force_const_fold;
+                            force_const_fold = true;
+                            ls = import_expression(r0->Left_expr());
+                            rs = import_expression(r0->Right_expr());
+                            force_const_fold = sf;
+                        }
+                        if (positional && ls.size() && rs.size() && ls.is_fully_const() && rs.is_fully_const() &&
+                            std::abs(ls.as_const().as_int(true) - rs.as_const().as_int(true)) + 1 == n) {
+                            int ew = w / n;
+                            RTLIL::SigSpec rev;
+                            for (int k = n - 1; k >= 0; k--) rev.append(iv.extract(k * ew, ew));
+                            iv = rev;
+                        }
+                    }
                 } else if (v->Typespec() && v->Typespec()->Actual_typespec()) {
                     // No initial value: the type's LEFT bound, T'left
                     // (`variable r : integer range 3 to 9;` reads 3).  A
