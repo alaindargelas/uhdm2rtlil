@@ -888,7 +888,8 @@ void UhdmImporter::import_process(const process_stmt* uhdm_process) {
                         // activations.
                         if (is_vhdl_source(uhdm_process) && uhdm_process->Stmt() &&
                             uhdm_process->Stmt()->VpiType() != vpiEventControl &&
-                            !vhdl_process_reads_signal(uhdm_process->Stmt())) {
+                            !vhdl_process_reads_signal(uhdm_process->Stmt()) &&
+                            !vhdl_process_has_real_local(uhdm_process->Stmt())) {
                             proc_type = vpiInitial;
                             vhdl_run_once = true;
                             log("  VHDL process (all) with an empty sensitivity set: evaluated once, as an initial\n");
@@ -8798,6 +8799,29 @@ void UhdmImporter::vhdl_once_process_drivers(RTLIL::Process* proc) {
     }
 }
 
+// #2313: does a VHDL process declare a variable holding a REAL?  Such a
+// process is not run once: the interpreter has no real type and would fold
+// `r := 1.2` as 1, silently.  Lowered as a combinational process instead,
+// refuse_vhdl_real_wires() refuses it if the netlist reads the real, and
+// keeps it if nothing does -- what this reader did before the run-once
+// lowering covered processes with an assert.
+bool UhdmImporter::vhdl_process_has_real_local(const UHDM::any* body) {
+    std::function<bool(const UHDM::any*, int)> scan = [&](const UHDM::any* st, int d) -> bool {
+        if (!st || d > 32) return false;
+        if (auto sc = dynamic_cast<const UHDM::scope*>(st); sc && sc->Variables())
+            for (auto v : *sc->Variables()) {
+                const UHDM::ref_typespec* rt = v->Typespec();
+                if (vhdl_typespec_has_real(rt ? rt->Actual_typespec() : nullptr)) return true;
+            }
+        if (auto b = dynamic_cast<const UHDM::begin*>(st); b && b->Stmts())
+            for (auto x : *b->Stmts()) if (scan(x, d + 1)) return true;
+        if (auto nb = dynamic_cast<const UHDM::named_begin*>(st); nb && nb->Stmts())
+            for (auto x : *nb->Stmts()) if (scan(x, d + 1)) return true;
+        return false;
+    };
+    return scan(body, 0);
+}
+
 // Does a VHDL process body read a SIGNAL (a net or port), i.e. is anything
 // in its `all` sensitivity set?  An explicit walk of the statement and
 // expression tree, never following a reference to its declaration.
@@ -8888,6 +8912,20 @@ bool UhdmImporter::vhdl_process_reads_signal(const UHDM::any* body) {
             return all(f->VpiForInitStmts()) || rd(f->VpiCondition(), d + 1) ||
                    all(f->VpiForIncStmts()) || rd(f->VpiStmt(), d + 1);
         }
+        // `assert c report m;` and a lowered `report` ($display): what
+        // they name is read (a signal there is in the `all` set), the
+        // statement itself is not.  Counted as reads by the default, every
+        // process with an assert lost its run-once lowering and a variable
+        // read before it is written became a loop (GHDL VESTs tc1914..,
+        // #2370's Cob triage).
+        case UHDM::uhdmimmediate_assert: {
+            auto ia = any_cast<const UHDM::immediate_assert*>(n);
+            return rd(ia->Expr(), d + 1) || rd(ia->Stmt(), d + 1) || rd(ia->Else_stmt(), d + 1);
+        }
+        case UHDM::uhdmsys_func_call:
+            return all(any_cast<const UHDM::sys_func_call*>(n)->Tf_call_args());
+        case UHDM::uhdmsys_task_call:
+            return all(any_cast<const UHDM::sys_task_call*>(n)->Tf_call_args());
         default:
             return true;
         }
@@ -8921,7 +8959,8 @@ void UhdmImporter::import_always(const process_stmt* uhdm_process, RTLIL::Proces
     // uses when it records the `all` keyword).
     if (is_vhdl_source(uhdm_process) && uhdm_process->Stmt() &&
         uhdm_process->Stmt()->VpiType() != vpiEventControl &&
-        !vhdl_process_reads_signal(uhdm_process->Stmt())) {
+        !vhdl_process_reads_signal(uhdm_process->Stmt()) &&
+        !vhdl_process_has_real_local(uhdm_process->Stmt())) {
         uhdm_trace("    VHDL process with an empty sensitivity set: evaluated once, as an initial\n");
         import_initial(uhdm_process, yosys_proc);
         vhdl_once_process_drivers(yosys_proc);
@@ -13229,7 +13268,7 @@ void UhdmImporter::import_statement_sync(const any* uhdm_stmt, RTLIL::SyncRule* 
                         init_spec = import_expression(ie);
                     if (!init_spec.empty() && init_spec.is_fully_const()) {
                         loop_var_name = init_name;
-                        start_value = init_spec.as_const().as_int();
+                        start_value = const_as_int64(init_spec.as_const());
                         can_unroll = true;
                         uhdm_trace("        Loop init: %s = %lld\n", loop_var_name.c_str(), (long long)start_value);
                     }
@@ -13285,7 +13324,7 @@ void UhdmImporter::import_statement_sync(const any* uhdm_stmt, RTLIL::SyncRule* 
                                 RTLIL::SigSpec param_value = import_ref_obj(param_ref);
 
                                 if (param_value.is_fully_const()) {
-                                    end_value = param_value.as_const().as_int();
+                                    end_value = const_as_int64(param_value.as_const());
                                     uhdm_trace("        Loop condition: %s %s %s (resolved to %lld)\n",
                                         loop_var_name.c_str(), is_neq_condition ? "!=" : (inclusive ? "<=" : "<"),
                                         std::string(param_ref->VpiName()).c_str(), (long long)end_value);
@@ -13297,7 +13336,7 @@ void UhdmImporter::import_statement_sync(const any* uhdm_stmt, RTLIL::SyncRule* 
                                 const constant* const_val = any_cast<const constant*>(right_op);
                                 RTLIL::SigSpec const_spec = import_constant(const_val);
                                 if (const_spec.is_fully_const()) {
-                                    end_value = const_spec.as_const().as_int();
+                                    end_value = const_as_int64(const_spec.as_const());
                                     uhdm_trace("        Loop condition: %s %s %lld\n",
                                         loop_var_name.c_str(), is_neq_condition ? "!=" : (inclusive ? "<=" : "<"), (long long)end_value);
                                 } else {
@@ -13307,7 +13346,7 @@ void UhdmImporter::import_statement_sync(const any* uhdm_stmt, RTLIL::SyncRule* 
                                 // Function call as end value - evaluate it
                                 RTLIL::SigSpec func_result = import_expression(any_cast<const expr*>(right_op));
                                 if (func_result.is_fully_const()) {
-                                    end_value = func_result.as_const().as_int();
+                                    end_value = const_as_int64(func_result.as_const());
                                     uhdm_trace("        Loop condition: %s %s func_call (resolved to %lld)\n",
                                         loop_var_name.c_str(), is_neq_condition ? "!=" : (inclusive ? "<=" : "<"), (long long)end_value);
                                 } else {
@@ -13318,7 +13357,7 @@ void UhdmImporter::import_statement_sync(const any* uhdm_stmt, RTLIL::SyncRule* 
                                 // Operation as end value - evaluate it
                                 RTLIL::SigSpec op_result = import_expression(any_cast<const expr*>(right_op));
                                 if (op_result.is_fully_const()) {
-                                    end_value = op_result.as_const().as_int();
+                                    end_value = const_as_int64(op_result.as_const());
                                     uhdm_trace("        Loop condition: %s %s operation (resolved to %lld)\n",
                                         loop_var_name.c_str(), is_neq_condition ? "!=" : (inclusive ? "<=" : "<"), (long long)end_value);
                                 } else {
@@ -13335,7 +13374,7 @@ void UhdmImporter::import_statement_sync(const any* uhdm_stmt, RTLIL::SyncRule* 
                                 // 301 co-sim cycles diverged.
                                 RTLIL::SigSpec bound = import_expression(rexp);
                                 if (bound.is_fully_const()) {
-                                    end_value = bound.as_const().as_int();
+                                    end_value = const_as_int64(bound.as_const());
                                     uhdm_trace("        Loop condition: %s %s expr (resolved to %lld)\n",
                                         loop_var_name.c_str(),
                                         is_neq_condition ? "!=" : (inclusive ? "<=" : "<"),
@@ -13381,7 +13420,7 @@ void UhdmImporter::import_statement_sync(const any* uhdm_stmt, RTLIL::SyncRule* 
                     if (auto re = dynamic_cast<const expr*>(inc_assign->Rhs())) {
                         RTLIL::SigSpec s = import_expression(re);
                         if (s.is_fully_const()) {
-                            increment = s.as_const().as_int();
+                            increment = const_as_int64(s.as_const());
                             if (inc_op_type == vpiSubOp) {
                                 increment = -increment;
                                 descending = true;
@@ -13407,7 +13446,7 @@ void UhdmImporter::import_statement_sync(const any* uhdm_stmt, RTLIL::SyncRule* 
                             const constant* c = any_cast<const constant*>(op1);
                             RTLIL::SigSpec inc_spec = import_constant(c);
                             if (inc_spec.is_fully_const()) {
-                                increment = inc_spec.as_const().as_int();
+                                increment = const_as_int64(inc_spec.as_const());
                                 if (rhs_is_sub) { increment = -increment; descending = true; }
                                 uhdm_trace("        Loop increment: %s = %s %s %lld\n", loop_var_name.c_str(), loop_var_name.c_str(),
                                     rhs_is_sub ? "-" : "+", (long long)(increment < 0 ? -increment : increment));
