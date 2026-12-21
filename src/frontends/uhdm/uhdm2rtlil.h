@@ -2026,6 +2026,7 @@ struct UhdmImporter {
     void import_always_comb(const UHDM::process_stmt* uhdm_process, RTLIL::Process* yosys_proc);
     void import_always(const UHDM::process_stmt* uhdm_process, RTLIL::Process* yosys_proc);
     bool vhdl_process_reads_signal(const UHDM::any* body);
+    bool vhdl_process_has_real_local(const UHDM::any* body);
     void refuse_vhdl_package_shared_variable(const UHDM::any* actual, const UHDM::any* where);
     void vhdl_once_process_drivers(RTLIL::Process* proc);
     void import_initial(const UHDM::process_stmt* uhdm_process, RTLIL::Process* yosys_proc);

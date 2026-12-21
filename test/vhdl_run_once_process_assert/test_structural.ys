@@ -1,0 +1,12 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_run_once_process_assert
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# v starts at "0101"; the one activation inverts it: r = "1010".
+# c_not and c_loop stay true (the `not (TRUE)` arm and the null loop never
+# run), so y2 = a(1 downto 0).
+sat -set a 4'b0000 -prove y 4'b1010 -prove y2 2'b00 -verify
+sat -set a 4'b1111 -prove y 4'b0101 -prove y2 2'b11 -verify

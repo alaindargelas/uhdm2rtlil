@@ -58,7 +58,7 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
             }
             RTLIL::SigSpec val = import_constant(c);
             if (val.is_fully_const()) {
-                return val.as_const().as_int();
+                return const_as_int64(val.as_const());
             }
             return 0;
         }
@@ -93,18 +93,18 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
                     RTLIL::IdString pid = uid(RTLIL::escape_id(name));
                     if (module && module->parameter_default_values.count(pid) &&
                         module->parameter_default_values.at(pid).size() > 0) {
-                        return module->parameter_default_values.at(pid).as_int();
+                        return const_as_int64(module->parameter_default_values.at(pid));
                     }
                     auto param = any_cast<const parameter*>(actual);
                     if (param && !param->VpiValue().empty()) {
                         RTLIL::Const c = extract_const_from_value(std::string(param->VpiValue()));
-                        if (c.size() > 0) return c.as_int();
+                        if (c.size() > 0) return const_as_int64(c);
                     }
                 } else if (actual->UhdmType() == uhdmenum_const) {
                     auto ec = any_cast<const enum_const*>(actual);
                     if (ec && !ec->VpiValue().empty()) {
                         RTLIL::Const c = extract_const_from_value(std::string(ec->VpiValue()));
-                        if (c.size() > 0) return c.as_int();
+                        if (c.size() > 0) return const_as_int64(c);
                     }
                 }
             }
@@ -269,6 +269,11 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
                 case vpiBitNegOp: { // Bitwise negation (~)
                     if (operands.size() >= 1) {
                         int64_t a = evaluate_expression(operands[0], variables, arrays);
+                        // A ONE-BIT operand (VHDL `not TRUE`, `not '1'`, a
+                        // relation): the negation is one bit too.  As ~1 it
+                        // was -2, nonzero, so `if not (TRUE) then` ran its
+                        // body in a run-once process (GHDL VESTs tc1265).
+                        if (interp_one_bit_operand(operands[0])) return (~a) & 1;
                         return ~a;
                     }
                     break;
@@ -428,7 +433,7 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
             RTLIL::SigSpec result = import_expression(any_cast<const UHDM::expr*>(expr), &var_values);
             force_const_fold = saved_fcf;
             if (result.is_fully_const()) {
-                return result.as_const().as_int();
+                return const_as_int64(result.as_const());
             }
             log_warning("Function call in interpreter did not resolve to constant\n");
             return 0;
@@ -438,7 +443,7 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
             // Handle system function calls ($floor, $ceil, etc.)
             RTLIL::SigSpec result = import_expression(any_cast<const UHDM::expr*>(expr));
             if (result.is_fully_const()) {
-                return result.as_const().as_int();
+                return const_as_int64(result.as_const());
             }
             warn_once("System function call in interpreter did not resolve to constant\n");
             return 0;
@@ -448,7 +453,7 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
             // Handle part selects like OUTPUT[15:8]
             RTLIL::SigSpec result = import_expression(any_cast<const UHDM::expr*>(expr));
             if (result.is_fully_const()) {
-                return result.as_const().as_int();
+                return const_as_int64(result.as_const());
             }
             return 0;
         }
