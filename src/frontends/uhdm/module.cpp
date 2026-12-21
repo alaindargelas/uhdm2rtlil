@@ -7428,6 +7428,14 @@ void UhdmImporter::import_gen_scope(const gen_scope* uhdm_scope) {
                     if (!gs_path.empty()) name_map[wname] = ewire;
                 }
             } else {
+                // A VHDL BLOCK port of an unconstrained array type, sized by
+                // the port map (`port (pi : in real_vector); port map (pi =>
+                // to_real3(si))`, nvc conv21): skipped, every read and write
+                // of it vanished and the netlist dropped the block's logic.
+                if (is_vhdl_source(an))
+                    log_error("%s: the block signal '%s' has an unconstrained array type whose range comes from "
+                              "its port map, which is not supported yet (#2373)\n",
+                              get_src_attribute(an).c_str(), an_name.c_str());
                 log_warning("UHDM: Gen-scope array_net '%s' with unresolved "
                             "dims (n=%d, w=%d) — skipped\n",
                             an_name.c_str(), asize, ew);

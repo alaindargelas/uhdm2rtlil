@@ -694,7 +694,7 @@ NvcRegress/regress/conv14.vhd read-fail conv14.vhd:12: select 'x[1]' of the arra
 NvcRegress/regress/conv17.vhd read-fail conv17.vhd:24: call of 'to_logic' with the REAL formal 'x': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegress/regress/conv2.vhd read-fail conv2.vhd:3: port 'o2' connects 'o2', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/conv20.vhd read-fail Could not find wire 'pi' for bit select
-NvcRegress/regress/conv21.vhd read-fail Could not find wire 'xx' for bit select
+NvcRegress/regress/conv21.vhd read-fail the block signal 'pi' has an unconstrained array type whose range comes from its port map, which is not supported yet (#2373)
 NvcRegress/regress/conv3.vhd read-fail conv3.vhd:3: port 'i1' connects 'i1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/conv4.vhd read-fail conv4.vhd:33.5-43.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegress/regress/conv5.vhd read-fail conv5.vhd:19.5-32.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
@@ -783,7 +783,7 @@ NvcRegressCob/regress/conv11.cob.vhd read-fail conv11.cob.vhd:17: port 'sr' conn
 NvcRegressCob/regress/conv17.cob.vhd read-fail conv17.cob.vhd:32: call of 'to_logic' with the REAL formal 'x': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegressCob/regress/conv2.cob.vhd read-fail conv2.cob.vhd:6: port 'o2' connects 'o2', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/conv20.cob.vhd read-fail Could not find wire 'pi' for bit select
-NvcRegressCob/regress/conv21.cob.vhd read-fail Could not find wire 'xx' for bit select
+NvcRegressCob/regress/conv21.cob.vhd read-fail the block signal 'pi' has an unconstrained array type whose range comes from its port map, which is not supported yet (#2373)
 NvcRegressCob/regress/conv3.cob.vhd read-fail conv3.cob.vhd:6: port 'i1' connects 'i1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/conv4.cob.vhd read-fail conv4.cob.vhd:36.5-46.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegressCob/regress/conv5.cob.vhd read-fail conv5.cob.vhd:22.5-35.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)

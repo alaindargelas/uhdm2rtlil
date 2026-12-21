@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_block_port_constrained
+proc
+flatten
+opt
+check -assert
+sat -set a0 5 -set a1 9 -prove y0 14 -prove y1 12 -verify
+sat -set a0 15 -set a1 15 -prove y0 30 -prove y1 18 -verify

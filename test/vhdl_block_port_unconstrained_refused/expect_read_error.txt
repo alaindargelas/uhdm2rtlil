@@ -1,0 +1,1 @@
+block signal 'pi' has an unconstrained array type whose range comes from its port map.*#2373
