@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_const_agg_layout_elem
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# Every TRUE check holds and both FALSE ones fail, so y = a.
+sat -set a 8'b00000000 -prove y 8'b00000000 -verify
+sat -set a 8'b10110101 -prove y 8'b10110101 -verify
