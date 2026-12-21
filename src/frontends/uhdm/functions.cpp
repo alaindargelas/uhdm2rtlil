@@ -2743,6 +2743,35 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
         // to_unsigned computed only bit 0 (#2124).
         auto pr = dynamic_cast<const UHDM::ref_obj*>(at->Prefix());
         std::string a(at->VpiName());
+        // T'pos(x) / T'val(n) (#2375): as import_attribute_name -- an
+        // enumeration literal, a character and an integer are each their own
+        // position, so 'pos widens x to an integer and 'val narrows n to T's
+        // width.  Unsupported here, `character'pos(ch)` in a function folded
+        // at compile time read x.
+        if ((a == "pos" || a == "val") && at->Arguments() && at->Arguments()->size() == 1) {
+            RTLIL::Const xv = evaluate_single_operand((*at->Arguments())[0], local_vars);
+            if (xv.size() > 0 && xv.is_fully_def()) {
+                const UHDM::any* pts = at->Prefix();
+                if (auto rt = dynamic_cast<const UHDM::ref_typespec*>(pts)) pts = rt->Actual_typespec();
+                bool int_prefix = pts && (pts->UhdmType() == uhdmint_typespec ||
+                                          pts->UhdmType() == uhdminteger_typespec);
+                if (a == "pos") {
+                    bool sgn = int_prefix && (xv.flags & RTLIL::CONST_FLAG_SIGNED);
+                    std::vector<RTLIL::State> bits(xv.begin(), xv.end());
+                    RTLIL::State fill = sgn && !bits.empty() ? bits.back() : RTLIL::State::S0;
+                    bits.resize(kVhdlIntegerWidth, fill);
+                    val = RTLIL::Const(bits);
+                    val.flags |= RTLIL::CONST_FLAG_SIGNED;
+                } else {
+                    int w = 0;
+                    if (auto ts = dynamic_cast<const UHDM::typespec*>(pts)) w = get_width_from_typespec(ts, current_instance);
+                    std::vector<RTLIL::State> bits(xv.begin(), xv.end());
+                    if (w > 0) bits.resize(w, RTLIL::State::S0);
+                    val = RTLIL::Const(bits);
+                }
+                return val;
+            }
+        }
         // A record FIELD prefix (`r.f'range`, #2207): the field type's static
         // range.  Unsupported, `for i in r.f'range` did not run.
         int hl = 0, hr = 0;
@@ -5685,6 +5714,37 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
             // the function itself (recursion) is not sized here.
             if (auto fc = dynamic_cast<const UHDM::func_call*>(e)) {
                 const UHDM::function* g = fc->Function();
+                // An IEEE / Synopsys conversion sized by its LAST argument
+                // (`to_unsigned(x, 8)`, `resize(v, 12)`,
+                // `conv_std_logic_vector(i, 4)`): the reader converts these
+                // by name, it never inlines their bodies, so their width is
+                // that argument (#2375: `return std_logic_vector(
+                // to_unsigned(character'pos(ch), 8));` was one bit).
+                if (g && is_ieee_subprogram(g) && fc->Tf_call_args() && fc->Tf_call_args()->size() == 2) {
+                    std::string gn(g->VpiName());
+                    for (auto& ch : gn) ch = (char)std::tolower((unsigned char)ch);
+                    if (gn == "to_unsigned" || gn == "to_signed" || gn == "resize" ||
+                        gn == "conv_std_logic_vector" || gn == "conv_unsigned" || gn == "conv_signed" ||
+                        gn == "ext" || gn == "sxt") {
+                        RTLIL::SigSpec nv;
+                        const UHDM::any* sa = (*fc->Tf_call_args())[1];
+                        // A literal or a design constant folds on its own;
+                        // fold_const needs constant formals to bind.
+                        bool fk = false;
+                        if (auto se = dynamic_cast<const UHDM::expr*>(sa); se && foldable(sa)) {
+                            bool sf = force_const_fold;
+                            force_const_fold = true;
+                            nv = import_expression(se, const_formals.empty() ? nullptr : &const_formals);
+                            force_const_fold = sf;
+                            fk = nv.size() > 0 && nv.is_fully_const() && nv.is_fully_def();
+                        }
+                        if (fk && nv.size() > 0 && nv.size() <= 64) {
+                            int64_t n = nv.as_const().as_int(true);
+                            return n > 0 && n <= 4096 ? int(n) : -1;
+                        }
+                        return -1;
+                    }
+                }
                 if (!g || !g->Return() || !g->Return()->Typespec()) return -1;
                 const UHDM::typespec* grt = g->Return()->Typespec()->Actual_typespec();
                 auto gat = dynamic_cast<const UHDM::array_typespec*>(grt);
