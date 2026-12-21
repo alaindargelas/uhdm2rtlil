@@ -13784,7 +13784,36 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
         has_unpacked_array_param_elem = refs_uap(uhdm_op);
     }
 
-    if (op_type != vpiCastOp && !has_unsized_fill_operand &&
+    // A VHDL concatenation with a STRING operand (`SOH & "ab"`, `NUL & ""`):
+    // ExprEval renders a non-string operand -- a character, 8 bits -- as its
+    // '0'/'1' digits and appends them as TEXT, so `SOH & "ab"` folded to the
+    // 10-character "00000001ab" (#2384).  Concatenated bit-wise below, a
+    // character is its own 8 bits.
+    // ExprEval also reads a STRING constant through that fold, so
+    // `D(1) = SOH` on `constant D : string := SOH & "ab"` compared against
+    // '0': an operation that reads a VHDL string constant is not handed to
+    // it either.
+    bool has_vhdl_string_concat = false;
+    if (uhdm_op->Operands() && is_vhdl_source(uhdm_op)) {
+        std::function<bool(const UHDM::any*, int)> stringy = [&](const UHDM::any* e, int d) -> bool {
+            if (!e || d > 16) return false;
+            if (auto c = dynamic_cast<const UHDM::constant*>(e))
+                return op_type == vpiConcatOp && d == 0 && c->VpiConstType() == vpiStringConst;
+            if (auto r = dynamic_cast<const UHDM::ref_obj*>(e))
+                if (auto prm = dynamic_cast<const UHDM::parameter*>(r->Actual_group()))
+                    if (prm->Typespec() && prm->Typespec()->Actual_typespec() &&
+                        prm->Typespec()->Actual_typespec()->UhdmType() == uhdmstring_typespec)
+                        return true;
+            if (auto op = dynamic_cast<const UHDM::operation*>(e); op && op->Operands())
+                for (auto o : *op->Operands())
+                    if (stringy(o, d + 1)) return true;
+            return false;
+        };
+        for (auto o : *uhdm_op->Operands())
+            if (stringy(o, 0)) has_vhdl_string_concat = true;
+    }
+
+    if (op_type != vpiCastOp && !has_unsized_fill_operand && !has_vhdl_string_concat &&
         !has_struct_param_hier_operand && !has_loop_value_operand &&
         !has_param_replication_count && !has_gen_scope_param_operand &&
         !has_signal_bound_operand &&
