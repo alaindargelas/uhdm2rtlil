@@ -1,0 +1,11 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_run_once_interp_ops
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# Every condition holds, so y = a: not false, -7, abs -7 = 7, -7 mod 3 = 2
+# (the sign of the divisor), T'left of 3 to 9, and 'length of a dead array.
+sat -set a 6'b000000 -prove y 6'b000000 -verify
+sat -set a 6'b101101 -prove y 6'b101101 -verify

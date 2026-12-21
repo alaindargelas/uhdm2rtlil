@@ -1140,6 +1140,66 @@ struct UhdmImporter {
     static constexpr int64_t kInterpStepBudget = 4000000;
     int64_t interp_steps_ = 0;
     bool interp_budget_exceeded_ = false;
+    // #2383: the FIRST construct the integer interpreter could not compute
+    // while interpreting an initial block (an operation it does not model,
+    // a call or select that does not fold, a composite or >64-bit value, an
+    // assignment target it cannot resolve).  It falls back to 0 and warns; a
+    // VHDL run-once process is refused instead (see import_process).
+    bool interp_fallback_on_ = false;
+    std::string interp_fallback_;
+    pool<std::string> interp_undef_vars_;   // VHDL locals with no known T'left, unwritten
+    dict<std::string, int> interp_wide_vars_;  // VHDL locals over 64 bits: no value here
+    bool interp_names_variable(const UHDM::any* e, const std::map<std::string, int64_t>& variables,
+                               const std::map<std::string, std::vector<int64_t>>& arrays, int depth = 0);
+    bool interp_fold_constant(const UHDM::any* e, int64_t& out);
+    // A fallback makes the value being computed UNKNOWN (taint); it is
+    // refused only when an unknown value decides control flow or lands in a
+    // signal (interp_commit / refuse_vhdl_once_interp_fallback): a dead or
+    // attribute-only use of a value the interpreter cannot compute is no
+    // reason to reject the design.
+    bool interp_taint_ = false;
+    std::string interp_taint_reason_;
+    pool<std::string> interp_tainted_;      // variables / signals holding an unknown value
+    pool<std::string> interp_local_names_;  // VHDL process locals (not signals)
+    void interp_fallback(const UHDM::any* at, const std::string& what) {
+        if (!interp_fallback_on_) return;
+        interp_taint_ = true;
+        if (!interp_taint_reason_.empty()) return;
+        std::string fn = at ? std::string(at->VpiFile()) : std::string();
+        if (auto sl = fn.rfind('/'); sl != std::string::npos) fn = fn.substr(sl + 1);
+        interp_taint_reason_ = stringf("%s:%d: %s", fn.c_str(), at ? (int)at->VpiLineNo() : 0, what.c_str());
+    }
+    void interp_commit() {
+        if (interp_fallback_on_ && interp_taint_ && interp_fallback_.empty())
+            interp_fallback_ = interp_taint_reason_;
+    }
+    int64_t interp_cond(const UHDM::any* c, std::map<std::string, int64_t>& variables,
+                        std::map<std::string, std::vector<int64_t>>& arrays) {
+        const bool saved = interp_taint_;
+        interp_taint_ = false;
+        int64_t v = evaluate_expression(c, variables, arrays);
+        interp_commit();
+        interp_taint_ = saved;
+        return v;
+    }
+    bool interp_reads_tainted(const UHDM::any* e, int depth = 0);
+    void interp_declare_vhdl_local(const UHDM::variables* var, const std::string& name,
+                                   std::map<std::string, int64_t>& variables);
+    void refuse_vhdl_once_interp_fallback(const UHDM::any* proc) {
+        if (!interp_fallback_on_) return;
+        if (interp_fallback_.empty() && module)
+            for (auto& n : interp_tainted_)
+                if (!interp_local_names_.count(n) && module->wire(RTLIL::escape_id(n))) {
+                    interp_fallback_ = interp_taint_reason_;
+                    break;
+                }
+        if (interp_fallback_.empty()) return;
+        // The construct first: the VHDL sweep keeps 160 characters of it.
+        // The process reads no signal, so it runs once, at time 0, through
+        // the integer interpreter.
+        log_error("%s: run-once VHDL process: the interpreter cannot compute it (#2383), at %s\n",
+                  interp_fallback_.c_str(), get_src_attribute(proc).c_str());
+    }
     // The sync / comb initial paths UNROLL loops into netlist cells, which
     // costs far more per statement (~7 KB): a 3000 x 3000 `acc = acc + 1`
     // block was OOM-killed.  Same discard rule, a smaller budget.
