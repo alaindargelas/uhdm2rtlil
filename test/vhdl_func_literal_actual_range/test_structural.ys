@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_literal_actual_range
+proc
+flatten
+opt
+# rev reads p(i) for i = 3 downto 0 into r(0) .. r(3) (#2360):
+#   "1101" and ('1','0','0','0') and CA are `0 to 3`: r = p(0) p(1) p(2) p(3)
+#   CD is `3 downto 0`: r = p(0) p(1) p(2) p(3) read from the right end
+sat -set x 4'b0000 -prove y_lit 4'b1101 -prove y_agg 4'b1000 -prove y_asc 4'b1100 -prove y_desc 4'b0011 -verify
+sat -set x 4'b1111 -prove y_lit 4'b0010 -prove y_agg 4'b0111 -prove y_asc 4'b0011 -prove y_desc 4'b1100 -verify

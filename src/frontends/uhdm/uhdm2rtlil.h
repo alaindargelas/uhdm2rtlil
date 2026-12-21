@@ -1166,6 +1166,10 @@ struct UhdmImporter {
     // does not model (VHDL `abs`, an assignment pattern, ...): its value is
     // not known, and the result is X rather than a fold that read it as 0.
     bool feval_unsupported_ = false;
+    // The call being folded at the module-level folding site, so the
+    // evaluator can take an unconstrained formal's index range from its
+    // ACTUAL (a string literal is `0 to n-1`, #2360).  Consumed on entry.
+    const UHDM::tf_call* feval_call_ = nullptr;
     // A VHDL record LOCAL of a function under compile-time evaluation whose
     // element ranges come from the formals (`mc : rec(prefix(1 to
     // prefix'length), memory(0 to n - 1))`): each field's (offset, width)

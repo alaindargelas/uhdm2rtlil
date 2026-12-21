@@ -355,6 +355,12 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     // 24-bit input) would leave bitwise operations on `inp` operating at
     // the wrong width — e.g. `~inp` would produce only 8 bits.
     int arg_idx = 0;
+    // The call's actual expressions, when this is the call the folding site
+    // handed over (#2360).  Taken once: nested calls are not it.
+    const UHDM::tf_call* call_exprs = (feval_call_ && feval_call_->UhdmType() == uhdmfunc_call &&
+                                       any_cast<const func_call*>(feval_call_)->Function() == func_def)
+                                          ? feval_call_ : nullptr;
+    feval_call_ = nullptr;
     if (func_def->Io_decls()) {
         for (auto io : *func_def->Io_decls()) {
             if (io->VpiDirection() == vpiInput && arg_idx < (int)const_args.size()) {
@@ -367,7 +373,28 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                 if (is_vhdl_source(io) && io->Typespec() &&
                     is_unconstrained_vector_ts(io->Typespec()->Actual_typespec())) {
                     formal_width = const_args[arg_idx].size();
-                    vhdl_local_ranges_[std::string(io->VpiName())] = {formal_width - 1, 0};
+                    std::pair<int, int> rng = {formal_width - 1, 0};
+                    // The actual's own index range (#2360): a string literal
+                    // or a positional aggregate is `0 to n-1` (the index
+                    // subtype, natural, starts at 0, ascending); an object
+                    // with a known range keeps it.  Taken as `n-1 downto 0`,
+                    // `p(i)` read a literal's characters reversed.
+                    const UHDM::any* act = (call_exprs && call_exprs->Tf_call_args() &&
+                                            arg_idx < (int)call_exprs->Tf_call_args()->size())
+                                               ? (*call_exprs->Tf_call_args())[arg_idx] : nullptr;
+                    if (act && formal_width > 0) {
+                        int al = 0, ar = 0;
+                        auto c = dynamic_cast<const constant*>(act);
+                        auto aop = dynamic_cast<const operation*>(act);
+                        if ((c && !c->VpiDecompile().empty() && c->VpiDecompile()[0] == '"') ||
+                            (aop && aop->VpiOpType() == vpiAssignmentPatternOp)) {
+                            rng = {0, formal_width - 1};
+                        } else if (!c && attribute_prefix_range(act, al, ar) &&
+                                   std::abs(al - ar) + 1 == formal_width) {
+                            rng = {al, ar};
+                        }
+                    }
+                    vhdl_local_ranges_[std::string(io->VpiName())] = rng;
                     if (formal_width == 0) vhdl_local_null_.insert(std::string(io->VpiName()));
                 }
                 // ... and of the unconstrained STRING type: as many characters
@@ -2276,7 +2303,19 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
             else if (auto io = dynamic_cast<const UHDM::io_decl*>(bs->Actual_group()))
                 rt = io->Typespec();
             int sel_w = 1;
-            if (const UHDM::any* a = rt ? rt->Actual_typespec() : nullptr) {
+            // An UNCONSTRAINED vector formal takes the range its actual gave
+            // it (vhdl_local_ranges_, #2360): `p(i)` with p bound to the
+            // literal "1101" is `0 to 3`, so p(0) is the MSB.  Its type has
+            // no range, and the index was taken as a bit number.
+            bool range_done = false;
+            if (auto vr = vhdl_local_ranges_.find(nm); vr != vhdl_local_ranges_.end() &&
+                (int)target.size() == std::abs(vr->second.first - vr->second.second) + 1 &&
+                (!rt || !rt->Actual_typespec() || is_unconstrained_vector_ts(rt->Actual_typespec()))) {
+                int l = vr->second.first, r = vr->second.second;
+                idx = (l <= r) ? (r - idx) : (idx - r);
+                range_done = true;
+            }
+            if (const UHDM::any* a = (rt && !range_done) ? rt->Actual_typespec() : nullptr) {
                 // A constrained VHDL string LOCAL (`v : string(1 to 3)`) is
                 // kept as a literal lays it out, its LEFT character at the
                 // MSB: `v(i)` is a character, 8 bits (nvc issue852).
