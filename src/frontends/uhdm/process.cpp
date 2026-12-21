@@ -8,6 +8,8 @@
 #include "uhdm2rtlil.h"
 #include <fstream>
 #include <sstream>
+#include <climits>
+#include <optional>
 #include <uhdm/assign_stmt.h>
 #include <uhdm/begin.h>
 #include <uhdm/func_call.h>
@@ -16443,6 +16445,73 @@ void UhdmImporter::import_begin_block_sync(const UHDM::scope* uhdm_begin, RTLIL:
     log_flush();
 }
 
+// See VhdlBlockConsts (#2342).  Called BEFORE the block's variables shadow
+// the outer names: records the outer in-flight value and wire of each name.
+void UhdmImporter::vhdl_block_consts_prepare(const UHDM::scope* blk, VhdlBlockConsts& st)
+{
+    if (!blk || !blk->Param_assigns() || blk->Param_assigns()->empty() || !is_vhdl_source(blk) ||
+        !current_comb_process)
+        return;
+    for (auto pa : *blk->Param_assigns())
+        if (pa && pa->Lhs() && pa->Rhs())
+            st.pending.push_back({pa, {(int)pa->VpiLineNo(), (int)pa->VpiColumnNo()}});
+    if (st.pending.empty()) return;
+    std::sort(st.pending.begin(), st.pending.end(),
+              [](const auto& a, const auto& b) { return a.second < b.second; });
+    if (blk->Variables())
+        for (auto v : *blk->Variables()) {
+            std::string n(v->VpiName());
+            if (n.empty()) continue;
+            st.vars.push_back({n, {(int)v->VpiLineNo(), (int)v->VpiColumnNo()}});
+            if (auto it = current_comb_values.find(n); it != current_comb_values.end()) st.outer_val[n] = it->second;
+            if (auto it = name_map.find(n); it != name_map.end()) st.outer_wire[n] = it->second;
+        }
+}
+
+// Evaluate the pending constants declared before statement `before` (all of
+// them when it is null).
+void UhdmImporter::vhdl_block_consts_eval(VhdlBlockConsts& st, const UHDM::any* before)
+{
+    if (st.pending.empty()) return;
+    std::pair<int, int> at = before ? std::make_pair((int)before->VpiLineNo(), (int)before->VpiColumnNo())
+                                    : std::make_pair(INT_MAX, INT_MAX);
+    while (!st.pending.empty() && st.pending.front().second < at) {
+        auto [pa, pos] = st.pending.front();
+        st.pending.erase(st.pending.begin());
+        // A block variable declared AFTER the constant is not visible in its
+        // initial value: show the outer variable (or wire) of that name.
+        std::map<std::string, std::optional<RTLIL::SigSpec>> keep_val;
+        std::map<std::string, RTLIL::Wire*> keep_wire;
+        for (auto& [n, vpos] : st.vars) {
+            if (!(pos < vpos) || keep_val.count(n)) continue;
+            auto cv = current_comb_values.find(n);
+            keep_val[n] = cv != current_comb_values.end() ? std::optional<RTLIL::SigSpec>(cv->second) : std::nullopt;
+            auto nm = name_map.find(n);
+            keep_wire[n] = nm != name_map.end() ? nm->second : nullptr;
+            if (auto o = st.outer_val.find(n); o != st.outer_val.end()) current_comb_values[n] = o->second;
+            else current_comb_values.erase(n);
+            if (auto o = st.outer_wire.find(n); o != st.outer_wire.end()) name_map[n] = o->second;
+            else name_map.erase(n);
+        }
+        RTLIL::SigSpec v = import_expression(any_cast<const expr*>(pa->Rhs()), &current_comb_values);
+        for (auto& [n, kv] : keep_val) {
+            if (kv) current_comb_values[n] = *kv; else current_comb_values.erase(n);
+            if (keep_wire[n]) name_map[n] = keep_wire[n]; else name_map.erase(n);
+        }
+        if (!v.empty()) {
+            vhdl_block_const_values_[pa] = v;
+            st.done.push_back(pa);
+        }
+    }
+}
+
+void UhdmImporter::vhdl_block_consts_finish(VhdlBlockConsts& st)
+{
+    for (auto pa : st.done) vhdl_block_const_values_.erase(pa);
+    st.done.clear();
+    st.pending.clear();
+}
+
 // Import begin block for comb context
 void UhdmImporter::import_begin_block_comb(const UHDM::scope* uhdm_begin, RTLIL::Process* proc) {
     uhdm_trace("    import_begin_block_comb (Process*): Begin block\n");
@@ -16452,6 +16521,8 @@ void UhdmImporter::import_begin_block_comb(const UHDM::scope* uhdm_begin, RTLIL:
     std::map<std::string, RTLIL::SigSpec> saved_comb_values;
     std::set<std::string> block_local_vars;
     std::string block_name;
+    VhdlBlockConsts block_consts;
+    vhdl_block_consts_prepare(uhdm_begin, block_consts);
 
     if (uhdm_begin->Variables()) {
         if (uhdm_begin->VpiType() == vpiNamedBegin && !uhdm_begin->VpiName().empty()) {
@@ -16606,6 +16677,7 @@ void UhdmImporter::import_begin_block_comb(const UHDM::scope* uhdm_begin, RTLIL:
         bool brk_seen = false;
         for (auto stmt : *stmts) {
             uhdm_trace("    Processing statement type %d in begin block\n", stmt->VpiType());
+            vhdl_block_consts_eval(block_consts, stmt);
             if (brk_seen && !current_break_flag.empty() && !current_break_sites.empty()) {
                 // After a statement that can `break` this iteration: run the
                 // rest of the block only if no break site so far fired
@@ -16638,6 +16710,7 @@ void UhdmImporter::import_begin_block_comb(const UHDM::scope* uhdm_begin, RTLIL:
     } else {
         uhdm_trace("    Begin block has no statements\n");
     }
+    vhdl_block_consts_finish(block_consts);
 
     // Restore name_map
     for (auto& [name, wire] : saved_name_map) {
@@ -29896,6 +29969,8 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
             std::map<std::string, RTLIL::Wire*> saved_name_map;
             std::set<std::string> block_local_vars;
             std::string block_name;
+            VhdlBlockConsts block_consts;
+            vhdl_block_consts_prepare(begin_scope, block_consts);
 
             if (begin_scope->Variables()) {
                 if (begin_scope->VpiType() == vpiNamedBegin && !begin_scope->VpiName().empty()) {
@@ -29990,6 +30065,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
                 bool brk_seen = false;
                 for (auto stmt : *stmts) {
                     uhdm_trace("        Processing statement type %d in begin\n", stmt->VpiType());
+                    vhdl_block_consts_eval(block_consts, stmt);
                     if (brk_seen && !current_break_flag.empty() && !current_break_sites.empty()) {
                         // After a statement that can `break` this iteration: run the
                         // rest of the block only if no break site so far fired
@@ -30022,6 +30098,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
             } else {
                 uhdm_trace("        Begin has no statements\n");
             }
+            vhdl_block_consts_finish(block_consts);
 
             // Restore name_map
             for (auto& [name, wire] : saved_name_map) {

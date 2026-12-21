@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl19_seqblock_const_hiding
+proc
+flatten
+opt
+# combinational process: c = n + 7 (outer a, inner b's initial value), d = 198
+sat -prove ok1 1 -prove ok2 1 -prove ok3 1 -verify
+# clocked process: c = n + 1, the block's a = 50
+clk2fflogic
+sat -seq 4 -set-init-zero -prove-skip 1 -prove ok4 1 -prove ok5 1 -verify
