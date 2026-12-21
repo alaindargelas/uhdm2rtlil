@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top mixed_sv_vhdl_generic_port_default
+proc
+flatten
+opt
+# b defaults to x"10" in u1 (omitted) and u2 (.b()); u3 connects 8'h33 (#2345)
+sat -prove check_1 1 -prove check_2 1 -prove check_3 1 -verify

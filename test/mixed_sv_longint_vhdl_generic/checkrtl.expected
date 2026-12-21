@@ -1,0 +1,21 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 2
+
+  portwidth: a signal connected to a wider port
+    1. mixed_sv_longint_vhdl_generic.x [63:0]  [truncated]  top.sv:3.53-3.54
+        64 bits wide, connected to the 40-bit input port u0.x: its upper 24 bits do not reach the
+        port
+    2. mixed_sv_longint_vhdl_generic.x [63:0]  [truncated]  top.sv:3.53-3.54
+        64 bits wide, connected to the 40-bit input port u1.x: its upper 24 bits do not reach the
+        port
+
+Summary
+  rule           violations   waived
+  portwidth               2        0
+  total                   2        0
+==== end of checkrtl report ====
