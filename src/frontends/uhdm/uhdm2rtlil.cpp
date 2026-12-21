@@ -10075,9 +10075,26 @@ void UhdmImporter::note_vhdl_net_initial_values(const UHDM::module_inst* uhdm_mo
         if (!w) continue;
         int saved_ctx = expression_context_width;
         expression_context_width = w->width;
+        // An initial value is static (LRM 6.4.2.3): fold it.  Imported as
+        // logic, `get_string(5) = "5"` was an $eq cell, not a constant, and
+        // the signal fell back to 0 (#2385).
+        bool saved_fold = force_const_fold;
+        force_const_fold = true;
         RTLIL::SigSpec v = import_expression(nn->Expr());
+        force_const_fold = saved_fold;
         expression_context_width = saved_ctx;
-        if (v.empty() || !v.is_fully_const()) continue;
+        if (v.empty()) continue;
+        if (!v.is_fully_const()) {
+            // An initial value the reader computes as LOGIC (a call it could
+            // not fold, `gs('F') = "'F'"`): a signal nothing assigns holds it
+            // for ever, so it is driven by that logic, as a net declaration
+            // assignment is.  Dropped, the 2-state tie read it as 0 (#2385).
+            if (!w->port_input && !w->attributes.count(uid(RTLIL::escape_id("uhdm_src_lhs")))) {
+                if (v.size() != w->width) v.extend_u0(w->width);
+                vhdl_init_tie_candidates_.push_back({module->name, w->name, v});
+            }
+            continue;
+        }
         RTLIL::Const c = v.as_const();
         if (c.size() != w->width) c.resize(w->width, RTLIL::State::S0);
         // An `in` port's default is the value of an instance that leaves it

@@ -258,6 +258,7 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
         feval_steps_ = 0;
         feval_over_budget_ = false;
         feval_unsupported_ = false;
+        feval_image_unmodelled_ = false;
         RTLIL::Const r;
         feval_active_ = true;
         try {
@@ -2733,8 +2734,20 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
         // #2358): the literal's name.  Unsupported, it read 0, silently.
         RTLIL::Const a = evaluate_single_operand((*at->Arguments())[0], local_vars);
         std::string img;
-        if (a.size() > 0 && a.is_fully_def() && vhdl_enum_image_of(at, const_as_int64(a), img))
+        // ... and of an INTEGER (`return integer'image(x)`, #2385): its
+        // decimal digits, as import_expression lays out a static one.
+        const UHDM::any* pts = at->Prefix();
+        if (auto rt = dynamic_cast<const UHDM::ref_typespec*>(pts)) pts = rt->Actual_typespec();
+        bool int_prefix = pts && (pts->UhdmType() == uhdmint_typespec || pts->UhdmType() == uhdminteger_typespec);
+        if (a.size() > 0 && a.is_fully_def() && int_prefix) {
+            int64_t iv = a.size() <= 32 ? a.as_int((a.flags & RTLIL::CONST_FLAG_SIGNED) != 0) : const_as_int64(a);
+            val = RTLIL::Const(std::to_string(iv));
+        } else if (a.size() > 0 && a.is_fully_def() && vhdl_enum_image_of(at, const_as_int64(a), img))
             val = RTLIL::Const(img);
+        else
+            // real'image, time'image, character'image: not modelled.  Read
+            // as 0, `get_string('F') = "'F'"` was a silent FALSE (#2385).
+            feval_unsupported_ = feval_image_unmodelled_ = true;
     } else if (auto at = dynamic_cast<const UHDM::attribute_name*>(operand)) {
         // 'length / 'left / 'right / 'high / 'low of a VHDL function local
         // or formal (numeric_std's `for I in 0 to RESULT'LEFT`): its range
