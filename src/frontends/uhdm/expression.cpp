@@ -9323,7 +9323,9 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     // the outer body already recorded.
                     bool saved_hit = const_eval_hit_signal_;
                     const_eval_hit_signal_ = false;
+                    feval_call_ = fc;
                     RTLIL::Const result = evaluate_function_call(func_def, const_args, output_params);
+                    feval_call_ = nullptr;
                     bool hit = const_eval_hit_signal_;
                     const_eval_hit_signal_ = saved_hit || hit;
                     if (hit) {
