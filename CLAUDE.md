@@ -1597,7 +1597,11 @@ Of the 13 the bare-reset lowering closed, 2 were wrong netlists
 (#2006, #2007).  A case whose design is EMPTY after the read
 (packages only, a top generic with no default) is `no-top`, not `pass`
 (771): the script ends with `tee -o modules.txt ls`, which prints nothing
-for an empty design.  `-k @FILE` runs exactly the cases listed in FILE.  It is NOT part of
+for an empty design.  `--prove` (on in sweep-vhdl.yml) also proves the
+`check_<n>` ports of every *Cob case that reads clean on the read_uhdm
+netlist, and `test/VHDL/cob_expected.txt` ratchets the ones that do not
+prove (372 of 4532 at 3906a25a4: 963 proven, 3197 have no check port) --
+a read pass that dropped what the design computes shows up there.  `-k @FILE` runs exactly the cases listed in FILE.  It is NOT part of
 run_all_tests.sh or the PR gate: the full run takes about 40 minutes on 8
 jobs.  `sweep-vhdl.yml` runs it every other day in four shards (`--shard
 K/N --json`, then `--report ... --markdown`) and fails on either direction

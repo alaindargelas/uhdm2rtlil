@@ -16,11 +16,15 @@
 # file in the commit that fixes it.  A change to or from `timeout` is reported
 # and does not fail the run -- it measures the runner as much as the reader.
 #
-# There is no formal or co-sim column: read_verilog, read_slang and Verilator
-# cannot read VHDL, and these are parser/elaborator tests with no reference
-# netlist.  What the sweep answers is "does the reader accept what Surelog
-# lowers".  test/vhdl_counter and test/vhdl_mixed, in the regression, are the
-# tests proven against GHDL.
+# There is no co-sim column: read_verilog, read_slang and Verilator cannot
+# read VHDL.  The proof column is the *Cob variants' own: a Cob case brings
+# its signals out as ports, and each `check_<n>` port is TRUE when the design
+# computes what its source says.  Under --prove every Cob case that reads
+# clean has those ports proven on the read_uhdm netlist (`sat -verify`, or
+# `clk2fflogic; sat -seq 20` when flops remain), and test/VHDL/cob_expected.txt
+# lists the ones that do not prove -- a second ratchet, in both directions.
+# A pass that comes from dropping state is not a pass: this is what tells the
+# two apart.  test/vhdl_* in the regression are the tests proven against GHDL.
 #
 # The regression does NOT run this (the full run is about 40 minutes on 8
 # jobs); rerun it by hand after a Surelog bump or a VHDL change in the reader.
@@ -159,8 +163,10 @@ jobs:
         # 3 GB of address space per tool run: four at a time fit the 16 GB
         # runner.  Unbounded, one runaway case took every shard's runner down
         # within three minutes (run 48446496587).
+        # --prove: each *Cob case that reads clean also has its check_<n>
+        # ports proven on the netlist (cob_expected.txt is that ratchet).
         ./run_vhdl_tests.py ${{ github.event.inputs.suites }} -j 4 \
-          --mem-limit-kb 3000000 \
+          --mem-limit-kb 3000000 --prove \
           --shard ${{ matrix.shard }}/4 \
           --json "$GITHUB_WORKSPACE/vhdl-shard-${{ matrix.shard }}.json"
 
@@ -199,7 +205,7 @@ jobs:
         fi
         cd test/VHDL
         rc=0
-        ./run_vhdl_tests.py --report "$GITHUB_WORKSPACE"/shards/vhdl-shard-*.json \
+        ./run_vhdl_tests.py --report "$GITHUB_WORKSPACE"/shards/vhdl-shard-*.json --prove \
           ${{ github.event.inputs.suites && '--partial' || '' }} \
           --markdown "$GITHUB_WORKSPACE/vhdl-sweep.md" || rc=$?
         cat "$GITHUB_WORKSPACE/vhdl-sweep.md" >> "$GITHUB_STEP_SUMMARY"
