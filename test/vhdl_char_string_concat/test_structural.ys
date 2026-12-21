@@ -1,0 +1,9 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_char_string_concat
+proc
+flatten
+opt
+check -assert
+# D = SOH & "ab" is 3 characters: every condition holds, so y = a.
+sat -set a 3'b000 -prove y 3'b000 -verify
+sat -set a 3'b101 -prove y 3'b101 -verify
