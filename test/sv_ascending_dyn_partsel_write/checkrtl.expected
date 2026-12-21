@@ -1,0 +1,20 @@
+==== checkrtl report ====
+
+Clocks: 1 domain, 27 flip-flop bits
+  clk                          27 flip-flop bits (27 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   27 flip-flop bits
+
+Violations: 1
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. sv_ascending_dyn_partsel_write.a_r [7:2]  [unused]  dut.sv:16.16-16.19
+        wire is driven but never used (6 bits); driven by: process assignment target in clocked
+        process $proc$dut.sv:34$N
+
+Summary
+  rule           violations   waived
+  unused                  1        0
+  total                   1        0
+==== end of checkrtl report ====

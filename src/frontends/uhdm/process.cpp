@@ -20803,7 +20803,11 @@ void UhdmImporter::import_assignment_sync(const assignment* uhdm_assign, RTLIL::
 
                 // For [-:width], LSB offset = base_offset - (width - 1).
                 RTLIL::SigSpec lsb_offset = offset_sig;
-                if (ips->VpiIndexedPartSelectType() != vpiPosIndexed && width > 1) {
+                const bool asc_base = base_wire->upto;   // #2368
+                if (asc_base)
+                    lsb_offset = asc_select_shamt(base_wire, offset_sig, width,
+                                                  ips->VpiIndexedPartSelectType() == vpiPosIndexed);
+                else if (ips->VpiIndexedPartSelectType() != vpiPosIndexed && width > 1) {
                     RTLIL::Wire* sub_w = module->addWire(NEW_ID, offset_sig.size());
                     module->addSub(NEW_ID, offset_sig,
                                    RTLIL::SigSpec(RTLIL::Const(width - 1, offset_sig.size())),
@@ -20825,7 +20829,7 @@ void UhdmImporter::import_assignment_sync(const assignment* uhdm_assign, RTLIL::
 
                 // shifted_data = rhs_extended << lsb_offset
                 RTLIL::Wire* shifted_data = module->addWire(NEW_ID, base_width);
-                module->addShl(NEW_ID, rhs_extended, lsb_offset, shifted_data);
+                place_at_select(rhs_extended, shifted_data, lsb_offset, asc_base);
 
                 // mask_pattern: base_width-bit constant with the low `width` bits set.
                 std::vector<RTLIL::State> mask_bits(base_width, RTLIL::State::S0);
@@ -20836,7 +20840,7 @@ void UhdmImporter::import_assignment_sync(const assignment* uhdm_assign, RTLIL::
 
                 // shifted_mask = mask_pattern << lsb_offset
                 RTLIL::Wire* shifted_mask = module->addWire(NEW_ID, base_width);
-                module->addShl(NEW_ID, mask_pattern, lsb_offset, shifted_mask);
+                place_at_select(mask_pattern, shifted_mask, lsb_offset, asc_base);
 
                 RTLIL::Wire* inv_mask = module->addWire(NEW_ID, base_width);
                 module->addNot(NEW_ID, RTLIL::SigSpec(shifted_mask), inv_mask);
@@ -21588,6 +21592,43 @@ RTLIL::SigSpec UhdmImporter::create_compound_op_cell(int vpi_op_type, RTLIL::Sig
 // `rhs_ext` is the RHS extended to the part-select width with sign-aware
 // padding so that `data_o[i +: 4] = 1'sb1` widens to 4'b1111 (LRM §10.7).
 // Returns true if the helper handled the write (caller must early-return).
+// The shift that places an indexed part-select `[offset +: w]` /
+// `[offset -: w]` of an ASCENDING (upto) base.  Such a base holds HDL index
+// `start_offset` at its MSB, so the select's lowest RTLIL bit is that of its
+// HIGHEST HDL index (`offset + w - 1` for `+:`, `offset` for `-:`): bit
+// `width - 1 + start_offset - that index`.  Shifting by the HDL offset wrote
+// `z[i +: 2]` mirrored (#2368).  The result is `offset - top`, a SIGNED
+// RIGHT-shift amount for place_at_select: a select that runs off the MSB end
+// (`z[7 +: 2]`) still writes its in-range bits (LRM 11.5.1).
+RTLIL::SigSpec UhdmImporter::asc_select_shamt(RTLIL::Wire* base, const RTLIL::SigSpec& offset, int w, bool up)
+{
+    int top = base->width - 1 + base->start_offset - (up ? w - 1 : 0);
+    RTLIL::SigSpec off33 = offset;
+    off33.extend_u0(33, false);
+    RTLIL::Wire* sh = module->addWire(NEW_ID, 33);
+    module->addSub(NEW_ID, off33, RTLIL::SigSpec(RTLIL::Const(top, 33)), sh);
+    return RTLIL::SigSpec(sh);
+}
+
+// y = a placed at a select: `a << shamt`, or with `asc` (asc_select_shamt)
+// `a >> shamt` with a signed amount ($shift, A unsigned).
+void UhdmImporter::place_at_select(const RTLIL::SigSpec& a, RTLIL::Wire* y, const RTLIL::SigSpec& shamt, bool asc)
+{
+    if (!asc) {
+        module->addShl(NEW_ID, a, shamt, y, false);
+        return;
+    }
+    RTLIL::Cell* c = module->addCell(NEW_ID, ID($shift));
+    c->setParam(ID::A_SIGNED, 0);
+    c->setParam(ID::B_SIGNED, 1);
+    c->setParam(ID::A_WIDTH, GetSize(a));
+    c->setParam(ID::B_WIDTH, GetSize(shamt));
+    c->setParam(ID::Y_WIDTH, GetSize(y));
+    c->setPort(ID::A, a);
+    c->setPort(ID::B, shamt);
+    c->setPort(ID::Y, y);
+}
+
 bool UhdmImporter::emit_dynamic_indexed_part_select_write(
         const UHDM::indexed_part_select* ips,
         const UHDM::any* rhs_any,
@@ -21695,6 +21736,10 @@ bool UhdmImporter::emit_dynamic_indexed_part_select_write(
                    log_signal(offset), part_elems, pk_ew, part_w);
     }
     RTLIL::SigSpec shamt = eidx;
+    // An ascending base mirrors the select (#2368, asc_select_shamt).
+    const bool asc_base = base_wire->upto && pk_ew == 1;
+    if (asc_base) shamt = asc_select_shamt(base_wire, offset, part_w, indexed_up);
+    auto place = [&](const RTLIL::SigSpec& a, RTLIL::Wire* y) { place_at_select(a, y, shamt, asc_base); };
 
     // RHS sized/signed to part_w
     if (!rhs_any) return false;
@@ -21758,7 +21803,7 @@ bool UhdmImporter::emit_dynamic_indexed_part_select_write(
             }
         }
     }
-    if (part_aligned && !out_new_val && !in_always_ff_body_mode &&
+    if (part_aligned && !asc_base && !out_new_val && !in_always_ff_body_mode &&
         !in_always_ff_context &&
         indexed_up && base_w % part_w == 0 && base_w / part_w <= 64) {
         int nelem = base_w / part_w;
@@ -21806,10 +21851,10 @@ bool UhdmImporter::emit_dynamic_indexed_part_select_write(
 
     // mask_shifted = mask_const << shamt
     RTLIL::Wire* mask_shifted = module->addWire(NEW_ID, base_w);
-    module->addShl(NEW_ID, mask_const_sig, shamt, mask_shifted, false);
+    place(mask_const_sig, mask_shifted);
     // val_shifted = rhs_full << shamt
     RTLIL::Wire* val_shifted = module->addWire(NEW_ID, base_w);
-    module->addShl(NEW_ID, rhs_full, shamt, val_shifted, false);
+    place(rhs_full, val_shifted);
     // inv_mask = ~mask_shifted
     RTLIL::Wire* inv_mask = module->addWire(NEW_ID, base_w);
     module->addNot(NEW_ID, RTLIL::SigSpec(mask_shifted), inv_mask);
