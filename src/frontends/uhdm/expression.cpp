@@ -9371,7 +9371,19 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     feval_call_ = nullptr;
                     bool hit = const_eval_hit_signal_;
                     const_eval_hit_signal_ = saved_hit || hit;
-                    if (hit) {
+                    // An evaluation that met a T'image it does not model
+                    // (`return character'image(x)`) is X, measured by the
+                    // one-character type: compared with "'F'" it was a
+                    // silent FALSE (#2385).  Inlined, the call meets the
+                    // same operation where it can say so.
+                    bool unmodelled = feval_image_unmodelled_ && is_vhdl_source(fc) && result.size() > 0 &&
+                                      std::all_of(result.begin(), result.end(),
+                                                  [](RTLIL::State b) { return b == RTLIL::State::Sx; });
+                    if (unmodelled) {
+                        uhdm_trace("UHDM: function %s does not fold; not folded\n", func_name.c_str());
+                        const_eval_module_writes.clear();
+                        all_const = false;
+                    } else if (hit) {
                         // The body read a SIGNAL (a zero-argument function
                         // over a port's state: tnoc_error_checker's
                         // error_check() decides the route from its receiver

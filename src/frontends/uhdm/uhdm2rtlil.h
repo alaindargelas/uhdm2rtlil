@@ -1226,6 +1226,9 @@ struct UhdmImporter {
     // does not model (VHDL `abs`, an assignment pattern, ...): its value is
     // not known, and the result is X rather than a fold that read it as 0.
     bool feval_unsupported_ = false;
+    // ... and the unsupported operation was a T'image (#2385): its X result is
+    // measured by the one-character type, so the call is inlined instead.
+    bool feval_image_unmodelled_ = false;
     // The call being folded at the module-level folding site, so the
     // evaluator can take an unconstrained formal's index range from its
     // ACTUAL (a string literal is `0 to n-1`, #2360).  Consumed on entry.
@@ -1850,7 +1853,7 @@ struct UhdmImporter {
     void finalize_two_state_ties();
     std::vector<std::pair<RTLIL::IdString, RTLIL::IdString>> two_state_tie_candidates_;
     void note_vhdl_net_initial_values(const UHDM::module_inst* uhdm_module);
-    std::vector<std::tuple<RTLIL::IdString, RTLIL::IdString, RTLIL::Const>> vhdl_init_tie_candidates_;
+    std::vector<std::tuple<RTLIL::IdString, RTLIL::IdString, RTLIL::SigSpec>> vhdl_init_tie_candidates_;
     std::vector<std::tuple<RTLIL::IdString, RTLIL::IdString, RTLIL::Const>> vhdl_init_attr_candidates_;
     // Elements (bits of a vector) the initial-block interpreter wrote, per name.
     std::map<std::string, std::set<int64_t>> interp_written_elems_;
