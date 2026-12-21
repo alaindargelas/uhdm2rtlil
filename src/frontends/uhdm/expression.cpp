@@ -810,6 +810,11 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                 // enclosing unrolled loop (`if (x >> (22-i) != 0) break;`).
                 bool guard_live = false, brk_live = false;
                 for (auto s : *bg->Stmts()) {
+                    // A return already TAKEN unconditionally (the flag is the
+                    // constant 1): the rest of the block is dead (#2349).
+                    if (auto rt = input_mapping.find("$__ret_taken$");
+                        rt != input_mapping.end() && rt->second.is_fully_const() && rt->second.is_fully_ones())
+                        break;
                     std::vector<std::string> keys;
                     if (guard_live && input_mapping.count("$__ret_taken$")) keys.push_back("$__ret_taken$");
                     if (brk_live && input_mapping.count("$__brk_taken$")) keys.push_back("$__brk_taken$");
@@ -897,6 +902,11 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                 // enclosing unrolled loop (`if (x >> (22-i) != 0) break;`).
                 bool guard_live = false, brk_live = false;
                 for (auto s : *nbg->Stmts()) {
+                    // A return already TAKEN unconditionally (the flag is the
+                    // constant 1): the rest of the block is dead (#2349).
+                    if (auto rt = input_mapping.find("$__ret_taken$");
+                        rt != input_mapping.end() && rt->second.is_fully_const() && rt->second.is_fully_ones())
+                        break;
                     std::vector<std::string> keys;
                     if (guard_live && input_mapping.count("$__ret_taken$")) keys.push_back("$__ret_taken$");
                     if (brk_live && input_mapping.count("$__brk_taken$")) keys.push_back("$__brk_taken$");
@@ -1429,6 +1439,18 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
             // Optimization: constant-false condition — body is dead code, skip entirely.
             if (cond.is_fully_const() && cond.is_fully_zero())
                 break;
+            // ... and a constant-TRUE one runs its body unconditionally, as
+            // the if/else case does.  Under a switch, a `return` there left
+            // the return flag a mux, never the constant 1, so the statements
+            // behind it -- a recursive tail, `if size = 1 then return ...;
+            // end if; return init & f(size - 1, init);` -- were inlined at
+            // every level down to the depth limit (#2349: 47 GB).
+            if (cond.is_fully_const() && cond.is_fully_def()) {
+                if (is->VpiStmt())
+                    process_stmt_to_case(is->VpiStmt(), case_rule, result_wire, input_mapping, func_name,
+                                         temp_counter, func_call_context, local_var_widths);
+                break;
+            }
 
             RTLIL::SwitchRule* sw = new RTLIL::SwitchRule;
             sw->signal = cond;
