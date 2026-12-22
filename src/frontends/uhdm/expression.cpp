@@ -33131,7 +33131,16 @@ RTLIL::SigSpec UhdmImporter::import_vhdl_integer_op(const UHDM::operation* op,
     expression_context_unsigned = saved_ctx_unsigned;
     if (!narrow) return RTLIL::SigSpec();
     int w = 32;
-    for (auto& s : v) w = std::max(w, s.size());
+    // An operand wider than 32 bits (`integer range 0 to 2**40 - 1`, an
+    // unsigned 40-bit value): the operation is done at the full INTEGER
+    // width.  At the operand's own width bit 39 read as a sign, and a + b
+    // was -2**39 + b; at one bit more the sum could still overflow (#2396).
+    bool wide = false;
+    for (auto& s : v) {
+        w = std::max(w, s.size());
+        if (s.size() > 32 && !s.is_fully_const()) wide = true;
+    }
+    if (wide) w = std::max(w, kVhdlIntegerWidth);
     for (size_t i = 0; i < v.size(); i++) v[i].extend_u0(w, sg[i]);
     if (rel) {
         RTLIL::SigSpec y = module->addWire(NEW_ID);

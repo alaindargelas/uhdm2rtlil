@@ -1,0 +1,13 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl2019_integer_wide_unsigned_port
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# a = 2**39: positive, not a sign bit.
+sat -set a 40'h8000000000 -set b 0 -prove s 64'h0000008000000000 -prove big 1 -verify
+# a = 2**40 - 4, b = 4: the sum is 2**40, past a + b's operand widths.
+sat -set a 40'hfffffffffc -set b 4 -prove s 64'h0000010000000000 -verify
+sat -set a 40'hfffffffffc -set b 4 -prove d 64'hffffff0000000008 -verify
+sat -set a 0 -set b 4'b1101 -prove s 64'hfffffffffffffffd -prove big 0 -verify
