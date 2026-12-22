@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_nested_others_positional_elem
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# Row element 1 is a, element 2 is b, in the signal and in the constant.
+sat -set a 4'b0101 -set b 4'b0001 -prove y1 4'b1001 -prove y2 4'b0100 -prove y3 4'b0100 -verify
+sat -set a 4'b0010 -set b 4'b1001 -prove y1 4'b1110 -prove y2 4'b1100 -prove y3 4'b1001 -verify

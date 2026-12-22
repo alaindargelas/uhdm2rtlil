@@ -13144,7 +13144,25 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                     else if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(ats2)) { vec_ts = bt; vec_ranges = bt->Ranges(); }
                 }
                 const VectorOfrange* key_ranges = arr_ts ? arr_ts->Ranges() : vec_ranges;
-                if (any_key && (arr_ts || vec_ts) && key_ranges &&
+                // A POSITIONAL aggregate whose array type comes only from the
+                // context -- the element of a nested fill, `(others => (a,
+                // b))` on an array of integer_vector -- lays out like a keyed
+                // one: the first declared index at the LOW offset of an
+                // ascending range.  The generic loop below concatenated it
+                // MSB-first, so each row came out mirrored.
+                bool ctx_positional = false;
+                // Only the VALUE of an `others` / `default` choice: a
+                // positional aggregate the compile-time evaluator lays out
+                // against its context (`r.f := (-1, 20, 30)` on a record
+                // field) keeps the MSB-first order it reads back.
+                if (!any_key && arr_ts && ats2 == expression_context_typespec &&
+                    is_vhdl_source(uhdm_op) && uhdm_op->VpiParent() &&
+                    uhdm_op->VpiParent()->UhdmType() == uhdmtagged_pattern) {
+                    ctx_positional = true;
+                    for (auto operand : *uhdm_op->Operands())
+                        if (operand->UhdmType() == uhdmtagged_pattern) ctx_positional = false;
+                }
+                if ((any_key || ctx_positional) && (arr_ts || vec_ts) && key_ranges &&
                     (arr_ts ? key_ranges->size() == 1 : key_ranges->size() >= 1)) {
                     auto r = (*key_ranges)[0];
                     RTLIL::SigSpec ls = r->Left_expr() ? import_expression(r->Left_expr(), input_mapping) : RTLIL::SigSpec();
