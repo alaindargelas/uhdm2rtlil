@@ -17064,7 +17064,7 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
         std::map<const UHDM::any*, std::pair<int, int>> saved;
         explicit FormalRangeScope(std::map<const UHDM::any*, std::pair<int, int>>& r) : ref(r), saved(r) {}
         ~FormalRangeScope() { ref = saved; }
-    } formal_range_scope_(unconstrained_formal_range_);
+    } formal_range_scope_(unconstrained_formal_range_), formal_elem_range_scope_(unconstrained_formal_elem_range_);
     if (is_vhdl_textio_subprogram(task_def)) {
         uhdm_trace("    import_tf_call_comb: skipping TEXTIO %s (simulation only)\n",
                    std::string(task_def->VpiName()).c_str());
@@ -17323,6 +17323,8 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                         unconstrained_formal_range_[io] = {al, ar};
                         int ew = aw / (std::abs(al - ar) + 1);
                         if (ew > 1) unconstrained_formal_elem_w_[io] = ew;
+                        int el = 0, er = 0;
+                        if (vhdl_actual_elem_range(act, el, er)) unconstrained_formal_elem_range_[io] = {el, er};
                     }
                 }
             if (width <= 0) width = 16;
@@ -19364,7 +19366,7 @@ RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::P
         std::map<const UHDM::any*, std::pair<int, int>> saved;
         explicit FormalRangeScope(std::map<const UHDM::any*, std::pair<int, int>>& r) : ref(r), saved(r) {}
         ~FormalRangeScope() { ref = saved; }
-    } formal_range_scope_(unconstrained_formal_range_);
+    } formal_range_scope_(unconstrained_formal_range_), formal_elem_range_scope_(unconstrained_formal_elem_range_);
 
     // Import arguments using current_comb_values for correct intermediate value resolution
     std::vector<RTLIL::SigSpec> arg_values;
@@ -19440,6 +19442,8 @@ RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::P
                         width = aw;
                         unconstrained_formal_range_[io] = {al, ar};
                         unconstrained_formal_elem_w_[io] = aw / cnt;
+                        int el = 0, er = 0;
+                        if (vhdl_actual_elem_range(act, el, er)) unconstrained_formal_elem_range_[io] = {el, er};
                     }
                 }
             }

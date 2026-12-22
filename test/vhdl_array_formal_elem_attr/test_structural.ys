@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_array_formal_elem_attr
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# first(s1) is s1(0) = a, and every element attribute holds, so z = b.
+sat -prove y a -verify
+sat -prove z b -verify
