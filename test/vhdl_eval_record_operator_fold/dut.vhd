@@ -1,7 +1,8 @@
 -- A function folded at compile time applies a user-defined operator on a
--- RECORD ("*" on cpx).  Surelog hands it over as the predefined operator
--- with no binding to its function (Surelog #4704), so the evaluator must
--- refuse it as the inliner does: folded, it read as 0 and G was 0, not 3
+-- RECORD ("*" on cpx).  Surelog binds the call to its function since
+-- #4704, and the aggregate actual `(n, 0)` is laid out by the formal's
+-- record type: G = w(N) = N.  Unbound, the evaluator refused it; with the
+-- binding and no layout, the actual was not a constant and G read 0
 -- (GhdlGna issue2572's FFT weights, a port actual folded the same way).
 package p is
   type cpx is record
@@ -39,12 +40,14 @@ begin
 end architecture;
 
 use work.p.all;
-entity vhdl_eval_record_operator_refused is
+entity vhdl_eval_record_operator_fold is
   port (a : in integer range 0 to 7;
-        y : out integer range 0 to 15);
+        y : out integer range 0 to 15;
+        z : out integer range 0 to 15);
 end entity;
 
-architecture rtl of vhdl_eval_record_operator_refused is
+architecture rtl of vhdl_eval_record_operator_fold is
 begin
   u3 : entity work.sub generic map (N => 3) port map (a => a, y => y);
+  u5 : entity work.sub generic map (N => 5) port map (a => a, y => z);
 end architecture;
