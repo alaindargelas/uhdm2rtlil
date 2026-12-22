@@ -670,6 +670,58 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                             }
                         }
                     }
+            // A function-local VECTOR constant filled by `(others => b)`
+            // (`constant c : x'element := (others => '1')`, #2405): Surelog
+            // types it `std_logic_vector(x(x'left)'left downto
+            // x(x'left)'right)`, the ELEMENT of an unconstrained array
+            // formal, whose width only this call's actual fixes -- the
+            // same shape as a `variable c : x'element` below.  The aggregate
+            // was an operation the evaluator does not model, so the call
+            // folded to X.
+            if (auto agg = dynamic_cast<const operation*>(pa->Rhs());
+                agg && agg->VpiOpType() == vpiAssignmentPatternOp && agg->Operands() &&
+                agg->Operands()->size() == 1)
+                if (auto tp = dynamic_cast<const tagged_pattern*>((*agg->Operands())[0]); tp && tp->Pattern())
+                    if (auto prm = dynamic_cast<const parameter*>(pa->Lhs()); prm && prm->Typespec()) {
+                        std::string nm(tp->VpiName());
+                        if (nm.empty() && tp->Typespec() && tp->Typespec()->Actual_typespec())
+                            nm = std::string(tp->Typespec()->Actual_typespec()->VpiName());
+                        const VectorOfrange* rgs = nullptr;
+                        const typespec* vts = prm->Typespec()->Actual_typespec();
+                        if (auto bt = dynamic_cast<const bit_typespec*>(vts)) rgs = bt->Ranges();
+                        else if (auto lt = dynamic_cast<const logic_typespec*>(vts)) rgs = lt->Ranges();
+                        if ((nm == "default" || nm == "others") && rgs && rgs->size() == 1) {
+                            auto elem_formal_width = [&](const any* b) -> int {
+                                auto an = dynamic_cast<const attribute_name*>(b);
+                                if (!an) return 0;
+                                auto bs = dynamic_cast<const bit_select*>(an->Prefix());
+                                if (!bs || !dynamic_cast<const io_decl*>(bs->Actual_group())) return 0;
+                                std::string fn(bs->VpiName());
+                                auto ew = array_local_element_widths.find(fn);
+                                if (ew == array_local_element_widths.end() || !array_local_unpacked_names.count(fn)) return 0;
+                                return ew->second;
+                            };
+                            const range* rg = (*rgs)[0];
+                            int w = 0;
+                            int wl = elem_formal_width(rg->Left_expr()), wr = elem_formal_width(rg->Right_expr());
+                            if (wl > 0 && wl == wr) {
+                                w = wl;
+                            } else {
+                                RTLIL::Const lc = rg->Left_expr() ? evaluate_single_operand(rg->Left_expr(), local_vars) : RTLIL::Const();
+                                RTLIL::Const rc = rg->Right_expr() ? evaluate_single_operand(rg->Right_expr(), local_vars) : RTLIL::Const();
+                                if (lc.size() && rc.size() && lc.is_fully_def() && rc.is_fully_def())
+                                    w = (int)(std::llabs(const_as_int64(lc) - const_as_int64(rc)) + 1);
+                            }
+                            RTLIL::Const b = tp->Pattern()->VpiType() == vpiOperation
+                                                 ? evaluate_operation_const(any_cast<const operation*>(tp->Pattern()), local_vars)
+                                                 : evaluate_single_operand(tp->Pattern(), local_vars);
+                            if (w > 0 && b.size() >= 1 && b.is_fully_def()) {
+                                local_vars[pn] = RTLIL::Const(b[0], w);
+                                local_declared_widths[pn] = w;
+                                continue;
+                            }
+                        }
+                    }
             RTLIL::Const v = pa->Rhs()->VpiType() == vpiOperation
                 ? evaluate_operation_const(any_cast<const operation*>(pa->Rhs()), local_vars)
                 : evaluate_single_operand(pa->Rhs(), local_vars);

@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_elem_const_others
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# y = not a, z = not b, p = a(0) xor b(0)
+sat -set a 6'b000101 -set b 3'b110 -prove y 6'b111010 -prove z 3'b001 -prove p 1'b1 -verify
+sat -set a 6'b110010 -set b 3'b010 -prove y 6'b001101 -prove z 3'b101 -prove p 1'b0 -verify
