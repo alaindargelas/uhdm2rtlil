@@ -1,0 +1,9 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_eval_record_operator_fold
+proc
+flatten
+opt
+check -assert
+# G = w(N) = N: y = a + 3, z = a + 5
+sat -set a 1 -prove y 4 -prove z 6 -verify
+sat -set a 7 -prove y 10 -prove z 12 -verify

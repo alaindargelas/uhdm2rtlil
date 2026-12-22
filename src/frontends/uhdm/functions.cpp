@@ -3585,7 +3585,18 @@ RTLIL::Const UhdmImporter::evaluate_recursive_function_call(const func_call* fc,
                 }
             } else if (arg->VpiType() == vpiOperation) {
                 const operation* op = any_cast<const operation*>(arg);
-                val = evaluate_operation_const(op, parent_vars);
+                // An AGGREGATE actual (`J * (n, 0)` once Surelog binds a
+                // user operator on a record, #4704) has no type of its own:
+                // its formal's type lays it out, as a returned aggregate is
+                // laid out by the return type.
+                if (op->VpiOpType() == vpiAssignmentPatternOp && is_vhdl_source(op) && func_def->Io_decls() &&
+                    arg_values.size() < func_def->Io_decls()->size()) {
+                    const io_decl* fio = (*func_def->Io_decls())[arg_values.size()];
+                    if (fio && fio->Typespec() && fio->Typespec()->Actual_typespec())
+                        val = evaluate_pattern_const(op, fio->Typespec()->Actual_typespec(), parent_vars);
+                }
+                if (val.size() == 0)
+                    val = evaluate_operation_const(op, parent_vars);
             } else if (arg->VpiType() == vpiFuncCall) {
                 const func_call* nested_fc = any_cast<const func_call*>(arg);
                 val = evaluate_recursive_function_call(nested_fc, parent_vars);
