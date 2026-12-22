@@ -9542,8 +9542,15 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                             record_elem = pts && pts->UhdmType() == uhdmstruct_typespec;
                         }
                     }
+                    // An array of ONE-BIT elements with a DESCENDING range
+                    // (numeric_bit's `unsigned(3 downto 0)`, an array of bit)
+                    // is a vector whose left element is the MSB in the
+                    // signal too: converted, `sum = to_unsigned(3, 4)` read
+                    // "1100" (#2379).
+                    const bool bit_vector_desc = last_vhdl_array_result_desc_ &&
+                                                 result.size() == last_vhdl_array_result_n_;
                     if (int n = last_vhdl_array_result_n_; n > 1 && !decl_init && !record_elem && is_vhdl_source(fc) &&
-                        result.size() % n == 0) {
+                        !bit_vector_desc && result.size() % n == 0) {
                         int ew = result.size() / n;
                         RTLIL::Const lay = result;
                         for (int k = 0; k < n; k++)
