@@ -19199,6 +19199,45 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
         force_const_fold = saved_fcf;
     }
     
+    // A slice of a VHDL STRING constant or variable (`str(1 to 3)`): the
+    // bounds index CHARACTERS, 8 bits each, the left character at the MSB.
+    // Its string_typespec may carry no range (Surelog keeps none on a
+    // constant / variable declared `string(1 to 25)`): a string's index
+    // then starts at 1, ascending.  Read as bits, `str(1 to 3) = "Thi"`
+    // compared 3 bits (GhdlVests tc1086 / tc1092).
+    if (left >= 0 && right >= 0 && is_vhdl_source(uhdm_part) && base.size() > 0 && base.size() % 8 == 0)
+        if (auto ag = uhdm_part->Actual_group();
+            ag && (ag->UhdmType() == uhdmparameter || dynamic_cast<const UHDM::variables*>(ag))) {
+            const UHDM::ref_typespec* rt = nullptr;
+            if (auto prm = dynamic_cast<const UHDM::parameter*>(ag)) rt = prm->Typespec();
+            else if (auto vv = dynamic_cast<const UHDM::variables*>(ag)) rt = vv->Typespec();
+            auto sts = rt ? dynamic_cast<const UHDM::string_typespec*>(rt->Actual_typespec()) : nullptr;
+            const int n = base.size() / 8;
+            int lo = 1;
+            bool asc = true, ok = sts != nullptr;
+            if (ok && sts->Ranges() && sts->Ranges()->size() == 1) {
+                const UHDM::range* r0 = (*sts->Ranges())[0];
+                bool saved_fcf = force_const_fold;
+                force_const_fold = true;
+                RTLIL::SigSpec ls = r0->Left_expr() ? import_expression(r0->Left_expr(), input_mapping) : RTLIL::SigSpec();
+                RTLIL::SigSpec rs = r0->Right_expr() ? import_expression(r0->Right_expr(), input_mapping) : RTLIL::SigSpec();
+                force_const_fold = saved_fcf;
+                if (ls.size() && rs.size() && ls.is_fully_const() && rs.is_fully_const()) {
+                    int l = ls.as_const().as_int(true), r = rs.as_const().as_int(true);
+                    if (std::abs(l - r) + 1 == n) { asc = l <= r; lo = std::min(l, r); }
+                    else ok = false;
+                } else ok = false;
+            }
+            const int a = std::min(left, right), b = std::max(left, right);
+            if (ok && asc && a >= lo && b - lo < n) {
+                // character c sits at bits [(n-1-(c-lo))*8 +: 8]
+                RTLIL::SigSpec out = base.extract((n - 1 - (b - lo)) * 8, (b - a + 1) * 8);
+                uhdm_trace("    part_select: VHDL string slice %s(%d to %d) -> %d chars\n",
+                           base_signal_name.c_str(), a, b, b - a + 1);
+                return out;
+            }
+        }
+
     if (left >= 0 && right >= 0) {
         int width = abs(left - right) + 1;
         int offset = std::min(left, right);
