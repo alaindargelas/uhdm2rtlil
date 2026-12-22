@@ -12667,9 +12667,27 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             // own (an anonymous `'{…}` in an assignment) is sized by context.
             int ctx_w = expression_context_width;
             int own_leaf_w = 0;
+            // A VHDL record aggregate typed by a record of the SAME fields
+            // other than its target's (`a'range'value`, typed `a'range'record`
+            // whose left / right are of subtype a, as an element of an array
+            // of `integer'range'record`, #2341) is packed at the TARGET's
+            // layout: at its own, the left / right fields were 32 bits wide.
+            const UHDM::typespec* vhdl_rec_target = nullptr;
+            if (is_vhdl_source(uhdm_op) && uhdm_op->Typespec() && expression_context_typespec &&
+                expression_context_typespec->UhdmType() == uhdmstruct_typespec)
+                if (auto ots = dynamic_cast<const UHDM::struct_typespec*>(uhdm_op->Typespec()->Actual_typespec());
+                    ots && ots != expression_context_typespec && ots->Members()) {
+                    auto cts = any_cast<const UHDM::struct_typespec*>(expression_context_typespec);
+                    bool same = cts->Members() && cts->Members()->size() == ots->Members()->size();
+                    for (size_t i = 0; same && i < ots->Members()->size(); i++)
+                        same = (*ots->Members())[i]->VpiName() == (*cts->Members())[i]->VpiName();
+                    if (same && get_width_from_typespec(cts, inst) != get_width_from_typespec(ots, inst))
+                        vhdl_rec_target = cts;
+                }
             {
                 const UHDM::typespec* myts = nullptr;
                 if (uhdm_op->Typespec()) myts = uhdm_op->Typespec()->Actual_typespec();
+                if (vhdl_rec_target) myts = vhdl_rec_target;
                 if (!myts && uhdm_op->VpiParent() &&
                     uhdm_op->VpiParent()->UhdmType() == uhdmparam_assign) {
                     auto pa = any_cast<const UHDM::param_assign*>(uhdm_op->VpiParent());
@@ -12701,6 +12719,7 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             {
                 const UHDM::typespec* cand = nullptr;
                 if (uhdm_op->Typespec()) cand = uhdm_op->Typespec()->Actual_typespec();
+                if (vhdl_rec_target) cand = vhdl_rec_target;
                 if ((!cand || cand->UhdmType() != uhdmstruct_typespec) &&
                     expression_context_typespec &&
                     expression_context_typespec->UhdmType() == uhdmstruct_typespec)
