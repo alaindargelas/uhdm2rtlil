@@ -1592,7 +1592,14 @@ struct UhdmImporter {
     // Index of the element an array reduction's `with` clause is mapping
     // (-1 outside one): `item.index`.
     int reduction_item_index_ = -1;
-    bool unpacked_decl_geometry(const UHDM::any* decl, int& n, int& ew, bool& asc);
+    bool unpacked_decl_geometry(const UHDM::any* decl, int& n, int& ew, bool& asc, int* low = nullptr);
+    bool vhdl_unpacked_layout(const UHDM::any* o, int& ew, bool& asc);
+    bool vhdl_literal_unpacked_context(const UHDM::constant* c, int& ew, bool& asc);
+    bool in_vhdl_literal_relayout_ = false;
+    bool vhdl_array_conversion_reverse(const UHDM::operation* op, const RTLIL::SigSpec& v, RTLIL::SigSpec& out);
+    bool vhdl_qualified_named_aggregate(const UHDM::operation* op,
+                                        const std::map<std::string, RTLIL::SigSpec>* input_mapping,
+                                        RTLIL::SigSpec& out);
     bool vhdl_array_ordering_elems(const UHDM::any* e, int& ew, bool& sgn,
                                    const std::map<std::string, RTLIL::SigSpec>* input_mapping,
                                    std::vector<RTLIL::SigSpec>& out);

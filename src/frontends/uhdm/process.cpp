@@ -9035,7 +9035,9 @@ bool UhdmImporter::vhdl_once_would_refuse() {
 // (`variable a : int_array(1 to 5) := (1, 2, 3, 4, 5);`, #2370): an
 // initializer has no assignment to give it its target type, so it comes in
 // SystemVerilog order, the first element at the MSB -- but an array value
-// keeps its LEFT element at the LSB.  Returns iv reordered.
+// keeps its LOWEST index at the LSB.  The two differ on an ASCENDING range
+// only: a descending `(4 downto 1) := (a, b, c, d)` already has a = v(4) at
+// the MSB (#2409, GhdlVestsCob tc2085).  Returns iv reordered.
 RTLIL::SigSpec UhdmImporter::vhdl_positional_array_init(const UHDM::variables* v, const UHDM::expr* ie,
                                                         RTLIL::SigSpec iv, int w) {
     auto av = dynamic_cast<const UHDM::array_var*>(v);
@@ -9057,7 +9059,8 @@ RTLIL::SigSpec UhdmImporter::vhdl_positional_array_init(const UHDM::variables* v
             force_const_fold = sf;
         }
         if (positional && ls.size() && rs.size() && ls.is_fully_const() && rs.is_fully_const() &&
-            std::abs(ls.as_const().as_int(true) - rs.as_const().as_int(true)) + 1 == n) {
+            std::abs(ls.as_const().as_int(true) - rs.as_const().as_int(true)) + 1 == n &&
+            ls.as_const().as_int(true) < rs.as_const().as_int(true)) {
             int ew = w / n;
             // ... except an array of ONE-BIT elements with a DESCENDING
             // range (`boolean_v(4 downto 1)`): a vector, its left element at

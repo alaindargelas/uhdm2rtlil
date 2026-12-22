@@ -10295,6 +10295,27 @@ static const UHDM::enum_typespec* vhdl_char_enum_string_context(const UHDM::any*
 }
 
 RTLIL::SigSpec UhdmImporter::import_constant(const constant* uhdm_const) {
+    // A VHDL bit-string literal ("0011", x"F0") is written left element
+    // first, which the reader puts at the MSB.  Assigned to, or compared
+    // with, a user array of an ASCENDING range -- laid out as an unpacked
+    // array, its lowest (left) index at the LSB -- its elements go the
+    // other way round (#2409: `t <= "0011"` on `ubv(0 to 3)` read t(0) as
+    // '1').
+    if (!in_vhdl_literal_relayout_ && is_vhdl_string_literal(uhdm_const)) {
+        int ew = 0;
+        bool asc = false;
+        if (vhdl_literal_unpacked_context(uhdm_const, ew, asc) && asc && ew > 0) {
+            in_vhdl_literal_relayout_ = true;
+            RTLIL::SigSpec v = import_constant(uhdm_const);
+            in_vhdl_literal_relayout_ = false;
+            if (!v.empty() && v.size() % ew == 0) {
+                RTLIL::SigSpec out;
+                for (int i = v.size() / ew - 1; i >= 0; i--) out.append(v.extract(i * ew, ew));
+                return out;
+            }
+            return v;
+        }
+    }
     int const_type = uhdm_const->VpiConstType();
     std::string value = std::string(uhdm_const->VpiValue());
     int size = uhdm_const->VpiSize();
@@ -11313,9 +11334,251 @@ bool UhdmImporter::unpacked_array_concat_geometry(const UHDM::operation* op, int
     return unpacked_decl_geometry(any_cast<const UHDM::ref_obj*>(lhs)->Actual_group(), n, ew, asc);
 }
 
+// A VHDL value laid out as an unpacked array (its lowest index at the LSB):
+// a whole user array object, a slice of one, or a conversion to a user array
+// type.  `ew` the element width, `asc` the direction of its range.
+bool UhdmImporter::vhdl_unpacked_layout(const UHDM::any* o, int& ew, bool& asc) {
+    if (!o || !is_vhdl_source(o)) return false;
+    int n = 0;
+    const UHDM::any* decl = nullptr;
+    if (auto r = dynamic_cast<const UHDM::ref_obj*>(o); r && o->UhdmType() == uhdmref_obj) decl = r->Actual_group();
+    else if (auto ps = dynamic_cast<const UHDM::part_select*>(o)) decl = ps->Actual_group();
+    if (decl && (decl->UhdmType() == uhdmarray_net || decl->UhdmType() == uhdmarray_var))
+        return unpacked_decl_geometry(decl, n, ew, asc);
+    // A call of a design function of a user array type whose every
+    // `return` gives a VARIABLE of that type (`return rv;`): the variable's
+    // layout.
+    if (auto fc = dynamic_cast<const UHDM::func_call*>(o); fc && o->UhdmType() == uhdmfunc_call) {
+        const UHDM::function* fn = fc->Function();
+        if (!fn || is_ieee_subprogram(fn) || !fn->Return() || !fn->Return()->Typespec() ||
+            !dynamic_cast<const UHDM::array_typespec*>(fn->Return()->Typespec()->Actual_typespec()))
+            return false;
+        bool found = false, ok = true;
+        std::function<void(const UHDM::any*, int)> walk = [&](const UHDM::any* st, int d) {
+            if (!st || !ok || d > 64) return;
+            switch (st->UhdmType()) {
+            case uhdmbegin:
+            case uhdmnamed_begin: {
+                const VectorOfany* v = st->UhdmType() == uhdmbegin ? any_cast<const UHDM::begin*>(st)->Stmts()
+                                                                   : any_cast<const UHDM::named_begin*>(st)->Stmts();
+                if (v)
+                    for (auto x : *v) walk(x, d + 1);
+                return;
+            }
+            case uhdmif_stmt: walk(any_cast<const UHDM::if_stmt*>(st)->VpiStmt(), d + 1); return;
+            case uhdmif_else:
+                walk(any_cast<const UHDM::if_else*>(st)->VpiStmt(), d + 1);
+                walk(any_cast<const UHDM::if_else*>(st)->VpiElseStmt(), d + 1);
+                return;
+            case uhdmcase_stmt:
+                if (auto items = any_cast<const UHDM::case_stmt*>(st)->Case_items())
+                    for (auto ci : *items) walk(ci->Stmt(), d + 1);
+                return;
+            case uhdmfor_stmt: walk(any_cast<const UHDM::for_stmt*>(st)->VpiStmt(), d + 1); return;
+            case uhdmwhile_stmt: walk(any_cast<const UHDM::while_stmt*>(st)->VpiStmt(), d + 1); return;
+            case uhdmreturn_stmt: {
+                auto r = dynamic_cast<const UHDM::ref_obj*>(any_cast<const UHDM::return_stmt*>(st)->VpiCondition());
+                int rn = 0, rew = 0;
+                bool rasc = false;
+                if (!r || !r->Actual_group() || r->Actual_group()->UhdmType() != uhdmarray_var ||
+                    !unpacked_decl_geometry(r->Actual_group(), rn, rew, rasc) || (found && (rew != ew || rasc != asc))) {
+                    ok = false;
+                    return;
+                }
+                found = true;
+                ew = rew;
+                asc = rasc;
+                return;
+            }
+            default:
+                return;
+            }
+        };
+        walk(fn->Stmt(), 0);
+        return ok && found && ew > 0;
+    }
+    if (auto op = dynamic_cast<const UHDM::operation*>(o); op && op->VpiOpType() == vpiCastOp && op->Typespec())
+        if (auto at = dynamic_cast<const UHDM::array_typespec*>(op->Typespec()->Actual_typespec());
+            at && at->Ranges() && at->Ranges()->size() == 1 && at->Elem_typespec()) {
+            auto r0 = (*at->Ranges())[0];
+            if (!r0->Left_expr() || !r0->Right_expr()) return false;
+            bool sf = force_const_fold;
+            force_const_fold = true;
+            RTLIL::SigSpec ls = import_expression(r0->Left_expr());
+            RTLIL::SigSpec rs = import_expression(r0->Right_expr());
+            force_const_fold = sf;
+            if (!ls.is_fully_const() || !rs.is_fully_const()) return false;
+            asc = ls.as_int() < rs.as_int();
+            ew = get_width_from_typespec(at->Elem_typespec()->Actual_typespec(), current_instance);
+            return ew > 0;
+        }
+    return false;
+}
+
+// The unpacked-array context of a VHDL bit-string literal: the target it is
+// assigned to, or the other operand of `=` / `/=`, through the arms of a
+// conditional.
+bool UhdmImporter::vhdl_literal_unpacked_context(const UHDM::constant* c, int& ew, bool& asc) {
+    const UHDM::any* child = c;
+    for (const UHDM::any* p = c->VpiParent(); p; child = p, p = p->VpiParent()) {
+        if (p->UhdmType() == uhdmcont_assign) {
+            auto ca = any_cast<const UHDM::cont_assign*>(p);
+            return ca->Rhs() == child && vhdl_unpacked_layout(ca->Lhs(), ew, asc);
+        }
+        if (p->UhdmType() == uhdmassignment) {
+            auto as = any_cast<const UHDM::assignment*>(p);
+            return as->Rhs() == child && vhdl_unpacked_layout(as->Lhs(), ew, asc);
+        }
+        if (p->UhdmType() != uhdmoperation) return false;
+        auto op = any_cast<const UHDM::operation*>(p);
+        if (!op->Operands()) return false;
+        const auto& ops = *op->Operands();
+        int t = op->VpiOpType();
+        if (t == vpiConditionOp) {
+            if (ops.size() != 3 || ops[0] == child) return false;
+            continue;
+        }
+        // A qualified expression of an unconstrained user array type,
+        // `A1'("101")`.  (A conversion to a constrained one lays the
+        // literal out itself: vhdl_array_conversion_reverse.)
+        if (t == vpiCastOp && op->Typespec() &&
+            dynamic_cast<const UHDM::array_typespec*>(op->Typespec()->Actual_typespec())) {
+            int cew = 0;
+            bool casc = false;
+            if (vhdl_unpacked_layout(op, cew, casc)) return false;
+            continue;
+        }
+        if ((t == vpiEqOp || t == vpiNeqOp) && ops.size() == 2) {
+            const UHDM::any* other = ops[0] == child ? ops[1] : ops[0];
+            return vhdl_unpacked_layout(other, ew, asc);
+        }
+        return false;
+    }
+    return false;
+}
+
+// A NAMED aggregate qualified by a constrained one-dimensional array type
+// (`SEV_PART'(ERROR => '0', WARNING | FAILURE => '1')`, `CHAR_PART'('a' |
+// 'b' => '0', others => '1')`): the operand was imported in the order the
+// choices are written, `others` measured against no target.  Each element is
+// laid out at its index instead, the LOWEST index at the LSB as for an object
+// of the type (#2409, GhdlVestsCob tc2440).  Surelog names each choice's
+// tagged_pattern by its index position; `others` is the one typed `default`.
+bool UhdmImporter::vhdl_qualified_named_aggregate(const UHDM::operation* op,
+                                                  const std::map<std::string, RTLIL::SigSpec>* input_mapping,
+                                                  RTLIL::SigSpec& out) {
+    if (!is_vhdl_source(op) || !op->Typespec() || !op->Operands() || op->Operands()->size() != 1) return false;
+    auto agg = dynamic_cast<const UHDM::operation*>((*op->Operands())[0]);
+    if (!agg || agg->VpiOpType() != vpiAssignmentPatternOp || !agg->Operands() || agg->Operands()->empty())
+        return false;
+    auto at = dynamic_cast<const UHDM::array_typespec*>(op->Typespec()->Actual_typespec());
+    if (!at || !at->Ranges() || at->Ranges()->size() != 1 || !at->Elem_typespec() ||
+        !at->Elem_typespec()->Actual_typespec())
+        return false;
+    auto r0 = (*at->Ranges())[0];
+    if (!r0->Left_expr() || !r0->Right_expr()) return false;
+    bool sf = force_const_fold;
+    force_const_fold = true;
+    RTLIL::SigSpec ls = import_expression(r0->Left_expr());
+    RTLIL::SigSpec rs = import_expression(r0->Right_expr());
+    force_const_fold = sf;
+    if (ls.empty() || rs.empty() || !ls.is_fully_const() || !rs.is_fully_const()) return false;
+    int lo = std::min(ls.as_const().as_int(true), rs.as_const().as_int(true));
+    int hi = std::max(ls.as_const().as_int(true), rs.as_const().as_int(true));
+    int n = hi - lo + 1;
+    const UHDM::typespec* ets = at->Elem_typespec()->Actual_typespec();
+    int ew = get_width_from_typespec(ets, current_instance);
+    if (n <= 0 || n > 4096 || ew <= 0) return false;
+    const UHDM::any* dflt = nullptr;
+    std::map<int, const UHDM::any*> by_index;
+    bool named = false;
+    for (auto o : *agg->Operands()) {
+        auto tp = dynamic_cast<const UHDM::tagged_pattern*>(o);
+        if (!tp || !tp->Pattern()) return false;
+        if (tp->Typespec() && tp->Typespec()->VpiName() == "default") {
+            dflt = tp->Pattern();
+            continue;
+        }
+        std::string nm(tp->VpiName());
+        if (nm.empty()) return false;
+        int idx = 0;
+        try {
+            size_t used = 0;
+            idx = std::stoi(nm, &used);
+            if (used != nm.size()) return false;
+        } catch (...) {
+            return false;
+        }
+        if (idx < lo || idx > hi || by_index.count(idx)) return false;
+        by_index[idx] = tp->Pattern();
+        named = true;
+    }
+    if (!named && !dflt) return false;
+    out = RTLIL::SigSpec();
+    for (int i = lo; i <= hi; i++) {
+        auto it = by_index.find(i);
+        const UHDM::any* e = it != by_index.end() ? it->second : dflt;
+        if (!e) return false;
+        RTLIL::SigSpec v = import_expression(any_cast<const UHDM::expr*>(e), input_mapping);
+        if (v.empty()) return false;
+        if (v.size() < ew) v.extend_u0(ew);
+        else if (v.size() > ew) v = v.extract(0, ew);
+        out.append(v);
+    }
+    uhdm_trace("    VHDL qualified named aggregate: %d elements of %d bits, [%d..%d]\n", n, ew, lo, hi);
+    return true;
+}
+
+bool UhdmImporter::vhdl_array_conversion_reverse(const UHDM::operation* op, const RTLIL::SigSpec& v,
+                                                 RTLIL::SigSpec& out) {
+    if (!is_vhdl_source(op) || !op->Typespec() || v.empty()) return false;
+    const UHDM::any* arg = (*op->Operands())[0];
+    int tew = 0, sew = 0;
+    bool tasc = false, sasc = false;
+    bool tgt_u = vhdl_unpacked_layout(op, tew, tasc);
+    bool src_u = vhdl_unpacked_layout(arg, sew, sasc);
+    if (tgt_u == src_u) return false;
+    // The other side must be a vector type: a one-dimensional array the
+    // reader keeps packed (bit_vector, std_logic_vector, a slice of one).
+    if (!tgt_u) {
+        auto ts = op->Typespec()->Actual_typespec();
+        if (!ts || (ts->UhdmType() != uhdmbit_typespec && ts->UhdmType() != uhdmlogic_typespec)) return false;
+    } else {
+        // A vector object or a slice of one, a concatenation, a bit-string
+        // literal, or a conversion / qualification to a vector type.
+        bool vec = false;
+        const UHDM::any* decl = nullptr;
+        if (auto r = dynamic_cast<const UHDM::ref_obj*>(arg)) decl = r->Actual_group();
+        else if (auto ps = dynamic_cast<const UHDM::part_select*>(arg)) decl = ps->Actual_group();
+        if (decl)
+            vec = decl->UhdmType() == uhdmlogic_net || decl->UhdmType() == uhdmlogic_var ||
+                  decl->UhdmType() == uhdmbit_var || decl->UhdmType() == uhdmio_decl;
+        else if (is_vhdl_string_literal(arg))
+            vec = true;
+        else if (auto aop = dynamic_cast<const UHDM::operation*>(arg)) {
+            // An aggregate qualified by the type (`CHAR_PART'('a' => x,
+            // 'b' => '0', 'c' to 'z' => '1')`, `IB'(x, '0', '1')`) comes in
+            // SystemVerilog order, its first element at the MSB: it has no
+            // assignment target to be laid out against (GhdlVestsCob tc2440).
+            if (aop->VpiOpType() == vpiConcatOp || aop->VpiOpType() == vpiAssignmentPatternOp) vec = true;
+            else if (aop->VpiOpType() == vpiCastOp && aop->Typespec())
+                if (auto ats = aop->Typespec()->Actual_typespec())
+                    vec = ats->UhdmType() == uhdmbit_typespec || ats->UhdmType() == uhdmlogic_typespec;
+        }
+        if (!vec) return false;
+    }
+    int ew = tgt_u ? tew : sew;
+    bool asc = tgt_u ? tasc : sasc;
+    if (!asc || ew <= 0 || v.size() % ew != 0) return false;
+    int n = v.size() / ew;
+    out = RTLIL::SigSpec();
+    for (int i = n - 1; i >= 0; i--) out.append(v.extract(i * ew, ew));
+    return true;
+}
+
 // (element count, element width, ascending) of a one-dimensional unpacked
 // array declaration.
-bool UhdmImporter::unpacked_decl_geometry(const UHDM::any* decl, int& n, int& ew, bool& asc) {
+bool UhdmImporter::unpacked_decl_geometry(const UHDM::any* decl, int& n, int& ew, bool& asc, int* low) {
     if (!decl) return false;
     const UHDM::VectorOfrange* ranges = nullptr;
     const UHDM::typespec* elem_ts = nullptr;
@@ -11353,6 +11616,7 @@ bool UhdmImporter::unpacked_decl_geometry(const UHDM::any* decl, int& n, int& ew
     int l = ls.as_int(), r = rs.as_int();
     n = std::abs(l - r) + 1;
     asc = l < r;
+    if (low) *low = std::min(l, r);
     ew = 0;
     if (inner) ew = get_width(inner, current_instance);
     if (ew <= 0 && elem_ts) ew = get_width_from_typespec(elem_ts, current_instance);
@@ -11619,6 +11883,22 @@ static int vhdl_numeric_kind(const UHDM::any* e) {
                     break;
             }
         }
+    // numeric_bit's SIGNED / UNSIGNED are arrays of BIT: an array_typespec
+    // (the object an array_net), with the same arithmetic rules (#2409:
+    // `f2(a) = a + 1` kept the carry of `a + 1`).
+    if (!ts && is_vhdl_source(e))
+        if (auto ro = dynamic_cast<const ref_obj*>(e))
+            if (auto an = dynamic_cast<const array_net*>(ro->Actual_group()); an && an->Typespec())
+                ts = an->Typespec()->Actual_typespec();
+    if (ts && ts->UhdmType() == uhdmarray_typespec && is_vhdl_source(e)) {
+        auto at = static_cast<const array_typespec*>(ts);
+        const typespec* et = at->Elem_typespec() ? at->Elem_typespec()->Actual_typespec() : nullptr;
+        if (!et || et->UhdmType() != uhdmbit_typespec || std::string(et->VpiName()) != "bit") return -1;
+        std::string tn(ts->VpiName());
+        if (tn == "signed") return 1;
+        if (tn == "unsigned") return 0;
+        return -1;
+    }
     if (!ts || ts->UhdmType() != uhdmlogic_typespec) return -1;
     std::string tn(ts->VpiName());
     if (tn == "signed") return 1;
@@ -12207,6 +12487,73 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
         is_vhdl_source(uhdm_op) && uhdm_op->Operands() && uhdm_op->Operands()->size() == 2) {
         RTLIL::SigSpec lex;
         if (vhdl_array_ordering(uhdm_op, input_mapping, lex)) return lex;
+    }
+    // `f3 = (true, false, false)` with f3 a design function returning a
+    // variable of a user array type, or a conversion to such a type: the
+    // value is laid out as an unpacked array (its lowest index at the LSB),
+    // so the positional aggregate is laid out the same way (#2409).
+    if ((op_type == vpiEqOp || op_type == vpiNeqOp) && is_vhdl_source(uhdm_op) &&
+        uhdm_op->Operands() && uhdm_op->Operands()->size() == 2) {
+        auto& ops = *uhdm_op->Operands();
+        for (int side = 0; side < 2; side++) {
+            auto agg = dynamic_cast<const UHDM::operation*>(ops[side]);
+            // A qualified aggregate, `A1'(a(1), a(2))`.
+            if (agg && agg->VpiOpType() == vpiCastOp && agg->Operands() && agg->Operands()->size() == 1 &&
+                agg->Typespec() && dynamic_cast<const UHDM::array_typespec*>(agg->Typespec()->Actual_typespec()))
+                agg = dynamic_cast<const UHDM::operation*>((*agg->Operands())[0]);
+            const UHDM::any* other = ops[1 - side];
+            if (!agg || agg->VpiOpType() != vpiAssignmentPatternOp || !agg->Operands() || !other ||
+                (other->UhdmType() != uhdmfunc_call && other->UhdmType() != uhdmoperation &&
+                 other->UhdmType() != uhdmpart_select && other->UhdmType() != uhdmref_obj))
+                continue;
+            int ew = 0;
+            bool asc = false;
+            if (!vhdl_unpacked_layout(other, ew, asc)) break;
+            bool plain = true;
+            for (auto o : *agg->Operands())
+                if (!o || o->UhdmType() == uhdmtagged_pattern) { plain = false; break; }
+            if (!plain) break;
+            RTLIL::SigSpec val = import_expression(any_cast<const UHDM::expr*>(other), input_mapping);
+            if (val.size() != (int)agg->Operands()->size() * ew) break;
+            RTLIL::SigSpec lay;   // LSB first
+            std::vector<RTLIL::SigSpec> elems;
+            int saved_ctx = expression_context_width;
+            expression_context_width = ew;
+            for (auto o : *agg->Operands()) {
+                RTLIL::SigSpec v = import_expression(any_cast<const UHDM::expr*>(o), input_mapping);
+                if (v.size() < ew) v.extend_u0(ew, vhdl_signed_elem(agg, any_cast<const UHDM::expr*>(o), v));
+                else if (v.size() > ew) v = v.extract(0, ew);
+                elems.push_back(v);
+            }
+            expression_context_width = saved_ctx;
+            if (asc) for (auto& v : elems) lay.append(v);
+            else for (auto it = elems.rbegin(); it != elems.rend(); ++it) lay.append(*it);
+            return op_type == vpiEqOp ? module->Eq(NEW_ID, lay, val) : module->Ne(NEW_ID, lay, val);
+        }
+    }
+    // `x = y` on two objects of one user array type, of opposite
+    // directions (`x : A(6 downto 1)`, `y : A(1 to 6)`): VHDL compares them
+    // element by element from the LEFT, while each keeps its lowest index
+    // at the LSB -- one of the two is laid out reversed (#2409, GhdlVestsCob
+    // tc2004).
+    if ((op_type == vpiEqOp || op_type == vpiNeqOp) && is_vhdl_source(uhdm_op) &&
+        uhdm_op->Operands() && uhdm_op->Operands()->size() == 2) {
+        auto& ops = *uhdm_op->Operands();
+        int ew0 = 0, ew1 = 0;
+        bool asc0 = false, asc1 = false;
+        auto simple = [](const UHDM::any* o) {
+            return o && (o->UhdmType() == uhdmref_obj || o->UhdmType() == uhdmpart_select);
+        };
+        if (simple(ops[0]) && simple(ops[1]) && vhdl_unpacked_layout(ops[0], ew0, asc0) &&
+            vhdl_unpacked_layout(ops[1], ew1, asc1) && ew0 == ew1 && ew0 > 0 && asc0 != asc1) {
+            RTLIL::SigSpec a = import_expression(any_cast<const UHDM::expr*>(ops[0]), input_mapping);
+            RTLIL::SigSpec b = import_expression(any_cast<const UHDM::expr*>(ops[1]), input_mapping);
+            if (a.size() == b.size() && a.size() % ew0 == 0 && a.size() > ew0) {
+                RTLIL::SigSpec rb;
+                for (int k = b.size() / ew0 - 1; k >= 0; k--) rb.append(b.extract(k * ew0, ew0));
+                return op_type == vpiEqOp ? module->Eq(NEW_ID, a, rb) : module->Ne(NEW_ID, a, rb);
+            }
+        }
     }
     // `p = ("101", "010")` / `p /= (b, a)` with `p` a VHDL ARRAY of
     // vectors (#2137): the aggregate imports as a concatenation, element 0
@@ -16538,6 +16885,16 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             }
             break;
         case vpiCastOp:
+            // A VHDL type conversion between a vector type (bit_vector,
+            // std_logic_vector: its LEFT element at the MSB) and a user array
+            // type (laid out as an unpacked array, its LOWEST index at the
+            // LSB) of an ASCENDING range reverses the elements (#2409:
+            // `A12(a)`, `bit_vector(V12(M4 to M5))`).
+            if (operands.size() == 1 && uhdm_op->Operands() && uhdm_op->Operands()->size() == 1) {
+                RTLIL::SigSpec rv;
+                if (vhdl_qualified_named_aggregate(uhdm_op, input_mapping, rv)) return rv;
+                if (vhdl_array_conversion_reverse(uhdm_op, operands[0], rv)) return rv;
+            }
             // SV size/type cast: N'(expr), byte'(expr), int'(expr),
             // typename'(expr), etc.  Width comes from the cast's typespec;
             // signedness for extension comes from the *operand* (per LRM,
@@ -19799,6 +20156,29 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
             }
         }
 
+        // A slice of a VHDL VARIABLE of a one-dimensional user array type
+        // (`variable w : A12;`, A12 = A1 (M4 to M6) of an enumeration
+        // index): its value is laid out as an unpacked array is, the
+        // LOWEST index at the LSBs.  The select indices are positions in
+        // the declared range; taken as bit offsets `w(M5 to M6)` read past
+        // the 3-bit value (#2409, GhdlVests tc1121 / tc1122).
+        if (width == std::abs(left - right) + 1 && offset == std::min(left, right) &&
+            is_vhdl_source(uhdm_part)) {
+            const UHDM::any* ag = uhdm_part->Actual_group();
+            int n = 0, ew = 0, dlow = 0;
+            bool asc = false;
+            if (ag && ag->UhdmType() == uhdmarray_var && unpacked_decl_geometry(ag, n, ew, asc, &dlow) &&
+                base.size() == n * ew) {
+                int ilo = std::min(left, right), ihi = std::max(left, right);
+                if (ilo >= dlow && ihi < dlow + n) {
+                    offset = (ilo - dlow) * ew;
+                    width = (ihi - ilo + 1) * ew;
+                    uhdm_trace("    part_select: VHDL array variable [%d +: %d], select [%d:%d] -> bits [%d+:%d]\n",
+                               dlow, n, left, right, offset, width);
+                }
+            }
+        }
+
         // Bounds check to prevent out-of-bounds access
         int base_width = base.size();
         if (offset >= base_width) {
@@ -22724,6 +23104,18 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
         // from_hdl_index path below can't correct the index — map through
         // the DECLARED range from the typespec (q[1] must read bit 0;
         // ibex_fetch_fifo's addr_incr_two read the wrong address bit).
+        // An element of a VHDL VARIABLE of a one-dimensional user array type
+        // (`w(M4)` on `variable w : A12`, A12 = A1 (M4 to M6) of an
+        // enumeration index): laid out as an unpacked array, the LOWEST
+        // index at the LSBs (#2409).
+        if (is_vhdl_source(uhdm_bit))
+            if (auto ag = uhdm_bit->Actual_group(); ag && ag->UhdmType() == uhdmarray_var) {
+                int n = 0, ew = 0, dlow = 0;
+                bool asc = false;
+                if (unpacked_decl_geometry(ag, n, ew, asc, &dlow) && base.size() == n * ew &&
+                    idx >= dlow && idx < dlow + n && (dlow != 0 || ew > 1 || !wire))
+                    return base.extract((idx - dlow) * ew, ew);
+            }
         if (wire && !wire->upto && wire->start_offset == 0) {
             const UHDM::ref_typespec* rts2 = nullptr;
             if (auto ag = uhdm_bit->Actual_group()) {
@@ -24999,7 +25391,25 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
                              (std::llabs(vleft - vright) + 1) * ew == v.size();
         }
     if (v.size() % ew != 0) return false;
+    // The value of a design function returning a variable of a user array
+    // type, or of a conversion to such a type, is laid out as an unpacked
+    // array: its LOWEST index at the LSBs (#2409: `f3(0)` of a `bov(0 to
+    // 2)` read the right end).
+    int uew = 0;
+    bool uasc = false;
+    const bool unpacked = is_vhdl_source(uhdm_hier) && vhdl_unpacked_layout(head, uew, uasc) && uew == ew;
     const int64_t count = v.size() / ew;
+    // A whole user array object, a slice of one or a conversion to a user
+    // array type is laid out as an unpacked array, its LOWEST index at the
+    // LSB (#2409): with no range of its own, the range that layout says
+    // (lowest index 0); on an ascending range that is its LEFT element at
+    // the low end.
+    if (!have_range && unpacked) {
+        if (uasc) { vleft = 0; vright = count - 1; }
+        else { vleft = count - 1; vright = 0; }
+        have_range = true;
+    }
+    if (unpacked && uasc) left_low = true;
     // An INLINED call returning a constrained array of composite elements
     // is an array VALUE too, its left element at the low end (#2286); read
     // as a vector, `gd(p, q, r)(2)` of `return (a, b, c)` on `(2 downto 0)`
