@@ -4642,6 +4642,21 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 }
             }
         }
+        // TIME'low / TIME'high (and 'left / 'right): TIME is a 64-bit
+        // integer of femtoseconds (LRM 16.3), the bounds of its range.
+        if (is_vhdl_source(uhdm_expr)) {
+            auto an = any_cast<const attribute_name*>(uhdm_expr);
+            std::string a(an->VpiName());
+            if (auto prt = dynamic_cast<const ref_typespec*>(an->Prefix());
+                prt && prt->Actual_typespec() && prt->Actual_typespec()->UhdmType() == uhdmtime_typespec &&
+                (a == "low" || a == "high" || a == "left" || a == "right")) {
+                const bool lo = a == "low" || a == "left";
+                RTLIL::Const c(lo ? RTLIL::State::S0 : RTLIL::State::S1, kVhdlIntegerWidth);
+                c.set(kVhdlIntegerWidth - 1, lo ? RTLIL::State::S1 : RTLIL::State::S0);
+                c.flags |= RTLIL::CONST_FLAG_SIGNED;
+                return RTLIL::SigSpec(c);
+            }
+        }
         RTLIL::SigSpec v = import_attribute_name(any_cast<const attribute_name*>(uhdm_expr), input_mapping);
         if (v.size()) return v;
         // `T'image(x)` of a value known only at run time is a string whose
@@ -10689,6 +10704,22 @@ RTLIL::SigSpec UhdmImporter::import_constant(const constant* uhdm_const) {
                 {"fs", 1.0L}, {"ps", 1e3L}, {"ns", 1e6L}, {"us", 1e9L}, {"ms", 1e12L},
                 {"sec", 1e15L}, {"min", 60e15L}, {"hr", 3600e15L}};
             auto sc = scale.find(unit);
+            // An INTEGER count of units, scaled exactly: TIME'high is
+            // 9223372036854775807 fs, which the long double path below
+            // refused (#4805 left `time'low <= -9223372036854775807 fs`
+            // for the reader to fold; GhdlGna issue3033 ranges).
+            if (is_vhdl_source(uhdm_const) && sc != scale.end() && !num.empty() &&
+                num.find_first_not_of("0123456789") == std::string::npos && num.size() <= 19) {
+                unsigned __int128 v = (unsigned __int128)std::strtoull(num.c_str(), nullptr, 10) *
+                                      (unsigned __int128)(unsigned long long)sc->second;
+                if (v <= (unsigned __int128)9223372036854775807ULL) {
+                    RTLIL::Const c(0, kVhdlIntegerWidth);
+                    for (int i = 0; i < kVhdlIntegerWidth; i++)
+                        c.set(i, ((unsigned long long)v >> i) & 1 ? RTLIL::State::S1 : RTLIL::State::S0);
+                    c.flags |= RTLIL::CONST_FLAG_SIGNED;
+                    return RTLIL::SigSpec(c);
+                }
+            }
             if (is_vhdl_source(uhdm_const) && sc != scale.end() &&
                 (num.empty() || num.find_first_not_of("0123456789.") == std::string::npos)) {
                 long double n = num.empty() ? 1.0L : std::strtold(num.c_str(), nullptr);
@@ -15086,6 +15117,24 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                             concat_result.append(operands[i].as_const());
                     }
                     result = concat_result;
+                }
+                break;
+            case vpiMinusOp:
+                // Unary minus of a VHDL TIME literal (`-5 ns`): Surelog folds
+                // a negative integer literal itself but leaves this one, and
+                // unfolded it became a $neg CELL -- in a constant's value,
+                // "not a constant read_uhdm can compute" (#2313).  Same rule
+                // as the cell path: the context width, the operand's sign.
+                if (operands.size() == 1 && is_vhdl_source(uhdm_op)) {
+                    auto e0 = uhdm_op->Operands() && !uhdm_op->Operands()->empty()
+                                  ? dynamic_cast<const UHDM::expr*>((*uhdm_op->Operands())[0]) : nullptr;
+                    const bool sg = e0 && is_expr_signed(e0);
+                    int w = expression_context_width > operands[0].size() ? expression_context_width
+                                                                          : operands[0].size();
+                    result = RTLIL::const_neg(operands[0].as_const(), RTLIL::Const(), sg, false, w);
+                    if (sg) result.flags |= RTLIL::CONST_FLAG_SIGNED;
+                } else {
+                    can_evaluate = false;
                 }
                 break;
             default:
