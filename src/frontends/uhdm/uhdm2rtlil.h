@@ -2613,6 +2613,13 @@ struct UhdmImporter {
     int last_vhdl_array_result_n_ = 0;
     // ... and whether its range is DESCENDING (`unsigned(3 downto 0)`).
     bool last_vhdl_array_result_desc_ = false;
+    // The call whose folded array result, a positional aggregate of an
+    // unconstrained array type, the call site last turned to the array
+    // layout, its LEFT element at the LSB (import_value_selection) ...
+    const UHDM::any* vhdl_left_low_call_ = nullptr;
+    // ... and that aggregate's index range.
+    bool last_vhdl_array_result_range_ok_ = false;
+    int64_t last_vhdl_array_result_left_ = 0, last_vhdl_array_result_right_ = 0;
     RTLIL::SigSpec vhdl_const_array_actual(const UHDM::any* arg, const RTLIL::SigSpec& v);
     RTLIL::SigSpec reorder_vhdl_call_to_descending(const UHDM::any* lhs, const UHDM::any* rhs, RTLIL::SigSpec v);
     RTLIL::SigSpec vhdl_local_array_return(const UHDM::any* e, const RTLIL::SigSpec& v,
