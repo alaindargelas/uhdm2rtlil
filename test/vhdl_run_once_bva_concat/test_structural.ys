@@ -1,0 +1,9 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_run_once_bva_concat
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# v(3) = x"FF" after the shift, so ok holds and y = a.
+sat -prove y a -verify

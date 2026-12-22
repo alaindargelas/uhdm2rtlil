@@ -977,10 +977,10 @@ void UhdmImporter::import_process(const process_stmt* uhdm_process) {
             break;
         case vpiInitial:
             log("  Processing initial block\n");
-            import_initial(uhdm_process, yosys_proc);
             if (vhdl_run_once) {
-                refuse_vhdl_once_interp_fallback(uhdm_process);
-                vhdl_once_process_drivers(yosys_proc);
+                import_vhdl_run_once(uhdm_process, yosys_proc);
+            } else {
+                import_initial(uhdm_process, yosys_proc);
             }
             break;
         default:
@@ -8787,6 +8787,141 @@ void UhdmImporter::rewrite_vhdl_variable_slice_writes(const any* st, UHDM::Seria
 // that value for good: import_initial recorded the values as `sync init`
 // updates, which give the wire an initial value but no driver.  A constant
 // update becomes the signal's constant driver; anything else is left alone.
+// #2383: would refuse_vhdl_once_interp_fallback() refuse the process just
+// interpreted?  Same test, no error.
+bool UhdmImporter::vhdl_once_would_refuse() {
+    if (!interp_fallback_on_) return false;
+    if (!interp_fallback_.empty()) return true;
+    if (module)
+        for (auto& n : interp_tainted_)
+            if (!interp_local_names_.count(n) && module->wire(RTLIL::escape_id(n)))
+                return true;
+    return false;
+}
+
+// A POSITIONAL aggregate into a one-dimensional ARRAY variable
+// (`variable a : int_array(1 to 5) := (1, 2, 3, 4, 5);`, #2370): an
+// initializer has no assignment to give it its target type, so it comes in
+// SystemVerilog order, the first element at the MSB -- but an array value
+// keeps its LEFT element at the LSB.  Returns iv reordered.
+RTLIL::SigSpec UhdmImporter::vhdl_positional_array_init(const UHDM::variables* v, const UHDM::expr* ie,
+                                                        RTLIL::SigSpec iv, int w) {
+    auto av = dynamic_cast<const UHDM::array_var*>(v);
+    auto agg = dynamic_cast<const UHDM::operation*>(ie);
+    if (av && av->Ranges() && av->Ranges()->size() == 1 && agg &&
+        agg->VpiOpType() == vpiAssignmentPatternOp && agg->Operands() &&
+        iv.is_fully_const() && iv.size() == w) {
+        int n = (int)agg->Operands()->size();
+        bool positional = n > 1 && w % n == 0;
+        for (auto o : *agg->Operands())
+            if (!o || o->UhdmType() == uhdmtagged_pattern) positional = false;
+        const UHDM::range* r0 = (*av->Ranges())[0];
+        RTLIL::SigSpec ls, rs;
+        if (positional && r0->Left_expr() && r0->Right_expr()) {
+            bool sf = force_const_fold;
+            force_const_fold = true;
+            ls = import_expression(r0->Left_expr());
+            rs = import_expression(r0->Right_expr());
+            force_const_fold = sf;
+        }
+        if (positional && ls.size() && rs.size() && ls.is_fully_const() && rs.is_fully_const() &&
+            std::abs(ls.as_const().as_int(true) - rs.as_const().as_int(true)) + 1 == n) {
+            int ew = w / n;
+            RTLIL::SigSpec rev;
+            for (int k = n - 1; k >= 0; k--) rev.append(iv.extract(k * ew, ew));
+            iv = rev;
+        }
+    }
+    return iv;
+}
+
+// #2383: the locals of a run-once process start at their initial value.  The
+// comb lowering reads a local before its first write from its own wire --
+// right for a process that runs again (the variable keeps its value between
+// activations), a loop for one that runs once.  Under vhdl_once_comb_ the
+// local's entry value is its initializer, folded, or T'left
+// (import_begin_block_comb).  One whose initial value does not fold sets
+// vhdl_once_seed_failed_, and the process is refused.
+bool UhdmImporter::vhdl_once_local_init(const UHDM::variables* var, int width, RTLIL::SigSpec& out) {
+    const UHDM::ref_typespec* rt = var->Typespec();
+    const UHDM::typespec* ts = rt ? rt->Actual_typespec() : nullptr;
+    if (auto e = var->Expr()) {
+        const bool saved = force_const_fold;
+        force_const_fold = true;
+        out = import_expression(any_cast<const UHDM::expr*>(e));
+        force_const_fold = saved;
+        if (out.is_fully_const() && out.size() == width)
+            out = vhdl_positional_array_init(var, any_cast<const UHDM::expr*>(e), out, width);
+    } else {
+        out = vhdl_default_value(ts, 0);
+    }
+    if (out.empty() || !out.is_fully_const()) {
+        vhdl_once_seed_failed_ = true;
+        return false;
+    }
+    out.extend_u0(width);
+    return true;
+}
+
+void UhdmImporter::import_vhdl_run_once(const UHDM::process_stmt* uhdm_process, RTLIL::Process* yosys_proc) {
+    // What the interpreter may leave behind, to roll it back.
+    pool<RTLIL::Cell*> cells_before;
+    for (auto c : module->cells()) cells_before.insert(c);
+    pool<RTLIL::Wire*> wires_before;
+    dict<RTLIL::Wire*, RTLIL::Const> inits_before;
+    for (auto w : module->wires()) {
+        wires_before.insert(w);
+        auto it = w->attributes.find(ID::init);
+        if (it != w->attributes.end()) inits_before[w] = it->second;
+    }
+    size_t conns_before = module->connections().size();
+    auto interp_inits_before = interpreter_init_values;
+
+    import_initial(uhdm_process, yosys_proc);
+    if (vhdl_once_would_refuse()) {
+        const std::string why = !interp_fallback_.empty() ? interp_fallback_ : interp_taint_reason_;
+        std::vector<RTLIL::Cell*> added;
+        for (auto c : module->cells())
+            if (!cells_before.count(c)) added.push_back(c);
+        for (auto c : added) module->remove(c);
+        if (module->connections().size() > conns_before) {
+            auto conns = module->connections();
+            conns.resize(conns_before);
+            module->new_connections(conns);
+        }
+        for (auto w : module->wires()) {
+            auto it = inits_before.find(w);
+            if (it != inits_before.end()) w->attributes[ID::init] = it->second;
+            else w->attributes.erase(ID::init);
+        }
+        interpreter_init_values = interp_inits_before;
+        for (auto sync : yosys_proc->syncs) delete sync;
+        yosys_proc->syncs.clear();
+        for (auto sw : yosys_proc->root_case.switches) delete sw;
+        yosys_proc->root_case.switches.clear();
+        yosys_proc->root_case.actions.clear();
+        uhdm_trace("    run-once VHDL process: the interpreter cannot compute it (%s); "
+                   "lowered as a combinational process from its initial values\n", why.c_str());
+        interp_fallback_on_ = false;
+        vhdl_once_comb_ = true;
+        vhdl_once_seed_failed_ = false;
+        block_local_promoted.clear();
+        block_local_var_wire_.clear();
+        in_initial_block = true;
+        import_initial_comb(uhdm_process, yosys_proc);
+        in_initial_block = false;
+        vhdl_once_comb_ = false;
+        if (vhdl_once_seed_failed_) {
+            // A local with no constant start would read its own final value.
+            log_error("%s: run-once VHDL process: the interpreter cannot compute it (#2383), at %s\n",
+                      why.c_str(), get_src_attribute(uhdm_process).c_str());
+        }
+        return;
+    }
+    refuse_vhdl_once_interp_fallback(uhdm_process);
+    vhdl_once_process_drivers(yosys_proc);
+}
+
 void UhdmImporter::vhdl_once_process_drivers(RTLIL::Process* proc) {
     if (!proc) return;
     for (auto it = proc->syncs.begin(); it != proc->syncs.end();) {
@@ -8965,9 +9100,7 @@ void UhdmImporter::import_always(const process_stmt* uhdm_process, RTLIL::Proces
         !vhdl_process_reads_signal(uhdm_process->Stmt()) &&
         !vhdl_process_has_real_local(uhdm_process->Stmt())) {
         uhdm_trace("    VHDL process with an empty sensitivity set: evaluated once, as an initial\n");
-        import_initial(uhdm_process, yosys_proc);
-        refuse_vhdl_once_interp_fallback(uhdm_process);
-        vhdl_once_process_drivers(yosys_proc);
+        import_vhdl_run_once(uhdm_process, yosys_proc);
         return;
     }
 
@@ -10602,39 +10735,7 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
                     expression_context_width = w;
                     iv = import_expression(ie);
                     expression_context_width = saved_ctx;
-                    // A POSITIONAL aggregate into a one-dimensional ARRAY
-                    // variable (`variable a : int_array(1 to 5) := (1, 2, 3,
-                    // 4, 5);`, #2370): an initializer has no assignment to
-                    // give it its target type, so it came in SystemVerilog
-                    // order, the first element at the MSB -- but an array
-                    // value keeps its LEFT element at the LSB, and a(1)
-                    // read 5.
-                    auto av = dynamic_cast<const UHDM::array_var*>(v);
-                    auto agg = dynamic_cast<const UHDM::operation*>(ie);
-                    if (av && av->Ranges() && av->Ranges()->size() == 1 && agg &&
-                        agg->VpiOpType() == vpiAssignmentPatternOp && agg->Operands() &&
-                        iv.is_fully_const() && iv.size() == w) {
-                        int n = (int)agg->Operands()->size();
-                        bool positional = n > 1 && w % n == 0;
-                        for (auto o : *agg->Operands())
-                            if (!o || o->UhdmType() == uhdmtagged_pattern) positional = false;
-                        const UHDM::range* r0 = (*av->Ranges())[0];
-                        RTLIL::SigSpec ls, rs;
-                        if (positional && r0->Left_expr() && r0->Right_expr()) {
-                            bool sf = force_const_fold;
-                            force_const_fold = true;
-                            ls = import_expression(r0->Left_expr());
-                            rs = import_expression(r0->Right_expr());
-                            force_const_fold = sf;
-                        }
-                        if (positional && ls.size() && rs.size() && ls.is_fully_const() && rs.is_fully_const() &&
-                            std::abs(ls.as_const().as_int(true) - rs.as_const().as_int(true)) + 1 == n) {
-                            int ew = w / n;
-                            RTLIL::SigSpec rev;
-                            for (int k = n - 1; k >= 0; k--) rev.append(iv.extract(k * ew, ew));
-                            iv = rev;
-                        }
-                    }
+                    iv = vhdl_positional_array_init(v, ie, iv, w);
                 } else if (v->Typespec() && v->Typespec()->Actual_typespec()) {
                     // No initial value: the type's LEFT bound, T'left
                     // (`variable r : integer range 3 to 9;` reads 3).  A
@@ -16812,6 +16913,17 @@ void UhdmImporter::import_begin_block_comb(const UHDM::scope* uhdm_begin, RTLIL:
             if (in_always_ff_body_mode && !sync_always) {
                 entry_val = RTLIL::SigSpec(RTLIL::State::Sx, width);
                 ff_blocking_temps[hier_name] = entry_val;
+            }
+            // #2383: a run-once VHDL process runs ONCE, from the local's
+            // initial value (vhdl_once_local_init).
+            if (vhdl_once_comb_ && is_vhdl_source(var)) {
+                RTLIL::SigSpec iv;
+                if (vhdl_once_local_init(var, width, iv)) {
+                    // Under the name its writes are recorded by
+                    // (comb_value_aliases maps the block wire to it).
+                    entry_val = iv;
+                    current_comb_values[var_name] = iv;
+                }
             }
             proc->root_case.actions.push_back(
                 RTLIL::SigSig(RTLIL::SigSpec(temp_wire), entry_val)
@@ -26448,7 +26560,9 @@ void UhdmImporter::import_assignment_comb(const assignment* uhdm_assign, RTLIL::
                 }
                 int elem_w = 1, arr_low = 0;
                 bool arr_asc = false;   // `[0:3]` / VHDL `0 to 3`: index 0 is the MSB end
+                bool have_range = false;
                 if (w->attributes.count(uid(RTLIL::escape_id("packed_elem_width")))) {
+                    have_range = true;
                     elem_w = w->attributes.at(uid(
                         RTLIL::escape_id("packed_elem_width"))).as_int();
                     int pl = w->attributes.at(uid(
@@ -26475,6 +26589,7 @@ void UhdmImporter::import_assignment_comb(const assignment* uhdm_assign, RTLIL::
                                 int lv = l.as_const().as_int(), rv = r.as_const().as_int();
                                 arr_low = std::min(lv, rv);
                                 arr_asc = lv < rv;
+                                have_range = true;
                                 int outer = std::abs(lv - rv) + 1;
                                 if (elem_w == 1 && outer > 0 && w->width % outer == 0)
                                     elem_w = w->width / outer;
@@ -26526,6 +26641,13 @@ void UhdmImporter::import_assignment_comb(const assignment* uhdm_assign, RTLIL::
                     // `idx - low` the loop's writes landed mirrored.
                     if (vhdl_av_low_lsb) {
                         off = (idx - av_low) * elem_w;
+                    } else if (!have_range && elem_w == 1 && (w->upto || w->start_offset != 0)) {
+                        // No range on a typespec the walk knows (a VHDL
+                        // `bit_vector(0 to 15)` port is not a logic_typespec):
+                        // the wire's own geometry numbers the bits.  Taken as
+                        // `idx`, `y(i) <= ..` in a loop wrote y(15 - i) (#2383).
+                        int k = w->from_hdl_index(idx);
+                        if (k != INT_MIN) off = k;
                     } else if (arr_asc && elem_w > 0 && w->width % elem_w == 0) {
                         int outer = w->width / elem_w;
                         if (idx >= arr_low && idx < arr_low + outer)

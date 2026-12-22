@@ -1,0 +1,9 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_ascending_slice_loop
+proc
+flatten
+opt
+check -assert
+# y = a & b & a & b, element 0 at the MSB.
+sat -set a 4'b1011 -set b 4'b0110 -prove y 16'b1011011010110110 -verify
+sat -set a 4'b0001 -set b 4'b1000 -prove y 16'b0001100000011000 -verify
