@@ -2477,6 +2477,7 @@ struct UhdmImporter {
     RTLIL::SigSpec import_attribute_name(const UHDM::attribute_name* an,
                                          const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
     RTLIL::SigSpec vhdl_piecewise_array_actual(const UHDM::port* p, const UHDM::any* hc);
+    RTLIL::SigSpec vhdl_view_record_concat_actual(const UHDM::port* p, const UHDM::any* hc);
     void repoint_unpacked_port_twin_cells();
     void mixed_array_port_per_element(RTLIL::Cell* cell, const UHDM::port* port, const std::string& port_name,
                                       const UHDM::expr* high_conn, RTLIL::SigSpec& conn);

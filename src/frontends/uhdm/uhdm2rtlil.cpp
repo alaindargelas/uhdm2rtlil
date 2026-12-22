@@ -3818,7 +3818,8 @@ void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool 
                             if (conn.empty()) {
                                 int saved_pc = expression_context_width;
                                 expression_context_width = port_actual_context_width(high_conn, cell, port_name);
-                                conn = import_expression(high_conn);
+                                RTLIL::SigSpec vr_ = vhdl_view_record_concat_actual(port, high_conn);
+                                conn = vr_.empty() ? import_expression(high_conn) : vr_;
                                 expression_context_width = saved_pc;
                                 if (RTLIL::SigSpec pw_ = vhdl_piecewise_array_actual(port, high_conn); !pw_.empty())
                                     conn = pw_;
