@@ -1,0 +1,13 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_feval_array_formal_element
+proc
+flatten
+opt
+# x(i) of an array formal is element i, not bit i (#2344)
+sat -verify -prove ok1 1
+sat -verify -prove ok2 1
+sat -verify -prove ok3 1
+sat -verify -prove ok4 1
+sat -verify -prove ok5 1
+sat -verify -prove ok6 1
+sat -verify -prove ok7 1

@@ -443,6 +443,29 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                             }
                         }
                     }
+                // ... and of a CONSTRAINED one-dimensional array type (`x :
+                // ia3`, `ia3 is array (0 to 2) of integer`): its elements
+                // under the type's range, as a local of that type is.  Not
+                // registered, `x(1)` read BIT 1 of the formal (#2344).
+                int64_t con_l = 0, con_r = 0;
+                int con_n = 0;
+                if (unc_n == 0 && is_vhdl_source(io) && io->Typespec())
+                    if (auto cat = dynamic_cast<const UHDM::array_typespec*>(io->Typespec()->Actual_typespec());
+                        cat && cat->Ranges() && cat->Ranges()->size() == 1 && cat->Elem_typespec() &&
+                        cat->Elem_typespec()->Actual_typespec()) {
+                        const UHDM::range* rg = (*cat->Ranges())[0];
+                        RTLIL::Const lc = rg->Left_expr() ? evaluate_single_operand(rg->Left_expr(), local_vars) : RTLIL::Const();
+                        RTLIL::Const rc = rg->Right_expr() ? evaluate_single_operand(rg->Right_expr(), local_vars) : RTLIL::Const();
+                        int ew = get_width_from_typespec(cat->Elem_typespec()->Actual_typespec(), current_instance);
+                        if (lc.size() && rc.size() && lc.is_fully_def() && rc.is_fully_def() && ew > 1) {
+                            int64_t l = const_as_int64(lc), r = const_as_int64(rc);
+                            int64_t n = std::llabs(l - r) + 1;
+                            if (n > 1 && n * ew == formal_width && n <= (1 << 24) &&
+                                std::min(l, r) >= INT_MIN && std::max(l, r) <= INT_MAX) {
+                                con_l = l; con_r = r; con_n = (int)n;
+                            }
+                        }
+                    }
                 bool formal_signed = false;
                 if (io->Typespec() && io->Typespec()->Actual_typespec())
                     formal_signed = typespec_is_signed(io->Typespec()->Actual_typespec());
@@ -485,6 +508,12 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                     array_local_unpacked_names.insert(param_name);
                     array_local_1d_bounds[param_name] = {std::min(unc_l, unc_r), unc_n};
                     vhdl_local_ranges_[param_name] = {unc_l, unc_r};
+                }
+                if (con_n > 0 && arg.size() == formal_width) {
+                    array_local_element_widths[param_name] = formal_width / con_n;
+                    array_local_unpacked_names.insert(param_name);
+                    array_local_1d_bounds[param_name] = {(int)std::min(con_l, con_r), con_n};
+                    vhdl_local_ranges_[param_name] = {con_l, con_r};
                 }
                 local_vars[param_name] = arg;
                 // A packed multi-dim FORMAL (`bit [N-1:0][15:0] sub_n_list`)
