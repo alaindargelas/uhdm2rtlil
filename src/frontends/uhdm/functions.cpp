@@ -2294,6 +2294,22 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
             // arrived as the garbage 0 inside `maximum(SUPER_EXP_BITS, ..)`
             // and INT_EXP_WIDTH folded to 9 instead of 12).
             const parameter* param = any_cast<const parameter*>(ref->Actual_group());
+            // A PACKAGE parameter -- a generic of an instantiated VHDL
+            // package (`package gp3 is new work.gp generic map (N => 3)`, read
+            // as `p.scale(x)` / `p.TWICE` through an interface-package
+            // generic) carries its value only in the package's
+            // param_assign, which import_package already folded into
+            // package_parameter_map.  Look there FIRST: the bare name may
+            // also be a parameter of the module being imported (#2395).
+            if (param && param->VpiParent() &&
+                param->VpiParent()->UhdmType() == uhdmpackage) {
+                std::string pkg = std::string(
+                    any_cast<const package*>(param->VpiParent())->VpiDefName());
+                if (pkg.rfind("work@", 0) == 0) pkg = pkg.substr(5);
+                auto pit = package_parameter_map.find(pkg + "::" + std::string(param->VpiName()));
+                if (pit != package_parameter_map.end() && pit->second.size() > 0)
+                    return pit->second;
+            }
             RTLIL::IdString vpid = uid(RTLIL::escape_id(var_name));
             if (module && module->parameter_default_values.count(vpid) &&
                 module->parameter_default_values.at(vpid).size() > 0) {
