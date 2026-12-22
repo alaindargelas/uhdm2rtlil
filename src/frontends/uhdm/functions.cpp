@@ -1400,7 +1400,15 @@ RTLIL::Const UhdmImporter::evaluate_pattern_const(const operation* op, const typ
     expression_context_typespec = saved_ts;
     expression_context_width = saved_w;
     force_const_fold = saved_fold;
-    if (!v.is_fully_const() || v.size() != w) return RTLIL::Const();
+    // A VHDL record with an UNCONSTRAINED element (`x : integer_vector`)
+    // measures one element of it; the aggregate's own elements size it
+    // (`return (x => (5, 6));`, #2343).
+    bool unc_record = false;
+    if (auto rst = dynamic_cast<const struct_typespec*>(ts); rst && rst->Members() && is_vhdl_source(op))
+        for (auto m : *rst->Members())
+            if (auto a2 = m->Typespec() ? dynamic_cast<const array_typespec*>(m->Typespec()->Actual_typespec()) : nullptr)
+                unc_record |= !a2->Ranges() || a2->Ranges()->empty();
+    if (!v.is_fully_const() || (v.size() != w && !(unc_record && v.size() > w))) return RTLIL::Const();
     return v.as_const();
 }
 

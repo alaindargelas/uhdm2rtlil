@@ -13151,6 +13151,27 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 }
                 field_idx++;
                 if (!field_expr) continue;
+                // A VHDL record element of an UNCONSTRAINED array type (`x :
+                // integer_vector`) measures one element; a positional
+                // aggregate for it (`return (x => (5, 6));`, #2343) has as
+                // many elements as it lists, each at the element type's
+                // width.  Split over the one-element width, the integers
+                // were packed at 32 bits.
+                if (field_member_ts && is_vhdl_source(uhdm_op) && field_expr->UhdmType() == uhdmoperation)
+                    if (auto uat = dynamic_cast<const UHDM::array_typespec*>(field_member_ts);
+                        uat && (!uat->Ranges() || uat->Ranges()->empty()) && uat->Elem_typespec() &&
+                        uat->Elem_typespec()->Actual_typespec()) {
+                        auto fop = any_cast<const operation*>(field_expr);
+                        int cnt = 0;
+                        bool positional = fop->VpiOpType() == vpiAssignmentPatternOp && fop->Operands();
+                        if (positional)
+                            for (auto o : *fop->Operands()) {
+                                if (o->UhdmType() == uhdmtagged_pattern) { positional = false; break; }
+                                cnt++;
+                            }
+                        int uew = get_width_from_typespec(uat->Elem_typespec()->Actual_typespec(), inst);
+                        if (positional && cnt > 1 && uew > 0) field_w = cnt * uew;
+                    }
                 int saved_ctx = expression_context_width;
                 if (field_w > 0) expression_context_width = field_w;
                 // A NESTED pattern (`rev: '{de: 1'b1, d: x}`) sizes and orders
