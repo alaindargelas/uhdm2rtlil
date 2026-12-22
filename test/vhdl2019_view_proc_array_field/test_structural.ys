@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl2019_view_proc_array_field
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# Values from nvc --std=2019.  rb is (1 to 3), rc is (4 downto 2).
+sat -set a 10 -set n 3'b110 -prove r1 30 -prove r2 55 -prove r3 80 -prove f2 104 -prove f1 73 -prove f0 42 -prove k 6'b110001 -verify
+sat -set a 250 -set n 3'b001 -prove r1 22 -prove r2 47 -prove r3 72 -prove f2 88 -prove f1 57 -prove f0 26 -prove k 6'b001110 -verify

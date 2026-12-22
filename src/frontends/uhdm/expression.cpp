@@ -23535,6 +23535,11 @@ const UHDM::typespec* UhdmImporter::unpacked_array_elem_struct_ts(
     const UHDM::typespec* ets = nullptr;
     if (actual) {
         if (auto e = dynamic_cast<const UHDM::expr*>(actual)) ets = struct_of(e->Typespec());
+        // A subprogram FORMAL of an array-of-records type (`signal q : inout
+        // req_arr` / `view (req_v) of req_arr` on a procedure, #2398): the
+        // io_decl carries the array type itself.
+        if (!ets)
+            if (auto io = dynamic_cast<const UHDM::io_decl*>(actual)) ets = struct_of(io->Typespec());
         if (!ets)
             if (auto an = dynamic_cast<const UHDM::array_net*>(actual))
                 if (an->Nets() && !an->Nets()->empty())
@@ -26828,8 +26833,17 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
             if (flat && low < 0) {
                 low = 0;
                 auto lo_id = RTLIL::escape_id("unpacked_outer_low");
+                const auto* fio = dynamic_cast<const io_decl*>(bs0->Actual_group());
+                auto fr = fio ? unconstrained_formal_range_.find(fio) : unconstrained_formal_range_.end();
                 if (flat->attributes.count(uid(lo_id))) low = flat->attributes.at(uid(lo_id)).as_int();
-                else {
+                else if (fr != unconstrained_formal_range_.end() && ew > 0 &&
+                         std::abs(fr->second.first - fr->second.second) + 1 == flat->width / ew) {
+                    // An unconstrained-array FORMAL bound to `rb(1 to 3)`
+                    // (#2398): its elements are indexed by the ACTUAL's range,
+                    // the lowest index at the low end.  Taken as zero-based,
+                    // q(3) fell off the end and rb(1) was never written.
+                    low = std::min(fr->second.first, fr->second.second);
+                } else {
                     // A PACKED struct array declared with a non-zero low
                     // bound -- black-parrot's `bp_mem_ready_and_link_s [E:W]`
                     // link bundles, [2:1] -- carries its bounds in the
