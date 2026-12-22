@@ -1,0 +1,11 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top mixed_sv_gen_vhdl_gensub_lanes
+proc
+flatten
+opt
+check -assert
+# lane i of instance k = x * (2 * i + 3) + 100 * k + i, mod 1024
+# x = 5: k=0 -> 15, 26, 37, 48; k=1 -> 115, 126, 137, 148
+sat -set x 8'd5 -prove y 80'h250891f8730c0250680f -verify
+# x = 255: k=0 -> 765, 252, 763, 250; k=1 -> 865, 352, 863, 350 (mod 1024)
+sat -set x 8'd255 -prove y 80'h57b5f583613eafb3f2fd -verify
