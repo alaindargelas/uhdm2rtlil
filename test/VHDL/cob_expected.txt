@@ -28,7 +28,6 @@ GhdlGnaCob/gna/issue1381/repro2.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue1704/repro1.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue1704/repro2.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue1704/repro3.cob.vhdl fails check_1
-GhdlGnaCob/gna/issue1844/repro1.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue2155/e.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue2175/tb2.cob.vhdl fails check_1 check_2
 GhdlGnaCob/gna/issue2175/tb3.cob.vhdl fails check_1 check_2
@@ -334,7 +333,7 @@ NvcRegressCob/regress/issue367.cob.vhd fails check_1
 NvcRegressCob/regress/issue420.cob.vhd fails check_2
 NvcRegressCob/regress/issue428.cob.vhd error Cell port issue428.plug[1].driver.sync is driving constant bits: { 1'1 \plug[1].driver.sync [2:0] } <= { \plug[1].driver
 NvcRegressCob/regress/issue508.cob.vhd fails check_1 check_2 check_3
-NvcRegressCob/regress/issue539.cob.vhd fails check_1 check_2 check_3 check_4 check_5 check_6 check_7
+NvcRegressCob/regress/issue539.cob.vhd fails check_1 check_2 check_4 check_5 check_6 check_7
 NvcRegressCob/regress/issue56.cob.vhd fails check_3
 NvcRegressCob/regress/issue57.cob.vhd fails check_1 check_2
 NvcRegressCob/regress/issue69.cob.vhd fails check_1 check_2
@@ -392,7 +391,6 @@ Vhdl2019Cob/lrm/lrm_inferred_constraints.cob.vhd fails check_4
 Vhdl2019Cob/nvc/arith6.cob.vhd fails check_1
 Vhdl2019Cob/nvc/cond2.cob.vhd fails check_3
 Vhdl2019Cob/nvc/conv9.cob.vhd fails check_2 check_3 check_4
-Vhdl2019Cob/nvc/gensub5.cob.vhd fails check_3
 Vhdl2019Cob/nvc/gensub7.cob.vhd fails check_2
 Vhdl2019Cob/nvc/initial.cob.vhd fails check_3
 Vhdl2019Cob/nvc/issue1388.cob.vhd fails check_1 check_2 check_4

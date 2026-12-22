@@ -19733,7 +19733,17 @@ RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an,
     if (attr != "left" && attr != "right" && attr != "low" && attr != "high" &&
         attr != "length" && attr != "ascending")
         return RTLIL::SigSpec();
-    if (!attribute_prefix_range(an->Prefix(), l, r)) return RTLIL::SigSpec();
+    if (!attribute_prefix_range(an->Prefix(), l, r)) {
+        // `f(x)'length` of a call whose result length is known only at run
+        // time (`return state_t'image(x)` of a signal, #2393): an empty
+        // operand made the comparison silently wrong.  Refused like a
+        // run-time 'image (#2190) if it reaches the design.
+        if (module && attr == "length" && is_vhdl_source(an) && an->Prefix()->UhdmType() == uhdmfunc_call)
+            return sim_only_placeholder(kVhdlIntegerWidth,
+                                        "'length of a call whose result length is known only at run time",
+                                        an, "#2393");
+        return RTLIL::SigSpec();
+    }
     // The direction, when the range carries one: a VHDL NULL range (`40
     // to 25`, `2 downto 5`) has no elements, its 'low its left bound when
     // ascending (#2307).
