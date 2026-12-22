@@ -24940,11 +24940,27 @@ bool UhdmImporter::emit_dynamic_unpacked_2d_flat_write(
         // (`array (integer range <>) of integer_vector`, #2320) is the same
         // geometry: row i at (i - low) * row width, element j of the row at
         // (j - low) * element width.  Its wire carries no unpacked_* stamp.
+        // ... and a VHDL array VARIABLE of that shape (`variable v :
+        // MemBlockType(1 to 4)(1 to 3)`): its row is its array type's
+        // element.
         auto an = is_vhdl_source(vs) ? dynamic_cast<const UHDM::array_net*>(vs->Actual_group()) : nullptr;
-        if (!an || !an->Ranges() || an->Ranges()->size() != 1 || !an->Nets() || an->Nets()->empty() ||
-            !(*an->Nets())[0]->Typespec())
+        auto av = is_vhdl_source(vs) ? dynamic_cast<const UHDM::array_var*>(vs->Actual_group()) : nullptr;
+        const UHDM::VectorOfrange* outer_rg = nullptr;
+        const UHDM::array_typespec* rat = nullptr;
+        if (an) {
+            if (!an->Ranges() || an->Ranges()->size() != 1 || !an->Nets() || an->Nets()->empty() ||
+                !(*an->Nets())[0]->Typespec())
+                return false;
+            outer_rg = an->Ranges();
+            rat = dynamic_cast<const UHDM::array_typespec*>((*an->Nets())[0]->Typespec()->Actual_typespec());
+        } else if (av && av->Typespec()) {
+            auto vat = dynamic_cast<const UHDM::array_typespec*>(av->Typespec()->Actual_typespec());
+            outer_rg = av->Ranges() && !av->Ranges()->empty() ? av->Ranges() : (vat ? vat->Ranges() : nullptr);
+            if (!outer_rg || outer_rg->size() != 1 || !vat || !vat->Elem_typespec()) return false;
+            rat = dynamic_cast<const UHDM::array_typespec*>(vat->Elem_typespec()->Actual_typespec());
+        } else {
             return false;
-        auto rat = dynamic_cast<const UHDM::array_typespec*>((*an->Nets())[0]->Typespec()->Actual_typespec());
+        }
         if (!rat || !rat->Ranges() || rat->Ranges()->size() != 1 || !rat->Elem_typespec() ||
             !rat->Elem_typespec()->Actual_typespec())
             return false;
@@ -24960,7 +24976,7 @@ bool UhdmImporter::emit_dynamic_unpacked_2d_flat_write(
             n = std::abs(lv - rv) + 1;
             return true;
         };
-        if (!bounds((*an->Ranges())[0], outer_low, outer_size) ||
+        if (!bounds((*outer_rg)[0], outer_low, outer_size) ||
             !bounds((*rat->Ranges())[0], inner_low, inner_size))
             return false;
         elem_w = get_width_from_typespec(rat->Elem_typespec()->Actual_typespec(), current_instance);
@@ -24974,7 +24990,12 @@ bool UhdmImporter::emit_dynamic_unpacked_2d_flat_write(
     RTLIL::SigSpec i0 = import_expression((*vs->Exprs())[0]);
     RTLIL::SigSpec i1 = import_expression((*vs->Exprs())[1]);
     if (i0.empty() || i1.empty()) return false;
-    if (i0.is_fully_const() && i1.is_fully_const()) return false;  // static path
+    // Constant indices take the static path -- except on a VHDL array
+    // VARIABLE (#2320), whose later reads in the process take its in-flight
+    // value, which this write keeps (the static path left it stale).
+    if (i0.is_fully_const() && i1.is_fully_const() &&
+        !(is_vhdl_source(vs) && dynamic_cast<const UHDM::array_var*>(vs->Actual_group())))
+        return false;  // static path
     // lin = (i0 - outer_low) * inner_size + (i1 - inner_low), 32-bit unsigned
     // arithmetic: an out-of-range index wraps past every element and writes
     // nothing, as the LRM requires.

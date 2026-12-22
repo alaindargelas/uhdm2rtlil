@@ -1,0 +1,17 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top t2320v
+proc
+flatten
+opt
+# element j of row i + 2, at the in-flight value
+sat -set a 7 -set i 1 -set j 1 -prove o1 31 -verify
+sat -set a 7 -set i 4 -set j 2 -prove o1 62 -verify
+sat -set a 7 -set i 2 -set j 3 -prove o1 43 -verify
+# a constant write read back before the process ends
+sat -set a -17 -set i 1 -set j 1 -prove o2 -17 -verify
+# a dynamic write read back
+sat -set a 7 -set i 3 -set j 1 -prove o3 -5 -verify
+sat -set a 7 -set i 3 -set j 3 -prove o3 7 -verify
+sat -set a 7 -set i 2 -set j 2 -prove o3 42 -verify
+# a row compared with an aggregate
+sat -prove check_1 1 -prove check_2 1 -verify

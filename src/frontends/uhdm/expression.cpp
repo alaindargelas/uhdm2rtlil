@@ -4772,8 +4772,83 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     const typespec* iet = iat && iat->Elem_typespec() ? iat->Elem_typespec()->Actual_typespec() : nullptr;
                     // Two indices on a one-dimensional array SIGNAL are read
                     // below as element j of row i, constant or dynamic.
+                    // ... and on a one-dimensional array VARIABLE, whose row
+                    // type is its own array type's element -- when the
+                    // variable has no initial value and nothing but
+                    // `v(i)(j) := ...` writes it.  Its value is then built
+                    // element by element; a whole or row write may be an
+                    // aggregate whose rows are filled wrongly (`(others =>
+                    // (1, 2))`) and stays refused.
+                    auto var_elem_writes_only = [&](const array_var* av) -> bool {
+                        if (!av || av->Expr()) return false;
+                        const std::string vn(av->VpiName());
+                        bool ok = true;
+                        std::function<void(const any*, int)> walk = [&](const any* st, int depth) {
+                            if (!st || !ok) return;
+                            if (depth > 64) { ok = false; return; }
+                            switch (st->UhdmType()) {
+                                case uhdmassignment: {
+                                    auto a = any_cast<const assignment*>(st);
+                                    const any* l = a->Lhs();
+                                    if (!l) return;
+                                    if (auto lvs = dynamic_cast<const var_select*>(l)) {
+                                        if (std::string(lvs->VpiName()) == vn &&
+                                            (!lvs->Exprs() || lvs->Exprs()->size() != 2))
+                                            ok = false;
+                                        return;
+                                    }
+                                    if (dynamic_cast<const hier_path*>(l) || l->UhdmType() == uhdmoperation) {
+                                        ok = false;   // not followed here
+                                        return;
+                                    }
+                                    if (std::string(l->VpiName()) == vn) ok = false;
+                                    return;
+                                }
+                                case uhdmbegin: {
+                                    auto b = any_cast<const begin*>(st);
+                                    if (b->Stmts()) for (auto x : *b->Stmts()) walk(x, depth + 1);
+                                    return;
+                                }
+                                case uhdmnamed_begin: {
+                                    auto b = any_cast<const named_begin*>(st);
+                                    if (b->Stmts()) for (auto x : *b->Stmts()) walk(x, depth + 1);
+                                    return;
+                                }
+                                case uhdmif_stmt: walk(any_cast<const if_stmt*>(st)->VpiStmt(), depth + 1); return;
+                                case uhdmif_else: {
+                                    auto ie = any_cast<const if_else*>(st);
+                                    walk(ie->VpiStmt(), depth + 1);
+                                    walk(ie->VpiElseStmt(), depth + 1);
+                                    return;
+                                }
+                                case uhdmcase_stmt: {
+                                    auto cs = any_cast<const case_stmt*>(st);
+                                    if (cs->Case_items()) for (auto ci : *cs->Case_items()) walk(ci->Stmt(), depth + 1);
+                                    return;
+                                }
+                                case uhdmfor_stmt: walk(any_cast<const for_stmt*>(st)->VpiStmt(), depth + 1); return;
+                                case uhdmwhile_stmt: walk(any_cast<const while_stmt*>(st)->VpiStmt(), depth + 1); return;
+                                case uhdmimmediate_assert: {
+                                    auto ia = any_cast<const immediate_assert*>(st);
+                                    walk(ia->Stmt(), depth + 1);
+                                    walk(ia->Else_stmt(), depth + 1);
+                                    return;
+                                }
+                                case uhdmsys_func_call: case uhdmsys_task_call: case uhdmnull_stmt:
+                                case uhdmevent_control: case uhdmwait_stmt: case uhdmdelay_control:
+                                case uhdmassert_stmt:
+                                    return;
+                                default: ok = false; return;   // a call may write it
+                            }
+                        };
+                        walk(av->VpiParent(), 0);
+                        return ok;
+                    };
+                    auto vav = dynamic_cast<const array_var*>(vs->Actual_group());
                     bool row_elem = vs->Exprs()->size() == 2 && ndim == 1 &&
-                                    dynamic_cast<const array_net*>(vs->Actual_group());
+                                    (dynamic_cast<const array_net*>(vs->Actual_group()) ||
+                                     (vav && iat && iat->Ranges() && iat->Ranges()->size() == 1 &&
+                                      var_elem_writes_only(vav)));
                     if (!row_elem && iat && iet && (iet->UhdmType() == uhdminteger_typespec || iet->UhdmType() == uhdmint_typespec) &&
                         vs->Exprs()->size() > ndim && iat->Elem_typespec() && iat->Elem_typespec()->Actual_typespec() &&
                         get_width_from_typespec(iat->Elem_typespec()->Actual_typespec(), current_instance) > 1)
@@ -6871,6 +6946,29 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                         }
                     }
                 }
+                // A VHDL array VARIABLE written earlier in the process
+                // (`v(2)(3) := 7; ... v(i)(j)`, #2320) is read at its
+                // in-flight value, not the wire's value at the process end.
+                RTLIL::SigSpec base_cur = base_wire ? RTLIL::SigSpec(base_wire) : RTLIL::SigSpec();
+                // (Not as an assignment TARGET: that is the wire itself.  Nor
+                // a variable holding REALs: reading its wire is what makes
+                // refuse_vhdl_real_wires refuse it, #2313.)
+                const bool vs_is_lhs = vs->VpiParent() && vs->VpiParent()->UhdmType() == uhdmassignment &&
+                                       any_cast<const assignment*>(vs->VpiParent())->Lhs() == vs;
+                const array_var* cur_av = dynamic_cast<const array_var*>(vs->Actual_group());
+                if (base_wire && is_vhdl_source(vs) && cur_av &&
+                    !(cur_av->Typespec() && vhdl_typespec_has_real(cur_av->Typespec()->Actual_typespec())) &&
+                    !in_always_ff_body_mode && !comb_lhs_keep_base && !vs_is_lhs) {
+                    std::string bk = base_wire->name.str();
+                    if (!bk.empty() && bk[0] == '\\') bk = bk.substr(1);
+                    auto cv = current_comb_values.find(bk);
+                    if (cv == current_comb_values.end()) cv = current_comb_values.find(base_name);
+                    if (cv != current_comb_values.end() && cv->second.size() == base_wire->width)
+                        base_cur = cv->second;
+                    else if (input_mapping && input_mapping->count(base_name) &&
+                             input_mapping->at(base_name).size() == base_wire->width)
+                        base_cur = input_mapping->at(base_name);
+                }
                 // `element_sig` = value of `base[idx]`.
                 RTLIL::SigSpec element_sig;
                 if (idx_sig.is_fully_const()) {
@@ -6906,7 +7004,7 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     } else if (elem_w > 0 && base_wire) {
                         int off = (array_idx - array_low) * elem_w;
                         if (off >= 0 && off + elem_w <= base_wire->width)
-                            element_sig = RTLIL::SigSpec(base_wire).extract(off, elem_w);
+                            element_sig = base_cur.extract(off, elem_w);
                     } else if (elem_w > 0 && !mapped_base_sig.empty()) {
                         // Element of a staged formal handed over as a concat.
                         int off = (array_idx - array_low) * elem_w;
@@ -6940,7 +7038,7 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                         shift_amt = module->Mul(NEW_ID, shift_amt,
                                                 RTLIL::Const(elem_w, 32), false);
                     RTLIL::Wire* ew = module->addWire(NEW_ID, elem_w);
-                    module->addShiftx(NEW_ID, RTLIL::SigSpec(base_wire), shift_amt, ew);
+                    module->addShiftx(NEW_ID, base_cur, shift_amt, ew);
                     element_sig = RTLIL::SigSpec(ew);
                 } else {
                     // No flat base wire — the array materialized as PER-ELEMENT
@@ -7391,12 +7489,25 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     int sub_n = 0, sub_w = 0, sub_lo = 0;
                     bool sub_signed = false;
                     int sit = second_idx->VpiType();
+                    const UHDM::array_typespec* row_at = nullptr;
                     if (sit != vpiPartSelect && sit != vpiIndexedPartSelect &&
-                        exprs->size() == 2 && is_vhdl_source(vs))
-                        if (auto an = dynamic_cast<const UHDM::array_net*>(vs->Actual_group()))
+                        exprs->size() == 2 && is_vhdl_source(vs)) {
+                        if (auto an = dynamic_cast<const UHDM::array_net*>(vs->Actual_group())) {
                             if (an->Nets() && !an->Nets()->empty() && (*an->Nets())[0]->Typespec())
-                                if (auto rat = dynamic_cast<const UHDM::array_typespec*>(
-                                        (*an->Nets())[0]->Typespec()->Actual_typespec()))
+                                row_at = dynamic_cast<const UHDM::array_typespec*>(
+                                    (*an->Nets())[0]->Typespec()->Actual_typespec());
+                        } else if (auto av = dynamic_cast<const UHDM::array_var*>(vs->Actual_group())) {
+                            // A VARIABLE (`variable v : MemBlockType(1 to
+                            // 4)(1 to 3)`, #2320): the row is its array
+                            // type's element.
+                            if (av->Typespec())
+                                if (auto vat = dynamic_cast<const UHDM::array_typespec*>(av->Typespec()->Actual_typespec());
+                                    vat && vat->Elem_typespec())
+                                    row_at = dynamic_cast<const UHDM::array_typespec*>(vat->Elem_typespec()->Actual_typespec());
+                        }
+                    }
+                    if (row_at)
+                                if (auto rat = row_at)
                                     if (rat->Ranges() && rat->Ranges()->size() == 1 && rat->Elem_typespec() &&
                                         rat->Elem_typespec()->Actual_typespec()) {
                                         const UHDM::range* r0 = (*rat->Ranges())[0];
@@ -12010,6 +12121,64 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
     // vectors (#2137): the aggregate imports as a concatenation, element 0
     // at the MSB, while the array keeps its LOWEST index at the LSB.  Lay
     // the aggregate out as the array is, element k at index left + k.
+    // The same for a ROW of an array of arrays (`s(2) = (3, 4)` with `s :
+    // int_vec2(1 to 3)(1 to 2)`, #2320): the row keeps its lowest index at
+    // the LSB.
+    if ((op_type == vpiEqOp || op_type == vpiNeqOp) && is_vhdl_source(uhdm_op) &&
+        uhdm_op->Operands() && uhdm_op->Operands()->size() == 2) {
+        auto& ops = *uhdm_op->Operands();
+        for (int side = 0; side < 2; side++) {
+            auto agg = dynamic_cast<const UHDM::operation*>(ops[side]);
+            auto bs = dynamic_cast<const UHDM::bit_select*>(ops[1 - side]);
+            if (!agg || agg->VpiOpType() != vpiAssignmentPatternOp || !agg->Operands() || !bs)
+                continue;
+            const UHDM::array_typespec* row_at = nullptr;
+            if (auto an = dynamic_cast<const UHDM::array_net*>(bs->Actual_group())) {
+                if (an->Ranges() && an->Ranges()->size() == 1 && an->Nets() && !an->Nets()->empty() &&
+                    (*an->Nets())[0]->Typespec())
+                    row_at = dynamic_cast<const UHDM::array_typespec*>((*an->Nets())[0]->Typespec()->Actual_typespec());
+            } else if (auto av = dynamic_cast<const UHDM::array_var*>(bs->Actual_group())) {
+                if (av->Typespec())
+                    if (auto vat = dynamic_cast<const UHDM::array_typespec*>(av->Typespec()->Actual_typespec());
+                        vat && vat->Ranges() && vat->Ranges()->size() == 1 && vat->Elem_typespec())
+                        row_at = dynamic_cast<const UHDM::array_typespec*>(vat->Elem_typespec()->Actual_typespec());
+            }
+            if (!row_at || !row_at->Ranges() || row_at->Ranges()->size() != 1 || !row_at->Elem_typespec() ||
+                !row_at->Elem_typespec()->Actual_typespec())
+                break;
+            const UHDM::range* r0 = (*row_at->Ranges())[0];
+            if (!r0->Left_expr() || !r0->Right_expr()) break;
+            bool sf = force_const_fold;
+            force_const_fold = true;
+            RTLIL::SigSpec rl = import_expression(r0->Left_expr());
+            RTLIL::SigSpec rr = import_expression(r0->Right_expr());
+            force_const_fold = sf;
+            if (!rl.is_fully_const() || !rr.is_fully_const() || rl.empty() || rr.empty()) break;
+            int lv = rl.as_const().as_int(true), rv = rr.as_const().as_int(true);
+            int n = std::abs(lv - rv) + 1;
+            int ew = get_width_from_typespec(row_at->Elem_typespec()->Actual_typespec(), current_instance);
+            bool plain = true;
+            for (auto o : *agg->Operands())
+                if (!o || o->UhdmType() == uhdmtagged_pattern) { plain = false; break; }
+            if (!plain || ew <= 1 || n < 2 || (int)agg->Operands()->size() != n) break;
+            RTLIL::SigSpec row = import_expression(bs, input_mapping);
+            if (row.size() != n * ew) break;
+            std::vector<RTLIL::SigSpec> elems;
+            int saved_ctx = expression_context_width;
+            expression_context_width = ew;
+            for (auto o : *agg->Operands()) {
+                RTLIL::SigSpec v = import_expression(any_cast<const UHDM::expr*>(o), input_mapping);
+                if (v.size() < ew) v.extend_u0(ew, vhdl_signed_elem(agg, any_cast<const UHDM::expr*>(o), v));
+                else if (v.size() > ew) v = v.extract(0, ew);
+                elems.push_back(v);
+            }
+            expression_context_width = saved_ctx;
+            RTLIL::SigSpec lay;   // LSB first: the lowest index
+            if (lv <= rv) for (auto& v : elems) lay.append(v);
+            else for (auto it = elems.rbegin(); it != elems.rend(); ++it) lay.append(*it);
+            return op_type == vpiEqOp ? module->Eq(NEW_ID, lay, row) : module->Ne(NEW_ID, lay, row);
+        }
+    }
     if ((op_type == vpiEqOp || op_type == vpiNeqOp) && is_vhdl_source(uhdm_op) &&
         uhdm_op->Operands() && uhdm_op->Operands()->size() == 2) {
         auto& ops = *uhdm_op->Operands();
