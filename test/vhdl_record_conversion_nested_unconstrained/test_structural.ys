@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top top
+proc
+flatten
+opt
+sat -set a 13 -set b -9 -prove o1 13 -prove o2 -9 -verify
+sat -set a -40 -set b 22 -prove check_1 1 -prove check_2 1 -prove check_3 1 -verify

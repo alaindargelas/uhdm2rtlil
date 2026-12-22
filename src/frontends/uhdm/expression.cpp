@@ -12113,26 +12113,49 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             else if (auto io = dynamic_cast<const io_decl*>(r->Actual_group())) rt = io->Typespec();
             if (rt) src = dynamic_cast<const struct_typespec*>(rt->Actual_typespec());
         }
-        if (dst && src && dst != src && dst->Members() && src->Members() &&
-            dst->Members()->size() == src->Members()->size()) {
-            RTLIL::SigSpec sv = import_expression(any_cast<const expr*>(src_e), input_mapping);
-            int dw = get_width_from_typespec(dst, current_instance);
-            int sw = get_width_from_typespec(src, current_instance);
-            if (sv.size() == sw && dw == sw) {
-                RTLIL::SigSpec out(RTLIL::State::Sx, dw);
-                bool ok = true;
-                for (auto m : *dst->Members()) {
-                    std::string mn(m->VpiName());
-                    int doff = 0, dmw = 0, soff = 0, smw = 0;
-                    if (!calculate_struct_member_offset(dst, mn, current_instance, doff, dmw) ||
-                        !calculate_struct_member_offset(src, mn, current_instance, soff, smw) || dmw != smw) {
-                        ok = false;
-                        break;
-                    }
-                    out.replace(doff, sv.extract(soff, smw));
+        // Element by element, by name, the FIRST element at the MSB.  A
+        // nested record element of another record type is converted the
+        // same way (it was copied by position), and an element of an
+        // UNCONSTRAINED array type in the target takes the operand's
+        // element, as the operand constrains it (LRM 9.3.6; #2357).
+        std::function<bool(const struct_typespec*, const struct_typespec*, const RTLIL::SigSpec&, RTLIL::SigSpec&)>
+            conv = [&](const struct_typespec* d, const struct_typespec* sr, const RTLIL::SigSpec& sbits,
+                       RTLIL::SigSpec& out) -> bool {
+            if (!d->Members() || !sr->Members() || d->Members()->size() != sr->Members()->size()) return false;
+            if (get_width_from_typespec(sr, current_instance) != sbits.size()) return false;
+            std::vector<RTLIL::SigSpec> parts;
+            for (auto m : *d->Members()) {
+                std::string mn(m->VpiName());
+                const typespec* dts = m->Typespec() ? m->Typespec()->Actual_typespec() : nullptr;
+                const typespec* sts = nullptr;
+                for (auto sm : *sr->Members())
+                    if (std::string(sm->VpiName()) == mn) sts = sm->Typespec() ? sm->Typespec()->Actual_typespec() : nullptr;
+                int soff = 0, smw = 0;
+                if (!dts || !sts || !calculate_struct_member_offset(sr, mn, current_instance, soff, smw) ||
+                    soff < 0 || smw <= 0 || soff + smw > sbits.size())
+                    return false;
+                RTLIL::SigSpec eb = sbits.extract(soff, smw);
+                auto dst_rec = dynamic_cast<const struct_typespec*>(dts);
+                auto src_rec = dynamic_cast<const struct_typespec*>(sts);
+                if (dst_rec && src_rec && dst_rec != src_rec) {
+                    RTLIL::SigSpec sub;
+                    if (!conv(dst_rec, src_rec, eb, sub)) return false;
+                    parts.push_back(sub);
+                    continue;
                 }
-                if (ok) return out;
+                auto uat = dynamic_cast<const array_typespec*>(dts);
+                bool unconstrained = uat && (!uat->Ranges() || uat->Ranges()->empty());
+                if (!unconstrained && get_width_from_typespec(dts, current_instance) != smw) return false;
+                parts.push_back(eb);
             }
+            out = RTLIL::SigSpec();
+            for (auto it = parts.rbegin(); it != parts.rend(); ++it) out.append(*it);
+            return true;
+        };
+        if (dst && src && dst != src) {
+            RTLIL::SigSpec sv = import_expression(any_cast<const expr*>(src_e), input_mapping);
+            RTLIL::SigSpec out;
+            if (conv(dst, src, sv, out)) return out;
         }
     }
     // `u'(tagged m e)`: the wrapper desugar_case_matches() puts around a
@@ -29572,7 +29595,17 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                                         "%s[%d+:%d]\n",
                                         base_name.c_str(), field_name.c_str(), idx,
                                         base_wire->name.str().c_str(), abs_start, elem_width);
-                                RTLIL::SigSpec el = RTLIL::SigSpec(base_wire).extract(abs_start, elem_width);
+                                // A VHDL variable written earlier in the
+                                // process reads its in-flight value, as the
+                                // dynamic index below does: `q2 := u2(q1);
+                                // ... q2.v(1)` read q2's value at the END of
+                                // the process (#2357).
+                                RTLIL::SigSpec base_sig(base_wire);
+                                if (input_mapping && is_vhdl_source(pe[1]))
+                                    if (auto it = input_mapping->find(base_name);
+                                        it != input_mapping->end() && it->second.size() == base_wire->width)
+                                        base_sig = it->second;
+                                RTLIL::SigSpec el = base_sig.extract(abs_start, elem_width);
                                 if (elem_signed) {
                                     RTLIL::Wire* sw = module->addWire(NEW_ID, elem_width);
                                     sw->is_signed = true;
