@@ -131,14 +131,10 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc1369.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc137.cob.vhd fails check_1 check_2 check_3
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1373.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1386.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1389.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1390.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1392.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1393.cob.vhd fails check_1 check_2 check_3 check_4 check_5
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc1393.cob.vhd fails check_1 check_2
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1394.cob.vhd fails check_1 check_2 check_3 check_4 check_5
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1405.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1422.cob.vhd fails check_1 check_2
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1448.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1495.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1507.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1543.cob.vhd vacuous combinational loop
@@ -296,8 +292,6 @@ NvcRegressCob/regress/func7.cob.vhd fails check_1
 NvcRegressCob/regress/genpack1.cob.vhd fails check_3
 NvcRegressCob/regress/genpack12.cob.vhd fails check_2 check_3 check_5 check_6
 NvcRegressCob/regress/genpack14.cob.vhd vacuous combinational loop
-NvcRegressCob/regress/genpack3.cob.vhd fails check_2 check_4
-NvcRegressCob/regress/genpack4.cob.vhd fails check_2 check_4
 NvcRegressCob/regress/grlib1.cob.vhd fails check_3
 NvcRegressCob/regress/ieee17.cob.vhd fails check_1
 NvcRegressCob/regress/issue109.cob.vhd fails check_1
@@ -332,7 +326,6 @@ NvcRegressCob/regress/link2.cob.vhd fails check_4
 NvcRegressCob/regress/loop1.cob.vhd fails check_1 check_2 check_3 check_4 check_5
 NvcRegressCob/regress/null1.cob.vhd fails check_4
 NvcRegressCob/regress/null3.cob.vhd fails check_1
-NvcRegressCob/regress/operator2.cob.vhd fails check_3
 NvcRegressCob/regress/operator4.cob.vhd fails check_1
 NvcRegressCob/regress/predef2.cob.vhd fails check_2 check_3
 NvcRegressCob/regress/predef4.cob.vhd fails check_3
@@ -369,19 +362,11 @@ NvcUnitCob/parse/conc.cob.vhd error Cell $mux$conc.cob.vhd:25$5 Y port signal $a
 NvcUnitCob/simp/issue345.cob.vhd fails check_1 check_2 check_3 check_4
 NvcUnitCob/simp/shift2.cob.vhd fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_8 check_18 check_19 check_20 check_21 check_22 check_23 check_24 check_25 check_35 check_39 check_40 check_41 check_42
 Vhdl2019Cob/ghdl/issue3271.cob.vhdl fails check_2
-Vhdl2019Cob/lrm/lrm_empty_record.cob.vhd fails check_3
-Vhdl2019Cob/lrm/lrm_inferred_constraints.cob.vhd fails check_4
 Vhdl2019Cob/nvc/arith6.cob.vhd fails check_1
 Vhdl2019Cob/nvc/cond2.cob.vhd fails check_3
-Vhdl2019Cob/nvc/conv9.cob.vhd fails check_2 check_3 check_4
-Vhdl2019Cob/nvc/gensub7.cob.vhd fails check_2
-Vhdl2019Cob/nvc/initial.cob.vhd fails check_3
 Vhdl2019Cob/nvc/issue1388.cob.vhd fails check_1 check_2 check_4
 Vhdl2019Cob/nvc/issue856.cob.vhd fails check_1 check_2
 Vhdl2019Cob/nvc/lcs2016_18.cob.vhd vacuous combinational loop
 Vhdl2019Cob/nvc/lcs2016_72b.cob.vhd fails check_4
-Vhdl2019Cob/nvc/range4.cob.vhd fails check_1 check_2
-Vhdl2019Cob/nvc/reflect6.cob.vhd fails check_4
-Vhdl2019Cob/nvc/signal32.cob.vhd fails check_2 check_3 check_4
 Vhdl2019Cob/nvc/value4.cob.vhd fails check_1
 VhdlComplianceCob/vhdl_2019/tb_071a.cob.vhd error Module `e071a' is used with parameters but is not parametric!

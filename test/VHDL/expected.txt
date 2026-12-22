@@ -581,7 +581,6 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc1370.cob.vhd read-fail tc1370.cob.vh
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1371.cob.vhd read-fail tc1371.cob.vhd:168: 'v_st_rec3' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as intege
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1372.cob.vhd read-fail tc1372.cob.vhd:168: the value of 'c_st_arr1_1': run-once VHDL process: the interpreter cannot compute it (#2383), at tc1372.cob.vhd:42.3-181.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1374.cob.vhd read-fail tc1374.cob.vhd:168: 'v_st_arr3' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as intege
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1409.cob.vhd read-fail tc1409.cob.vhd:48.5-48.15: 'xc(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1412.cob.vhd read-fail tc1412.cob.vhd:53: 'v1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#231
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1413.cob.vhd read-fail tc1413.cob.vhd:62: call of 'check' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1414.cob.vhd read-fail tc1414.cob.vhd:47: the 640-bit variable 'v1': run-once VHDL process: the interpreter cannot compute it (#2383), at tc1414.cob.vhd:42.3-55.23
@@ -745,7 +744,6 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc313.cob.vhd read-fail tc313.cob.vhd:
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc318.cob.vhd read-fail tc318.cob.vhd:47: the 128-bit variable 'k': run-once VHDL process: the interpreter cannot compute it (#2383), at tc318.cob.vhd:43.3-55.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc320.cob.vhd read-fail tc320.cob.vhd:48: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc326.cob.vhd read-fail tc326.cob.vhd:53: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc341.cob.vhd read-fail tc341.cob.vhd:51.5-51.20: 'v_a1_a1_s(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc344.cob.vhd read-fail tc344.cob.vhd:49: the 192-bit variable 'v_a1_s': run-once VHDL process: the interpreter cannot compute it (#2383), at tc344.cob.vhd:42.3-66.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc351.cob.vhd read-fail tc351.cob.vhd:46: the 640-bit variable 'k': run-once VHDL process: the interpreter cannot compute it (#2383), at tc351.cob.vhd:42.3-54.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc355.cob.vhd read-fail tc355.cob.vhd:46: the 640-bit variable 'k': run-once VHDL process: the interpreter cannot compute it (#2383), at tc355.cob.vhd:42.3-54.23
@@ -906,7 +904,7 @@ NvcRegressCob/regress/agg7.cob.vhd read-fail agg7.cob.vhd:24: operation 75: run-
 NvcRegressCob/regress/alias15.cob.vhd read-fail alias15.cob.vhd:36.18-36.24: VHDL subprogram 'get' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (#2252)
 NvcRegressCob/regress/array14.cob.vhd read-fail array14.cob.vhd:64.31-64.41: an access-type dereference (.all) is simulation-only state, but the design reads the value it computes (#2248)
 NvcRegressCob/regress/array17.cob.vhd read-fail array17.cob.vhd:37.5-51.14: the for loop over 'byte_idx' in function 'convert_slv_to_byte_array' has a bound read_uhdm cannot unroll (a run-time value wider tha
-NvcRegressCob/regress/array2.cob.vhd read-fail array2.cob.vhd:20.9-20.16: 'a(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
+NvcRegressCob/regress/array2.cob.vhd read-fail array2.cob.vhd:21.17-21.24: 'a(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
 NvcRegressCob/regress/array6.cob.vhd read-fail array6.cob.vhd:35.9-35.16: 'v(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
 NvcRegressCob/regress/assign2.cob.vhd read-fail assign2.cob.vhd:19: the element select 'x(...)': run-once VHDL process: the interpreter cannot compute it (#2383), at assign2.cob.vhd:15.5-25.17
 NvcRegressCob/regress/assign3.cob.vhd read-fail assign3.cob.vhd:27: the element select 'x(...)': run-once VHDL process: the interpreter cannot compute it (#2383), at assign3.cob.vhd:20.5-40.17
