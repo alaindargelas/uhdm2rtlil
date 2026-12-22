@@ -29,7 +29,6 @@ GhdlGnaCob/gna/issue1704/repro1.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue1704/repro2.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue1704/repro3.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue1844/repro1.cob.vhdl fails check_1
-GhdlGnaCob/gna/issue2136/repro1.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue2155/e.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue2175/tb2.cob.vhdl fails check_1 check_2
 GhdlGnaCob/gna/issue2175/tb3.cob.vhdl fails check_1 check_2

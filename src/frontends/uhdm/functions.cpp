@@ -305,6 +305,8 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     array_local_element_widths.clear();
     auto saved_vhdl_ranges = vhdl_local_ranges_;
     vhdl_local_ranges_.clear();
+    auto saved_vhdl_elem_ranges = vhdl_local_elem_ranges_;
+    vhdl_local_elem_ranges_.clear();
     auto saved_vhdl_null = vhdl_local_null_;
     vhdl_local_null_.clear();
     auto saved_array_dims = array_local_unpacked_dims;
@@ -432,6 +434,12 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                             if (n >= 1 && tot > 0 && tot % n == 0) {
                                 unc_l = al; unc_r = ar; unc_n = n;
                                 formal_width = tot;
+                                // The element's own range, from the actual's
+                                // array type (`mat(0 to 1)(3 downto 0)`):
+                                // `m(m'left)'length` read m's length (#2402).
+                                int el = 0, er = 0;
+                                if (vhdl_actual_elem_range(act, el, er) && std::abs(el - er) + 1 <= tot / n)
+                                    vhdl_local_elem_ranges_[std::string(io->VpiName())] = {el, er};
                             }
                         }
                     }
@@ -879,6 +887,7 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     recursion_depth--;
     array_local_element_widths = saved_array_widths;
     vhdl_local_ranges_ = saved_vhdl_ranges;
+    vhdl_local_elem_ranges_ = saved_vhdl_elem_ranges;
     vhdl_local_null_ = saved_vhdl_null;
     array_local_unpacked_dims = saved_array_dims;
     array_local_unpacked_names = saved_array_names;
@@ -1009,6 +1018,7 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
 
     array_local_element_widths = saved_array_widths;
     vhdl_local_ranges_ = saved_vhdl_ranges;
+    vhdl_local_elem_ranges_ = saved_vhdl_elem_ranges;
     vhdl_local_null_ = saved_vhdl_null;
     array_local_unpacked_dims = saved_array_dims;
     array_local_unpacked_names = saved_array_names;
@@ -2880,6 +2890,27 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
             c.flags |= RTLIL::CONST_FLAG_SIGNED;
             val = c;
         } else
+        if (pr && pr->UhdmType() == uhdmbit_select && vhdl_local_elem_ranges_.count(std::string(pr->VpiName()))) {
+            // `m(i)'length` of an unconstrained-array formal: the ELEMENT's
+            // range (#2402), not m's own.
+            auto er = vhdl_local_elem_ranges_.at(std::string(pr->VpiName()));
+            int64_t l = er.first, r = er.second, v = 0;
+            bool ok = true;
+            if (a == "length") v = l >= r ? l - r + 1 : r - l + 1;
+            else if (a == "left") v = l;
+            else if (a == "right") v = r;
+            else if (a == "high") v = std::max(l, r);
+            else if (a == "low") v = std::min(l, r);
+            else if (a == "ascending") v = l < r ? 1 : 0;
+            else ok = false;
+            if (ok) {
+                RTLIL::Const c(0, kVhdlIntegerWidth);
+                for (int i = 0; i < kVhdlIntegerWidth; i++)
+                    c.set(i, ((uint64_t)v >> i) & 1 ? RTLIL::State::S1 : RTLIL::State::S0);
+                c.flags |= RTLIL::CONST_FLAG_SIGNED;
+                val = c;
+            }
+        } else
         if (pr && local_vars.count(std::string(pr->VpiName()))) {
             std::string pn(pr->VpiName());
             int64_t w = local_vars.at(pn).size();
@@ -3830,7 +3861,7 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
         std::map<const UHDM::any*, std::pair<int, int>> saved;
         explicit FormalRangeScope(std::map<const UHDM::any*, std::pair<int, int>>& r) : ref(r), saved(r) {}
         ~FormalRangeScope() { ref = saved; }
-    } formal_range_scope_(unconstrained_formal_range_);
+    } formal_range_scope_(unconstrained_formal_range_), formal_elem_range_scope_(unconstrained_formal_elem_range_);
     struct FormalElemScope {
         std::map<const UHDM::any*, int>& ref;
         std::map<const UHDM::any*, int> saved;
@@ -3962,6 +3993,9 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                                 width = args[arg_idx].size();
                                 unconstrained_formal_range_[io_decl] = {al0, ar0};
                                 unconstrained_formal_elem_w_[io_decl] = width / (std::abs(al0 - ar0) + 1);
+                                int el = 0, er = 0;
+                                if (vhdl_actual_elem_range(aact, el, er))
+                                    unconstrained_formal_elem_range_[io_decl] = {el, er};
                             } else if (unconstrained && args[arg_idx].size() > 0) {
                                 width = args[arg_idx].size();
                                 int l = width - 1, r = 0;
@@ -5782,6 +5816,28 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                             return n * ew;
                         }
                     }
+                // A local over ANOTHER object's range (`variable res :
+                // m'element`, which Surelog gives `m(m'left)'left to
+                // m(m'left)'right`, #2402): as wide as that object -- an
+                // element of an array formal through the bit-select rule.
+                if (local && ex && ex->Typespec()) {
+                    const UHDM::VectorOfrange* lrg = nullptr;
+                    if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(ex->Typespec()->Actual_typespec())) lrg = bt->Ranges();
+                    else if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(ex->Typespec()->Actual_typespec())) lrg = lt->Ranges();
+                    if (lrg && lrg->size() == 1) {
+                        auto la = dynamic_cast<const UHDM::attribute_name*>((*lrg)[0]->Left_expr());
+                        auto ra = dynamic_cast<const UHDM::attribute_name*>((*lrg)[0]->Right_expr());
+                        auto bound = [](const UHDM::attribute_name* at) {
+                            if (!at) return false;
+                            std::string_view n = at->VpiName();
+                            return n == "left" || n == "right" || n == "high" || n == "low";
+                        };
+                        if (bound(la) && bound(ra) && la->Prefix() && ra->Prefix() &&
+                            la->Prefix()->VpiType() == vpiBitSelect && ra->Prefix()->VpiType() == vpiBitSelect &&
+                            std::string_view(la->Prefix()->VpiName()) == std::string_view(ra->Prefix()->VpiName()))
+                            if (int pw = ew(la->Prefix()); pw > 0) return pw;
+                    }
+                }
                 // A local of `x'subtype` (or another range-less type) with an
                 // initial value is as wide as that value (#2339's gsum:
                 // `variable rv : init'subtype := init;`).

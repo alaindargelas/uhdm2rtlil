@@ -4523,9 +4523,15 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
             auto an = any_cast<const attribute_name*>(uhdm_expr);
             auto pr = dynamic_cast<const ref_obj*>(an->Prefix());
             std::string a(an->VpiName());
-            if (pr && pr->UhdmType() == uhdmref_obj) {
-                auto it = vhdl_local_ranges_.find(std::string(pr->VpiName()));
-                if (it != vhdl_local_ranges_.end()) {
+            // ... and of an ELEMENT of an unconstrained-array formal
+            // (`variable c : x'element`, whose range is `x(x'left)'left to
+            // x(x'left)'right`, #2402).
+            const std::map<std::string, std::pair<int64_t, int64_t>>* rmap =
+                pr && pr->UhdmType() == uhdmref_obj ? &vhdl_local_ranges_
+                : pr && pr->UhdmType() == uhdmbit_select ? &vhdl_local_elem_ranges_ : nullptr;
+            if (rmap) {
+                auto it = rmap->find(std::string(pr->VpiName()));
+                if (it != rmap->end()) {
                     int l = it->second.first, r = it->second.second;
                     bool ok = true;
                     int64_t v = 0;
@@ -19172,6 +19178,24 @@ bool UhdmImporter::vhdl_null_range(const UHDM::range* rg, long long l, long long
     return vhdl_null_range_trace(rg, l, r);
 }
 
+// The element range of an array object (`c1 : mat(0 to 1)(3 downto 0)`,
+// or a reference to one): the range of its array type's ELEMENT type, when
+// that type is a constrained vector (#2402).
+bool UhdmImporter::vhdl_actual_elem_range(const any* obj, int& left, int& right) {
+    if (auto r = dynamic_cast<const ref_obj*>(obj)) obj = r->Actual_group();
+    const ref_typespec* rt = nullptr;
+    if (auto e = dynamic_cast<const expr*>(obj)) rt = e->Typespec();
+    else if (auto io = dynamic_cast<const io_decl*>(obj)) rt = io->Typespec();
+    auto at = rt ? dynamic_cast<const array_typespec*>(rt->Actual_typespec()) : nullptr;
+    if (!at || !at->Elem_typespec() || !at->Elem_typespec()->Actual_typespec()) return false;
+    const typespec* ets = at->Elem_typespec()->Actual_typespec();
+    const VectorOfrange* rgs = nullptr;
+    if (auto b = dynamic_cast<const bit_typespec*>(ets)) rgs = b->Ranges();
+    else if (auto l = dynamic_cast<const logic_typespec*>(ets)) rgs = l->Ranges();
+    if (!rgs || rgs->size() != 1) return false;
+    return attribute_prefix_range(ets, left, right);
+}
+
 bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& right) {
     if (!prefix || !attribute_prefix_range_active_.insert(prefix).second) return false;
     struct ActiveGuard {
@@ -19264,6 +19288,22 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
     const any* pre = prefix;
     if (auto r = dynamic_cast<const ref_obj*>(pre))
         if (r->Actual_group()) pre = r->Actual_group();
+    // An ELEMENT of an unconstrained-array formal (`m(m'left)'length`,
+    // #2402): the element's range, not m's.  The actual's element type gives
+    // it; failing that, a vector of the element width, descending.
+    if (prefix->UhdmType() == uhdmbit_select && unconstrained_formal_range_.count(pre)) {
+        if (auto it = unconstrained_formal_elem_range_.find(pre); it != unconstrained_formal_elem_range_.end()) {
+            left = it->second.first;
+            right = it->second.second;
+            return true;
+        }
+        if (auto it = unconstrained_formal_elem_w_.find(pre); it != unconstrained_formal_elem_w_.end() && it->second > 0) {
+            left = it->second - 1;
+            right = 0;
+            return true;
+        }
+        return false;
+    }
     if (auto it = unconstrained_formal_range_.find(pre); it != unconstrained_formal_range_.end()) {
         left = it->second.first;
         right = it->second.second;

@@ -1298,6 +1298,10 @@ struct UhdmImporter {
     // the compile-time evaluator, for 'left / 'right / 'high / 'low /
     // 'length (#2124).  Scoped to one call like array_local_element_widths.
     std::map<std::string, std::pair<int64_t, int64_t>> vhdl_local_ranges_;
+    // The ELEMENT range (left, right) of an unconstrained-array formal
+    // (`m : mat`, mat an array of bit_vector), from the actual's type, for
+    // `m(i)'length` / 'left / ... (#2402).  Scoped like vhdl_local_ranges_.
+    std::map<std::string, std::pair<int64_t, int64_t>> vhdl_local_elem_ranges_;
     // Those of them that are NULL ranges (`9 to 3`, or a 0-element actual
     // of an unconstrained formal): no elements (#2307).
     std::set<std::string> vhdl_local_null_;
@@ -2403,6 +2407,9 @@ struct UhdmImporter {
     RTLIL::SigSpec import_part_select(const UHDM::part_select* uhdm_part, const UHDM::scope* inst = nullptr, const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
     void apply_block_local_range(RTLIL::Wire* w, const UHDM::any* var);
     bool attribute_prefix_range(const UHDM::any* prefix, int& left, int& right);
+    // The element range of an array OBJECT whose array type constrains its
+    // element (`mat(0 to 1)(3 downto 0)`), #2402.
+    bool vhdl_actual_elem_range(const UHDM::any* obj, int& left, int& right);
     // The direction of the range attribute_prefix_range last found: +1 to,
     // -1 downto, 0 not known (then left <= right is taken as ascending).
     // A VHDL null range (`40 to 25`) needs it (#2307).
@@ -2433,6 +2440,10 @@ struct UhdmImporter {
     // std_logic_vector`): the actual's width over its length (#2167).  Keyed
     // like unconstrained_formal_range_ (formal, alias, constant, variable).
     std::map<const UHDM::any*, int> unconstrained_formal_elem_w_;
+    // ... and its ELEMENT range, from the actual's array type when that
+    // constrains the element (`mat(0 to 1)(7 downto 0)`), for `m(i)'left`
+    // and the like (#2402).  Keyed and scoped like the two above.
+    std::map<const UHDM::any*, std::pair<int, int>> unconstrained_formal_elem_range_;
     // While a VHDL protected-type method is inlined: the protected body's
     // variables, aliased in name_map to the object's `t.<member>` state; the
     // function inliner seeds every one with its in-flight value (#2044).
