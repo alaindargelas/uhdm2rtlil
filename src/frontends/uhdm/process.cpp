@@ -17316,6 +17316,74 @@ void UhdmImporter::import_task_call_comb(const task_call* tc, RTLIL::Process* pr
 // body's locals and must resolve through its mapping -- RSD CommitStage's
 // `DecideCommit` calls `GetInsnPtr(headOfThisInsn, tailOfThisInsn, last)`
 // on its own locals.
+// A VHDL procedure whose signal formal ends the call with 'Z' in some bits
+// (`source.ready <= 'Z';`, GHDL gna/issue3271's st_pack) drives those bits
+// with 'Z', the identity of the std_logic resolution: they contribute
+// nothing, and the signal's value is its other drivers'.  Written back as a
+// constant `z` it overrode them -- the entity's own read of an inout port
+// returned `z` (#2211).  True when such bits may be left undriven: the call
+// sits at the process's top level (not in one arm of a test), nothing
+// before it in the process writes those bits, and the actual has another
+// driver (an inout port, or another source of the architecture; a 'Z'
+// onto an unresolved type with another driver is not legal VHDL).  A bit
+// whose final value MAY be 'Z' (`s <= 'Z'; if en then s <= d;`) is no
+// constant `z` and stays: that is a tristate.
+bool UhdmImporter::vhdl_z_writeback_drop(const UHDM::task_func* task_def, RTLIL::CaseRule* target_case,
+                                         RTLIL::Process* proc, RTLIL::Wire* w, RTLIL::SigSpec& val) {
+    if (!task_def || !is_vhdl_source(task_def) || target_case || !proc || !w || val.size() != w->width)
+        return false;
+    std::string wn = w->name.str();
+    if (!wn.empty() && wn[0] == '\\') wn = wn.substr(1);
+    bool other = w->port_input && w->port_output;
+    if (!other)
+        if (auto it = driver_source_count.find(wn); it != driver_source_count.end() && it->second >= 2)
+            other = true;
+    if (!other) return false;
+    // Bits some nested case writes: their final value is not known here.
+    std::set<RTLIL::SigBit> in_switch;
+    std::function<void(const RTLIL::CaseRule*)> nested = [&](const RTLIL::CaseRule* cr) {
+        for (auto sw : cr->switches)
+            for (auto c : sw->cases) {
+                for (auto& a : c->actions)
+                    for (auto& b : a.first) in_switch.insert(b);
+                nested(c);
+            }
+    };
+    nested(&proc->root_case);
+    // The value a bit holds at the end of the process so far: the last
+    // top-level write of it, followed through the formal's temporaries.
+    auto final_bit = [&](RTLIL::SigBit b) {
+        for (int hop = 0; hop < 8 && b.wire; hop++) {
+            if (in_switch.count(b)) return b;
+            bool found = false;
+            auto& acts = proc->root_case.actions;
+            for (auto it = acts.rbegin(); it != acts.rend() && !found; ++it)
+                for (int k = 0; k < it->first.size(); k++)
+                    if (it->first[k] == b) { b = it->second[k]; found = true; break; }
+            if (!found) return b;
+        }
+        return b;
+    };
+    bool any_z = false;
+    for (int k = 0; k < val.size(); k++)
+        if (final_bit(val[k]) == RTLIL::SigBit(RTLIL::State::Sz)) {
+            val[k] = RTLIL::SigBit(RTLIL::State::Sz);
+            any_z = true;
+        }
+    if (!any_z) return false;
+    // Nothing before the call in this process writes a bit it leaves 'Z'.
+    std::function<bool(const RTLIL::CaseRule*)> writes = [&](const RTLIL::CaseRule* cr) {
+        for (auto& a : cr->actions)
+            for (auto& b : a.first)
+                if (b.wire == w && val[b.offset] == RTLIL::SigBit(RTLIL::State::Sz)) return true;
+        for (auto sw : cr->switches)
+            for (auto c : sw->cases)
+                if (writes(c)) return true;
+        return false;
+    };
+    return !writes(&proc->root_case);
+}
+
 void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                                        const UHDM::task_func* task_def,
                                        RTLIL::Process* proc,
@@ -17509,6 +17577,10 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
     // statement `mem(n) := v` is.
     std::vector<std::pair<std::string, const UHDM::bit_select*>> dyn_elem_targets;
     std::vector<std::pair<std::string, RTLIL::SigSpec>> inout_inflight_seed;
+    // VHDL `signal inout` formals: (temp wire, the actual's value).  A read
+    // of a SIGNAL formal is the signal's value, whatever the body has
+    // assigned it (an assignment only schedules the driver's next value).
+    std::vector<std::pair<RTLIL::Wire*, RTLIL::SigSpec>> vhdl_signal_formal_reads;
     if (io_decls) {
         int arg_idx = 0;
         for (auto io_any : *io_decls) {
@@ -17689,6 +17761,9 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                         std::string tk = temp_wire->name.str();
                         if (!tk.empty() && tk[0] == '\\') tk = tk.substr(1);
                         inout_inflight_seed.push_back({tk, in_val});
+                        if (is_vhdl_source(task_def) && io->VpiObjectClass() == vpiSignalClass &&
+                            in_val.size() == temp_wire->width)
+                            vhdl_signal_formal_reads.push_back({temp_wire, in_val});
                     }
                 }
                 if (auto arg_expr = dynamic_cast<const expr*>(arg)) {
@@ -17985,6 +18060,49 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
     if (auto task_stmt = task_def->Stmt()) {
         inline_task_body_comb(task_stmt, proc, task_mapping, context, "", process_src);
     }
+    // The body's reads of a VHDL signal formal: the actual's value (#2211,
+    // GHDL gna/issue3271: `ready <= source.ready; source.ready <= 'Z';`
+    // read the 'Z' the body schedules).  The temp wire is this call's own,
+    // so every read of it so far is the body's.
+    if (!vhdl_signal_formal_reads.empty()) {
+        dict<RTLIL::SigBit, RTLIL::SigBit> rd;
+        for (auto& [tw, v] : vhdl_signal_formal_reads)
+            for (int b = 0; b < tw->width; b++) rd[RTLIL::SigBit(tw, b)] = v[b];
+        auto sub = [&](RTLIL::SigSpec& sig) {
+            for (int b = 0; b < sig.size(); b++)
+                if (auto it = rd.find(sig[b]); it != rd.end()) sig[b] = it->second;
+        };
+        std::function<void(RTLIL::CaseRule*)> walk = [&](RTLIL::CaseRule* cr) {
+            for (auto& a : cr->actions) sub(a.second);
+            for (auto& c : cr->compare) sub(c);
+            for (auto sw : cr->switches) {
+                sub(sw->signal);
+                for (auto c : sw->cases) walk(c);
+            }
+        };
+        walk(&proc->root_case);
+        // In-flight values that read a signal formal (an `out` formal
+        // given `source.ready`), not the formals' own write-back values.
+        std::set<std::string> own;
+        for (auto& [tw, v] : vhdl_signal_formal_reads) {
+            std::string tk = tw->name.str();
+            if (!tk.empty() && tk[0] == '\\') tk = tk.substr(1);
+            own.insert(tk);
+            for (auto& [pn, pv] : task_mapping)
+                if (pv == RTLIL::SigSpec(tw)) own.insert(pn);
+        }
+        for (auto& [k, v] : task_mapping)
+            if (!own.count(k)) sub(v);
+        for (auto& [k, v] : current_comb_values)
+            if (!own.count(k)) sub(v);
+        for (auto cell : module->cells())
+            for (auto& conn : cell->connections())
+                if (cell->input(conn.first)) {
+                    RTLIL::SigSpec sig = conn.second;
+                    sub(sig);
+                    if (sig != conn.second) cell->setPort(conn.first, sig);
+                }
+    }
     tf_body_target_case_ = saved_tf_target;
     tf_body_root_ = saved_tf_root;
     tf_call_returned = saved_returned;
@@ -18063,6 +18181,12 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                 if (caller_temp) {
                     out_actions().push_back(RTLIL::SigSig(RTLIL::SigSpec(caller_temp), outv));
                     current_comb_values[sig_name] = outv;
+                } else if (RTLIL::SigSpec zv = outv;
+                           vhdl_z_writeback_drop(task_def, target_case, proc, target_wire, zv)) {
+                    // Only the bits the call drives with a value (#2211).
+                    for (int b = 0; b < outv.size(); b++)
+                        if (zv[b] != RTLIL::SigBit(RTLIL::State::Sz))
+                            out_actions().push_back(RTLIL::SigSig(RTLIL::SigSpec(target_wire, b), outv[b]));
                 } else {
                     out_actions().push_back(RTLIL::SigSig(caller_out, outv));
                 }

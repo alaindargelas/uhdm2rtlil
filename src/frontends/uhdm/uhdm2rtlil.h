@@ -1125,6 +1125,8 @@ struct UhdmImporter {
     // instance output / inout connection that writes the name counts once.
     // A VHDL all-'Z' driver is dropped only when another one exists (#2211).
     std::map<std::string, int> driver_source_count;
+    bool vhdl_z_writeback_drop(const UHDM::task_func* task_def, RTLIL::CaseRule* target_case,
+                               RTLIL::Process* proc, RTLIL::Wire* w, RTLIL::SigSpec& val);
     // Largest CONSTANT size each dynamic array is allocated with in the
     // module (`a = new[N]`, `a = new[N](src)`), collected alongside
     // src_lhs_names.  A dynamic array has no static size (its range is
