@@ -223,9 +223,17 @@ bool UhdmImporter::is_expr_signed(const UHDM::expr* e) {
         if ((at == "succ" || at == "pred" || at == "leftof" || at == "rightof") && an->Arguments() &&
             an->Arguments()->size() == 1)
             return is_expr_signed((*an->Arguments())[0]);
+        // TIME'low / 'high / 'left / 'right: a TIME, a signed 64-bit count
+        // of femtoseconds (`time'low < 0 fs` compared unsigned was false).
+        if (is_vhdl_source(e))
+            if (auto prt = dynamic_cast<const UHDM::ref_typespec*>(an->Prefix());
+                prt && prt->Actual_typespec() && prt->Actual_typespec()->UhdmType() == UHDM::uhdmtime_typespec)
+                return true;
     }
     if (auto c = any_cast<const UHDM::constant*>(e)) {
         std::string_view deco = c->VpiDecompile();
+        // A VHDL TIME literal (`10 ns`): a signed count of femtoseconds.
+        if (c->VpiConstType() == vpiTimeConst && is_vhdl_source(c)) return true;
         if (deco.find("'s") != std::string_view::npos) return true;
         // A BASED literal without the `s` sigil is UNSIGNED (LRM 5.7.1), and
         // that is decided by the literal alone.  Surelog stamps the TARGET's
