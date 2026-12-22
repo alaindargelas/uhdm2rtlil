@@ -1,0 +1,57 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 12
+
+  multidriven: a signal with more than one driver
+    1. vhdl2019_view_proc_array_field.$auto$expression.cpp:import_operation$N [31:0]  [multidriven]
+        signal has 2 drivers (32 bits): port Y[0] of cell
+        $auto$expression.cpp:import_operation$N ($mod); process assignment target in
+        combinational process $proc$dut.vhd:61$N
+    2. vhdl2019_view_proc_array_field.$auto$expression.cpp:import_operation$N [31:0]  [multidriven]
+        signal has 2 drivers (32 bits): port Y[0] of cell
+        $auto$expression.cpp:import_operation$N ($mod); process assignment target in
+        combinational process $proc$dut.vhd:60$N
+    3. vhdl2019_view_proc_array_field.$auto$expression.cpp:import_operation$N [31:0]  [multidriven]
+        signal has 2 drivers (32 bits): port Y[0] of cell
+        $auto$expression.cpp:import_operation$N ($mod); process assignment target in
+        combinational process $proc$dut.vhd:61$N
+    4. vhdl2019_view_proc_array_field.$auto$expression.cpp:import_operation$N [31:0]  [multidriven]
+        signal has 2 drivers (32 bits): port Y[0] of cell
+        $auto$expression.cpp:import_operation$N ($mod); process assignment target in
+        combinational process $proc$dut.vhd:60$N
+    5. vhdl2019_view_proc_array_field.$auto$expression.cpp:import_operation$N [31:0]  [multidriven]
+        signal has 2 drivers (32 bits): port Y[0] of cell
+        $auto$expression.cpp:import_operation$N ($mod); process assignment target in
+        combinational process $proc$dut.vhd:61$N
+    6. vhdl2019_view_proc_array_field.$auto$expression.cpp:import_operation$N [31:0]  [multidriven]
+        signal has 2 drivers (32 bits): port Y[0] of cell
+        $auto$expression.cpp:import_operation$N ($mod); process assignment target in
+        combinational process $proc$dut.vhd:60$N
+    7. vhdl2019_view_proc_array_field.$eq$dut.vhd:56$N_Y  [multidriven]  dut.vhd:56.22-56.36
+        signal has 2 drivers (1 bit): port Y[0] of cell $eq$dut.vhd:56$N ($eq); process assignment
+        target in combinational process $proc$dut.vhd:60$N
+    8. vhdl2019_view_proc_array_field.$eq$dut.vhd:56$N_Y  [multidriven]  dut.vhd:56.22-56.36
+        signal has 2 drivers (1 bit): port Y[0] of cell $eq$dut.vhd:56$N ($eq); process assignment
+        target in combinational process $proc$dut.vhd:60$N
+    9. vhdl2019_view_proc_array_field.$eq$dut.vhd:56$N_Y  [multidriven]  dut.vhd:56.22-56.36
+        signal has 2 drivers (1 bit): port Y[0] of cell $eq$dut.vhd:56$N ($eq); process assignment
+        target in combinational process $proc$dut.vhd:60$N
+   10. vhdl2019_view_proc_array_field.$eq$dut.vhd:58$N_Y  [multidriven]  dut.vhd:58.26-58.40
+        signal has 2 drivers (1 bit): port Y[0] of cell $eq$dut.vhd:58$N ($eq); process assignment
+        target in combinational process $proc$dut.vhd:61$N
+   11. vhdl2019_view_proc_array_field.$eq$dut.vhd:58$N_Y  [multidriven]  dut.vhd:58.26-58.40
+        signal has 2 drivers (1 bit): port Y[0] of cell $eq$dut.vhd:58$N ($eq); process assignment
+        target in combinational process $proc$dut.vhd:61$N
+   12. vhdl2019_view_proc_array_field.$eq$dut.vhd:58$N_Y  [multidriven]  dut.vhd:58.26-58.40
+        signal has 2 drivers (1 bit): port Y[0] of cell $eq$dut.vhd:58$N ($eq); process assignment
+        target in combinational process $proc$dut.vhd:61$N
+
+Summary
+  rule           violations   waived
+  multidriven            12        0
+  total                  12        0
+==== end of checkrtl report ====
