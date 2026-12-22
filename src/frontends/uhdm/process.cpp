@@ -2436,6 +2436,31 @@ void UhdmImporter::apply_block_local_range(RTLIL::Wire* w, const UHDM::any* var)
         rgs = lt->Ranges();
     } else if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(ats)) {
         rgs = bt->Ranges();
+    } else if (auto at = dynamic_cast<const UHDM::array_typespec*>(ats); at && is_vhdl_source(var)) {
+        // A VHDL array of ONE-BIT elements (`type tv is array (integer
+        // range <>) of t` with `t is (A, B)`; `variable xv : tv(1 to 2)`,
+        // #2413) is one bit per element, element i at bit i - low in
+        // either direction (ascending: the left element at the LSB, the
+        // signal layout; descending: the left element at the MSB).  The
+        // range is the variable's own, else its constrained type's.
+        // Without the offset `xv(2)` selected bit 2 of a 2-bit wire.
+        rgs = nullptr;
+        if (auto av = dynamic_cast<const UHDM::array_var*>(var)) rgs = av->Ranges();
+        if (!rgs || rgs->empty()) rgs = at->Ranges();
+        if (!rgs || rgs->size() != 1) return;
+        auto rg = (*rgs)[0];
+        if (!rg->Left_expr() || !rg->Right_expr()) return;
+        bool sf = force_const_fold;
+        force_const_fold = true;
+        RTLIL::SigSpec l = import_expression(rg->Left_expr());
+        RTLIL::SigSpec r = import_expression(rg->Right_expr());
+        force_const_fold = sf;
+        if (!l.is_fully_const() || !r.is_fully_const() || !l.size() || !r.size()) return;
+        int li = l.as_const().as_int(true), ri = r.as_const().as_int(true);
+        if (std::abs(li - ri) + 1 != w->width) return;   // multi-bit elements
+        w->upto = false;
+        w->start_offset = std::min(li, ri);
+        return;
     }
     if (!rgs || rgs->size() != 1) return;
     auto rg = (*rgs)[0];
