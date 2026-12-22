@@ -1,0 +1,11 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_feval_enum_val
+proc
+flatten
+opt
+# day_t'val((k + 4) mod 7) in a folded function is thu for k = 0 (#2319)
+sat -verify -prove c1 1
+sat -verify -prove c2 1
+sat -verify -prove c3 1
+sat -verify -prove c4 1
+sat -verify -prove c5 1
