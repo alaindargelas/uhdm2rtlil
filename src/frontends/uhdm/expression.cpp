@@ -13175,6 +13175,18 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                             ats2 = lts;
                     }
                 }
+                // A QUALIFIED aggregate (`b3'(1 => p, 2 => '0', 3 => '1')`):
+                // the qualifying type.  Without it the keyed elements fell
+                // to the generic loop, first choice at the MSB, while a
+                // select of an ascending array reads its left element at the
+                // LSB: GhdlVests tc2440's `CHAR_PART'('a' => '1', ...)` read
+                // mirrored (#2413).
+                if (!ats2 && any_key && is_vhdl_source(uhdm_op) && uhdm_op->VpiParent())
+                    if (auto cop = dynamic_cast<const UHDM::operation*>(uhdm_op->VpiParent());
+                        cop && cop->VpiOpType() == vpiCastOp && cop->Operands() && cop->Operands()->size() == 1 &&
+                        (*cop->Operands())[0] == uhdm_op && cop->Typespec() && cop->Typespec()->Actual_typespec() &&
+                        dynamic_cast<const UHDM::array_typespec*>(cop->Typespec()->Actual_typespec()))
+                        ats2 = cop->Typespec()->Actual_typespec();
                 if (!ats2) ats2 = assignment_lhs_typespec(uhdm_op);
                 if ((!ats2 || !dynamic_cast<const UHDM::array_typespec*>(ats2)) && expression_context_typespec &&
                     dynamic_cast<const UHDM::array_typespec*>(expression_context_typespec))

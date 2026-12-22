@@ -8860,6 +8860,11 @@ RTLIL::SigSpec UhdmImporter::vhdl_positional_array_init(const UHDM::variables* v
         if (positional && ls.size() && rs.size() && ls.is_fully_const() && rs.is_fully_const() &&
             std::abs(ls.as_const().as_int(true) - rs.as_const().as_int(true)) + 1 == n) {
             int ew = w / n;
+            // ... except an array of ONE-BIT elements with a DESCENDING
+            // range (`boolean_v(4 downto 1)`): a vector, its left element at
+            // the MSB in the signal too (#2379's call-site rule).  Reversed,
+            // `l(4)` read the RIGHT element (GhdlVests tc2085, #2413).
+            if (ew == 1 && ls.as_const().as_int(true) > rs.as_const().as_int(true)) return iv;
             RTLIL::SigSpec rev;
             for (int k = n - 1; k >= 0; k--) rev.append(iv.extract(k * ew, ew));
             iv = rev;
