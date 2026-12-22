@@ -1,0 +1,10 @@
+# The guarded assignments are flops equal to the processes that state the
+# same edges: from equal initial states, check_1 / check_2 hold every cycle.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_guarded_edge_block
+proc
+flatten
+opt
+select -assert-count 0 t:$dlatch t:$adlatch %u
+clk2fflogic
+sat -seq 12 -set-init-zero -prove check_1 1 -prove check_2 1 -verify

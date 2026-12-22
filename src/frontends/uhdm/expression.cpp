@@ -17470,6 +17470,13 @@ bool UhdmImporter::ref_names_a_visible_type(const std::string& nm,
 }
 
 RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
+    if (!vhdl_edge_guards_.empty() && uhdm_ref && uhdm_ref->Actual_group() &&
+        vhdl_edge_guards_.count(uhdm_ref->Actual_group()))
+        log_error("%s:%d: the GUARD of a guarded block whose guard expression is a clock edge is read as a "
+                  "value; only its guarded assignments are supported (#2027)\n",
+                  [&] { std::string f(uhdm_ref->VpiFile()); auto sl = f.rfind('/');
+                        return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(),
+                  (int)uhdm_ref->VpiLineNo());
     // A parameter of the function being inlined (a static method of a
     // parameterized class carries its specialization's values as the
     // function's param_assigns, povik/sv-elab#308): innermost binding wins.

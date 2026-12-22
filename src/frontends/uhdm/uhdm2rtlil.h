@@ -875,6 +875,10 @@ struct UhdmImporter {
     // Track current signal values during combinational always block processing
     // Maps signal name to its current SigSpec value (for task/function inlining)
     std::map<std::string, RTLIL::SigSpec> current_comb_values;
+    // A VHDL guarded block's implicit GUARD signal whose expression is a
+    // clock edge (#2027): its edge expression, or null.
+    const UHDM::expr* vhdl_edge_guard_expr(const UHDM::any* net);
+    std::set<const UHDM::any*> vhdl_edge_guards_;   // GUARD signals left unimported
 
     // Maps hierarchical wire name to short VpiName (e.g., "foo.y" → "y") for named begin block variables
     std::map<std::string, std::string> comb_value_aliases;

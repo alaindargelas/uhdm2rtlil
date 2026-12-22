@@ -2524,6 +2524,16 @@ void UhdmImporter::import_continuous_assign(const cont_assign* uhdm_assign) {
         record_vhdl_timed_process(nullptr, uhdm_assign,
                                   "an oscillator (a delayed assignment that reads its own target)");
 
+    // The GUARD of a VHDL guarded block whose guard expression is a clock
+    // edge (`b : block (rising_edge(clk) and not clk'stable)`, GhdlVests
+    // ap_a_fg_a_01): it is no value.  Its guarded assignments are read as
+    // edge processes (import_process); a read of GUARD anywhere else fails.
+    if (module && is_vhdl_source(uhdm_assign) && lhs_expr && lhs_expr->UhdmType() == uhdmref_obj)
+        if (auto gn = any_cast<const ref_obj*>(lhs_expr)->Actual_group(); gn && vhdl_edge_guard_expr(gn)) {
+            vhdl_edge_guards_.insert(gn);
+            return;
+        }
+
     // VHDL `q <= d when rising_edge(clk) else q;` (GhdlVests ap_a_fg_a_01,
     // #2027) arrives as the continuous assignment `q = rising_edge(clk) ? d :
     // q`: the else HOLDS q, so it is a flop.  Imported as a value, the IEEE
