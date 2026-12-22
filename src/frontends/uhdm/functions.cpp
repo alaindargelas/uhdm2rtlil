@@ -1035,6 +1035,11 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
         if (!nested_call) {
             last_vhdl_array_result_n_ = 0;
             last_vhdl_array_result_desc_ = false;
+            last_vhdl_array_result_range_ok_ = fn_return_dims_.size() == 1;
+            if (last_vhdl_array_result_range_ok_) {
+                last_vhdl_array_result_left_ = fn_return_dims_[0].low;
+                last_vhdl_array_result_right_ = (int64_t)fn_return_dims_[0].low + fn_return_dims_[0].count - 1;
+            }
             // An array result with no returned local to range it (`return
             // init & one;`): its element count from the element width.
             if (ret_unconstrained && is_vhdl_source(func_def) && func_def->Return() &&
@@ -1481,6 +1486,52 @@ RTLIL::Const UhdmImporter::evaluate_pattern_const(const operation* op, const typ
             return RTLIL::Const();
         }
     }
+    // ... and of an unconstrained ONE-dimensional array type (`return (1, 2,
+    // 3)` of `array (integer range <>) of integer`): as many elements as the
+    // aggregate, the left one on top.  Measured by its type it was one
+    // element, the fold failed and the call was X (#2196).  Positional
+    // only; the layout does not need the index range (integer'left based).
+    if (width <= 0 && is_vhdl_source(op) && op->Operands() && !op->Operands()->empty())
+        if (auto at = dynamic_cast<const array_typespec*>(ts);
+            at && (!at->Ranges() || at->Ranges()->empty()) && at->Elem_typespec() &&
+            at->Elem_typespec()->Actual_typespec() &&
+            !dynamic_cast<const array_typespec*>(at->Elem_typespec()->Actual_typespec())) {
+            const typespec* ets = at->Elem_typespec()->Actual_typespec();
+            int ew = get_width_from_typespec(ets, current_instance);
+            bool esg = is_typespec_signed(ets) || is_vhdl_integer_ts(ets);
+            RTLIL::SigSpec res;
+            bool ok = ew > 0;
+            for (auto it = op->Operands()->rbegin(); ok && it != op->Operands()->rend(); ++it) {
+                const any* o = *it;
+                if (o->UhdmType() == uhdmtagged_pattern) { ok = false; break; }
+                RTLIL::Const c = o->VpiType() == vpiOperation
+                                     ? evaluate_operation_const(any_cast<const operation*>(o), local_vars)
+                                     : evaluate_single_operand(o, local_vars);
+                if (c.empty() || !c.is_fully_def()) { ok = false; break; }
+                RTLIL::SigSpec part(c);
+                if (part.size() < ew) part.extend_u0(ew, esg); else part = part.extract(0, ew);
+                res.append(part);   // the later operands below, the first on top
+            }
+            if (ok && res.is_fully_const()) {
+                // Its index range: the index subtype's left bound, ascending.
+                int64_t left = 0;
+                bool known = false;
+                if (at->Index_typespecs() && at->Index_typespecs()->size() == 1)
+                    if (auto its = (*at->Index_typespecs())[0] ? (*at->Index_typespecs())[0]->Actual_typespec() : nullptr) {
+                        if (its->VpiName() == "natural") { left = 0; known = true; }
+                        else if (its->VpiName() == "positive") { left = 1; known = true; }
+                        else if (auto it = dynamic_cast<const int_typespec*>(its);
+                                 it && it->Ranges() && it->Ranges()->size() == 1) {
+                            RTLIL::SigSpec l = import_expression((*it->Ranges())[0]->Left_expr());
+                            if (l.is_fully_const() && !l.empty()) { left = const_as_int64(l.as_const()); known = true; }
+                        }
+                    }
+                const int n = (int)op->Operands()->size();
+                if (known && left >= INT_MIN && left + n - 1 <= INT_MAX)
+                    last_pattern_dims_ = {{n, true, (int)left}};
+                return res.as_const();
+            }
+        }
     // `width`: the target's width when the caller measured it already -- a
     // local `ArrayType(1 to Size)` is sized by a FORMAL, which the typespec
     // cannot be measured against outside the call (#2269).

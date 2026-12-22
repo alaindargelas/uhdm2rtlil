@@ -9695,6 +9695,7 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                             for (int b = 0; b < ew; b++)
                                 lay.set(k * ew + b, result[(n - 1 - k) * ew + b]);
                         result = lay;
+                        if (last_vhdl_array_result_range_ok_) vhdl_left_low_call_ = fc;
                     }
                     // Return the constant result
                     return RTLIL::SigSpec(result);
@@ -24706,8 +24707,14 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
         int t = pe[k]->UhdmType();
         if (t != uhdmpart_select && t != uhdmbit_select) return false;
     }
+    vhdl_left_low_call_ = nullptr;
     RTLIL::SigSpec v = import_expression(any_cast<const expr*>(head), input_mapping);
     if (v.size() == 0) return false;
+    // A folded call's result that is a positional aggregate of an
+    // unconstrained array type, which the call site laid out with its LEFT
+    // element at the LSB (#2286), not on top as a vector: `get(5)(1)` of
+    // `(5, 6, 7, 8)` read 7 (#2196).
+    const bool left_low = head == vhdl_left_low_call_;
 
     auto const_of = [&](const any* e, int64_t& val) -> bool {
         if (!e) return false;
@@ -24745,6 +24752,15 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
         }
     if (v.size() % ew != 0) return false;
     const int64_t count = v.size() / ew;
+    // ... with the range of that aggregate.
+    if (left_low && !have_range) {
+        if (!last_vhdl_array_result_range_ok_ ||
+            std::llabs(last_vhdl_array_result_left_ - last_vhdl_array_result_right_) + 1 != count)
+            return false;
+        vleft = last_vhdl_array_result_left_;
+        vright = last_vhdl_array_result_right_;
+        have_range = true;
+    }
     if (!have_range) {
         bool descending = true;
         if (pe[1]->UhdmType() == uhdmpart_select) {
@@ -24755,6 +24771,9 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
         if (descending) { vleft = count - 1; vright = 0; }
         else { vleft = is_string ? 1 : 0; vright = vleft + count - 1; }
     }
+    // Below, element k sits |k - vright| from the LSB end; a left-low value
+    // has it |k - vleft| away: the bounds trade places.
+    if (left_low) std::swap(vleft, vright);
     // Element k of a (vleft .. vright) value sits at element position
     // |k - vright| from the LSB end, if it is in range.
     auto pos = [&](int64_t k, int64_t l, int64_t r, int64_t& p) {
@@ -24771,8 +24790,8 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
             if (!pos(l, vleft, vright, pl) || !pos(r, vleft, vright, pr)) return false;
             int64_t lo = std::min(pl, pr), n = std::llabs(pl - pr) + 1;
             v = v.extract(int(lo * ew), int(n * ew));
-            vleft = l;
-            vright = r;
+            vleft = left_low ? r : l;
+            vright = left_low ? l : r;
         } else {
             auto bs = any_cast<const bit_select*>(pe[k]);
             int64_t i, p;

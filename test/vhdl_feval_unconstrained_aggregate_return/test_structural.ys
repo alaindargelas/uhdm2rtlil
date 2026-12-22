@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_feval_unconstrained_aggregate_return
+proc
+flatten
+opt
+# return (1, 2, 3) of an unconstrained type folds to its three elements (#2196)
+sat -verify -prove check_1 1
+sat -verify -prove check_2 1
+sat -verify -prove check_3 1
+sat -verify -prove check_4 1
