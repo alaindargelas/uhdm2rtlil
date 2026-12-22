@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_nested_others_vector_elem
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# Every element of K, B and S is all ones.
+sat -set sel 2 -set d 6'b000101 -prove y 6'b111010 -prove z 4'b1010 -prove w 4'b1010 -verify
+sat -set sel 1 -set d 6'b110011 -prove y 6'b001100 -prove z 4'b1100 -prove w 4'b1100 -verify
