@@ -2093,6 +2093,17 @@ struct UhdmImporter {
     RTLIL::Const vhdl_default_value(const UHDM::typespec* ts, int depth);
     void refuse_vhdl_package_shared_variable(const UHDM::any* actual, const UHDM::any* where);
     void vhdl_once_process_drivers(RTLIL::Process* proc);
+    // #2383: a run-once VHDL process (no event control, reads no signal).
+    // Interpreted first; when the interpreter cannot compute it, rolled back
+    // and lowered as a combinational process whose locals start at their
+    // initial values (vhdl_once_comb_), before refusing it.
+    void import_vhdl_run_once(const UHDM::process_stmt* uhdm_process, RTLIL::Process* yosys_proc);
+    bool vhdl_once_would_refuse();
+    bool vhdl_once_comb_ = false;
+    bool vhdl_once_seed_failed_ = false;
+    bool vhdl_once_local_init(const UHDM::variables* var, int width, RTLIL::SigSpec& out);
+    RTLIL::SigSpec vhdl_positional_array_init(const UHDM::variables* v, const UHDM::expr* ie,
+                                              RTLIL::SigSpec iv, int w);
     void import_initial(const UHDM::process_stmt* uhdm_process, RTLIL::Process* yosys_proc);
     bool import_initial_assoc_eval(const UHDM::process_stmt* uhdm_process);
     void import_initial_sync(const UHDM::process_stmt* uhdm_process, RTLIL::Process* yosys_proc);

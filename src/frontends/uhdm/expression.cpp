@@ -19063,7 +19063,10 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
             if (have_decl) {
                 int dlow = std::min(dli, dri), dhigh = std::max(dli, dri);
                 int ilo = std::min(left, right), ihi = std::max(left, right);
-                if (dlow != 0 && base.size() == dhigh - dlow + 1 &&
+                // An ASCENDING range maps even when zero-based: element 0
+                // of `bit_vector(0 to 15)` is the MSB, so `d(0 to 3)` of its
+                // in-flight value is bits [15:12], not [3:0] (#2383).
+                if ((dlow != 0 || dli < dri) && base.size() == dhigh - dlow + 1 &&
                     ilo >= dlow && ihi <= dhigh) {
                     offset = (dli >= dri) ? (ilo - dlow)      // descending [hi:lo]
                                           : (dhigh - ihi);    // ascending  [lo:hi]

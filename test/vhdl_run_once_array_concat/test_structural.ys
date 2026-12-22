@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_run_once_array_concat
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# c1, c2, c3 hold and c4 does not, so y = a.
+sat -set a 4'b0000 -prove y 4'b0000 -verify
+sat -set a 4'b1011 -prove y 4'b1011 -verify
