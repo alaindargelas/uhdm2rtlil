@@ -1,0 +1,12 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_char_enum_string_const
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# f(i+1) = 'b' only for i = 1; v = "abc" only when s = '1'.
+sat -set s 0 -set i 0 -prove z4 0 -prove z1 0 -prove z2 0 -prove z3 0 -verify
+sat -set s 0 -set i 1 -prove z1 1 -prove z2 0 -prove z3 1 -verify
+sat -set s 1 -set i 2 -prove z4 1 -prove z1 0 -prove z2 1 -prove z3 1 -verify
+sat -set s 1 -set i 0 -prove z1 0 -prove z2 1 -prove z3 1 -verify
