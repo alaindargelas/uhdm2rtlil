@@ -9403,6 +9403,18 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                             force_const_fold = sf;
                             if (cv.size() == arg_sig.size() && cv.is_fully_const() && cv.is_fully_def()) arg_sig = cv;
                         }
+                        // A SIGNED record field (`scale1(c.val)`, `val :
+                        // integer range -127 to 127`, #2356) is a plain slice
+                        // of the record's wire: bound to a wider formal it was
+                        // zero-extended.  Carry its sign on a signed wire.
+                        if (is_vhdl_source(fc) && arg->UhdmType() == uhdmhier_path && !arg_sig.empty() &&
+                            !arg_sig.is_fully_const() && !(arg_sig.is_wire() && arg_sig.as_wire()->is_signed) &&
+                            is_expr_signed(any_cast<const expr*>(arg))) {
+                            RTLIL::Wire* sw = module->addWire(NEW_ID, arg_sig.size());
+                            sw->is_signed = true;
+                            module->connect(RTLIL::SigSpec(sw), arg_sig);
+                            arg_sig = RTLIL::SigSpec(sw);
+                        }
                         args.push_back(arg_sig);
                         ai++;
                     }
