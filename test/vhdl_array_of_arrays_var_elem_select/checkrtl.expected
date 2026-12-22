@@ -1,0 +1,18 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 1
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. t2320v.s[1] [127:0]  [unused]  dut.vhd:13.12-13.13
+        wire is driven but never used (128 bits); driven by: constant in connect \s[1] [0] = 1'1;
+        constant in connect \s[1] [1] = 1'0; constant in connect \s[1] [2] = 1'0 (and 125 more)
+
+Summary
+  rule           violations   waived
+  unused                  1        0
+  total                   1        0
+==== end of checkrtl report ====
