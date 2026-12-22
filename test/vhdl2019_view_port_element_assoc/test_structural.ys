@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl2019_view_port_element_assoc
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# Values from nvc --std=2019.
+sat -set a 200 -set b 7 -set e 1 -set f 0 -prove k1 0 -prove o1 400 -prove k2 1 -prove o2 10 -verify
+sat -set a 9 -set b 250 -set e 0 -set f 1 -prove k1 1 -prove o1 12 -prove k2 0 -prove o2 500 -verify

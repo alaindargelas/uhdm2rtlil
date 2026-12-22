@@ -127,6 +127,69 @@ RTLIL::SigSpec UhdmImporter::vhdl_piecewise_array_actual(const port* p, const an
     return r;
 }
 
+// A VHDL-2019 MODE-VIEW record port associated element by element with
+// plain signals (`p.req => e, p.data => a, p.ack => k1, p.res => o1`,
+// #2397): Surelog hands the actual over as ONE concatenation of the element
+// actuals in member order.  Concatenated as is it is only as wide as the
+// signals (19 bits for a 66-bit record), so the generic import mis-aligned
+// every field and the narrow-actual widening back-connected ALL of it from
+// the cell -- the instance drove its `in` elements onto the top's input
+// ports and never reached the `out` actuals.  Returns a record-wide wire
+// laid out by field: each `in` element's actual drives its field, each `out`
+// element's actual is driven from it; empty when `hc` is not such an actual.
+RTLIL::SigSpec UhdmImporter::vhdl_view_record_concat_actual(const port* p, const any* hc) {
+    if (!p || !hc || !module || !is_vhdl_source(p) || !p->Mode_view()) return RTLIL::SigSpec();
+    auto op = dynamic_cast<const operation*>(hc);
+    if (!op || op->VpiOpType() != vpiConcatOp || !op->Operands()) return RTLIL::SigSpec();
+    const ref_typespec* rt = p->Typespec();
+    auto st = rt ? dynamic_cast<const struct_typespec*>(rt->Actual_typespec()) : nullptr;
+    if (!st || !st->Members() || st->Members()->size() != op->Operands()->size())
+        return RTLIL::SigSpec();
+    int rw = get_width_from_typespec(st, current_instance);
+    if (rw <= 0) return RTLIL::SigSpec();
+    std::map<std::string, int> mode;
+    if (auto iod = p->Mode_view()->Io_decls())
+        for (auto io : *iod) mode[std::string(io->VpiName())] = io->VpiDirection();
+    struct Piece { int off, fw, dir; RTLIL::SigSpec v; bool sgn; };
+    std::vector<Piece> pieces;
+    for (size_t k = 0; k < st->Members()->size(); k++) {
+        std::string field((*st->Members())[k]->VpiName());
+        int off = 0, fw = 0;
+        if (!calculate_struct_member_offset(st, field, current_instance, off, fw) || fw <= 0 ||
+            off + fw > rw)
+            return RTLIL::SigSpec();
+        auto oe = dynamic_cast<const expr*>((*op->Operands())[k]);
+        if (!oe) return RTLIL::SigSpec();
+        RTLIL::SigSpec v = import_expression(oe);
+        if (v.empty()) return RTLIL::SigSpec();
+        auto mit = mode.find(field);
+        int dir = mit != mode.end() ? mit->second : vpiInput;
+        // An `out` (or `inout`) element must be a writable name.
+        if (dir != vpiInput && !v.is_wire() && !v.is_chunk()) return RTLIL::SigSpec();
+        pieces.push_back({off, fw, dir, v, is_expr_signed(oe)});
+    }
+    RTLIL::Wire* w = module->addWire(NEW_ID, rw);
+    for (auto& pc : pieces) {
+        RTLIL::SigSpec f = RTLIL::SigSpec(w).extract(pc.off, pc.fw);
+        if (pc.dir == vpiInput) {
+            // A narrower actual (an `integer range 0 to 255` into a 32-bit
+            // field) is extended by a $pos cell, as a record signal's field
+            // is: extension bits connected as constants straight onto the
+            // inout port read as a driver-driver conflict with the cell.
+            if (pc.v.size() == pc.fw)
+                module->connect(f, pc.v);
+            else
+                module->addPos(NEW_ID, pc.v, f, pc.sgn);
+        } else {
+            int n = std::min(pc.fw, pc.v.size());
+            module->connect(pc.v.extract(0, n), f.extract(0, n));
+        }
+    }
+    uhdm_trace("UHDM: view record port %s: element actuals laid out by field (%d bits)\n",
+               std::string(p->VpiName()).c_str(), rw);
+    return RTLIL::SigSpec(w);
+}
+
 int UhdmImporter::vhdl_literal_actual_width(const port* uhdm_port) {
     if (!uhdm_port || !is_vhdl_source(uhdm_port)) return 0;
     auto c = dynamic_cast<const constant*>(uhdm_port->High_conn());
@@ -5098,6 +5161,8 @@ void UhdmImporter::import_instance(const module_inst* uhdm_inst) {
                         if (RTLIL::Module* tm = design->module(cell->type))
                             if (RTLIL::Wire* pw = tm->wire(RTLIL::escape_id(port_name)))
                                 actual_sig = port_default_pattern_actual(port, pw->width, uhdm_inst);
+                        if (actual_sig.empty())
+                            actual_sig = vhdl_view_record_concat_actual(port, high_conn);
                         if (actual_sig.empty())
                             actual_sig = import_expression(any_cast<const expr*>(high_conn));
                         if (RTLIL::SigSpec pw_ = vhdl_piecewise_array_actual(port, high_conn); !pw_.empty())
