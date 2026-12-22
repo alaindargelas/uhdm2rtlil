@@ -12694,10 +12694,16 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 // An element that is itself an aggregate (`(others => (others
                 // => 7))` on an array of integer_vector, #2320) is imported
                 // against the ELEMENT type and width: with no type of its own
-                // it measured one bit and filled the row with 7's bit 0.
+                // it measured one bit and filled the row with 7's bit 0.  The
+                // same holds for a std_logic_vector / bit_vector element
+                // (`arr(0 to 1)(5 downto 0) := (others => (others => '1'))`,
+                // #2405): the inner fill was one bit, zero-extended.
                 const UHDM::typespec* saved_cts = expression_context_typespec;
                 int saved_cw = expression_context_width;
-                if (fill_elem_ts && ew > 1 && dynamic_cast<const UHDM::array_typespec*>(fill_elem_ts) &&
+                if (fill_elem_ts && ew > 1 &&
+                    (dynamic_cast<const UHDM::array_typespec*>(fill_elem_ts) ||
+                     dynamic_cast<const UHDM::logic_typespec*>(fill_elem_ts) ||
+                     dynamic_cast<const UHDM::bit_typespec*>(fill_elem_ts)) &&
                     deftp->Pattern()->UhdmType() == uhdmoperation) {
                     expression_context_typespec = fill_elem_ts;
                     expression_context_width = ew;
