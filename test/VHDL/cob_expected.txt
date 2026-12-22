@@ -41,9 +41,8 @@ GhdlGnaCob/gna/issue2626/src/Example_Design/sdcard_cmd_logger.cob.vhd error Modu
 GhdlGnaCob/gna/issue293/repro.cob.vhdl fails check_2
 GhdlGnaCob/gna/issue295/repro.cob.vhdl fails check_1 check_3
 GhdlGnaCob/gna/issue3014/repro1.cob.vhdl fails check_2
-GhdlGnaCob/gna/issue3033/ranges.cob.vhdl fails check_10 check_13
+GhdlGnaCob/gna/issue3033/ranges.cob.vhdl fails check_13
 GhdlGnaCob/gna/issue3133/tb.cob.vhdl fails check_3 check_8 check_9 check_10 check_14 check_15 check_16 check_17
-GhdlGnaCob/gna/issue3204/tb.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue333/repro.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue333/time_test.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue50/vector.d/assert_uut.cob.vhd timeout
@@ -55,7 +54,6 @@ GhdlGnaCob/gna/issue635/tb.cob.vhdl error exit -6
 GhdlGnaCob/gna/issue646/repro3.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue646/repro4.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue713/dma_controller_tb.cob.vhd fails check_1
-GhdlGnaCob/gna/issue877/tb.cob.vhdl fails check_1 check_2
 GhdlGnaCob/gna/sr2737/bit_vector_rol_ror.cob.vhdl fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_8 check_19 check_20 check_21 check_22 check_23 check_24 check_25 check_26 check_27
 GhdlGnaCob/gna/sr2737/repro.cob.vhdl fails check_3 check_4
 GhdlSynthCob/synth/arr01/arr10.cob.vhdl fails check_2
@@ -103,7 +101,7 @@ GhdlSynthCob/synth/sns02/neg01.cob.vhdl fails check_1
 GhdlSynthCob/synth/sns02/shift01.cob.vhdl fails check_2 check_4
 GhdlSynthCob/synth/sns02/sub01.cob.vhdl fails check_1 check_4 check_5 check_6 check_7 check_8 check_9 check_10
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_04.cob.vhd fails check_3 check_4 check_6 check_8
-GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_07.cob.vhd fails check_1 check_2 check_4 check_9 check_10 check_13 check_14
+GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_07.cob.vhd fails check_1 check_2 check_4 check_9 check_10
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_07_fg_07_13.cob.vhd fails check_4 check_5
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_11_fg_11_04.cob.vhd error Cell $flatten\src1_buffer.$mux$ch_11_fg_11_03.vhd:38$15 Y port signal $flatten\src1_buffer.$auto$rtlil.cc:3333:Mux$16 al
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_14_fg_14_04.cob.vhd error Cell port memory_board.bank_array[0].nibble_array[0].a_dram.d is driving constant bits: 4'0000 <= \bank_array[0].nibble_
@@ -118,9 +116,10 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc1071.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1072.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1073.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1076.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1077.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1081.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1119.cob.vhd fails check_1
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc1121.cob.vhd fails check_1
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc1122.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1123.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1126.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1139.cob.vhd fails check_1
@@ -135,7 +134,6 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc1392.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1393.cob.vhd fails check_1 check_2
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1394.cob.vhd fails check_1 check_2 check_3 check_4 check_5
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1422.cob.vhd fails check_1 check_2
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1495.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1507.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1543.cob.vhd vacuous combinational loop
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1544.cob.vhd vacuous combinational loop
@@ -167,13 +165,10 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc1601.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc162.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1639.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc167.cob.vhd fails check_4 check_7
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc169.cob.vhd fails check_2 check_9
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1914.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1932.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1985.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1988.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2000.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2011.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2085.cob.vhd fails check_2 check_3 check_4 check_5
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2087.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2090.cob.vhd fails check_1
@@ -183,14 +178,6 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc2094.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2125.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2160.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2161.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2287.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2289.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2290.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2295.cob.vhd fails check_1 check_2 check_3 check_4
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2297.cob.vhd fails check_1 check_2 check_3 check_4
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2302.cob.vhd fails check_1 check_2 check_3 check_4
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2304.cob.vhd fails check_1 check_2 check_3 check_4
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2305.cob.vhd fails check_1 check_2 check_3
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2382.cob.vhd fails check_1 check_8 check_9 check_16 check_25
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2383.cob.vhd fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_8 check_9 check_16 check_25
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2396.cob.vhd fails check_1 check_2 check_5 check_8 check_9
@@ -214,11 +201,8 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc2880.cob.vhd fails check_2
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2882.cob.vhd fails check_2
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2932.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2949.cob.vhd fails check_1 check_2 check_3 check_4
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc295.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2950.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2951.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc298.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc299.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3060.cob.vhd fails check_3 check_4 check_5
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3061.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc31.cob.vhd fails check_72 check_74
@@ -247,7 +231,7 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc953.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc954.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/disputed/tc1120.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/disputed/tc1158.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1319.cob.vhd error Conflicting init values for signal 1'0 ($auto$process.cpp:487:build_check_cell$2 = 1'1 != 1'0).
+GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1319.cob.vhd error Conflicting init values for signal 1'0 ($auto$process.cpp:495:build_check_cell$2 = 1'1 != 1'0).
 GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2572.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/aggregates/simple-aggregate-lvalue.cob.vhdl fails check_1 check_2 check_3 check_4
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/attributes/type/base/simple-integer-test.cob.vhdl fails check_1
@@ -306,22 +290,21 @@ NvcRegressCob/regress/issue1543.cob.vhd fails check_3
 NvcRegressCob/regress/issue1687.cob.vhd fails check_1 check_2
 NvcRegressCob/regress/issue183.cob.vhd fails check_1 check_2
 NvcRegressCob/regress/issue309.cob.vhd fails check_1
+NvcRegressCob/regress/issue323.cob.vhd fails check_1
 NvcRegressCob/regress/issue338b.cob.vhd fails check_3 check_4
 NvcRegressCob/regress/issue367.cob.vhd fails check_1
 NvcRegressCob/regress/issue420.cob.vhd fails check_2
 NvcRegressCob/regress/issue428.cob.vhd error Cell port issue428.plug[1].driver.sync is driving constant bits: { 1'1 \plug[1].driver.sync [2:0] } <= { \plug[1].driver
-NvcRegressCob/regress/issue508.cob.vhd fails check_1 check_2 check_3
-NvcRegressCob/regress/issue539.cob.vhd fails check_1 check_2 check_4 check_5 check_6 check_7
+NvcRegressCob/regress/issue508.cob.vhd fails check_3
+NvcRegressCob/regress/issue539.cob.vhd fails check_1 check_2 check_4 check_6 check_7
 NvcRegressCob/regress/issue56.cob.vhd fails check_3
 NvcRegressCob/regress/issue57.cob.vhd fails check_1 check_2
 NvcRegressCob/regress/issue69.cob.vhd fails check_1 check_2
 NvcRegressCob/regress/issue790.cob.vhd fails check_1
 NvcRegressCob/regress/issue826.cob.vhd fails check_11 check_12 check_13 check_16 check_19 check_22 check_23
 NvcRegressCob/regress/issue86.cob.vhd fails check_1
-NvcRegressCob/regress/issue899.cob.vhd fails check_1
 NvcRegressCob/regress/issue90.cob.vhd vacuous combinational loop
 NvcRegressCob/regress/issue94.cob.vhd fails check_1
-NvcRegressCob/regress/issue98.cob.vhd fails check_1
 NvcRegressCob/regress/link2.cob.vhd fails check_4
 NvcRegressCob/regress/loop1.cob.vhd fails check_1 check_2 check_3 check_4 check_5
 NvcRegressCob/regress/null1.cob.vhd fails check_4
@@ -339,10 +322,9 @@ NvcRegressCob/regress/record30.cob.vhd fails check_1 check_2 check_4 check_6
 NvcRegressCob/regress/record36.cob.vhd fails check_1 check_2
 NvcRegressCob/regress/record6.cob.vhd fails check_2 check_3 check_4
 NvcRegressCob/regress/shared2.cob.vhd fails check_1 check_2
-NvcRegressCob/regress/shared3.cob.vhd fails check_1 check_3
+NvcRegressCob/regress/shared3.cob.vhd fails check_1
 NvcRegressCob/regress/shared4.cob.vhd fails check_1
 NvcRegressCob/regress/slice5.cob.vhd fails check_1 check_2 check_3 check_4
-NvcRegressCob/regress/synopsys2.cob.vhd fails check_2 check_3 check_4 check_5 check_6 check_12 check_13 check_14 check_15 check_16 check_21 check_22 check_26 check_27 check_29 check_31 check_32 check_33 check_34 check_35 check_42 check_45 check_48 check_51
 NvcRegressCob/regress/toplevel1.cob.vhd fails check_3
 NvcRegressCob/regress/value1.cob.vhd fails check_10 check_12 check_13 check_14 check_15 check_16 check_17 check_18 check_19 check_21 check_22
 NvcRegressCob/regress/value2.cob.vhd fails check_3
@@ -362,11 +344,9 @@ NvcUnitCob/parse/conc.cob.vhd error Cell $mux$conc.cob.vhd:25$5 Y port signal $a
 NvcUnitCob/simp/issue345.cob.vhd fails check_1 check_2 check_3 check_4
 NvcUnitCob/simp/shift2.cob.vhd fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_8 check_18 check_19 check_20 check_21 check_22 check_23 check_24 check_25 check_35 check_39 check_40 check_41 check_42
 Vhdl2019Cob/ghdl/issue3271.cob.vhdl fails check_2
-Vhdl2019Cob/nvc/arith6.cob.vhd fails check_1
+Vhdl2019Cob/lrm/lrm_array_discrete_index.cob.vhd fails check_4
 Vhdl2019Cob/nvc/cond2.cob.vhd fails check_3
-Vhdl2019Cob/nvc/issue1388.cob.vhd fails check_1 check_2 check_4
 Vhdl2019Cob/nvc/issue856.cob.vhd fails check_1 check_2
-Vhdl2019Cob/nvc/lcs2016_18.cob.vhd vacuous combinational loop
 Vhdl2019Cob/nvc/lcs2016_72b.cob.vhd fails check_4
 Vhdl2019Cob/nvc/value4.cob.vhd fails check_1
 VhdlComplianceCob/vhdl_2019/tb_071a.cob.vhd error Module `e071a' is used with parameters but is not parametric!
