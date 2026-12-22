@@ -1045,6 +1045,7 @@ NvcUnitCob/sem/issue239.cob.vhd read-fail issue239.cob.vhd:11: the value of 'cb'
 NvcUnitCob/sem/real.cob.vhd read-fail real.cob.vhd:6: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcUnitCob/simp/allsens.cob.vhd read-fail Found logic loop through $mux cell `\allsens.$procmux$239' (allsens.cob.vhd:65.18-65.21|allsens.cob.vhd:64.9-69.18).
 Vhdl2019Cob/nvc/attr18.cob.vhd read-fail attr18.cob.vhd:30.20-30.27: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but the design reads
+Vhdl2019Cob/nvc/gensub5.cob.vhd read-fail gensub5.cob.vhd:42.14-42.26: 'length of a call whose result length is known only at run time is simulation-only state, but the design reads the value it compute
 Vhdl2019Cob/nvc/image2.cob.vhd read-fail image2.cob.vhd:61.20-61.32: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but the design reads
 Vhdl2019Cob/nvc/issue1274.cob.vhd read-fail issue1274.cob.vhd:30.17-30.24: 'r(..)(..)' writes an element of an element of a VHDL array of arrays in a function evaluated at compile time, which is not suppo
 Vhdl2019Cob/nvc/issue924.cob.vhd read-fail issue924.cob.vhd:27.31-27.43: to_string of a composite value (a string whose length depends on the value) is simulation-only state, but the design reads the val
