@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_array_result_agg_cmp
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# (A,B,A) and (B,B,A) = (B,A,A): y1 = p, y2 = q, y3 = p xor q, y4 = not p.
+sat -set p 4'b0101 -set q 4'b0011 -prove y1 4'b0101 -prove y2 4'b0011 -prove y3 4'b0110 -prove y4 4'b1010 -verify
+sat -set p 4'b1100 -set q 4'b1001 -prove y1 4'b1100 -prove y2 4'b1001 -prove y3 4'b0101 -prove y4 4'b0011 -verify
