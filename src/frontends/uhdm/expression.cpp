@@ -12311,8 +12311,29 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             last_vhdl_array_result_n_ = 0;
             last_vhdl_array_result_desc_ = false;
             RTLIL::SigSpec val = import_expression(fc, input_mapping);
-            if (!val.is_fully_const() || last_vhdl_array_result_n_ != n || val.size() % n) break;
-            const bool left_low = !(last_vhdl_array_result_desc_ && val.size() == n);
+            bool left_low;
+            if (val.is_fully_const()) {
+                if (last_vhdl_array_result_n_ != n || val.size() % n) break;
+                left_low = !(last_vhdl_array_result_desc_ && val.size() == n);
+            } else {
+                // An INLINED call (non-constant actuals) of a function whose
+                // return type is a constrained ASCENDING array of n elements:
+                // its result is laid out against that range, the left
+                // element at the LSB, as a variable of the type is.
+                // Compared with the aggregate first-at-MSB, `f(p, q, r) =
+                // (p, q, r)` was false.
+                const UHDM::array_typespec* rat = nullptr;
+                if (auto fd = fc->Function(); fd && fd->Return() && fd->Return()->Typespec())
+                    rat = dynamic_cast<const UHDM::array_typespec*>(fd->Return()->Typespec()->Actual_typespec());
+                if (!rat || !rat->Ranges() || rat->Ranges()->size() != 1 || val.size() % n) break;
+                const UHDM::range* rr = (*rat->Ranges())[0];
+                RTLIL::SigSpec l = rr->Left_expr() ? import_expression(any_cast<const UHDM::expr*>(rr->Left_expr()), input_mapping) : RTLIL::SigSpec();
+                RTLIL::SigSpec r = rr->Right_expr() ? import_expression(any_cast<const UHDM::expr*>(rr->Right_expr()), input_mapping) : RTLIL::SigSpec();
+                if (!l.is_fully_const() || !r.is_fully_const() || l.empty() || r.empty() ||
+                    r.as_const().as_int() - l.as_const().as_int() + 1 != n)
+                    break;
+                left_low = true;
+            }
             int ew = val.size() / n;
             std::vector<RTLIL::SigSpec> elems;
             int saved_ctx = expression_context_width;
@@ -13574,6 +13595,16 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                     pat_child = pat_parent;
                     pat_parent = pat_parent->VpiParent();
                 }
+                // A QUALIFIED aggregate returned whole (`return
+                // int_vec_3'(a, b, c);`) is the returned value as a plain
+                // one is: laid out against the return type below.  Under
+                // the cast it took the first-at-MSB packing and came back
+                // element-reversed for an ascending type (NvcRegress func7).
+                if (pat_depth == 0 && pat_parent && pat_parent->UhdmType() == uhdmoperation &&
+                    is_vhdl_source(uhdm_op) &&
+                    any_cast<const UHDM::operation*>(pat_parent)->VpiOpType() == vpiCastOp &&
+                    pat_parent->VpiParent() && pat_parent->VpiParent()->UhdmType() == uhdmreturn_stmt)
+                    pat_parent = pat_parent->VpiParent();
                 if (pat_parent) {
                     const UHDM::any* lhs = nullptr;
                     if (pat_parent->UhdmType() == uhdmassignment)

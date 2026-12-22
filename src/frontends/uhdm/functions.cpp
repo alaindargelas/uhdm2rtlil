@@ -2323,6 +2323,33 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     v = evaluate_pattern_const(any_cast<const operation*>(rs->VpiCondition()), rts, local_vars);
                     if (v.size() > 0 && is_vhdl_source(rs)) fn_return_dims_ = last_pattern_dims_;
                 }
+                // A QUALIFIED aggregate returned whole (`return
+                // int_vec_3'(a, b, c);`) is laid out as a plain one is,
+                // against the return type: in the evaluator's layout, which
+                // evaluate_function_call turns into the folded one.  Folded
+                // by the cast, it was in the folded layout already and was
+                // turned twice (NvcRegress func7: v(0) read c).  Only for a
+                // one-dimensional constrained return type: that is the
+                // turn's case, and an unconstrained one keeps the cast's.
+                if (v.size() == 0 && is_vhdl_source(rs) && rs->VpiCondition()->VpiType() == vpiOperation)
+                    if (auto cop = any_cast<const operation*>(rs->VpiCondition());
+                        cop->VpiOpType() == vpiCastOp && cop->Operands() && cop->Operands()->size() == 1 &&
+                        cop->Typespec())
+                        if (auto agg = dynamic_cast<const operation*>((*cop->Operands())[0]);
+                            agg && agg->VpiOpType() == vpiAssignmentPatternOp) {
+                            const function* fd = nullptr;
+                            for (const any* p = rs->VpiParent(); p && !fd; p = p->VpiParent())
+                                fd = dynamic_cast<const function*>(p);
+                            auto rat = fd && fd->Return() && fd->Return()->Typespec()
+                                           ? dynamic_cast<const array_typespec*>(fd->Return()->Typespec()->Actual_typespec())
+                                           : nullptr;
+                            auto cat = dynamic_cast<const array_typespec*>(cop->Typespec()->Actual_typespec());
+                            if (rat && cat && rat->Ranges() && rat->Ranges()->size() == 1 && cat->Ranges() &&
+                                cat->Ranges()->size() == 1 && rat->Elem_typespec() &&
+                                rat->Elem_typespec()->Actual_typespec() &&
+                                !dynamic_cast<const array_typespec*>(rat->Elem_typespec()->Actual_typespec()))
+                                v = evaluate_pattern_const(agg, rat, local_vars);
+                        }
                 if (v.size() == 0) {
                     if (rs->VpiCondition()->VpiType() == vpiOperation)
                         v = evaluate_operation_const(

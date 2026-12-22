@@ -196,7 +196,6 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc2562.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2563.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2565.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2705.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2740.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2880.cob.vhd fails check_2
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2882.cob.vhd fails check_2
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2932.cob.vhd fails check_1
@@ -204,7 +203,6 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc2949.cob.vhd fails check_1 check_2 c
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2950.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2951.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3060.cob.vhd fails check_3 check_4 check_5
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc3061.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc31.cob.vhd fails check_72 check_74
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc314.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3165.cob.vhd fails check_1
@@ -242,7 +240,6 @@ GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_and_t
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_or_table.cob.vhdl fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_8 check_10 check_11
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_resolution_table.cob.vhdl fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_10
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_xor_table.cob.vhdl fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_10 check_11
-GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/types/array-types/colors_2d_array.cob.vhdl fails check_1 check_2 check_4 check_5
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/types/record-types/date-record.cob.vhdl fails check_2
 NvcRegressCob/regress/agg11.cob.vhd fails check_1
 NvcRegressCob/regress/agg12.cob.vhd fails check_3 check_4 check_8 check_9 check_13 check_14 check_16 check_17 check_18 check_19 check_21 check_22 check_23 check_24 check_26 check_27 check_28 check_29
@@ -272,7 +269,6 @@ NvcRegressCob/regress/func12.cob.vhd fails check_1
 NvcRegressCob/regress/func17.cob.vhd fails check_1
 NvcRegressCob/regress/func18.cob.vhd fails check_1
 NvcRegressCob/regress/func4.cob.vhd fails check_1
-NvcRegressCob/regress/func7.cob.vhd fails check_1
 NvcRegressCob/regress/genpack1.cob.vhd fails check_3
 NvcRegressCob/regress/genpack12.cob.vhd fails check_2 check_3 check_5 check_6
 NvcRegressCob/regress/genpack14.cob.vhd vacuous combinational loop
@@ -348,5 +344,4 @@ Vhdl2019Cob/lrm/lrm_array_discrete_index.cob.vhd fails check_4
 Vhdl2019Cob/nvc/cond2.cob.vhd fails check_3
 Vhdl2019Cob/nvc/issue856.cob.vhd fails check_1 check_2
 Vhdl2019Cob/nvc/lcs2016_72b.cob.vhd fails check_4
-Vhdl2019Cob/nvc/value4.cob.vhd fails check_1
 VhdlComplianceCob/vhdl_2019/tb_071a.cob.vhd error Module `e071a' is used with parameters but is not parametric!
