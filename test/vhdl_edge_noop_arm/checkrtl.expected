@@ -1,0 +1,19 @@
+==== checkrtl report ====
+
+Clocks: 1 domain, 5 flip-flop bits
+  clk                          5 flip-flop bits (5 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   5 flip-flop bits
+
+Violations: 1
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. vhdl_edge_noop_arm.c2  [unused]  dut.vhd:8.14-8.16
+        input port is never used (1 bit)
+
+Summary
+  rule           violations   waived
+  unused                  1        0
+  total                   1        0
+==== end of checkrtl report ====
