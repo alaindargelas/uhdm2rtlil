@@ -1,0 +1,24 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 3
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. dut.s [95:0]  [unused]  dut.vhd:27.12-27.13
+        wire is driven but never used (96 bits) [same net as \s[0] [0]]; driven by: constant in
+        connect \s = a 320-bit constant
+    2. dut.s [191:160]  [unused]  dut.vhd:27.12-27.13
+        wire is driven but never used (32 bits) [same net as \s[1] [0]]; driven by: constant in
+        connect \s = a 320-bit constant
+    3. dut.s [319:256]  [unused]  dut.vhd:27.12-27.13
+        wire is driven but never used (64 bits) [same net as \s[1] [96]]; driven by: constant in
+        connect \s = a 320-bit constant
+
+Summary
+  rule           violations   waived
+  unused                  3        0
+  total                   3        0
+==== end of checkrtl report ====
