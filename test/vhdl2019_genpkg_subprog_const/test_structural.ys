@@ -1,0 +1,11 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl2019_genpkg_subprog_const
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# a = 0: the folded calls alone (apply3(11,4) = 57, sc3(11) = 33, tw3(11) = 66).
+sat -set a 0 -prove y1 57 -prove y2 33 -prove y3 66 -prove y4 0 -verify
+sat -set a 10 -prove y1 67 -prove y2 43 -prove y3 76 -prove y4 30 -verify
+sat -set a 255 -prove y1 56 -prove y2 32 -prove y3 65 -prove y4 765 -verify
