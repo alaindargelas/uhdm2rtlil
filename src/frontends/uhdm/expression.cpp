@@ -4852,7 +4852,19 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                         ok = false;   // not followed here
                                         return;
                                     }
-                                    if (std::string(l->VpiName()) == vn) ok = false;
+                                    // A whole write by one `others` choice
+                                    // (`a := (others => (1, 2, 3, 4))`): every
+                                    // row the same value, laid out as an
+                                    // element write would (#2411; nvc array2).
+                                    if (std::string(l->VpiName()) == vn) {
+                                        auto agg = dynamic_cast<const operation*>(a->Rhs());
+                                        const tagged_pattern* tp =
+                                            (agg && agg->VpiOpType() == vpiAssignmentPatternOp && agg->Operands() &&
+                                             agg->Operands()->size() == 1)
+                                                ? dynamic_cast<const tagged_pattern*>((*agg->Operands())[0]) : nullptr;
+                                        if (!(tp && tp->Typespec() && tp->Typespec()->VpiName() == "default"))
+                                            ok = false;
+                                    }
                                     return;
                                 }
                                 case uhdmbegin: {
