@@ -495,7 +495,7 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
         case uhdmsys_func_call: {
             // Handle system function calls ($floor, $ceil, etc.)
             RTLIL::SigSpec result = import_expression(any_cast<const UHDM::expr*>(expr));
-            if (result.is_fully_const()) {
+            if (result.size() > 0 && result.is_fully_const()) {
                 return const_as_int64(result.as_const());
             }
             warn_once("System function call in interpreter did not resolve to constant\n");
@@ -507,7 +507,10 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
             if (interp_reads_tainted(expr)) interp_taint_ = true;
             // Handle part selects like OUTPUT[15:8]
             RTLIL::SigSpec result = import_expression(any_cast<const UHDM::expr*>(expr));
-            if (result.is_fully_const()) {
+            // An EMPTY result is "fully const" too: a slice whose base did
+            // not resolve read as 0 and the run-once fold was silently wrong
+            // (GhdlVests tc1086: `str(1 to 3)` of a process string variable).
+            if (result.size() > 0 && result.is_fully_const()) {
                 if (result.size() > 64) interp_fallback(expr, stringf("a %d-bit slice", result.size()));
                 return const_as_int64(result.as_const());
             }
