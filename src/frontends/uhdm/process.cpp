@@ -10729,7 +10729,22 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
                 bool written = vhdl_stmt_may_write(stmt, vname);
                 RTLIL::SigSpec iv;
                 if (written) {
-                    // written somewhere: the process drives it
+                    // written somewhere: the process drives it.  The bits it
+                    // NEVER writes (`iw(0) := k` on `integer_vector(0 to 2)
+                    // := (10, 20, 30)`, #2361) keep the initial value for
+                    // ever: tie_undriven_vhdl_inits ties exactly those.
+                    if (auto ie = dynamic_cast<const UHDM::expr*>(v->Expr())) {
+                        int saved_ctx = expression_context_width;
+                        expression_context_width = w;
+                        RTLIL::SigSpec wv = import_expression(ie);
+                        expression_context_width = saved_ctx;
+                        wv = vhdl_positional_array_init(v, ie, wv, w);
+                        if (wv.is_fully_const() && wv.size() > 0) {
+                            wv.extend_u0(w, wire->is_signed);
+                            if (wv.size() > w) wv = wv.extract(0, w);
+                            wire->attributes[uid("\\uhdm_vhdl_implicit_init")] = wv.as_const();
+                        }
+                    }
                 } else if (auto ie = dynamic_cast<const UHDM::expr*>(v->Expr())) {
                     int saved_ctx = expression_context_width;
                     expression_context_width = w;
