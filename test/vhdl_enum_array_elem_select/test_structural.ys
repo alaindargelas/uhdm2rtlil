@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -top vhdl_enum_array_elem_select
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -prove o1 1 -prove o2 0 -prove o3 0 -prove o4 0 -set p 1 -set q 0
+sat -verify -prove o1 0 -prove o2 1 -prove o3 1 -prove o4 1 -set p 0 -set q 1
