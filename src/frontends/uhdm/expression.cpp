@@ -12289,6 +12289,48 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             return op_type == vpiEqOp ? module->Eq(NEW_ID, a2, b2) : module->Ne(NEW_ID, a2, b2);
         }
     }
+    // `f(xv, yv) = (B, A)` with f returning a VHDL ARRAY (NvcRegress
+    // operator2): a folded array result is in the signal layout, its LEFT
+    // element at the LSB, unless it is a descending array of one-bit
+    // elements (#2379), which keeps it at the MSB.  Lay the positional
+    // aggregate out the same way; as a plain concatenation (left element at
+    // the MSB) the comparison was false.
+    if ((op_type == vpiEqOp || op_type == vpiNeqOp) && is_vhdl_source(uhdm_op) &&
+        uhdm_op->Operands() && uhdm_op->Operands()->size() == 2) {
+        auto& ops = *uhdm_op->Operands();
+        for (int side = 0; side < 2; side++) {
+            auto agg = dynamic_cast<const UHDM::operation*>(ops[side]);
+            auto fc = dynamic_cast<const UHDM::func_call*>(ops[1 - side]);
+            if (!agg || agg->VpiOpType() != vpiAssignmentPatternOp || !agg->Operands() || !fc)
+                continue;
+            bool plain = true;
+            for (auto o : *agg->Operands())
+                if (!o || o->UhdmType() == uhdmtagged_pattern) { plain = false; break; }
+            int n = (int)agg->Operands()->size();
+            if (!plain || n < 2) break;
+            last_vhdl_array_result_n_ = 0;
+            last_vhdl_array_result_desc_ = false;
+            RTLIL::SigSpec val = import_expression(fc, input_mapping);
+            if (!val.is_fully_const() || last_vhdl_array_result_n_ != n || val.size() % n) break;
+            const bool left_low = !(last_vhdl_array_result_desc_ && val.size() == n);
+            int ew = val.size() / n;
+            std::vector<RTLIL::SigSpec> elems;
+            int saved_ctx = expression_context_width;
+            expression_context_width = ew;
+            for (auto o : *agg->Operands()) {
+                RTLIL::SigSpec v = import_expression(any_cast<const UHDM::expr*>(o), input_mapping);
+                if (v.size() < ew) v.extend_u0(ew, vhdl_signed_elem(agg, any_cast<const UHDM::expr*>(o), v));
+                else if (v.size() > ew) v = v.extract(0, ew);
+                elems.push_back(v);
+            }
+            expression_context_width = saved_ctx;
+            RTLIL::SigSpec lay;   // LSB first
+            if (left_low) for (auto& v : elems) lay.append(v);
+            else for (auto it = elems.rbegin(); it != elems.rend(); ++it) lay.append(*it);
+            RTLIL::SigSpec a2 = side == 0 ? lay : val, b2 = side == 0 ? val : lay;
+            return op_type == vpiEqOp ? module->Eq(NEW_ID, a2, b2) : module->Ne(NEW_ID, a2, b2);
+        }
+    }
     // fixed_pkg arithmetic (#2106): operands aligned at the binary point.
     if ((op_type == vpiMultOp || op_type == vpiAddOp || op_type == vpiSubOp) &&
         is_vhdl_source(uhdm_op)) {

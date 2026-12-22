@@ -937,6 +937,12 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     // SV's assignment-widening rule: a signed RHS sign-extends to fit a
     // wider LHS even when the LHS itself is unsigned.
     recursion_depth--;
+    // The returned local's range is evaluated below, after this scope is
+    // restored to the caller's: `variable tmp : tv(x'range)` reads the
+    // FORMAL x's range, which lives only in this call's state.
+    auto fn_vhdl_ranges = vhdl_local_ranges_;
+    auto fn_vhdl_null = vhdl_local_null_;
+    auto fn_decl_widths = local_declared_widths;
     array_local_element_widths = saved_array_widths;
     vhdl_local_ranges_ = saved_vhdl_ranges;
     vhdl_local_elem_ranges_ = saved_vhdl_elem_ranges;
@@ -1048,8 +1054,19 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                 if (ret_ranges && ret_ranges->size() == 1 &&
                     (*ret_ranges)[0]->Left_expr() && (*ret_ranges)[0]->Right_expr()) {
                     (void)at;
+                    // Under the function's own formals' ranges: restored to
+                    // the caller's, `tmp : tv(x'range)` of an ascending
+                    // actual read x as `W-1 downto 0`, and the result of
+                    // an array of one-bit elements kept its elements
+                    // reversed (NvcRegress operator2 check_3).
+                    std::swap(vhdl_local_ranges_, fn_vhdl_ranges);
+                    std::swap(vhdl_local_null_, fn_vhdl_null);
+                    std::swap(local_declared_widths, fn_decl_widths);
                     RTLIL::Const lc = evaluate_single_operand((*ret_ranges)[0]->Left_expr(), local_vars);
                     RTLIL::Const rc = evaluate_single_operand((*ret_ranges)[0]->Right_expr(), local_vars);
+                    std::swap(vhdl_local_ranges_, fn_vhdl_ranges);
+                    std::swap(vhdl_local_null_, fn_vhdl_null);
+                    std::swap(local_declared_widths, fn_decl_widths);
                     if (lc.size() > 0 && rc.size() > 0 && lc.is_fully_def() && rc.is_fully_def()) {
                         int64_t l = const_as_int64(lc), r = const_as_int64(rc);
                         int64_t n = r - l + 1;
