@@ -1,0 +1,11 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top r6
+proc
+flatten
+opt
+# c(-1) is bits(2) (#2283)
+sat -set k -1 -set bits 3'b100 -prove y 1 -verify
+sat -set k -1 -set bits 3'b011 -prove y 0 -verify
+sat -set k 0 -set bits 3'b010 -prove y 1 -verify
+sat -set k 1 -set bits 3'b001 -prove y 1 -verify
+sat -prove check_1 1 -verify
