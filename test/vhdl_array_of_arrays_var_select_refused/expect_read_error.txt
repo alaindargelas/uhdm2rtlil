@@ -1,1 +1,0 @@
-'v\(\.\.\)\(\.\.\)' selects an element of an element of a VHDL array of arrays, which is not supported yet \(#2320\)

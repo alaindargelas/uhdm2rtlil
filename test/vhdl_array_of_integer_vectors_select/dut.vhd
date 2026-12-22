@@ -4,8 +4,9 @@
 -- filled each integer with bit 0 of n.  A nested positional aggregate
 -- (assigned, a signal's initial value, a constant read whole) packed each
 -- row first-at-MSB, so s(i)(j) read element 3 - j.  A process VARIABLE of
--- that shape is still refused (vhdl_array_of_arrays_var_select_refused), as
--- is a fold writing r(k)(m) (vhdl_array_of_arrays_fold_refused).
+-- that shape is read when written element by element or by one `others`
+-- fill (vhdl_array_of_arrays_var_others_fill); a fold writing r(k)(m) is
+-- still refused (vhdl_array_of_arrays_fold_refused).
 entity vhdl_array_of_integer_vectors_select is
   port ( a, b : in integer range -100 to 100;
          i : in integer range 0 to 1; j, k : in integer range 0 to 2;

@@ -1,5 +1,5 @@
--- s(i)(j) on a VHDL array of bit_vector is a BIT select: the passing twin of
--- vhdl_array_of_arrays_var_select_refused (#2320), whose element is an array of
+-- s(i)(j) on a VHDL array of bit_vector is a BIT select: the twin of
+-- vhdl_array_of_arrays_var_others_fill (#2320), whose element is an array of
 -- integers.
 entity vhdl_array_of_vectors_select is
   port ( d : in bit_vector(7 downto 0); i : in integer range 0 to 3; j : in integer range 0 to 7;
