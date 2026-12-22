@@ -3507,7 +3507,98 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                                         }
                                     };
                                     count_writes(loop_body, 0);
-                                    if (reads_var(assign->Rhs()) && writes == 1) {
+                                    // ... and only when no OTHER statement of
+                                    // the body reads it: the chain maps the
+                                    // variable to its ITERATION-ENTRY value for
+                                    // the whole body, so `k := k + 1; s := s +
+                                    // k;` read the old k into s (#2399).
+                                    std::function<bool(const UHDM::any*, int)> mentions =
+                                        [&](const UHDM::any* x, int d) -> bool {
+                                        if (!x) return false;
+                                        if (d > 64) return true;
+                                        switch (x->UhdmType()) {
+                                        case uhdmref_obj: case uhdmbit_select: case uhdmpart_select:
+                                        case uhdmindexed_part_select: case uhdmvar_select: case uhdmhier_path:
+                                            if (std::string_view(x->VpiName()) == accumulator_var) return true;
+                                            break;
+                                        default:
+                                            break;
+                                        }
+                                        if (auto op = dynamic_cast<const operation*>(x); op && op->Operands())
+                                            for (auto o : *op->Operands())
+                                                if (mentions(o, d + 1)) return true;
+                                        if (auto bs = dynamic_cast<const bit_select*>(x)) return mentions(bs->VpiIndex(), d + 1);
+                                        if (auto ps = dynamic_cast<const part_select*>(x))
+                                            return mentions(ps->Left_range(), d + 1) || mentions(ps->Right_range(), d + 1);
+                                        if (auto ip = dynamic_cast<const indexed_part_select*>(x))
+                                            return mentions(ip->Base_expr(), d + 1) || mentions(ip->Width_expr(), d + 1);
+                                        if (auto vs = dynamic_cast<const var_select*>(x); vs && vs->Exprs())
+                                            for (auto o : *vs->Exprs())
+                                                if (mentions(o, d + 1)) return true;
+                                        if (auto tp = dynamic_cast<const tagged_pattern*>(x)) return mentions(tp->Pattern(), d + 1);
+                                        if (auto fc = dynamic_cast<const tf_call*>(x); fc && fc->Tf_call_args())
+                                            for (auto o : *fc->Tf_call_args())
+                                                if (mentions(o, d + 1)) return true;
+                                        if (dynamic_cast<const hier_path*>(x)) return true;
+                                        return false;
+                                    };
+                                    bool read_elsewhere = false;
+                                    std::function<void(const UHDM::any*, int)> scan_reads =
+                                        [&](const UHDM::any* st, int d) {
+                                        if (!st || read_elsewhere || d > 64) return;
+                                        switch (st->UhdmType()) {
+                                        case uhdmassignment: {
+                                            auto a = any_cast<const assignment*>(st);
+                                            if (a != assign && mentions(a->Rhs(), 0)) read_elsewhere = true;
+                                            // An index of the target reads too.
+                                            if (a->Lhs() && a->Lhs()->UhdmType() != uhdmref_obj && mentions(a->Lhs(), 0) &&
+                                                std::string_view(a->Lhs()->VpiName()) != accumulator_var)
+                                                read_elsewhere = true;
+                                            return;
+                                        }
+                                        case uhdmbegin:
+                                            if (auto b = any_cast<const begin*>(st); b->Stmts())
+                                                for (auto y : *b->Stmts()) scan_reads(y, d + 1);
+                                            return;
+                                        case uhdmnamed_begin:
+                                            if (auto b = any_cast<const named_begin*>(st); b->Stmts())
+                                                for (auto y : *b->Stmts()) scan_reads(y, d + 1);
+                                            return;
+                                        case uhdmif_stmt: {
+                                            auto i = any_cast<const if_stmt*>(st);
+                                            if (mentions(i->VpiCondition(), 0)) read_elsewhere = true;
+                                            scan_reads(i->VpiStmt(), d + 1);
+                                            return;
+                                        }
+                                        case uhdmif_else: {
+                                            auto i = any_cast<const if_else*>(st);
+                                            if (mentions(i->VpiCondition(), 0)) read_elsewhere = true;
+                                            scan_reads(i->VpiStmt(), d + 1);
+                                            scan_reads(i->VpiElseStmt(), d + 1);
+                                            return;
+                                        }
+                                        case uhdmcase_stmt:
+                                            if (auto c = any_cast<const case_stmt*>(st)) {
+                                                if (mentions(c->VpiCondition(), 0)) read_elsewhere = true;
+                                                if (c->Case_items())
+                                                    for (auto ci : *c->Case_items()) {
+                                                        auto it = any_cast<const case_item*>(ci);
+                                                        if (it->VpiExprs())
+                                                            for (auto ce : *it->VpiExprs())
+                                                                if (mentions(ce, 0)) read_elsewhere = true;
+                                                        scan_reads(it->Stmt(), d + 1);
+                                                    }
+                                            }
+                                            return;
+                                        case uhdmreturn_stmt:
+                                            if (mentions(any_cast<const return_stmt*>(st)->VpiCondition(), 0)) read_elsewhere = true;
+                                            return;
+                                        default:
+                                            return;
+                                        }
+                                    };
+                                    scan_reads(loop_body, 0);
+                                    if (reads_var(assign->Rhs()) && writes == 1 && !read_elsewhere) {
                                         is_accumulative = true;
                                         uhdm_trace("UHDM: Detected accumulative loop for variable '%s'\n", accumulator_var.c_str());
                                     }
