@@ -20626,13 +20626,25 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
             if (RTLIL::Wire* w = module->wire(RTLIL::escape_id(en))) return w;
             return find_wire_in_scope(en);
         };
-        int arr_low = -1;
+        // A range with NEGATIVE indices (VHDL `array (-1 to 1) of bit`,
+        // #2283) has elements below 0: follow them down, or a dynamic select
+        // never reached `c[-1]`.
+        int arr_low = INT_MIN;
         for (int probe = 0; probe <= 64; probe++)
             if (elem_wire(probe)) {
                 arr_low = probe;
                 break;
             }
-        RTLIL::Wire* first_elem = arr_low < 0 ? nullptr : elem_wire(arr_low);
+        if (arr_low == INT_MIN)
+            for (int probe = -1; probe >= -64; probe--)
+                if (elem_wire(probe)) {
+                    arr_low = probe;
+                    break;
+                }
+        if (arr_low != INT_MIN)
+            while (arr_low > -(1 << 20) && elem_wire(arr_low - 1))
+                arr_low--;
+        RTLIL::Wire* first_elem = arr_low == INT_MIN ? nullptr : elem_wire(arr_low);
         if (first_elem) {
             int elem_w = first_elem->width;
             // Count elements from the low bound up
@@ -20652,6 +20664,19 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
             if (!idx_map && !in_always_ff_body_mode && current_comb_process)
                 idx_map = &current_comb_values;
             RTLIL::SigSpec idx = import_expression(uhdm_bit->VpiIndex(), idx_map);
+
+            // Elements below index 0 (#2283): compare a SIGNED index at 32
+            // bits, so `-1` is not the all-ones pattern of a narrow index.  An
+            // unsigned index cannot reach them, so they are skipped.
+            int sel_low = arr_low;
+            if (arr_low < 0 && !idx.is_fully_const()) {
+                bool idx_signed = idx.is_wire() && idx.as_wire()->is_signed;
+                if (idx_signed) {
+                    if (GetSize(idx) < 32) idx.extend_u0(32, true);
+                } else {
+                    sel_low = 0;
+                }
+            }
 
             if (idx.is_fully_const()) {
                 // Constant index — return current tracked value or raw wire.
@@ -20681,7 +20706,7 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                 // out-of-range read is possible and needs an explicit
                 // fall-through value.  Otherwise every representable index
                 // is valid and the last element serves as the default.
-                bool oob_possible = (idx_w >= 31) || (arr_low > 0) ||
+                bool oob_possible = (idx_w >= 31) || (arr_low != 0) ||
                                     ((1LL << idx_w) > (long long)num_elems);
                 RTLIL::SigSpec result;
                 int start;
@@ -20713,7 +20738,7 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                     start = last - 1;
                 }
 
-                for (int i = start; i >= arr_low; i--) {
+                for (int i = start; i >= sel_low; i--) {
                     std::string ename = signal_name + "[" + std::to_string(i) + "]";
                     RTLIL::SigSpec elem_val;
                     if (!in_always_ff_body_mode && current_comb_values.count(ename))
