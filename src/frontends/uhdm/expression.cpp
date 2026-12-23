@@ -9013,6 +9013,11 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
 
                 std::string func_name = std::string(fc->VpiName());
                 uhdm_trace("UHDM: Processing function call: %s\n", func_name.c_str());
+                // fixed_pkg's to_sfixed / to_ufixed of a computable REAL (#2321)
+                if (is_vhdl_source(fc)) {
+                    RTLIL::SigSpec folded;
+                    if (vhdl_real_fixed_call(fc, folded)) return folded;
+                }
                 refuse_vhdl_real_call(fc);
 
                 // Get the function definition.  Surelog binds the
@@ -10662,6 +10667,13 @@ RTLIL::SigSpec UhdmImporter::import_constant(const constant* uhdm_const) {
             }
         }
         case vpiRealConst: {
+            // A VHDL REAL literal read as a bit vector: its INTEGER / BOOLEAN
+            // uses fold exactly (vhdl_real_fold); anything else would read
+            // the real as an integer (#2321).
+            // Only a value Surelog computed: a literal keeps its reading.
+            if (is_vhdl_source(uhdm_const) && module && !feval_active_ &&
+                vhdl_param_import_depth_ == 0 && !vhdl_real_const_is_literal(uhdm_const))
+                return vhdl_real_unmodelled(uhdm_const, "the REAL value " + std::string(uhdm_const->VpiDecompile()) + " (as Surelog gives it)");
             // Real-valued constant — convert to integer per LRM real-to-int rules
             // (round to nearest, ties away from zero) at the context width.
             std::string real_str;
@@ -11726,6 +11738,21 @@ RTLIL::SigSpec UhdmImporter::import_condition(const UHDM::any* e,
 // caller round once, at the outermost operation (or the cast).
 bool UhdmImporter::try_eval_real(const UHDM::any* e, double& out, bool& saw_real, int depth) {
     if (!e || depth > 32) return false;
+    // VHDL: the exact evaluator (#2321).  This one reads a REAL literal from
+    // Surelog's "REAL:%f" value and trusts a REAL Surelog folded.
+    if (is_vhdl_source(e)) {
+        if (depth > 0) return false;
+        const bool saved_saw = vhdl_real_saw_real_;
+        vhdl_real_saw_real_ = false;
+        VhdlRealValue v;
+        bool ok = vhdl_real_eval(e, v);
+        const bool saw = vhdl_real_saw_real_;
+        vhdl_real_saw_real_ = saved_saw;
+        if (!ok || (v.is_real && v.approx)) return false;
+        out = v.is_real ? v.d : (double)v.i;
+        saw_real = saw_real || saw;
+        return true;
+    }
     switch (e->UhdmType()) {
         case uhdmconstant: {
             auto c = any_cast<const UHDM::constant*>(e);
@@ -12078,6 +12105,17 @@ bool UhdmImporter::vhdl_fixed_info(const UHDM::any* e, int& left, int& right, bo
         if (auto an = dynamic_cast<const array_net*>(a)) { rngs = an->Ranges(); rts = an->Typespec(); }
         else if (auto av = dynamic_cast<const array_var*>(a)) { rngs = av->Ranges(); rts = av->Typespec(); }
         else if (auto io = dynamic_cast<const io_decl*>(a)) { rts = io->Typespec(); }
+        // a constant (`constant H0 : sfixed(3 downto -4) := ...`): read as an
+        // unsigned operand, x * H0 multiplied unsigned
+        else if (auto pm = dynamic_cast<const parameter*>(a)) { rts = pm->Typespec(); }
+        // an element of an array of fixed-point values (`H(0)`, `type taps_t
+        // is array (0 to 1) of sfixed(3 downto -4)`)
+        if (rts && e->UhdmType() == uhdmbit_select) {
+            auto at = dynamic_cast<const array_typespec*>(rts->Actual_typespec());
+            if (!at || !at->Elem_typespec()) return false;
+            rts = at->Elem_typespec();
+            rngs = nullptr;
+        }
         if (!rts) return false;
         std::string tn(rts->VpiName());
         if (tn.empty() && rts->Actual_typespec()) tn = std::string(rts->Actual_typespec()->VpiName());
@@ -12650,6 +12688,27 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
         uhdm_op->Operands()->size() > 1) {
         RTLIL::SigSpec agg;
         if (vhdl_import_array_elem_aggregate(uhdm_op, input_mapping, agg)) return agg;
+    }
+    // An INTEGER / BOOLEAN computed through REAL values (`integer(ceil(log2(
+    // real(N))))`, `x > 2.5` over constants): folded exactly, before any
+    // REAL in it is read as a bit vector (#2321).
+    if ((op_type == vpiCastOp || op_type == vpiEqOp || op_type == vpiNeqOp || op_type == vpiLtOp ||
+         op_type == vpiLeOp || op_type == vpiGtOp || op_type == vpiGeOp) && is_vhdl_source(uhdm_op)) {
+        RTLIL::SigSpec folded;
+        if (vhdl_real_fold(uhdm_op, folded)) return folded;
+    }
+    // A conversion to REAL that does not fold: the result is a REAL the
+    // importer cannot represent (#2321).  A constant tree is folded where
+    // its integer / boolean result is taken; reaching here, it is not.
+    if (op_type == vpiCastOp && vhdl_real_cast(uhdm_op) && !feval_active_ && vhdl_param_import_depth_ == 0 &&
+        module) {
+        VhdlRealValue rv;
+        const bool saved_saw = vhdl_real_saw_real_;
+        bool constant = vhdl_real_eval(uhdm_op, rv);
+        vhdl_real_saw_real_ = saved_saw;
+        if (!constant)
+            return vhdl_real_unmodelled(uhdm_op, "the conversion to REAL at line " +
+                                                 std::to_string(uhdm_op->VpiLineNo()));
     }
 
     // `a = b` / `a /= b` on an EMPTY VHDL record type: two values of a type
@@ -15099,7 +15158,11 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
         !has_param_replication_count && !has_gen_scope_param_operand &&
         !has_signal_bound_operand &&
         !has_missized_enum_operand && !has_unpacked_array_concat_target &&
-        !has_runtime_cond_arm && !has_unpacked_array_param_elem) {
+        !has_runtime_cond_arm && !has_unpacked_array_param_elem &&
+        // ExprEval reads a VHDL REAL as bits ("REAL:%f"), and folded `real(x)
+        // > r` over a port x to a constant (#2321): vhdl_real_fold above
+        // folds what is constant, exactly.
+        !vhdl_real_tree(uhdm_op)) {
         ExprEval eval;
         // Element select on a multi-dimensional packed PARAMETER
         // (`localparam logic [1:0][31:0] ADDR_MASK_PERI`): ExprEval reads the
@@ -18111,6 +18174,10 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
         auto it = func_param_binds_.back().find(n);
         if (it != func_param_binds_.back().end()) return it->second;
     }
+    // A VHDL REAL constant / generic read as a bit vector (#2321): its
+    // integer / boolean uses fold exactly before they get here.
+    if (uhdm_ref && vhdl_real_param_is_computed(uhdm_ref->Actual_group()))
+        return vhdl_real_unmodelled(uhdm_ref, "the REAL constant '" + std::string(uhdm_ref->VpiName()) + "'");
     // VHDL `now` (std.standard's simulation time) is an unbound name: Surelog
     // leaves it so under -synth when what it computes is observed (#4700).
     // Read as an unknown signal it fabricated a wire, and `late <= now > 10

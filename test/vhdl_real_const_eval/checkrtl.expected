@@ -1,0 +1,139 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 43
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. vhdl_real_const_eval.f_neg[-10]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [8]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+    2. vhdl_real_const_eval.f_neg[-11]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [7]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+    3. vhdl_real_const_eval.f_neg[-12]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [6]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+    4. vhdl_real_const_eval.f_neg[-13]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [5]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+    5. vhdl_real_const_eval.f_neg[-14]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [4]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+    6. vhdl_real_const_eval.f_neg[-15]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [3]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+    7. vhdl_real_const_eval.f_neg[-16]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [2]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+    8. vhdl_real_const_eval.f_neg[-17]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [1]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+    9. vhdl_real_const_eval.f_neg[-18]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [0]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+   10. vhdl_real_const_eval.f_neg[-1]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [17]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+   11. vhdl_real_const_eval.f_neg[-2]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [16]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+   12. vhdl_real_const_eval.f_neg[-3]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [15]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+   13. vhdl_real_const_eval.f_neg[-4]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [14]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+   14. vhdl_real_const_eval.f_neg[-5]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [13]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+   15. vhdl_real_const_eval.f_neg[-6]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [12]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+   16. vhdl_real_const_eval.f_neg[-7]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [11]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+   17. vhdl_real_const_eval.f_neg[-8]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [10]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+   18. vhdl_real_const_eval.f_neg[-9]  [unused]  dut.vhd:12.9-12.14
+        wire is driven but never used (1 bit) [same net as \f_neg [9]]; driven by: constant in
+        connect \f_neg = 19'1111111111111110100
+   19. vhdl_real_const_eval.f_pi[-1]  [unused]  dut.vhd:13.9-13.13
+        wire is driven but never used (1 bit) [same net as \f_pi [3]]; driven by: constant in
+        connect \f_pi = 8'00110010
+   20. vhdl_real_const_eval.f_pi[-2]  [unused]  dut.vhd:13.9-13.13
+        wire is driven but never used (1 bit) [same net as \f_pi [2]]; driven by: constant in
+        connect \f_pi = 8'00110010
+   21. vhdl_real_const_eval.f_pi[-3]  [unused]  dut.vhd:13.9-13.13
+        wire is driven but never used (1 bit) [same net as \f_pi [1]]; driven by: constant in
+        connect \f_pi = 8'00110010
+   22. vhdl_real_const_eval.f_pi[-4]  [unused]  dut.vhd:13.9-13.13
+        wire is driven but never used (1 bit) [same net as \f_pi [0]]; driven by: constant in
+        connect \f_pi = 8'00110010
+   23. vhdl_real_const_eval.f_res[-1]  [unused]  dut.vhd:17.9-17.14
+        wire is driven but never used (1 bit) [same net as \f_res [3]]; driven by: constant in
+        connect \f_res = 8'00010100
+   24. vhdl_real_const_eval.f_res[-2]  [unused]  dut.vhd:17.9-17.14
+        wire is driven but never used (1 bit) [same net as \f_res [2]]; driven by: constant in
+        connect \f_res = 8'00010100
+   25. vhdl_real_const_eval.f_res[-3]  [unused]  dut.vhd:17.9-17.14
+        wire is driven but never used (1 bit) [same net as \f_res [1]]; driven by: constant in
+        connect \f_res = 8'00010100
+   26. vhdl_real_const_eval.f_res[-4]  [unused]  dut.vhd:17.9-17.14
+        wire is driven but never used (1 bit) [same net as \f_res [0]]; driven by: constant in
+        connect \f_res = 8'00010100
+   27. vhdl_real_const_eval.f_sat[-1]  [unused]  dut.vhd:14.9-14.14
+        wire is driven but never used (1 bit) [same net as \f_sat [3]]; driven by: constant in
+        connect \f_sat = 8'01111111
+   28. vhdl_real_const_eval.f_sat[-2]  [unused]  dut.vhd:14.9-14.14
+        wire is driven but never used (1 bit) [same net as \f_sat [2]]; driven by: constant in
+        connect \f_sat = 8'01111111
+   29. vhdl_real_const_eval.f_sat[-3]  [unused]  dut.vhd:14.9-14.14
+        wire is driven but never used (1 bit) [same net as \f_sat [1]]; driven by: constant in
+        connect \f_sat = 8'01111111
+   30. vhdl_real_const_eval.f_sat[-4]  [unused]  dut.vhd:14.9-14.14
+        wire is driven but never used (1 bit) [same net as \f_sat [0]]; driven by: constant in
+        connect \f_sat = 8'01111111
+   31. vhdl_real_const_eval.f_tie[-1]  [unused]  dut.vhd:15.9-15.14
+        wire is driven but never used (1 bit) [same net as \f_tie [3]]; driven by: constant in
+        connect \f_tie = 8'11111110
+   32. vhdl_real_const_eval.f_tie[-2]  [unused]  dut.vhd:15.9-15.14
+        wire is driven but never used (1 bit) [same net as \f_tie [2]]; driven by: constant in
+        connect \f_tie = 8'11111110
+   33. vhdl_real_const_eval.f_tie[-3]  [unused]  dut.vhd:15.9-15.14
+        wire is driven but never used (1 bit) [same net as \f_tie [1]]; driven by: constant in
+        connect \f_tie = 8'11111110
+   34. vhdl_real_const_eval.f_tie[-4]  [unused]  dut.vhd:15.9-15.14
+        wire is driven but never used (1 bit) [same net as \f_tie [0]]; driven by: constant in
+        connect \f_tie = 8'11111110
+   35. vhdl_real_const_eval.f_u[-1]  [unused]  dut.vhd:16.9-16.12
+        wire is driven but never used (1 bit) [same net as \f_u [3]]; driven by: constant in connect
+        \f_u = 8'11111111
+   36. vhdl_real_const_eval.f_u[-2]  [unused]  dut.vhd:16.9-16.12
+        wire is driven but never used (1 bit) [same net as \f_u [2]]; driven by: constant in connect
+        \f_u = 8'11111111
+   37. vhdl_real_const_eval.f_u[-3]  [unused]  dut.vhd:16.9-16.12
+        wire is driven but never used (1 bit) [same net as \f_u [1]]; driven by: constant in connect
+        \f_u = 8'11111111
+   38. vhdl_real_const_eval.f_u[-4]  [unused]  dut.vhd:16.9-16.12
+        wire is driven but never used (1 bit) [same net as \f_u [0]]; driven by: constant in connect
+        \f_u = 8'11111111
+   39. vhdl_real_const_eval.r  [unconnected]  dut.vhd:26.10-26.11
+        4 of 4 array elements are neither driven nor used (4 bits): [0-3]
+   40. vhdl_real_const_eval.r[-1]  [unconnected]  dut.vhd:26.10-26.11
+        wire is neither driven nor used (1 bit)
+   41. vhdl_real_const_eval.r[-2]  [unconnected]  dut.vhd:26.10-26.11
+        wire is neither driven nor used (1 bit)
+   42. vhdl_real_const_eval.r[-3]  [unconnected]  dut.vhd:26.10-26.11
+        wire is neither driven nor used (1 bit)
+   43. vhdl_real_const_eval.r[-4]  [unconnected]  dut.vhd:26.10-26.11
+        wire is neither driven nor used (1 bit)
+
+Summary
+  rule           violations   waived
+  unused                 43        0
+  total                  43        0
+==== end of checkrtl report ====

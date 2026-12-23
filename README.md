@@ -30,7 +30,12 @@ and `wait until` forms, asynchronous and VHDL-2008 bare-condition resets),
 records, arrays, generics, generate statements, the VHDL-only operators
 (`mod`, `rol`/`ror`, `sla`/`sra`, `??`, the matching relationals), value
 selections such as `to_unsigned(n, 32)(31 downto 16)`, and the IEEE
-conversion functions.  The open gaps are tracked in
+conversion functions.  REAL arithmetic is computed at compile time as IEEE
+doubles (`integer(ceil(log2(real(n))))`, `math_real`, comparisons,
+`to_sfixed` / `to_ufixed` of a REAL constant) when its value is exact, or
+when it is far enough from a rounding step or a comparison to be certain; a
+REAL that is not such a constant is refused, never read as an integer.  The
+open gaps are tracked in
 [test/VHDL/expected.txt](test/VHDL/expected.txt), and the VHDL section of
 [CLAUDE.md](CLAUDE.md) describes how each shape is lowered.
 

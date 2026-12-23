@@ -8431,12 +8431,34 @@ bool UhdmImporter::vhdl_name_referenced_depth(const UHDM::any* scope, const std:
 void UhdmImporter::vhdl_real_param_result(const UHDM::any* param_obj, const std::string& name,
                                           RTLIL::SigSpec& value_spec, int hits0) {
     if (vhdl_real_hits_ <= hits0) return;
+    // A REAL constant the evaluator computes exactly (#2321): the integers
+    // and booleans computed from it fold through vhdl_real_fold, so reading
+    // it is not reading a real as an integer.  It has no bit-vector value.
+    // A TIME one builds no hardware (a delay); what is computed from it is
+    // refused in turn when it is not a constant.
+    {
+        auto pp = dynamic_cast<const UHDM::parameter*>(param_obj);
+        const UHDM::typespec* pts = pp && pp->Typespec() ? pp->Typespec()->Actual_typespec() : nullptr;
+        if (pts && pts->UhdmType() == uhdmtime_typespec && is_vhdl_source(param_obj)) {
+            uhdm_trace("UHDM: TIME parameter '%s' needs real arithmetic: X (#2313)\n", name.c_str());
+            value_spec = RTLIL::SigSpec(RTLIL::State::Sx, value_spec.size() > 0 ? value_spec.size() : 64);
+            return;
+        }
+    }
+    if (vhdl_real_param_computable(param_obj)) {
+        uhdm_trace("UHDM: REAL parameter '%s' is computed at compile time (#2321)\n", name.c_str());
+        value_spec = RTLIL::SigSpec(RTLIL::State::Sx, value_spec.size() > 0 ? value_spec.size() : 64);
+        return;
+    }
     if (vhdl_name_referenced(current_instance, name, param_obj)) {
         std::string fn(param_obj->VpiFile());
         if (auto sl = fn.rfind('/'); sl != std::string::npos) fn = fn.substr(sl + 1);
-        log_error("%s:%d: the value of '%s' needs real arithmetic (a call of '%s'), which "
+        // vhdl_real_first_: a call's name, or what vhdl_real_unmodelled met
+        const std::string what = vhdl_real_first_.rfind("the ", 0) == 0
+                                     ? vhdl_real_first_ : "a call of '" + vhdl_real_first_ + "'";
+        log_error("%s:%d: the value of '%s' needs real arithmetic (%s), which "
                   "read_uhdm does not model: it would read the reals as integers (#2313)\n",
-                  fn.c_str(), (int)param_obj->VpiLineNo(), name.c_str(), vhdl_real_first_.c_str());
+                  fn.c_str(), (int)param_obj->VpiLineNo(), name.c_str(), what.c_str());
     }
     uhdm_trace("UHDM: parameter '%s' needs real arithmetic and is not read: X (#2313)\n", name.c_str());
     value_spec = RTLIL::SigSpec(RTLIL::State::Sx, value_spec.size() > 0 ? value_spec.size() : 32);
@@ -8455,6 +8477,9 @@ void UhdmImporter::vhdl_real_param_result(const UHDM::any* param_obj, const std:
 void UhdmImporter::vhdl_xfold_param_result(const UHDM::any* param_obj, const std::string& name, int xf0,
                                            int real_hits0) {
     if (feval_x_folds_ <= xf0 || !param_obj) return;
+    // A REAL constant the exact evaluator computes (#2321): what reads it
+    // folds through vhdl_real_fold, not through this value.
+    if (vhdl_real_param_computable(param_obj)) return;
     // The call that came out X is itself the real-arithmetic one
     // (`integer(ceil(9.9))`): #2313's message, which vhdl_real_param_result
     // gives next, names the cause.  A user function that only uses reals

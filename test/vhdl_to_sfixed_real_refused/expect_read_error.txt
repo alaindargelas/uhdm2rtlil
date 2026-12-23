@@ -1,1 +1,0 @@
-(needs real arithmetic|with a REAL argument)

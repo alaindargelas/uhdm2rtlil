@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_desc_array_const_fixed_operand
+proc
+flatten
+opt
+# the values nvc 1.23 gives: x = 1.0, then x = -2.5
+sat -set x 8'h10 -prove hq 8'hfc -prove p0 16'hffc0 -prove p1 16'h0180 -verify
+sat -set x 8'hd8 -prove p0 16'h00a0 -prove p1 16'hfc40 -verify

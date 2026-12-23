@@ -5184,6 +5184,10 @@ void UhdmImporter::check_sim_only_writes() {
         if (!live(v.mod, xfold).count(wire)) continue;
         if (xfold)
             log_error("%s: %s, and the design reads it (%s)\n", v.src.c_str(), v.construct.c_str(), v.issue.c_str());
+        if (!simonly_poison && v.issue == "#2313")
+            log_error("%s: %s is not a value read_uhdm computes exactly at compile time, and the "
+                      "design reads what it computes: read_uhdm has no real type, and would read the "
+                      "real as an integer (#2313)\n", v.src.c_str(), v.construct.c_str());
         if (!simonly_poison)
             log_error("%s: %s is simulation-only state, but the design reads the value it computes "
                       "(%s)\n", v.src.c_str(), v.construct.c_str(), v.issue.c_str());
