@@ -982,6 +982,61 @@ void UhdmImporter::interpret_statement(const any* stmt,
             break;
         }
         
+        case uhdmcase_stmt: {
+            // A VHDL `case` (#2437 follow-up, GhdlVests tc1507): the first
+            // item whose choice matches the selector runs, `others` when none
+            // does.  A choice is a value, or a range `4 to 100` (a vpiInsideOp
+            // over a two-operand vpiListOp, as for `case ... inside`).  Not
+            // run, the case fell to the combinational lowering, which unrolled
+            // a 1000-iteration loop over it symbolically (8 GB).  VHDL only:
+            // a SystemVerilog casez / casex matches by wildcard bits ...
+            const case_stmt* cs = any_cast<const case_stmt*>(stmt);
+            // ... and an ordinary `case`: a matching `case?` compares with
+            // '-' don't-care bits.
+            if (!is_vhdl_source(cs) || !cs->VpiCondition() || cs->VpiCaseType() == vpiCaseMatching) {
+                if (interp_fallback_on_) {
+                    interp_fallback(stmt, stringf("a statement of kind %d", stmt_type));
+                    interp_commit();
+                }
+                break;
+            }
+            int64_t sel = interp_cond(cs->VpiCondition(), variables, arrays);
+            const case_item* def_item = nullptr;
+            const case_item* hit = nullptr;
+            if (cs->Case_items())
+                for (auto item : *cs->Case_items()) {
+                    auto ci = dynamic_cast<const case_item*>(item);
+                    if (!ci) continue;
+                    if (!ci->VpiExprs() || ci->VpiExprs()->empty()) { def_item = ci; continue; }
+                    for (auto le : *ci->VpiExprs()) {
+                        bool m = false;
+                        auto iop = dynamic_cast<const operation*>(le);
+                        if (iop && iop->VpiOpType() == vpiInsideOp && iop->Operands()) {
+                            for (auto mem : *iop->Operands()) {
+                                auto lop = dynamic_cast<const operation*>(mem);
+                                if (!lop || lop->VpiOpType() != vpiListOp || !lop->Operands()) continue;
+                                auto& mo = *lop->Operands();
+                                if (mo.size() == 1) m = m || interp_cond(mo[0], variables, arrays) == sel;
+                                else if (mo.size() == 2) {
+                                    int64_t lo = interp_cond(mo[0], variables, arrays);
+                                    int64_t hi = interp_cond(mo[1], variables, arrays);
+                                    if (lo > hi) std::swap(lo, hi);
+                                    m = m || (sel >= lo && sel <= hi);
+                                }
+                            }
+                        } else {
+                            m = interp_cond(le, variables, arrays) == sel;
+                        }
+                        if (m) { hit = ci; break; }
+                    }
+                    if (hit) break;
+                }
+            if (!hit) hit = def_item;
+            if (hit && hit->Stmt())
+                interpret_statement(hit->Stmt(), variables, arrays, break_flag, continue_flag);
+            break;
+        }
+
         case uhdmif_else: {
             const if_else* if_else_s = any_cast<const if_else*>(stmt);
             if (if_else_s->VpiCondition()) {
