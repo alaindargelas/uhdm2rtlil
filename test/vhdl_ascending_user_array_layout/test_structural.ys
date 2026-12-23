@@ -6,4 +6,4 @@ flatten
 opt
 sat -prove check_1 1 -prove check_2 1 -prove check_3 1 -prove check_4 1 -verify
 sat -prove check_5 1 -prove check_6 1 -prove check_7 1 -prove check_8 1 -verify
-sat -prove check_9 1 -prove check_10 1 -prove check_11 1 -prove check_12 1 -prove check_13 1 -verify
+sat -prove check_9 1 -prove check_10 1 -prove check_11 1 -prove check_12 1 -prove check_13 1 -prove check_14 1 -verify

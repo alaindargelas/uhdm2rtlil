@@ -18,7 +18,7 @@ entity vhdl_ascending_user_array_layout is
         u : in unsigned(3 downto 0);
         y : out bit_vector(0 to 1);
         check_1, check_2, check_3, check_4, check_5, check_6, check_7,
-        check_8, check_9, check_10, check_11, check_12, check_13 : out boolean);
+        check_8, check_9, check_10, check_11, check_12, check_13, check_14 : out boolean);
 end entity;
 architecture rtl of vhdl_ascending_user_array_layout is
   type ENUM1 is (M1, M2, M3, M4, M5, M6);
@@ -92,5 +92,14 @@ begin
     xd(3) := to_integer(u);
     xu(1) := to_integer(u);
     check_13 <= xd = xu and not (xd /= xu) and xd(1) = 3;
+  end process;
+  -- A positional initializer of a DESCENDING integer_vector keeps its left
+  -- element at the left index, whatever the element width (GHDL: v(2) = 1,
+  -- v(0) = 3).
+  process (all)
+    variable v : integer_vector(2 downto 0) := (1, 2, 3);
+  begin
+    v(1) := to_integer(u);
+    check_14 <= v(2) = 1 and v(0) = 3 and v(1) = to_integer(u);
   end process;
 end architecture;

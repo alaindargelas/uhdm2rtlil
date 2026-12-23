@@ -7,7 +7,7 @@ Resets: 0 asynchronous, 0 synchronous
 Violations: 1
 
   unused: a signal that is driven but never read, or not connected at all
-    1. vhdl_ascending_user_array_layout.l [2:1]  [unused]  dut.vhd:78.14-78.15
+    1. vhdl_ascending_user_array_layout.l [3:2]  [unused]  dut.vhd:78.14-78.15
         wire is driven but never used (2 bits); driven by: constant in connect \l = 4'0011
 
 Summary
