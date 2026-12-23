@@ -423,8 +423,8 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                 // elements under the actual's index range.  Measured by its
                 // type it was ONE element: `v(v'left)` on (5, 7) read 0, and
                 // `m(m'left)` on (x"80", x"10") read 1 (#2386).  The actual,
-                // an array object, arrives with its LEFT element at the LSB;
-                // the evaluator keeps the LOWEST index there.
+                // an array object, arrives with its LOWEST index at the LSB,
+                // as the evaluator keeps it (#2433).
                 int unc_l = 0, unc_r = 0, unc_n = 0;
                 if (is_vhdl_source(io) && io->Typespec())
                     if (auto uat = dynamic_cast<const UHDM::array_typespec*>(io->Typespec()->Actual_typespec());
@@ -501,13 +501,12 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                 }
                 if (unc_n > 0 && arg.size() == formal_width) {
                     int ew = formal_width / unc_n;
-                    if (unc_l > unc_r) {
-                        RTLIL::Const rev = arg;
-                        for (int k = 0; k < unc_n; k++)
-                            for (int b = 0; b < ew; b++)
-                                rev.set(k * ew + b, arg[(unc_n - 1 - k) * ew + b]);
-                        arg = rev;
-                    }
+                    // The actual is an object -- a signal, a variable, or a
+                    // constant vhdl_const_array_actual put in the object
+                    // layout -- its LOWEST index at the LSB, which is the
+                    // evaluator's layout already.  Reversed for a descending
+                    // actual, dv + ev on (3 downto 1) objects read x(1) as
+                    // dv(3) (#2433).
                     array_local_element_widths[param_name] = ew;
                     array_local_unpacked_names.insert(param_name);
                     array_local_1d_bounds[param_name] = {std::min(unc_l, unc_r), unc_n};

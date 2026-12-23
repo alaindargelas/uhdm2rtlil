@@ -34021,6 +34021,23 @@ RTLIL::SigSpec UhdmImporter::vhdl_local_array_return(const UHDM::any* e, const R
                     }
                 }
             }
+    // `return tmp;` of a function-LOCAL array of ONE-BIT elements (an enum
+    // array, `variable tmp : tv(x'range)`) with a DESCENDING range: the
+    // inliner keeps the local with its LEFT element at the low end (#2205),
+    // but such an array's VALUE is a vector, its lowest index at the low end
+    // -- no caller reorders it (reorder_vhdl_call_to_descending,
+    // import_value_selection).  Returned as it was, r := dv and ev on a
+    // (3 downto 1) target read r(3) for r(1) (#2433).
+    if (auto r = dynamic_cast<const ref_obj*>(e); r && r->VpiType() == vpiRefObj && is_vhdl_source(r) && !v.empty())
+        if (auto ar = vhdl_local_array_range_.find(r->Actual_group());
+            ar != vhdl_local_array_range_.end() && ar->second.first > ar->second.second) {
+            int n = ar->second.first - ar->second.second + 1;
+            if (n >= 2 && v.size() == n) {
+                RTLIL::SigSpec out;
+                for (int k = n - 1; k >= 0; k--) out.append(v.extract(k, 1));
+                return out;
+            }
+        }
     // `return result;` of a function-LOCAL array: the inliner keeps the
     // local with its LEFT element at the low end, as an array value is, so
     // it is returned as it is.  #2277 reversed a DESCENDING local here, which
