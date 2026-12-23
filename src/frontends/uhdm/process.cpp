@@ -10716,7 +10716,7 @@ static bool vhdl_stmt_may_write(const any* st, const std::string& name, int dept
 // identical): bit, boolean and the other enumerations (encoded by position:
 // 'left is 0), character (NUL), an integer type with a range (its left
 // bound), and records / arrays of those.  Empty when unknown -- std_logic
-// ('U', an X), a plain integer (its 'left depends on the standard).
+// ('U', an X).
 RTLIL::Const UhdmImporter::vhdl_default_value(const UHDM::typespec* ts, int depth) {
     if (!ts || depth > 16) return RTLIL::Const();
     int w = get_width_from_typespec(ts, current_instance);
@@ -10724,6 +10724,14 @@ RTLIL::Const UhdmImporter::vhdl_default_value(const UHDM::typespec* ts, int dept
     switch (ts->UhdmType()) {
         case uhdmbit_typespec:
             return RTLIL::Const(RTLIL::State::S0, w);
+        // CHARACTER (a byte here): its 'left is NUL (GhdlVests tc2457:
+        // `variable V : CONSTRAINED_ARRAY;` of characters).
+        case uhdmbyte_typespec:
+            return RTLIL::Const(RTLIL::State::S0, w);
+        // A STRING of a known length: NUL characters.
+        case uhdmstring_typespec:
+            if (w % 8 == 0) return RTLIL::Const(RTLIL::State::S0, w);
+            return RTLIL::Const();
         case uhdmenum_typespec: {
             // std_ulogic's position 0 is 'U', an X here, not a 0.
             std::string n(ts->VpiName());
@@ -10734,6 +10742,14 @@ RTLIL::Const UhdmImporter::vhdl_default_value(const UHDM::typespec* ts, int dept
         case uhdmint_typespec: {
             auto it = any_cast<const UHDM::int_typespec*>(ts);
             int l = 0, r = 0;
+            // INTEGER itself, no range: its 'left is the lowest value of the
+            // width the reader gives it (-2**31 at 32 bits, -2**63 at 64),
+            // as the standard the design is read under fixes it.
+            if ((!it->Ranges() || it->Ranges()->empty()) && (w == 32 || w == 64)) {
+                std::vector<RTLIL::State> lo(w, RTLIL::State::S0);
+                lo[w - 1] = RTLIL::State::S1;
+                return RTLIL::Const(lo);
+            }
             if (!it->Ranges() || it->Ranges()->size() != 1 || !attribute_prefix_range(ts, l, r)) return RTLIL::Const();
             return RTLIL::Const(l, w);
         }
@@ -11840,7 +11856,17 @@ void UhdmImporter::import_initial_comb(const process_stmt* uhdm_process, RTLIL::
     std::map<std::string, RTLIL::Wire*> signal_temp_wires;
     std::map<std::string, RTLIL::SigSpec> signal_specs;
 
+    // A run-once VHDL process lowered here (#2383) declares its variables on
+    // the process's own begin block, which import_begin_block_comb creates
+    // and updates.  Their writes are no signals of this process: looked up
+    // before the block existed, `k(5) := 'Z'` found no wire 'k' (GhdlVests
+    // tc318 and ten more).
+    std::set<std::string> vhdl_block_vars;
+    if (is_vhdl_source(uhdm_process) && uhdm_process->Stmt())
+        if (auto bb = dynamic_cast<const UHDM::scope*>(uhdm_process->Stmt()); bb && bb->Variables())
+            for (auto v : *bb->Variables()) vhdl_block_vars.insert(std::string(v->VpiName()));
     for (const auto& sig : assigned_signals) {
+        if (!vhdl_block_vars.empty() && vhdl_block_vars.count(sig.name)) continue;
         RTLIL::SigSpec lhs_spec = import_expression(sig.lhs_expr);
         // A whole-array write to an unpacked array materialised as element
         // wires (`a = new[3]`, `a = '{...}`) is expanded by
