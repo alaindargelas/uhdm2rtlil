@@ -12754,7 +12754,13 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                     std::string nm = std::string(any_cast<const UHDM::tagged_pattern*>(operand)->VpiName());
                     if (!nm.empty() && (isdigit((unsigned char)nm[0]) || nm[0] == '-')) has_index_key = true;
                 }
-            if (deftp && !members && deftp->Pattern() && !has_index_key) {
+            // ... or POSITIONAL elements (VHDL `(x, 'x', others => '$')`):
+            // the default fills only the elements after them; filling every
+            // element dropped them (GhdlVests tc2458).
+            bool has_positional = false;
+            for (auto operand : *uhdm_op->Operands())
+                if (operand && operand->UhdmType() != uhdmtagged_pattern) has_positional = true;
+            if (deftp && !members && deftp->Pattern() && !has_index_key && !has_positional) {
                 int ew = 1, tw = 0;
                 const UHDM::typespec* fill_elem_ts = nullptr;   // a VHDL array target's element
                 // A VARIABLE INITIALISER (`logic [1:0][7:0] ini = '{default:
