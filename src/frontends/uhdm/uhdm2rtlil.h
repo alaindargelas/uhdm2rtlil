@@ -1605,6 +1605,9 @@ struct UhdmImporter {
     bool vhdl_array_ordering_elems(const UHDM::any* e, int& ew, bool& sgn,
                                    const std::map<std::string, RTLIL::SigSpec>* input_mapping,
                                    std::vector<RTLIL::SigSpec>& out);
+    bool vhdl_bit_vector_ordering(const UHDM::operation* op,
+                                  const std::map<std::string, RTLIL::SigSpec>* input_mapping,
+                                  RTLIL::SigSpec& out);
     bool vhdl_array_ordering(const UHDM::operation* op,
                              const std::map<std::string, RTLIL::SigSpec>* input_mapping, RTLIL::SigSpec& out);
     bool param_assign_is_override(const UHDM::module_inst* inst, const std::string& pname, const UHDM::any* rhs);
@@ -2139,6 +2142,7 @@ struct UhdmImporter {
     bool vhdl_process_reads_signal(const UHDM::any* body);
     bool vhdl_process_has_real_local(const UHDM::any* body);
     RTLIL::Const vhdl_default_value(const UHDM::typespec* ts, int depth);
+    bool vhdl_block_local_target(const UHDM::any* sel, const std::string& name);
     void refuse_vhdl_package_shared_variable(const UHDM::any* actual, const UHDM::any* where);
     void vhdl_once_process_drivers(RTLIL::Process* proc);
     // #2383: a run-once VHDL process (no event control, reads no signal).

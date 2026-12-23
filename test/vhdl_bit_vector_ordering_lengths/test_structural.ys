@@ -1,0 +1,7 @@
+# Every check holds for every input (GHDL's simulator runs them all TRUE).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_bit_vector_ordering_lengths
+proc
+flatten
+opt
+sat -prove check_1 1 -prove check_2 1 -prove check_3 1 -prove check_4 1 -prove check_5 1 -verify
