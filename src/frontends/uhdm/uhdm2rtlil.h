@@ -1593,7 +1593,9 @@ struct UhdmImporter {
     // (-1 outside one): `item.index`.
     int reduction_item_index_ = -1;
     bool unpacked_decl_geometry(const UHDM::any* decl, int& n, int& ew, bool& asc, int* low = nullptr);
-    bool vhdl_unpacked_layout(const UHDM::any* o, int& ew, bool& asc);
+    // `low`, when given, receives the lowest index of a call whose result
+    // takes the range of an actual (`tv(x'range)`), else is left alone.
+    bool vhdl_unpacked_layout(const UHDM::any* o, int& ew, bool& asc, int* low = nullptr);
     bool vhdl_literal_unpacked_context(const UHDM::constant* c, int& ew, bool& asc);
     bool in_vhdl_literal_relayout_ = false;
     bool vhdl_array_conversion_reverse(const UHDM::operation* op, const RTLIL::SigSpec& v, RTLIL::SigSpec& out);
