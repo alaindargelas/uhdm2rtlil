@@ -1,1 +1,0 @@
-instance 'u_prim' of component 'vendor_prim' is bound to no entity or module
