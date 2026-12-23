@@ -1,0 +1,8 @@
+# The read must FAIL: r5p_csr is incomplete upstream (see project.f).  Its
+# dec_priv_t / dec_csr_t are typedef'd nowhere, and a type must be declared
+# before use (IEEE 1800-2017 6.18; Verilator: "Can't find typedef").
+# Surelog reports the undefined type (UH0762) and the 19 member references
+# through it that cannot resolve (UH0725).  The exact error count pins it
+# to this source; without the check the read succeeds and this script fails.
+logger -expect error "Surelog reported 0 fatal, 0 syntax and 20 other error" 1
+read_sv -nonote -noinfo -nowarning ../rp32/degu/r5p_pkg.sv ../rp32/riscv/riscv_isa_pkg.sv ../rp32/riscv/riscv_priv_pkg.sv ../rp32/riscv/rv32_csr_pkg.sv ../rp32/degu/r5p32_csr_pkg.sv ../rp32/riscv/rv64_csr_pkg.sv ../rp32/degu/r5p64_csr_pkg.sv ../rp32/riscv/riscv_isa_i_pkg.sv ../rp32/degu/r5p_csr.sv

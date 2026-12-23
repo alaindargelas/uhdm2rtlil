@@ -29,7 +29,6 @@ GhdlGnaCob/gna/issue233/repro.cob.vhdl error Cell port repro.t.o is driving cons
 GhdlGnaCob/gna/issue2477/repro2.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue2477/repro3.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue2477/repro4.cob.vhdl fails check_1
-GhdlGnaCob/gna/issue2507/test.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue254/repro1.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue256/testcase3.cob.vhd fails check_1
 GhdlGnaCob/gna/issue2610/repro6.cob.vhdl fails check_1
@@ -59,9 +58,6 @@ GhdlSynthCob/synth/func03/func03.cob.vhdl fails check_1
 GhdlSynthCob/synth/img01/img03.cob.vhdl fails check_1
 GhdlSynthCob/synth/issue1146/ent.cob.vhdl fails check_5 check_7 check_8 check_9 check_10
 GhdlSynthCob/synth/issue1238/tb_multiplexers_3.cob.vhdl error Cell $flatten\dut.$mux$multiplexers_3.vhdl:14$7 Y port signal $flatten\dut.$auto$rtlil.cc:3333:Mux$8 already driven by $
-GhdlSynthCob/synth/issue1264/repro.cob.vhdl fails check_1 check_2 check_3 check_4
-GhdlSynthCob/synth/issue1310/issue2.cob.vhdl fails check_1 check_3 check_5 check_7 check_9
-GhdlSynthCob/synth/issue1313/issue.cob.vhdl fails check_1 check_4
 GhdlSynthCob/synth/issue2088/bug2.cob.vhdl fails check_2
 GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
 GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#1 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
@@ -88,14 +84,12 @@ GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#7 error Cell $flatten\i_mc8051
 GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#8 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
 GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#9 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
 GhdlSynthCob/synth/oper03/tox01.cob.vhdl fails check_4
-GhdlSynthCob/synth/sns02/abs01.cob.vhdl fails check_1 check_2
-GhdlSynthCob/synth/sns02/add01.cob.vhdl fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_8 check_9 check_10
+GhdlSynthCob/synth/sns02/abs01.cob.vhdl fails check_2
 GhdlSynthCob/synth/sns02/conv03.cob.vhdl fails check_1
 GhdlSynthCob/synth/sns02/ext01.cob.vhdl fails check_2
-GhdlSynthCob/synth/sns02/mul01.cob.vhdl fails check_2 check_3 check_4
 GhdlSynthCob/synth/sns02/neg01.cob.vhdl fails check_1
-GhdlSynthCob/synth/sns02/shift01.cob.vhdl fails check_2 check_4
-GhdlSynthCob/synth/sns02/sub01.cob.vhdl fails check_1 check_4 check_5 check_6 check_7 check_8 check_9 check_10
+GhdlSynthCob/synth/sns02/shift01.cob.vhdl fails check_1 check_2 check_3 check_4
+GhdlSynthCob/synth/sns02/sub01.cob.vhdl fails check_1 check_6 check_8 check_10
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_04.cob.vhd fails check_3 check_4 check_6 check_8
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_07.cob.vhd fails check_1 check_2 check_4 check_9 check_10
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_07_fg_07_13.cob.vhd fails check_4 check_5
@@ -192,9 +186,6 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc541.cob.vhd fails check_1 check_2
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc82.cob.vhd fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_46 check_47 check_48 check_49 check_50 check_51 check_90 check_91 check_92 check_93 check_94 check_95 check_96 check_97 check_98 check_99 check_120 check_121 check_122 check_123 check_124 check_125 check_126 check_127 check_128 check_129 check_143 check_149 check_150 check_152
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc88.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc897.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc917.cob.vhd fails check_2
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc919.cob.vhd fails check_2
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc921.cob.vhd fails check_2
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc952.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc953.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc954.cob.vhd fails check_1
@@ -289,7 +280,6 @@ NvcRegressCob/regress/slice5.cob.vhd fails check_1 check_2 check_3 check_4
 NvcRegressCob/regress/toplevel1.cob.vhd fails check_3
 NvcRegressCob/regress/value1.cob.vhd fails check_10 check_12 check_13 check_14 check_15 check_16 check_17 check_18 check_19 check_21 check_22
 NvcRegressCob/regress/value2.cob.vhd fails check_3
-NvcRegressCob/regress/vests19.cob.vhd fails check_2
 NvcRegressCob/regress/vests34.cob.vhd fails check_4 check_5 check_34
 NvcRegressCob/regress/vests35.cob.vhd fails check_72 check_74
 NvcRegressCob/regress/vests40.cob.vhd fails check_1
