@@ -9602,7 +9602,9 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     bool saved_hit = const_eval_hit_signal_;
                     const_eval_hit_signal_ = false;
                     feval_call_ = fc;
+                    const int xf0 = feval_x_folds_;
                     RTLIL::Const result = evaluate_function_call(func_def, const_args, output_params);
+                    const bool xfold = feval_x_folds_ > xf0;
                     feval_call_ = nullptr;
                     bool hit = const_eval_hit_signal_;
                     const_eval_hit_signal_ = saved_hit || hit;
@@ -9696,6 +9698,26 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                 lay.set(k * ew + b, result[(n - 1 - k) * ew + b]);
                         result = lay;
                         if (last_vhdl_array_result_range_ok_) vhdl_left_low_call_ = fc;
+                    }
+                    // A fold that came out X (#2305): in the netlist, a
+                    // placeholder the end of the read checks against the
+                    // sinks; the initialiser of a signal or variable the
+                    // design reads is refused here.  A constant's value is
+                    // checked where it is imported (vhdl_xfold_param_result).
+                    if (xfold && is_vhdl_source(fc)) {
+                        if (decl_init && fcp && (dynamic_cast<const UHDM::nets*>(fcp) ||
+                                                 dynamic_cast<const UHDM::variables*>(fcp) ||
+                                                 fcp->UhdmType() == uhdmarray_net)) {
+                            std::string on(fcp->VpiName());
+                            if (!on.empty() && (vhdl_name_referenced(current_instance, on, fcp) ||
+                                                vhdl_name_read_in_subprogram(current_instance, on, false)))
+                                log_error("%s: the initial value of '%s' comes from a compile-time evaluation of "
+                                          "function '%s' that read_uhdm cannot complete (an operation it does "
+                                          "not model, or past its step budget): it is not a constant, and the "
+                                          "design reads it (#2305)\n",
+                                          get_src_attribute(fc).c_str(), on.c_str(), feval_x_fn_.c_str());
+                        } else if (!decl_init && module && !force_const_fold)
+                            return vhdl_xfold_value(result, fc);
                     }
                     // Return the constant result
                     return RTLIL::SigSpec(result);
@@ -33495,6 +33517,23 @@ RTLIL::SigSpec UhdmImporter::sim_only_placeholder(int width, const std::string& 
     RTLIL::Wire* ph = module->addWire(NEW_ID, width);
     module->connect(RTLIL::SigSpec(ph), RTLIL::SigSpec(RTLIL::State::Sx, width));
     sim_only_values_.push_back({module, ph->name.str(), construct, src ? get_src_attribute(src) : "", issue});
+    return RTLIL::SigSpec(ph);
+}
+
+// #2305: a VHDL call folded at compile time whose value came out X, read in
+// the netlist: an X placeholder wire of its width, recorded beside the
+// simulation-only values so check_sim_only_writes refuses the read when a
+// sink (an output, a child instance, a memory write, an assertion) reads it.
+// `mk(5, 0)'length` measures it and reads nothing (test/vhdl_call_result_length).
+RTLIL::SigSpec UhdmImporter::vhdl_xfold_value(const RTLIL::Const& result, const UHDM::any* call) {
+    const int width = result.size() > 0 ? result.size() : 32;
+    RTLIL::Wire* ph = module->addWire(NEW_ID, width);
+    module->connect(RTLIL::SigSpec(ph), RTLIL::SigSpec(RTLIL::State::Sx, width));
+    sim_only_values_.push_back({module, ph->name.str(),
+                                stringf("the compile-time evaluation of function '%s' meets an operation "
+                                        "read_uhdm does not model (or runs past its step budget): its value "
+                                        "is not a constant", feval_x_fn_.c_str()),
+                                call ? get_src_attribute(call) : "", "#2305"});
     return RTLIL::SigSpec(ph);
 }
 

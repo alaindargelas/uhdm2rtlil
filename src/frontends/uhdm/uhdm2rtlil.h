@@ -45,6 +45,19 @@ namespace UHDM { class UhdmListener; }
 
 YOSYS_NAMESPACE_BEGIN
 
+// The sink cone of a module (sink_cone.cpp, #2305): for each wire,
+// the wires it is computed from, and the module's sinks.
+struct SinkConeOptions {
+    bool checks_are_sinks = false;   // $check / $assert ... read what they check
+    bool through_instances = false;  // follow a child instance (else its ports are sinks)
+};
+struct SinkConeGraph {
+    dict<RTLIL::Wire*, pool<RTLIL::Wire*>> feeds;
+    pool<RTLIL::Wire*> sinks;
+};
+void build_sink_cone_graph(RTLIL::Module* m, const SinkConeOptions& opt, SinkConeGraph& g);
+pool<RTLIL::Wire*> sink_cone_backward(const SinkConeGraph& g, const pool<RTLIL::Wire*>& seeds);
+
 using namespace UHDM;
 
 // Yosys 0.71 interns IdStrings per Design (kernel/twine.h): an IdString is an
@@ -1229,6 +1242,12 @@ struct UhdmImporter {
     // ... and the unsupported operation was a T'image (#2385): its X result is
     // measured by the one-character type, so the call is inlined instead.
     bool feval_image_unmodelled_ = false;
+    // Outermost compile-time evaluations whose value came out X (over the
+    // budget, or an operation the evaluator does not model), counted so a
+    // consumer can tell that the value it imported rests on one (#2305), and
+    // the function of the last one.
+    int feval_x_folds_ = 0;
+    std::string feval_x_fn_;
     // The call being folded at the module-level folding site, so the
     // evaluator can take an unconstrained formal's index range from its
     // ACTUAL (a string literal is `0 to n-1`, #2360).  Consumed on entry.
@@ -2491,6 +2510,18 @@ struct UhdmImporter {
     void refuse_vhdl_real_connection(const UHDM::any* port, const UHDM::any* actual);
     void refuse_vhdl_real_wires(const UHDM::module_inst* m);
     void vhdl_real_param_result(const UHDM::any* param_obj, const std::string& name, RTLIL::SigSpec& value_spec, int hits0);
+    // #2305: a value resting on a compile-time evaluation that came out X.
+    void vhdl_xfold_param_result(const UHDM::any* param_obj, const std::string& name, int xf0,
+                                 int real_hits0 = INT_MAX);
+    RTLIL::SigSpec vhdl_xfold_value(const RTLIL::Const& result, const UHDM::any* call);
+    bool vhdl_name_read_in_subprogram(const UHDM::any* scope, const std::string& name, bool any_scope);
+    struct XFoldPackageConst { const UHDM::any* obj; std::string name, fn, src; };
+    std::map<std::string, XFoldPackageConst> xfold_package_consts_;
+    void note_vhdl_xfold_package_const(const UHDM::any* param_obj, const std::string& full_name,
+                                       const std::string& name);
+    void vhdl_xfold_package_dep(const UHDM::any* param_obj, const std::string& full_name,
+                                const std::string& name, const UHDM::any* expr);
+    void check_xfold_package_consts();
     bool vhdl_name_referenced_depth(const UHDM::any* scope, const std::string& name, const UHDM::any* self, int depth);
     int vhdl_literal_actual_width(const UHDM::port* uhdm_port);
     void vhdl_bit_vector_select_geometry(const UHDM::any* ag, int total, int& elem_w, int& outer_lo,

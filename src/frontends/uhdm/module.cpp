@@ -3654,6 +3654,7 @@ void UhdmImporter::import_parameter(const any* uhdm_param) {
             expression_context_width = typed_param_context_width(param_obj, expr);
             const bool vhdl_param = is_vhdl_source(param_obj);
             const int real_hits0 = vhdl_real_hits_;
+            const int xf0 = feval_x_folds_;
             if (vhdl_param) { if (vhdl_param_import_depth_++ == 0) vhdl_real_first_.clear(); }
             last_vhdl_array_result_dims_.clear();
             RTLIL::SigSpec value_spec = import_expression(expr);
@@ -3666,7 +3667,10 @@ void UhdmImporter::import_parameter(const any* uhdm_param) {
             // reals as integers -- all zeros -- and the design read on with
             // them.  A parameter the design reads is refused; an unread one
             // (a package's own real constants) is X.
-            if (vhdl_param) vhdl_real_param_result(param_obj, param_name, value_spec, real_hits0);
+            if (vhdl_param) {
+                vhdl_xfold_param_result(param_obj, param_name, xf0, real_hits0);
+                vhdl_real_param_result(param_obj, param_name, value_spec, real_hits0);
+            }
             override_eval_child_ = saved_oc3;
             force_const_fold = saved_fcf;
             // `'1` unbased-unsized fill RHS: import_constant returns a single
@@ -8422,6 +8426,170 @@ void UhdmImporter::vhdl_real_param_result(const UHDM::any* param_obj, const std:
     }
     uhdm_trace("UHDM: parameter '%s' needs real arithmetic and is not read: X (#2313)\n", name.c_str());
     value_spec = RTLIL::SigSpec(RTLIL::State::Sx, value_spec.size() > 0 ? value_spec.size() : 32);
+}
+
+// #2305: the import of VHDL constant / generic `name` met `xf0` X folds
+// before; if it met one more, its value rests on a compile-time evaluation
+// that came out X (an operation the evaluator does not model, or past its
+// step budget).  NvcRegress issue843's `w := weight(DIM)` was all-zero FFT
+// weights, then X, and its design read on with it.  As for a value that
+// needs real arithmetic (#2313), the read is refused when the design reads
+// the name -- in the instance's scope, or in a subprogram declared there
+// (the value is spread as constants through the netlist and its $paramod
+// signature, so no wire of the netlist can stand for it); an unread one
+// stays X.  A TIME value builds no hardware.
+void UhdmImporter::vhdl_xfold_param_result(const UHDM::any* param_obj, const std::string& name, int xf0,
+                                           int real_hits0) {
+    if (feval_x_folds_ <= xf0 || !param_obj) return;
+    // The call that came out X is itself the real-arithmetic one
+    // (`integer(ceil(9.9))`): #2313's message, which vhdl_real_param_result
+    // gives next, names the cause.  A user function that only uses reals
+    // inside (issue843's `weight`) is named here.
+    auto lc = [](std::string v) {
+        for (auto& c : v) c = (char)std::tolower((unsigned char)c);
+        return v;
+    };
+    if (vhdl_real_hits_ > real_hits0 && !vhdl_real_first_.empty() && lc(vhdl_real_first_) == lc(feval_x_fn_))
+        return;
+    if (auto po = dynamic_cast<const UHDM::parameter*>(param_obj))
+        if (po->Typespec() && po->Typespec()->Actual_typespec() &&
+            po->Typespec()->Actual_typespec()->UhdmType() == uhdmtime_typespec)
+            return;
+    if (vhdl_name_referenced(current_instance, name, param_obj) ||
+        vhdl_name_read_in_subprogram(current_instance, name, false)) {
+        std::string fn(param_obj->VpiFile());
+        if (auto sl = fn.rfind('/'); sl != std::string::npos) fn = fn.substr(sl + 1);
+        log_error("%s:%d: the value of '%s' comes from a compile-time evaluation of function '%s' that "
+                  "read_uhdm cannot complete (an operation it does not model, or past its step budget): "
+                  "it is not a constant, and the design reads it (#2305)\n",
+                  fn.c_str(), (int)param_obj->VpiLineNo(), name.c_str(), feval_x_fn_.c_str());
+    }
+    uhdm_trace("UHDM: parameter '%s' rests on an X compile-time evaluation of '%s' and is not read (#2305)\n",
+               name.c_str(), feval_x_fn_.c_str());
+}
+
+// Whether `name` is read under `scope` inside a SUBPROGRAM body
+// (vhdl_name_referenced leaves those out: a function's own locals and
+// formals shadow the scope's names).  A function declared in the
+// architecture reads the architecture's generic `w` in its body, and every
+// call of it reads the value.  With `any_scope`, the subprogram may be
+// declared anywhere (a package function reading a package constant), and a
+// read anywhere the listener reaches from `scope` counts: the listener walks
+// into the bodies of the functions the scope calls.
+bool UhdmImporter::vhdl_name_read_in_subprogram(const UHDM::any* scope, const std::string& name, bool any_scope) {
+    if (!scope) return true;
+    // The nearest enclosing scope or subprogram of `o`, or null when `o`
+    // lies under neither (the listener also reaches objects of other
+    // scopes through references).
+    auto owner = [scope](const UHDM::any* o) -> const UHDM::any* {
+        for (const UHDM::any* p = o->VpiParent(); p; p = p->VpiParent()) {
+            if (p == scope || p->UhdmType() == uhdmfunction || p->UhdmType() == uhdmtask) return p;
+            if (p->UhdmType() == uhdmpackage) return nullptr;
+        }
+        return nullptr;
+    };
+    struct Finder : public UHDM::UhdmListener {
+        const std::string& nm; bool any_scope;
+        std::function<const UHDM::any*(const UHDM::any*)> owner;
+        std::vector<std::pair<const UHDM::any*, const UHDM::any*>> reads;  // (owner, ref)
+        std::multimap<const UHDM::any*, const UHDM::any*> calls;           // owner -> callee
+        Finder(const std::string& n, bool a, std::function<const UHDM::any*(const UHDM::any*)> ow)
+            : nm(n), any_scope(a), owner(std::move(ow)) {}
+        void enterRef_obj(const UHDM::ref_obj* const r) override { check(r); }
+        void enterBit_select(const UHDM::bit_select* const r) override { check(r); }
+        void enterVar_select(const UHDM::var_select* const r) override { check(r); }
+        void enterPart_select(const UHDM::part_select* const r) override { check(r); }
+        void enterIndexed_part_select(const UHDM::indexed_part_select* const r) override { check(r); }
+        void enterFunc_call(const UHDM::func_call* const c) override {
+            if (c->Function()) if (auto o = owner(c)) calls.emplace(o, c->Function());
+        }
+        void enterTask_call(const UHDM::task_call* const c) override {
+            if (c->Task()) if (auto o = owner(c)) calls.emplace(o, c->Task());
+        }
+        void check(const UHDM::any* r) {
+            std::string rn(r->VpiName());
+            if (auto dot = rn.rfind('.'); any_scope && dot != std::string::npos) rn = rn.substr(dot + 1);
+            if (rn.size() != nm.size()) return;
+            for (size_t i = 0; i < rn.size(); i++)
+                if (std::tolower((unsigned char)rn[i]) != std::tolower((unsigned char)nm[i])) return;
+            if (auto o = owner(r)) reads.emplace_back(o, r);
+        }
+    };
+    Finder f(name, any_scope, owner);
+    f.listenAny(scope);
+    if (f.reads.empty()) return false;
+    // Without any_scope: a read in a subprogram declared under the scope
+    // (vhdl_name_referenced covers the scope's own statements).  With it: a
+    // read in the scope itself, or in a subprogram the scope calls, directly
+    // or through other subprograms.
+    std::set<const UHDM::any*> live;
+    if (any_scope) {
+        std::vector<const UHDM::any*> work{scope};
+        live.insert(scope);
+        while (!work.empty()) {
+            const UHDM::any* o = work.back(); work.pop_back();
+            auto [b, e] = f.calls.equal_range(o);
+            for (auto it = b; it != e; ++it)
+                if (live.insert(it->second).second) work.push_back(it->second);
+        }
+    }
+    for (auto& [o, r] : f.reads) {
+        if (any_scope) {
+            if (live.count(o)) return true;
+            continue;
+        }
+        if (o == scope) continue;
+        for (const UHDM::any* p = o; p; p = p->VpiParent())
+            if (p == scope) return true;
+    }
+    return false;
+}
+
+// #2305: a VHDL PACKAGE constant whose value rests on a compile-time
+// evaluation that came out X.  The package is read before the modules that
+// use it, so it is checked at the end of the read (check_xfold_package_consts).
+void UhdmImporter::note_vhdl_xfold_package_const(const UHDM::any* param_obj, const std::string& full_name,
+                                                 const std::string& name) {
+    if (!param_obj || !is_vhdl_source(param_obj)) return;
+    if (auto po = dynamic_cast<const UHDM::parameter*>(param_obj))
+        if (po->Typespec() && po->Typespec()->Actual_typespec() &&
+            po->Typespec()->Actual_typespec()->UhdmType() == uhdmtime_typespec)
+            return;
+    std::string fn(param_obj->VpiFile());
+    if (auto sl = fn.rfind('/'); sl != std::string::npos) fn = fn.substr(sl + 1);
+    xfold_package_consts_.emplace(full_name, XFoldPackageConst{param_obj, name, feval_x_fn_,
+                                                               stringf("%s:%d", fn.c_str(), (int)param_obj->VpiLineNo())});
+}
+
+// A package constant whose value NAMES such a constant (`constant none :
+// desc_vector := (others => empty)`) rests on the same X.
+void UhdmImporter::vhdl_xfold_package_dep(const UHDM::any* param_obj, const std::string& full_name,
+                                          const std::string& name, const UHDM::any* expr) {
+    if (xfold_package_consts_.empty() || !expr || xfold_package_consts_.count(full_name)) return;
+    for (auto& [full, xc] : xfold_package_consts_) {
+        if (!vhdl_name_read_in_subprogram(expr, xc.name, true)) continue;
+        std::string fn = xc.fn;
+        feval_x_fn_ = fn;
+        note_vhdl_xfold_package_const(param_obj, full_name, name);
+        return;
+    }
+}
+
+// The read is refused when a module of the design reads such a constant:
+// in its scope or in a subprogram body it reaches (`lookup(i)` returning
+// `tab(i)` reads the table).  A package nothing reads stays X.
+void UhdmImporter::check_xfold_package_consts() {
+    if (xfold_package_consts_.empty()) return;
+    for (auto& [inst, modname] : inst_to_modname_) {
+        if (!inst || !is_vhdl_source(inst) || !design->module(RTLIL::escape_id(modname))) continue;
+        for (auto& [full, xc] : xfold_package_consts_)
+            if (vhdl_name_read_in_subprogram(inst, xc.name, true))
+                log_error("%s: the value of package constant '%s' comes from a compile-time evaluation of "
+                          "function '%s' that read_uhdm cannot complete (an operation it does not model, or "
+                          "past its step budget): it is not a constant, and '%s' reads it (#2305)\n",
+                          xc.src.c_str(), full.c_str(), xc.fn.c_str(), std::string(inst->VpiDefName()).c_str());
+    }
+    xfold_package_consts_.clear();
 }
 
 // #2313: the REAL-holding VHDL object a port connection reads or drives --
