@@ -7460,9 +7460,28 @@ void UhdmImporter::import_gen_scope(const gen_scope* uhdm_scope) {
                         if (!a || a->UhdmType() != uhdmref_obj) return false;
                         return std::string(any_cast<const UHDM::ref_obj*>(a)->VpiName()) == an_name;
                     };
+                    // ... also as an argument of a call or an operand: a
+                    // VHDL block port map's formal conversion, `inc(po) =>
+                    // so`, is the assignment `so = inc(po)`.  Without the
+                    // flat wire `po` read as nothing, and so(2 to 4) came
+                    // out 1, 1, 2 for 3, 4, 5 (#2373).
+                    std::function<bool(const UHDM::any*, int)> reads_whole = [&](const UHDM::any* a, int depth) -> bool {
+                        if (!a || depth > 16) return false;
+                        if (ref_named(a)) return true;
+                        if (auto op = dynamic_cast<const UHDM::operation*>(a)) {
+                            if (op->Operands())
+                                for (auto o : *op->Operands())
+                                    if (reads_whole(o, depth + 1)) return true;
+                        } else if (auto tc = dynamic_cast<const UHDM::tf_call*>(a)) {
+                            if (tc->Tf_call_args())
+                                for (auto o : *tc->Tf_call_args())
+                                    if (reads_whole(o, depth + 1)) return true;
+                        }
+                        return false;
+                    };
                     if (uhdm_scope->Cont_assigns())
                         for (auto ca : *uhdm_scope->Cont_assigns())
-                            if (ref_named(ca->Lhs()) || ref_named(ca->Rhs())) { an_whole = true; break; }
+                            if (ref_named(ca->Lhs()) || reads_whole(ca->Rhs(), 0)) { an_whole = true; break; }
                     if (!an_whole && uhdm_scope->Modules())
                         for (auto mi2 : *uhdm_scope->Modules()) {
                             if (mi2->Ports())

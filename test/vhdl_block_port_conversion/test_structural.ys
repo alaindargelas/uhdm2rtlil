@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_block_port_conversion
+proc
+flatten
+opt
+# nvc 1.23.1: si = (1, 2, 3, 4) gives so = (7, 4, 5, 6), check_1 = check_2 = true.
+# The formal conversion inc(po) read the block port po as nothing: so(2 to 4)
+# was 1, 1, 2 (#2373).
+sat -set si 256'h0000000000000001000000000000000200000000000000030000000000000004 -prove so 256'h0000000000000007000000000000000400000000000000050000000000000006 -verify
+sat -prove check_1 1 -prove check_2 1 -verify
