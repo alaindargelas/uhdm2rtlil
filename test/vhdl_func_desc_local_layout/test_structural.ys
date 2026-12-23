@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -top vhdl_func_desc_local_layout
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set p 1 -set q 2 -set r 3 -set i 2 -prove e2 1 -prove e0 3 -prove w2 1 -prove w0 3 -prove m2 1 -prove m0 3 -prove n2 1 -prove n0 3 -prove x2 1 -prove x0 3 -prove a0 1 -prove a2 3 -prove u 1 -prove t 1 -prove f4 1 -prove f2 3 -prove g 1
+sat -verify -set p 9 -set q 5 -set r 7 -set i 0 -prove e2 9 -prove e0 7 -prove w2 9 -prove w0 7 -prove m2 9 -prove m0 7 -prove n2 9 -prove n0 7 -prove x2 9 -prove x0 7 -prove a0 9 -prove a2 7 -prove u 7 -prove t 7 -prove f4 9 -prove f2 7 -prove g 7
+sat -verify -set p 4 -set q 6 -set r 8 -set i 1 -prove u 6 -prove t 6 -prove g 6
