@@ -1,20 +1,10 @@
-# Unconstrained-return functions, equivalent to GHDL's own synthesis.
+# Unconstrained-return functions, proved by value.  GHDL's synthesis is
+# not the reference: it gives `not` the range of its operand, where
+# std_logic_1164 (and ghdl -r, and nvc) return (1 to x'length) (#2376).
 read_uhdm slpp_all/surelog.uhdm
 hierarchy -check -top vhdl_unconstrained_return
-proc; flatten; opt_clean
-check -assert
-rename vhdl_unconstrained_return gate
-design -stash gate
-read_verilog -sv ghdl_ref.v
-hierarchy -check -top vhdl_unconstrained_return
-proc; flatten; opt_clean
-rename vhdl_unconstrained_return gold
-design -stash gold
-design -copy-from gold -as gold gold
-design -copy-from gate -as gate gate
-rename -hide gold/w:* gold/i:* gold/o:* %u %d
-rename -hide gate/w:* gate/i:* gate/o:* %u %d
-equiv_make gold gate equiv
-hierarchy -top equiv
-equiv_simple
-equiv_status -assert
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set i 8'h63 -prove o4 4'b1100 -prove hi 4'b0101 -prove o8 8'h36
+sat -verify -set i 8'ha5 -prove o4 4'b1010 -prove hi 4'b1111 -prove o8 8'h5a

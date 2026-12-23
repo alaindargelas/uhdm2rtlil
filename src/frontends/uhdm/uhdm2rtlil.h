@@ -2970,6 +2970,7 @@ struct UhdmImporter {
     // Width extraction helpers
     int get_width_from_typespec(const UHDM::any* typespec, const UHDM::scope* inst = nullptr);
     // A VHDL selection of a value (`f(x)(3 downto 0)`), Surelog #4492.
+    int vhdl_unconstrained_return_range(const UHDM::function* f, int64_t count, int64_t& left, int64_t& right);
     bool import_value_selection(const UHDM::hier_path* uhdm_hier,
                                 const std::map<std::string, RTLIL::SigSpec>* input_mapping,
                                 RTLIL::SigSpec& out);

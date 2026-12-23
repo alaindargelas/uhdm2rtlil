@@ -1,5 +1,7 @@
 -- A function whose return type is UNCONSTRAINED takes the width of what it
 -- returns -- here the actual's (#2013); it was imported as one bit.
+-- std_logic_1164's `not` returns (1 to x'length), so the low nibble of
+-- invert(i) is (5 to 8): (3 downto 0) is an index error (#2376).
 library ieee;
 use ieee.std_logic_1164.all;
 
@@ -21,7 +23,7 @@ architecture rtl of vhdl_unconstrained_return is
     return x(x'right + 3 downto x'right) & x(x'left downto x'left - 3);
   end function;
 begin
-  o4 <= invert(i)(3 downto 0);
+  o4 <= invert(i)(5 to 8);
   o8 <= swap_nibbles(i);
-  hi <= invert(i)(7 downto 4) xor invert(i)(3 downto 0);
+  hi <= invert(i)(1 to 4) xor invert(i)(5 to 8);
 end architecture;
