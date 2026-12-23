@@ -635,7 +635,6 @@ IeeeVhdlPackages/testbench/test_new1164.vhdl read-fail test_new1164.vhdl:19: gen
 NvcRegress/regress/agg7.vhd read-fail agg7.vhd:11: a VHDL positional aggregate whose elements are arrays (a qualified or nested aggregate element), assigned to an array of scalar elements, is laid o
 NvcRegress/regress/array8.vhd read-fail array8.vhd:55.16-55.81: the compile-time evaluation of function 'convert_byte_array_to_slv' meets an operation read_uhdm does not model (or runs past its step b
 NvcRegress/regress/assign8.vhd read-fail assign8.vhd:16: procedure local 'x' is sized by its formals and its range does not fold to a non-null constant range under this call; not supported
-NvcRegress/regress/attr15.vhd read-fail attr15.vhd:21.13-23.22: the for loop over 'j' in function 'double' has a bound read_uhdm cannot unroll (a run-time value wider than 8 bits, or a shape it does n
 NvcRegress/regress/bounds34.vhd read-fail bounds34.vhd:11: a VHDL positional aggregate whose elements are arrays (a qualified or nested aggregate element), assigned to an array of scalar elements, is la
 NvcRegress/regress/conf5.vhd read-fail conf5.vhd:37: port 'x' connects 'xr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/const10.vhd read-fail const10.vhd:15.41-15.47: VHDL subprogram 'get_id' assigns state outside itself (count) in a combinational process, which the reader does not thread through yet 
