@@ -316,7 +316,6 @@ NvcRegressCob/regress/vests48.cob.vhd fails check_1 check_2 check_3
 NvcRegressCob/regress/vests5.cob.vhd fails check_1
 NvcRegressCob/regress/vests6.cob.vhd fails check_4 check_7
 NvcRegressCob/regress/vests9.cob.vhd fails check_1
-NvcRegressCob/regress/wait16.cob.vhd fails check_2
 NvcUnitCob/eopt/source1.cob.vhd error Cell port source1.sub1_i.o is driving constant bits: 1'0 <= \sub1_i.o
 NvcUnitCob/parse/conc.cob.vhd error Cell $mux$conc.cob.vhd:25$5 Y port signal $auto$rtlil.cc:3333:Mux$6 already driven by $procmux$25
 NvcUnitCob/simp/issue345.cob.vhd fails check_1 check_2 check_3 check_4
