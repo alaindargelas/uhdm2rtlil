@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -top vhdl_desc_const_whole_read
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set d 0 -set k 0 -prove y_sig 8'h03 -prove y_cast 8'h03 -prove y_slice 8'h02 -prove y_asc 8'h11 -prove y_arg 8'h02 -prove y_pd 8'h3C -prove y_pa 8'hC3 -prove y_eq 0
+sat -verify -set d 1 -set k 1 -prove y_sig 8'h03 -prove y_cast 8'h03 -prove y_slice 8'h00 -prove y_asc 8'h23 -prove y_arg 8'h02 -prove y_pd 8'hA4 -prove y_pa 8'h5B -prove y_eq 1
+sat -verify -set d 0 -set k 2 -prove y_sig 8'h01 -prove y_cast 8'h01 -prove y_slice 8'h02 -prove y_asc 8'h33 -prove y_arg 8'h00 -prove y_pd 8'h3C -prove y_pa 8'hC3 -prove y_eq 0

@@ -502,8 +502,7 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                 if (unc_n > 0 && arg.size() == formal_width) {
                     int ew = formal_width / unc_n;
                     // The actual is an object -- a signal, a variable, or a
-                    // constant vhdl_const_array_actual put in the object
-                    // layout -- its LOWEST index at the LSB, which is the
+                    // constant (#2438) -- its LOWEST index at the LSB, which is the
                     // evaluator's layout already.  Reversed for a descending
                     // actual, dv + ev on (3 downto 1) objects read x(1) as
                     // dv(3) (#2433).
