@@ -2484,6 +2484,12 @@ struct UhdmImporter {
     // std_logic_vector`): the actual's width over its length (#2167).  Keyed
     // like unconstrained_formal_range_ (formal, alias, constant, variable).
     std::map<const UHDM::any*, int> unconstrained_formal_elem_w_;
+    // A formal of the unconstrained STRING type bound to an actual of n
+    // characters, in a netlist inlining: its range (unconstrained_formal_
+    // range_, 1 to n for a literal or a concatenation) counts CHARACTERS, the
+    // actual's first character at the MSB (a literal's layout).  The value is
+    // the character width, 8.  Keyed and scoped like the two above.
+    std::map<const UHDM::any*, int> unconstrained_string_formal_;
     // ... and its ELEMENT range, from the actual's array type when that
     // constrains the element (`mat(0 to 1)(7 downto 0)`), for `m(i)'left`
     // and the like (#2402).  Keyed and scoped like the two above.

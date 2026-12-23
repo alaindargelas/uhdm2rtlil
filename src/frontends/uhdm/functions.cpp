@@ -4744,7 +4744,7 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
         std::map<const UHDM::any*, int> saved;
         explicit FormalElemScope(std::map<const UHDM::any*, int>& r) : ref(r), saved(r) {}
         ~FormalElemScope() { ref = saved; }
-    } formal_elem_scope_(unconstrained_formal_elem_w_);
+    } formal_elem_scope_(unconstrained_formal_elem_w_), formal_string_scope_(unconstrained_string_formal_);
     // Create a unique process for this function call
     // Using incr_autoidx() for all temp wire numbering instead of local counter
     
@@ -4873,6 +4873,25 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                                 int el = 0, er = 0;
                                 if (vhdl_actual_elem_range(aact, el, er))
                                     unconstrained_formal_elem_range_[io_decl] = {el, er};
+                            } else if (auto ust = dynamic_cast<const string_typespec*>(actual_ts);
+                                       ust && (!ust->Ranges() || ust->Ranges()->empty()) &&
+                                       is_vhdl_source(func_def) && args[arg_idx].size() >= 8 &&
+                                       args[arg_idx].size() % 8 == 0) {
+                                // An unconstrained STRING formal (`x :
+                                // string`): as many characters as the actual,
+                                // indexed as the actual is, or 1 to n (the
+                                // index subtype POSITIVE: a literal, a
+                                // concatenation).  Measured from its type it
+                                // was one bit, and `for i in 1 to x'length`
+                                // could not unroll (nvc concat5).
+                                width = args[arg_idx].size();
+                                int n = width / 8, l = 1, r = n, al, ar;
+                                if (aact && attribute_prefix_range(aact, al, ar) && std::abs(al - ar) + 1 == n) {
+                                    l = al;
+                                    r = ar;
+                                }
+                                unconstrained_formal_range_[io_decl] = {l, r};
+                                unconstrained_string_formal_[io_decl] = 8;
                             } else if (unconstrained && args[arg_idx].size() > 0) {
                                 width = args[arg_idx].size();
                                 int l = width - 1, r = 0;

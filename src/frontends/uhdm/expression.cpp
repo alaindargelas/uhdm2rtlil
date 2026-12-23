@@ -21511,6 +21511,28 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
             const int n = std::abs(l - r) + 1;
             RTLIL::SigSpec fbase = input_mapping->at(signal_name);
             RTLIL::SigSpec fidx = import_expression(any_cast<const expr*>(uhdm_bit->VpiIndex()), input_mapping);
+            // A STRING formal: k selects a character, the LEFT one at the MSB.
+            if (auto sf = unconstrained_string_formal_.find(uhdm_bit->Actual_group());
+                sf != unconstrained_string_formal_.end() && fbase.size() == n * sf->second && fidx.size() > 0) {
+                const int cw = sf->second;
+                fbase = mapped_inflight(fbase);
+                if (fidx.is_fully_const()) {
+                    int k = fidx.as_const().as_int(true);
+                    int pos = l >= r ? k - r : r - k;
+                    if (pos >= 0 && pos < n) return fbase.extract(pos * cw, cw);
+                    return RTLIL::SigSpec(RTLIL::State::Sx, cw);
+                }
+                if (module) {
+                    RTLIL::SigSpec idx32 = fidx;
+                    idx32.extend_u0(32, false);
+                    RTLIL::SigSpec off = l >= r ? module->Sub(NEW_ID, idx32, RTLIL::Const(r, 32), true)
+                                                : module->Sub(NEW_ID, RTLIL::Const(r, 32), idx32, true);
+                    off = module->Mul(NEW_ID, off, RTLIL::Const(cw, 32), true);
+                    RTLIL::SigSpec y = module->addWire(NEW_ID, cw);
+                    module->addShiftx(NEW_ID, fbase, off, y, true);
+                    return y;
+                }
+            }
             // An ARRAY of unconstrained elements (#2167): k selects a whole
             // element.  The formal holds its actual's bits as an object
             // does, the LOWEST index at the low end (as a constant actual is, #2438):
