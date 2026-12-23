@@ -138,6 +138,87 @@ static bool vhdl_local_array_of_arrays_2idx(const UHDM::var_select* vs) {
     return et->UhdmType() != UHDM::uhdmbit_typespec && et->UhdmType() != UHDM::uhdmlogic_typespec;
 }
 
+// `v(i)(j)` of a function-local VHDL array whose element is an array of
+// VECTORS (`type t_base is array (1 downto 0) of std_logic_vector(2 downto
+// 0)`, GhdlGna issue301's trellis tables, #2427): the evaluator took the
+// second index as a BIT of row i, so `v(i)(0) := s` wrote one bit and the
+// table folded to garbage.  Both levels keep their lowest index at the LSB:
+// element j of row i is at slot(i) * row_w + (j - low_j) * vec_w.  A third
+// index selects a bit, or a slice, of that vector.
+bool UhdmImporter::vhdl_local_aoa_vector_select(const UHDM::var_select* vs,
+                                                const std::map<std::string, RTLIL::Const>& local_vars,
+                                                int& off, int& w) {
+    if (!vs || !is_vhdl_source(vs) || !vs->Exprs() || vs->Exprs()->size() < 2 || vs->Exprs()->size() > 3)
+        return false;
+    const std::string nm(vs->VpiName());
+    auto av = dynamic_cast<const UHDM::array_var*>(vs->Actual_group());
+    if (!av || !av->Typespec() || !array_local_element_widths.count(nm) || !local_vars.count(nm)) return false;
+    auto oat = dynamic_cast<const UHDM::array_typespec*>(av->Typespec()->Actual_typespec());
+    if (!oat || !oat->Elem_typespec()) return false;
+    size_t ndim = av->Ranges() && !av->Ranges()->empty() ? av->Ranges()->size()
+                : (oat->Ranges() ? oat->Ranges()->size() : 1);
+    if (ndim != 1) return false;
+    auto iat = dynamic_cast<const UHDM::array_typespec*>(oat->Elem_typespec()->Actual_typespec());
+    if (!iat || !iat->Ranges() || iat->Ranges()->size() != 1 || !iat->Elem_typespec()) return false;
+    auto et = dynamic_cast<const UHDM::logic_typespec*>(iat->Elem_typespec()->Actual_typespec());
+    if (!et) return false;
+    // The vector's own range: its low bound places a bit index.
+    int vec_low = 0;
+    if (et->Ranges() && et->Ranges()->size() == 1) {
+        auto vr = (*et->Ranges())[0];
+        RTLIL::Const vl = evaluate_single_operand(vr->Left_expr(), local_vars);
+        RTLIL::Const vrr = evaluate_single_operand(vr->Right_expr(), local_vars);
+        if (!vl.is_fully_def() || !vrr.is_fully_def()) return false;
+        vec_low = std::min(vl.as_int(true), vrr.as_int(true));
+    } else if (et->Ranges() && !et->Ranges()->empty()) {
+        return false;
+    }
+    int vec_w = get_width_from_typespec(et, current_instance);
+    if (vec_w <= 1) return false;   // an array of bits: the row-bit paths read it
+    auto ir = (*iat->Ranges())[0];
+    RTLIL::Const il = evaluate_single_operand(ir->Left_expr(), local_vars);
+    RTLIL::Const irr = evaluate_single_operand(ir->Right_expr(), local_vars);
+    if (!il.is_fully_def() || !irr.is_fully_def()) return false;
+    int in_low = std::min(il.as_int(true), irr.as_int(true));
+    int in_n = std::abs(il.as_int(true) - irr.as_int(true)) + 1;
+    int row_w = array_local_element_widths.at(nm);
+    if (row_w != in_n * vec_w) return false;
+    RTLIL::Const i0 = evaluate_single_operand((*vs->Exprs())[0], local_vars);
+    RTLIL::Const i1 = evaluate_single_operand((*vs->Exprs())[1], local_vars);
+    if (!i0.is_fully_def() || !i1.is_fully_def()) return false;
+    int slot = array_local_slot(nm, i0.as_int(true));
+    int j = i1.as_int(true) - in_low;
+    if (slot < 0 || j < 0 || j >= in_n) {
+        off = INT_MIN / 2;   // out of range: written nowhere, read as X
+        w = vec_w;
+        return true;
+    }
+    off = slot * row_w + j * vec_w;
+    w = vec_w;
+    if (vs->Exprs()->size() == 3) {
+        const UHDM::any* e2 = (*vs->Exprs())[2];
+        if (e2->VpiType() == vpiPartSelect) {
+            auto ps = any_cast<const part_select*>(e2);
+            RTLIL::Const l = evaluate_single_operand(ps->Left_range(), local_vars);
+            RTLIL::Const r = evaluate_single_operand(ps->Right_range(), local_vars);
+            if (!l.is_fully_def() || !r.is_fully_def()) return false;
+            int lo = std::min(l.as_int(true), r.as_int(true)) - vec_low;
+            int sw = std::abs(l.as_int(true) - r.as_int(true)) + 1;
+            if (lo < 0 || lo + sw > vec_w) return false;
+            off += lo;
+            w = sw;
+        } else {
+            RTLIL::Const k = evaluate_single_operand(e2, local_vars);
+            if (!k.is_fully_def()) return false;
+            int b = k.as_int(true) - vec_low;
+            if (b < 0 || b >= vec_w) return false;
+            off += b;
+            w = 1;
+        }
+    }
+    return true;
+}
+
 RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def,
                                                   const std::vector<RTLIL::Const>& const_args,
                                                   std::map<std::string, RTLIL::Const>& output_params) {
@@ -2258,7 +2339,9 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     std::vector<int> nd_idx;
                     int nd_flat = 0;
                     bool nd_hit = false;
-                    if (array_local_unpacked_dims.count(lhs_name) && vs->Exprs()) {
+                    int aoa_off = 0, aoa_w = 0;
+                    const bool aoa_hit = vhdl_local_aoa_vector_select(vs, local_vars, aoa_off, aoa_w);
+                    if (!aoa_hit && array_local_unpacked_dims.count(lhs_name) && vs->Exprs()) {
                         auto& dims = array_local_unpacked_dims.at(lhs_name);
                         if (vs->Exprs()->size() == dims.size()) {
                             for (auto e : *vs->Exprs())
@@ -2266,7 +2349,11 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                             nd_hit = flat_unpacked_index(dims, nd_idx, nd_flat);
                         }
                     }
-                    if (nd_hit) {
+                    if (aoa_hit) {
+                        lhs_is_range = true;
+                        lhs_range_offset = aoa_off;
+                        lhs_range_width = aoa_w;
+                    } else if (nd_hit) {
                         // `p[r][i] = v` on a multi-dim unpacked local: a whole
                         // element write at the flat element index.
                         lhs_is_array_element = true;
@@ -3246,6 +3333,21 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
                     }
                 }
             }
+            // A VHDL PACKAGE constant (`constant PARITY_POLYNOMIALS : t_parity :=
+            // (121, 91)`, GhdlGna issue301, #2427): its value is on the
+            // package's Param_assigns.  Unfound, `to_unsigned(PP(j), n)` read
+            // X and the table built from it was no constant.
+            if (param && !val_expr && is_vhdl_source(bs) && param->VpiParent() &&
+                param->VpiParent()->UhdmType() == uhdmpackage) {
+                auto pkg = any_cast<const UHDM::package*>(param->VpiParent());
+                if (pkg->Param_assigns())
+                    for (auto pa : *pkg->Param_assigns())
+                        if (pa->Lhs() && (pa->Lhs() == param || std::string(pa->Lhs()->VpiName()) == nm) &&
+                            pa->Rhs()) {
+                            val_expr = any_cast<const expr*>(pa->Rhs());
+                            break;
+                        }
+            }
             if (val_expr && val_expr->VpiType() == vpiOperation) {
                 const operation* arr = any_cast<const operation*>(val_expr);
                 RTLIL::Const idx_v = evaluate_single_operand(bs->VpiIndex(), local_vars);
@@ -3279,6 +3381,13 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
                     // index order (operand[0] = X[low]), independent of whether
                     // the range is declared `[1:0]` or `[0:1]`.
                     int k = idx - std::min(left, right);
+                    // A VHDL POSITIONAL aggregate keeps the source order: its
+                    // first operand is the LEFT element, X(1) of `(121, 91)`
+                    // on `(1 downto 0)` (#2427).
+                    if (is_vhdl_source(bs) && left > right && !arr->Operands()->empty() &&
+                        (*arr->Operands())[0]->UhdmType() != uhdmtagged_pattern &&
+                        (int)arr->Operands()->size() == left - right + 1)
+                        k = left - idx;
                     if (k >= 0 && k < (int)arr->Operands()->size())
                         val = evaluate_single_operand((*arr->Operands())[k], local_vars);
                 }
@@ -3367,7 +3476,17 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
         std::vector<int> nd_idx;
         int nd_flat = 0;
         bool nd_hit = false;
-        if (array_local_unpacked_dims.count(nm) && local_vars.count(nm) && vs->Exprs()) {
+        int aoa_off = 0, aoa_w = 0;
+        const bool aoa_hit = vhdl_local_aoa_vector_select(vs, local_vars, aoa_off, aoa_w);
+        if (aoa_hit) {
+            const RTLIL::Const& target = local_vars.at(nm);
+            std::vector<RTLIL::State> bits;
+            for (int b = 0; b < aoa_w; b++) {
+                int src = aoa_off + b;
+                bits.push_back((src >= 0 && src < target.size()) ? target[src] : RTLIL::Sx);
+            }
+            val = RTLIL::Const(bits);
+        } else if (array_local_unpacked_dims.count(nm) && local_vars.count(nm) && vs->Exprs()) {
             auto& dims = array_local_unpacked_dims.at(nm);
             if (vs->Exprs()->size() == dims.size()) {
                 for (auto e : *vs->Exprs())
@@ -3375,7 +3494,9 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
                 nd_hit = flat_unpacked_index(dims, nd_idx, nd_flat);
             }
         }
-        if (nd_hit) {
+        if (aoa_hit) {
+            // read above
+        } else if (nd_hit) {
             // `p[r][i]` read on a multi-dim unpacked local: the whole
             // element at the flat element index.
             int elem_w = array_local_element_widths.at(nm);

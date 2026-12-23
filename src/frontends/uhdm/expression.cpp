@@ -68,6 +68,8 @@ YOSYS_NAMESPACE_BEGIN
 
 using namespace UHDM;
 
+static const any* vhdl_deferred_const_rhs(const parameter* prm);
+
 // IEEE fixed_pkg call (sfixed / ufixed), lower-case name in `name` (#2106).
 static bool fixed_pkg_call(const func_call* fc, std::string& name);
 
@@ -5326,6 +5328,18 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                 force_const_fold = sf;
                             }
                         }
+                        // A VHDL DEFERRED package constant (`constant
+                        // PREVIOUS_STATES : t_previous_states;`, valued in the
+                        // package body, GhdlGna issue301, #2427): the select
+                        // names the declaration, which has no value -- every
+                        // `PREVIOUS_STATES(i)(0)` was dropped.
+                        if (pval.empty() && is_vhdl_source(vs))
+                            if (auto re = dynamic_cast<const UHDM::expr*>(vhdl_deferred_const_rhs(par))) {
+                                bool sf = force_const_fold;
+                                force_const_fold = true;
+                                pval = import_expression(re, input_mapping);
+                                force_const_fold = sf;
+                            }
                         if (!pval.empty() && pval.is_fully_const()) {
                             // MULTI-DIM unpacked param array (keccak pi's
                             // `PiRot[x][y]`, `localparam int PiRot [5][5]`): the
@@ -5339,11 +5353,13 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                 par->Typespec() ? par->Typespec()->Actual_typespec() : nullptr;
                             std::vector<int> pcnt, plow; std::vector<bool> pasc;
                             int leaf_w = 0; bool dims_ok = true;
+                            const UHDM::typespec* leaf_ts = nullptr;
                             for (const UHDM::typespec* cur = ats0; cur; ) {
                                 auto at = dynamic_cast<const UHDM::array_typespec*>(cur);
                                 if (!at) {
                                     leaf_w = get_width_from_typespec(
                                         const_cast<UHDM::typespec*>(cur), current_instance);
+                                    leaf_ts = cur;
                                     break;
                                 }
                                 if (at->Ranges())
@@ -5389,8 +5405,11 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                 size_t n_arr = exprs->size();
                                 if (n_arr > 0) {
                                     int t = (*exprs)[n_arr - 1]->VpiType();
+                                    // In VHDL the index past the array dims is a
+                                    // plain expression (`C(2)(0)(1)`), a bit of
+                                    // the vector element (#2427).
                                     if (t == vpiPartSelect || t == vpiIndexedPartSelect ||
-                                        (t == vpiBitSelect && n_arr - 1 >= pcnt.size())) {
+                                        ((t == vpiBitSelect || is_vhdl_source(vs)) && n_arr - 1 >= pcnt.size())) {
                                         trail = (*exprs)[n_arr - 1]; n_arr--;
                                     }
                                 }
@@ -5399,9 +5418,23 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                     for (int d = (int)pcnt.size() - 2; d >= 0; d--)
                                         stride[d] = stride[d + 1] * pcnt[d + 1];
                                     long slot = 0; bool ok = true;
+                                    // A DYNAMIC index of a VHDL table (`C(i)(0)(0)`,
+                                    // #2427): its slot term goes to a shift.
+                                    RTLIL::SigSpec dyn_slot;
                                     for (size_t d = 0; d < n_arr; d++) {
                                         RTLIL::SigSpec is = import_expression((*exprs)[d], input_mapping);
-                                        if (!is.is_fully_const()) { ok = false; break; }
+                                        if (!is.is_fully_const()) {
+                                            if (!is_vhdl_source(vs) || !module || is.empty()) { ok = false; break; }
+                                            // (idx - low) or (count - 1 - (idx - low)), times the stride.
+                                            RTLIL::SigSpec ix = is;
+                                            ix.extend_u0(32, false);
+                                            RTLIL::SigSpec k = pasc[d]
+                                                ? module->Sub(NEW_ID, RTLIL::Const(pcnt[d] - 1 + plow[d], 32), ix, true)
+                                                : module->Sub(NEW_ID, ix, RTLIL::Const(plow[d], 32), true);
+                                            RTLIL::SigSpec term = module->Mul(NEW_ID, k, RTLIL::Const((int)(stride[d] * leaf_w), 32), true);
+                                            dyn_slot = dyn_slot.empty() ? term : module->Add(NEW_ID, dyn_slot, term, true);
+                                            continue;
+                                        }
                                         int k = is.as_const().as_int() - plow[d];
                                         if (k < 0 || k >= pcnt[d]) { ok = false; break; }
                                         slot += (long)(pasc[d] ? (pcnt[d] - 1 - k) : k) * stride[d];
@@ -5410,9 +5443,15 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                     for (size_t d = n_arr; d < pcnt.size(); d++) sel_elems *= pcnt[d];
                                     long sel_w = sel_elems * leaf_w;
                                     if (ok && slot * leaf_w >= 0 &&
-                                        slot * leaf_w + sel_w <= (long)pval.size()) {
-                                        RTLIL::SigSpec elem =
-                                            pval.extract((int)(slot * leaf_w), (int)sel_w);
+                                        (!dyn_slot.empty() || slot * leaf_w + sel_w <= (long)pval.size())) {
+                                        RTLIL::SigSpec elem;
+                                        if (dyn_slot.empty())
+                                            elem = pval.extract((int)(slot * leaf_w), (int)sel_w);
+                                        else {
+                                            RTLIL::SigSpec off = module->Add(NEW_ID, dyn_slot, RTLIL::Const((int)(slot * leaf_w), 32), true);
+                                            elem = module->addWire(NEW_ID, (int)sel_w);
+                                            module->addShiftx(NEW_ID, pval, off, elem, true);
+                                        }
                                         if (trail && trail->VpiType() == vpiPartSelect) {
                                             auto ps2 = any_cast<const part_select*>(trail);
                                             RTLIL::SigSpec l2 = import_expression(ps2->Left_range(), input_mapping);
@@ -5428,6 +5467,19 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                             RTLIL::SigSpec b2 = import_expression(be, input_mapping);
                                             if (b2.is_fully_const()) {
                                                 int bi = b2.as_const().as_int();
+                                                // A VHDL vector leaf: the index is in its
+                                                // own range, the left bit at the MSB.
+                                                if (is_vhdl_source(vs) && sel_elems == 1)
+                                                    if (auto llt = dynamic_cast<const UHDM::logic_typespec*>(leaf_ts);
+                                                        llt && llt->Ranges() && llt->Ranges()->size() == 1) {
+                                                        auto lr = (*llt->Ranges())[0];
+                                                        RTLIL::SigSpec ll = import_expression(lr->Left_expr(), input_mapping);
+                                                        RTLIL::SigSpec rr = import_expression(lr->Right_expr(), input_mapping);
+                                                        if (ll.is_fully_const() && rr.is_fully_const()) {
+                                                            int lv = ll.as_const().as_int(true), rv = rr.as_const().as_int(true);
+                                                            bi = lv >= rv ? bi - rv : rv - bi;
+                                                        } else bi = -1;
+                                                    }
                                                 elem = (bi >= 0 && bi < elem.size())
                                                            ? elem.extract(bi, 1) : RTLIL::SigSpec();
                                             } else elem = RTLIL::SigSpec();
@@ -12376,6 +12428,30 @@ RTLIL::SigSpec UhdmImporter::import_fixed_operand(const UHDM::any* x, const std:
     RTLIL::SigSpec v = import_expression(dynamic_cast<const expr*>(x), input_mapping);
     expression_context_width = saved;
     return v;
+}
+
+// The value of a DEFERRED constant (`constant c : t;` in a package, valued
+// in its body): on the package's param_assign, which a reference to the
+// declaration does not reach.  Its own Expr when it has one; null when
+// nothing names it.
+static const any* vhdl_deferred_const_rhs(const parameter* prm) {
+    if (!prm) return nullptr;
+    const any* rhs = prm->Expr();
+    for (const any* a = prm->VpiParent(); !rhs && a; a = a->VpiParent()) {
+        if (a->UhdmType() == uhdmparam_assign) {
+            rhs = any_cast<const param_assign*>(a)->Rhs();
+            break;
+        }
+        const VectorOfparam_assign* pas = nullptr;
+        if (auto sc = dynamic_cast<const UHDM::scope*>(a)) pas = sc->Param_assigns();
+        if (pas) {
+            for (auto pa : *pas)
+                if (pa->Lhs() && (pa->Lhs() == prm || std::string(pa->Lhs()->VpiName()) == std::string(prm->VpiName())))
+                    rhs = pa->Rhs();
+            break;
+        }
+    }
+    return rhs;
 }
 
 // A VHDL positional aggregate `(a, b, c, d)` bound to a formal of a
@@ -20965,25 +21041,9 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
         // package's param_assign, which the reference does not reach, and
         // `out bit_vector(c'range)` collapsed to one bit (NvcUnit
         // lower/const1).  Take the value from there.
-        if (!v.is_fully_const() || v.size() == 0) {
-            auto prm = dynamic_cast<const parameter*>(pre);
-            const any* rhs = prm->Expr();
-            for (const any* a = prm->VpiParent(); !rhs && a; a = a->VpiParent()) {
-                if (a->UhdmType() == uhdmparam_assign) {
-                    rhs = any_cast<const param_assign*>(a)->Rhs();
-                    break;
-                }
-                const VectorOfparam_assign* pas = nullptr;
-                if (auto sc = dynamic_cast<const UHDM::scope*>(a)) pas = sc->Param_assigns();
-                if (pas) {
-                    for (auto pa : *pas)
-                        if (pa->Lhs() && (pa->Lhs() == prm || std::string(pa->Lhs()->VpiName()) == std::string(prm->VpiName())))
-                            rhs = pa->Rhs();
-                    break;
-                }
-            }
-            if (auto re = dynamic_cast<const expr*>(rhs)) v = import_expression(re);
-        }
+        if (!v.is_fully_const() || v.size() == 0)
+            if (auto re = dynamic_cast<const expr*>(vhdl_deferred_const_rhs(dynamic_cast<const parameter*>(pre))))
+                v = import_expression(re);
         force_const_fold = sf;
         if (!v.is_fully_const() || v.size() == 0) return false;
         if (unconstrained_string) {
