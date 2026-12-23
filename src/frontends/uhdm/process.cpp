@@ -19640,7 +19640,14 @@ bool UhdmImporter::tf_local_lhs(const UHDM::any* lhs_expr, RTLIL::SigSpec& lhs_o
                     if (m->VpiName() == tbs->VpiName() && m->Typespec()) fts = m->Typespec()->Actual_typespec();
             auto flt = dynamic_cast<const UHDM::logic_typespec*>(fts);
             auto fbt = dynamic_cast<const UHDM::bit_typespec*>(fts);
-            const UHDM::VectorOfrange* frs = flt ? flt->Ranges() : fbt ? fbt->Ranges() : nullptr;
+            // An ELEMENT of a field of a constrained VHDL array type (`s.f(i)
+            // <= ...` on `f : t_point_array(1 to 3)` of a procedure's record
+            // formal, #2180): w / n bits each, the LEFT element at the MSB end
+            // of the field, as calculate_struct_member_offset lays it out.
+            // Only a field bit was modelled, and the element write was lost.
+            auto fat = dynamic_cast<const UHDM::array_typespec*>(fts);
+            const UHDM::VectorOfrange* frs = flt ? flt->Ranges() : fbt ? fbt->Ranges()
+                                           : (fat && is_vhdl_source(fat)) ? fat->Ranges() : nullptr;
             if (!frs || frs->size() != 1) return false;
             bool sf = force_const_fold;
             force_const_fold = true;
@@ -19652,10 +19659,12 @@ bool UhdmImporter::tf_local_lhs(const UHDM::any* lhs_expr, RTLIL::SigSpec& lhs_o
                 !fr.size() || !ix.size())
                 return false;
             int l = fl.as_const().as_int(true), r = fr.as_const().as_int(true), i = ix.as_const().as_int(true);
-            if (std::abs(l - r) + 1 != w) return false;
+            const int cnt = std::abs(l - r) + 1;
+            if (fat ? (w % cnt != 0) : (cnt != w)) return false;
+            const int ew = w / cnt;
             int bit = l >= r ? i - r : r - i;   // the RIGHT bound at the LSB
-            if (bit < 0 || bit >= w) return false;
-            lhs_out = cur.extract(off + bit, 1);
+            if (bit < 0 || bit >= cnt) return false;
+            lhs_out = cur.extract(off + bit * ew, ew);
             if (mode_debug)
                 uhdm_trace("    tf_local_lhs: %s.%s(%d) -> bit %d of the mapped local\n", nm.c_str(),
                            std::string(tbs->VpiName()).c_str(), i, off + bit);

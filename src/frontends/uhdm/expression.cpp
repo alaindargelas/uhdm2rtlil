@@ -25841,6 +25841,72 @@ RTLIL::SigSpec UhdmImporter::import_xmr_read(const hier_path* uhdm_hier) {
     return RTLIL::SigSpec();
 }
 
+// `p(i).f(j).x` on a VHDL array of records whose elements are their own
+// wires (`\b.p[1]`, a block port `view (t_rec_in) of t_rec_array`, #2180,
+// nvc issue856): the element wire at the constant index, then the record
+// member path with its element selects.  Only a path that selects inside a
+// member (`f(j)`); the others resolve elsewhere.
+bool UhdmImporter::vhdl_array_net_record_elem_path(const hier_path* uhdm_hier,
+                                                   const std::map<std::string, RTLIL::SigSpec>* input_mapping,
+                                                   RTLIL::SigSpec& out) {
+    if (!module || !uhdm_hier || !is_vhdl_source(uhdm_hier) || !uhdm_hier->Path_elems() ||
+        uhdm_hier->Path_elems()->size() < 3)
+        return false;
+    const auto& pe = *uhdm_hier->Path_elems();
+    auto bs0 = dynamic_cast<const bit_select*>(pe[0]);
+    if (!bs0 || pe[0]->UhdmType() != uhdmbit_select || !bs0->VpiIndex()) return false;
+    auto an = dynamic_cast<const UHDM::array_net*>(bs0->Actual_group());
+    if (!an) return false;
+    bool inner_select = false;
+    for (size_t k = 1; k < pe.size(); k++) {
+        if (pe[k]->UhdmType() == uhdmbit_select) inner_select = true;
+        else if (pe[k]->UhdmType() != uhdmref_obj) return false;
+    }
+    if (!inner_select) return false;
+    auto const_index = [&](const any* e, int& v) {
+        bool sf = force_const_fold;
+        force_const_fold = true;
+        RTLIL::SigSpec c = import_expression(any_cast<const expr*>(e), input_mapping);
+        force_const_fold = sf;
+        if (!c.is_fully_const() || c.empty()) return false;
+        v = c.as_const().as_int(true);
+        return true;
+    };
+    int i0 = 0;
+    if (!const_index(bs0->VpiIndex(), i0)) return false;
+    std::string fn(an->VpiFullName());
+    size_t dot = fn.find('.');
+    if (dot == std::string::npos) return false;
+    std::string ename = fn.substr(dot + 1) + "[" + std::to_string(i0) + "]";
+    RTLIL::Wire* ew = name_map.count(ename) ? name_map[ename] : module->wire(RTLIL::escape_id(ename));
+    if (!ew) return false;
+    const typespec* ets = nullptr;
+    if (an->Nets() && !an->Nets()->empty() && (*an->Nets())[0]->Typespec())
+        ets = (*an->Nets())[0]->Typespec()->Actual_typespec();
+    if ((!ets || ets->UhdmType() != uhdmstruct_typespec) && an->Typespec())
+        if (auto at = dynamic_cast<const array_typespec*>(an->Typespec()->Actual_typespec()))
+            if (at->Elem_typespec()) ets = at->Elem_typespec()->Actual_typespec();
+    if (!ets || ets->UhdmType() != uhdmstruct_typespec) return false;
+    std::string mpath;
+    for (size_t k = 1; k < pe.size(); k++) {
+        if (k > 1) mpath += ".";
+        mpath += std::string(pe[k]->VpiName());
+        if (pe[k]->UhdmType() == uhdmbit_select) {
+            int ix = 0;
+            if (!const_index(any_cast<const bit_select*>(pe[k])->VpiIndex(), ix)) return false;
+            mpath += "[" + std::to_string(ix) + "]";
+        }
+    }
+    int off = 0, w = 0;
+    if (!calculate_struct_member_offset(ets, mpath, current_instance, off, w) || w <= 0 || off < 0 ||
+        off + w > ew->width)
+        return false;
+    out = RTLIL::SigSpec(ew).extract(off, w);
+    uhdm_trace("    hier_path '%s' -> \\%s [%d +: %d] (array element record path %s)\n",
+               std::string(uhdm_hier->VpiName()).c_str(), ename.c_str(), off, w, mpath.c_str());
+    return true;
+}
+
 // A VHDL selection of a VALUE that is not an object (Surelog #4492):
 // `invert(i)(3 downto 0)`, `to_unsigned(n, 32)(31 downto 16)`,
 // `to_string(r)(1 to 7)`.  Surelog hands it over as a hier_path whose head is
@@ -26274,6 +26340,8 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
         return idx;
     }
     if (RTLIL::SigSpec v; import_value_selection(uhdm_hier, input_mapping, v))
+        return v;
+    if (RTLIL::SigSpec v; vhdl_array_net_record_elem_path(uhdm_hier, input_mapping, v))
         return v;
     // A field of a PACKAGE record constant whose value the reader computed
     // itself (`constant CFG : cfg_t := make_cfg("1010")` -- a constant
@@ -34822,6 +34890,16 @@ bool UhdmImporter::calculate_struct_member_offset(const typespec* ts, const std:
                     push_rgs(pt->Ranges());
                     cur = (pt->Elem_typespec() && pt->Elem_typespec()->Actual_typespec())
                           ? pt->Elem_typespec()->Actual_typespec() : nullptr;
+                } else if (cur->UhdmType() == uhdmarray_typespec && is_vhdl_source(cur) &&
+                           any_cast<const UHDM::array_typespec*>(cur)->Ranges() &&
+                           !any_cast<const UHDM::array_typespec*>(cur)->Ranges()->empty()) {
+                    // A VHDL record member of a constrained array type
+                    // (`f : t_point_array(1 to 3)`, #2180): laid out like a
+                    // packed array, its LEFT element at the MSB end.
+                    auto at = any_cast<const UHDM::array_typespec*>(cur);
+                    push_rgs(at->Ranges());
+                    cur = (at->Elem_typespec() && at->Elem_typespec()->Actual_typespec())
+                          ? at->Elem_typespec()->Actual_typespec() : nullptr;
                 } else {
                     const UHDM::typespec* tsp =
                         dynamic_cast<const UHDM::typespec*>(cur);

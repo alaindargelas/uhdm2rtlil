@@ -1,0 +1,8 @@
+# Both checks hold for every k (nvc --std=2019 runs them TRUE).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_view_array_block_port
+proc
+flatten
+delete t:$check
+opt
+sat -prove check_1 1 -prove check_2 1 -verify
