@@ -6,8 +6,17 @@
 # the test's own arguments and then `read_uhdm; proc; check`.  Each case is
 #
 #   read clean          read_uhdm read the design
+#   no top / n/a        the design is empty: with an entity or a module
+#                       (no top), or of packages only (n/a)
 #   rejected by Surelog an error, or no database: never reaches the reader
+#   negative test       a rejection of a case of test/VHDL/expected_reject.txt,
+#                       one meant to fail (a ratchet: listed and accepted fails)
 #   reader fail / crash read_uhdm, proc or check stopped
+#   simulation-only,    a reader failure of a case of
+#     refused           test/VHDL/expected_refusal.txt, with its listed
+#                       message: the reader correctly refuses simulation-only
+#                       code (a ratchet: listed and read clean, or failing
+#                       with another message, fails)
 #   timeout
 #
 # and test/VHDL/expected.txt lists the cases that reach the reader and do not

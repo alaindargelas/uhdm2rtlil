@@ -120,12 +120,25 @@ CATEGORIES = [
 NOT_FILED = {"unresolved-type-mark"}
 
 
+def negative_tests():
+    """The cases of expected_reject.txt (see run_vhdl_tests.py)."""
+    f = HERE / "expected_reject.txt"
+    if not f.exists():
+        return []
+    return [line.split()[0] for line in f.read_text().splitlines()
+            if line.strip() and not line.startswith("#")]
+
+
 def collect():
     groups = collections.defaultdict(list)   # slug -> [(file, line, src, msg)]
     sources = {}
     logs = [p for p in WORK.rglob("surelog.log") if "slpp_all" not in p.parts]
     if not logs:
         sys.exit(f"no surelog.log under {WORK}: run run_vhdl_tests.py first")
+    # A negative test of expected_reject.txt is rejected on purpose: not an issue.
+    negative = {WORK / re.sub(r"[^A-Za-z0-9_.\-/#]", "_", n) / "surelog.log"
+                for n in negative_tests()}
+    logs = [p for p in logs if p not in negative]
     for log in logs:
         try:
             text = log.read_text(errors="replace")
