@@ -2656,7 +2656,6 @@ struct UhdmImporter {
     // ... and that aggregate's index range.
     bool last_vhdl_array_result_range_ok_ = false;
     int64_t last_vhdl_array_result_left_ = 0, last_vhdl_array_result_right_ = 0;
-    RTLIL::SigSpec vhdl_const_array_actual(const UHDM::any* arg, const RTLIL::SigSpec& v);
     RTLIL::SigSpec reorder_vhdl_call_to_descending(const UHDM::any* lhs, const UHDM::any* rhs, RTLIL::SigSpec v);
     RTLIL::SigSpec vhdl_local_array_return(const UHDM::any* e, const RTLIL::SigSpec& v,
                                            const std::map<std::string, RTLIL::SigSpec>* mapping = nullptr);

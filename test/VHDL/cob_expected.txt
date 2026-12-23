@@ -20,7 +20,6 @@ GhdlGnaCob/gna/issue123/adder.cob.vhdl error Module `adder' is used with paramet
 GhdlGnaCob/gna/issue1268/ent.cob.vhdl fails check_1 check_2 check_3 check_4
 GhdlGnaCob/gna/issue1381/repro.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue1381/repro2.cob.vhdl fails check_1
-GhdlGnaCob/gna/issue2155/e.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue2175/tb2.cob.vhdl fails check_1 check_2
 GhdlGnaCob/gna/issue2175/tb3.cob.vhdl fails check_1 check_2
 GhdlGnaCob/gna/issue2175/tb4.cob.vhdl fails check_1

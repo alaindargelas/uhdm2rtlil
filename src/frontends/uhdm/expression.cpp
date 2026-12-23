@@ -9581,13 +9581,10 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 for (size_t ai2 = 0; ai2 < args.size(); ai2++) {
                     const auto& arg = args[ai2];
                     if (arg.is_fully_const()) {
-                        // A descending array CONSTANT named whole: the evaluator
-                        // binds a formal in the object layout (#2286).  The
-                        // inliner reads such an actual right as it is.
-                        if (fc->Tf_call_args() && ai2 < fc->Tf_call_args()->size())
-                            const_args.push_back(vhdl_const_array_actual((*fc->Tf_call_args())[ai2], arg).as_const());
-                        else
-                            const_args.push_back(arg.as_const());
+                        // A descending array CONSTANT named whole already
+                        // reads in the object layout the evaluator binds a
+                        // formal in (#2286, #2438).
+                        const_args.push_back(arg.as_const());
                     } else {
                         all_const = false;
                         break;
@@ -12293,7 +12290,23 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 // bit_vector constant keeps its left element at the MSB, and
                 // `q2 = ('"', ' ')` on `constant q2 : string := """ "`
                 // was false (#2386).
-                const bool left_low = dynamic_cast<const UHDM::array_typespec*>(cts) != nullptr;
+                // A DESCENDING array constant reads in the object layout,
+                // its lowest index (the RIGHT element) low (#2438).
+                bool left_low = false;
+                if (auto cat = dynamic_cast<const UHDM::array_typespec*>(cts)) {
+                    left_low = true;
+                    if (cat->Ranges() && cat->Ranges()->size() == 1 && (*cat->Ranges())[0]->Left_expr() &&
+                        (*cat->Ranges())[0]->Right_expr()) {
+                        bool sf = force_const_fold;
+                        force_const_fold = true;
+                        RTLIL::SigSpec cl = import_expression((*cat->Ranges())[0]->Left_expr());
+                        RTLIL::SigSpec cr = import_expression((*cat->Ranges())[0]->Right_expr());
+                        force_const_fold = sf;
+                        if (cl.is_fully_const() && cr.is_fully_const() && cl.size() && cr.size() &&
+                            cl.as_const().as_int(true) > cr.as_const().as_int(true))
+                            left_low = false;
+                    }
+                }
                 RTLIL::SigSpec lay;   // LSB first
                 std::vector<RTLIL::SigSpec> elems;
                 int saved_ctx = expression_context_width;
@@ -14563,6 +14576,21 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
     // approximate width, which is all the signature needs (same contract as
     // import_hier_path's null-module guard).
     if (!module) {
+        // A VHDL type conversion of a constant needs no cell: a PACKAGE
+        // constant `uv : unsigned_vector(...) := unsigned_vector(sv)` is
+        // imported before any module exists, and returned empty here it
+        // read 0 (GhdlGna issue2155 e.cob, #2438).  Closely related array
+        // types share their layout, so the bits are the operand's.
+        if (op_type == vpiCastOp && is_vhdl_source(uhdm_op) && uhdm_op->Operands() &&
+            uhdm_op->Operands()->size() == 1) {
+            RTLIL::SigSpec v = import_expression(any_cast<const expr*>((*uhdm_op->Operands())[0]), input_mapping);
+            if (v.is_fully_const() && !v.empty()) {
+                int w = uhdm_op->Typespec() && uhdm_op->Typespec()->Actual_typespec()
+                            ? get_width_from_typespec(uhdm_op->Typespec()->Actual_typespec(), current_instance)
+                            : 0;
+                if (w <= 1 || w == v.size()) return v;
+            }
+        }
         if (mode_debug)
             uhdm_trace("    import_operation: no RTLIL module yet — cannot emit cells, returning empty\n");
         return RTLIL::SigSpec();
@@ -20572,16 +20600,22 @@ RTLIL::SigSpec UhdmImporter::vhdl_array_param_slice(const part_select* ps, const
     if (lo < 0 || hi >= n) return RTLIL::SigSpec();
     uhdm_trace("      PartSelect: VHDL array constant %s(%d, %d) -> elements %d..%d of %d bits\n",
                std::string(ps->VpiName()).c_str(), a, b, lo, hi, ew);
-    // In the signal layout, as a whole constant reads (see below).
+    // In the signal layout, as a whole constant reads (see below): the left
+    // element low for an ascending range, the lowest index low for a
+    // descending one (#2438).
     RTLIL::SigSpec out;
-    for (int k = lo; k <= hi; k++) out.append(base.extract((n - 1 - k) * ew, ew));
+    if (l <= r)
+        for (int k = lo; k <= hi; k++) out.append(base.extract((n - 1 - k) * ew, ew));
+    else
+        for (int k = hi; k >= lo; k--) out.append(base.extract((n - 1 - k) * ew, ew));
     return out;
 }
 
 // A VHDL ARRAY constant read as a whole value, `s <= c` (#2193): the folded
 // constant keeps the element at its LEFT bound at the MSB end, but an array
-// signal or variable keeps it at the LSB end (an aggregate assigned directly
-// is laid out that way), so the copy came out element-reversed.  Returns the
+// signal or variable keeps its LOWEST index at the LSB end (an aggregate
+// assigned directly is laid out that way), so for an ASCENDING range the copy
+// came out element-reversed.  A descending one already agrees (#2438).  Returns the
 // value in the signal layout, empty when `ro` is not such a constant.  The
 // element selects of a constant (import_bit_select's parameter path) read
 // the folded value itself and are not affected.
@@ -20606,11 +20640,14 @@ RTLIL::SigSpec UhdmImporter::vhdl_array_const_signal_layout(const ref_obj* ro, c
     // (`constant x : t := a & b;`): concatenated in SystemVerilog order,
     // operands in the constant layout (left element at the high end) give
     // the constant layout.  Converted, x came back scrambled (GHDL VESTs
-    // tc2079 .., the Cob triage's user-array-concat).
+    // tc2079 .., the Cob triage's user-array-concat).  So is the operand of
+    // a type conversion that initialises one (`uv := unsigned_vector(sv)`,
+    // #2438).
     {
         const UHDM::any* p = ro->VpiParent();
         while (p && p->UhdmType() == uhdmoperation &&
-               any_cast<const operation*>(p)->VpiOpType() == vpiConcatOp)
+               (any_cast<const operation*>(p)->VpiOpType() == vpiConcatOp ||
+                any_cast<const operation*>(p)->VpiOpType() == vpiCastOp))
             p = p->VpiParent();
         if (p && p != ro->VpiParent() && p->UhdmType() == uhdmparam_assign) return RTLIL::SigSpec();
     }
@@ -20626,21 +20663,42 @@ RTLIL::SigSpec UhdmImporter::vhdl_array_const_signal_layout(const ref_obj* ro, c
     RTLIL::SigSpec ar = import_expression(r0->Right_expr());
     force_const_fold = sf;
     if (!al.is_fully_const() || !ar.is_fully_const() || !al.size() || !ar.size()) return RTLIL::SigSpec();
-    int n = std::abs(al.as_const().as_int(true) - ar.as_const().as_int(true)) + 1;
+    const int li = al.as_const().as_int(true), ri = ar.as_const().as_int(true);
+    int n = std::abs(li - ri) + 1;
     if (n <= 1 || v.size() % n != 0) return RTLIL::SigSpec();
     int ew = v.size() / n;
     // An element that is itself an array of multi-bit elements (`arr2_t(0
     // to 1)(0 to 3)` of integers, #2320): the constant packs each ROW
-    // first-at-MSB too, so the row's elements are reversed as well.
+    // first-at-MSB too, so the row's elements are reversed as well -- when
+    // the row's own range ascends.
     int iew = 0;
+    bool inner_desc = false;
     if (at->Elem_typespec())
         if (auto eat = dynamic_cast<const array_typespec*>(at->Elem_typespec()->Actual_typespec());
-            eat && eat->Elem_typespec() && eat->Elem_typespec()->Actual_typespec())
+            eat && eat->Elem_typespec() && eat->Elem_typespec()->Actual_typespec()) {
             iew = get_width_from_typespec(eat->Elem_typespec()->Actual_typespec(), current_instance);
-    bool rows = iew > 1 && iew < ew && ew % iew == 0;
+            if (eat->Ranges() && eat->Ranges()->size() == 1) {
+                const range* ir = (*eat->Ranges())[0];
+                if (ir->Left_expr() && ir->Right_expr()) {
+                    force_const_fold = true;
+                    RTLIL::SigSpec il = import_expression(ir->Left_expr());
+                    RTLIL::SigSpec irr = import_expression(ir->Right_expr());
+                    force_const_fold = sf;
+                    if (il.is_fully_const() && irr.is_fully_const() && il.size() && irr.size())
+                        inner_desc = il.as_const().as_int(true) > irr.as_const().as_int(true);
+                }
+            }
+        }
+    bool rows = !inner_desc && iew > 1 && iew < ew && ew % iew == 0;
+    // A DESCENDING range: the folded constant, its LEFT (highest) element at
+    // the MSB, already has the LOWEST index at the LSB, which is the layout
+    // of the descending object it is read into.  Converted left-low, `s <=
+    // C` on `array (1 downto 0)` held the elements reversed (#2438).
+    const bool outer_rev = li < ri;
+    if (!outer_rev && !rows) return RTLIL::SigSpec();
     RTLIL::SigSpec out;
     for (int k = 0; k < n; k++) {
-        RTLIL::SigSpec row = v.extract((n - 1 - k) * ew, ew);
+        RTLIL::SigSpec row = v.extract((outer_rev ? n - 1 - k : k) * ew, ew);
         if (rows) {
             int m = ew / iew;
             RTLIL::SigSpec rr;
@@ -20753,7 +20811,12 @@ bool UhdmImporter::scope_param_value(const parameter* p, RTLIL::SigSpec& val, in
         val = RTLIL::SigSpec();
         if (auto rts = p->Typespec())
             if (auto at = dynamic_cast<const array_typespec*>(rts->Actual_typespec()))
-                if (auto op = dynamic_cast<const operation*>(rhs))
+                // Only an AGGREGATE: the operand of a type conversion
+                // (`uv := unsigned_vector(sv)`) is the whole value, not its
+                // first element -- taken as one, uv kept sv's low 8 bits
+                // (#2438, GhdlGna issue2155 e.cob).
+                if (auto op = dynamic_cast<const operation*>(rhs);
+                    op && op->VpiOpType() == vpiAssignmentPatternOp)
                     if (at->Elem_typespec() && at->Elem_typespec()->Actual_typespec() && op->Operands() &&
                         !op->Operands()->empty()) {
                         const typespec* ets = at->Elem_typespec()->Actual_typespec();
@@ -20971,7 +21034,7 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
             RTLIL::SigSpec fidx = import_expression(any_cast<const expr*>(uhdm_bit->VpiIndex()), input_mapping);
             // An ARRAY of unconstrained elements (#2167): k selects a whole
             // element.  The formal holds its actual's bits as an object
-            // does, the LOWEST index at the low end (vhdl_const_array_actual):
+            // does, the LOWEST index at the low end (as a constant actual is, #2438):
             // read from the left bound, `x(4)` of a `(4 downto 2)` signal
             // actual read x(2) (#2414).
             int few = 0;
@@ -27401,8 +27464,9 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
         }
         // A field of an element of a VHDL ARRAY-OF-RECORDS FORMAL (`set :
         // recs_t`, `set(idx).lo`, #2228): the formal is mapped to its actual's
-        // bits, laid out like the formal bit-select path does (the element at
-        // the LEFT bound at the low end), and the record is the formal type's
+        // bits, laid out as an object, the LOWEST index at the low end, as the
+        // formal bit-select path reads it (#2414; a descending constant actual
+        // is in that layout too, #2438), and the record is the formal type's
         // element.  None of the module-signal geometry below applies, and the
         // read fell through to "Could not resolve struct member access".
         if (!field.empty() && !fbit && !fpart && bs0->VpiIndex() && input_mapping && is_vhdl_source(bs0))
@@ -27430,15 +27494,14 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                             RTLIL::SigSpec idx = import_expression(bs0->VpiIndex(), input_mapping);
                             if (idx.size() > 0 && idx.is_fully_const()) {
                                 int k = idx.as_const().as_int(true);
-                                int pos = l <= r ? k - l : l - k;
+                                int pos = k - std::min(l, r);
                                 if (pos < 0 || pos >= n) return RTLIL::SigSpec(RTLIL::State::Sx, mw);
                                 return fsig.extract(pos * ew + off, mw);
                             }
                             if (idx.size() > 0 && module) {
                                 RTLIL::SigSpec i32 = idx;
                                 i32.extend_u0(32, is_expr_signed(any_cast<const expr*>(bs0->VpiIndex())));
-                                RTLIL::SigSpec pos = l <= r ? module->Sub(NEW_ID, i32, RTLIL::Const(l, 32), true)
-                                                            : module->Sub(NEW_ID, RTLIL::Const(l, 32), i32, true);
+                                RTLIL::SigSpec pos = module->Sub(NEW_ID, i32, RTLIL::Const(std::min(l, r), 32), true);
                                 RTLIL::SigSpec sh = module->Mul(NEW_ID, pos, RTLIL::Const(ew, 32), true);
                                 if (off) sh = module->Add(NEW_ID, sh, RTLIL::Const(off, 32), true);
                                 RTLIL::Wire* y = module->addWire(NEW_ID, mw);
@@ -34112,43 +34175,11 @@ RTLIL::SigSpec UhdmImporter::vhdl_local_array_return(const UHDM::any* e, const R
     return v;
 }
 
-// A VHDL ARRAY constant named whole as a call's actual (`idf(CD)`, CD :
-// integer_vector(2 downto 0)): read whole it is a value, its LEFT element at
-// the low end (#2193), while a formal is bound to its actual's bits as an
-// object holds them, the LOWEST index at the low end -- as a signal actual
-// is.  The two differ for a descending range: put it in the object layout
-// (#2286: the folded idf(CD) came back reversed).
-RTLIL::SigSpec UhdmImporter::vhdl_const_array_actual(const UHDM::any* arg, const RTLIL::SigSpec& v) {
-    auto r = dynamic_cast<const ref_obj*>(arg);
-    if (!r || r->VpiType() != vpiRefObj || !is_vhdl_source(r) || v.empty()) return v;
-    auto prm = dynamic_cast<const parameter*>(r->Actual_group());
-    if (!prm || !prm->Typespec()) return v;
-    auto at = dynamic_cast<const array_typespec*>(prm->Typespec()->Actual_typespec());
-    if (!at || !at->Ranges() || at->Ranges()->size() != 1) return v;
-    const range* rg = (*at->Ranges())[0];
-    if (!rg->Left_expr() || !rg->Right_expr()) return v;
-    if (at->Elem_typespec() && at->Elem_typespec()->Actual_typespec() &&
-        get_width_from_typespec(at->Elem_typespec()->Actual_typespec(), current_instance) == 1)
-        return v;   // a vector: its element order is its bit order
-    bool sf = force_const_fold;
-    force_const_fold = true;
-    RTLIL::SigSpec ls = import_expression(rg->Left_expr());
-    RTLIL::SigSpec rs = import_expression(rg->Right_expr());
-    force_const_fold = sf;
-    if (!ls.is_fully_const() || !rs.is_fully_const() || !ls.size() || !rs.size()) return v;
-    int l = ls.as_const().as_int(true), rr = rs.as_const().as_int(true);
-    int n = l - rr + 1;
-    if (l <= rr || n < 2 || v.size() % n) return v;
-    int ew = v.size() / n;
-    RTLIL::SigSpec out;
-    for (int k = n - 1; k >= 0; k--) out.append(v.extract(k * ew, ew));
-    return out;
-}
-
 // An ARRAY-valued VHDL call assigned whole to a DESCENDING array target
 // (`sd : integer_vector(1 downto 0); sd <= q(a);`).  Every array VALUE --
 // a call's result, folded or inlined, an aggregate, a constant read whole --
-// keeps its LEFT element at the low end (#2193), while an array object keeps
+// keeps its LEFT element at the low end (#2193; a DESCENDING constant read
+// whole is in the object layout already, #2438), while an array object keeps
 // its LOWEST index there; the two agree only for an ascending range.  So the
 // value is reversed into a descending target.  Assigned as it was, the
 // elements landed reversed (#2286, refused until now).  An array of BITS
