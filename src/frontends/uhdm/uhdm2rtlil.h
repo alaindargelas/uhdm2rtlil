@@ -570,6 +570,13 @@ struct UhdmImporter {
     // (parent module, instance name, signal name); resolved at the end of
     // import_design once every cell exists (github #450).
     std::vector<std::tuple<RTLIL::Module*, std::string, std::string>> pending_xmr_reads_;
+    // VHDL component instances Surelog left as a ref_module (nothing bound
+    // them at elaboration, #2426): (module definition, instance, component,
+    // file, line).  Checked once every cell exists; one no path created is
+    // warned about by name.
+    struct VhdlRefModuleUse { std::string def, inst, comp, file; int line; };
+    std::vector<VhdlRefModuleUse> vhdl_ref_module_uses_;
+    void warn_dropped_vhdl_components();
     // ABSOLUTE upward references `top.mode` read from below the root (#2060):
     // (module, port name, root module name, path below the root).  The
     // module gets an input port; resolve_upward_refs() threads it up through
