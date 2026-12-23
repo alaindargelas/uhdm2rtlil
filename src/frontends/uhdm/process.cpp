@@ -11856,17 +11856,7 @@ void UhdmImporter::import_initial_comb(const process_stmt* uhdm_process, RTLIL::
     std::map<std::string, RTLIL::Wire*> signal_temp_wires;
     std::map<std::string, RTLIL::SigSpec> signal_specs;
 
-    // A run-once VHDL process lowered here (#2383) declares its variables on
-    // the process's own begin block, which import_begin_block_comb creates
-    // and updates.  Their writes are no signals of this process: looked up
-    // before the block existed, `k(5) := 'Z'` found no wire 'k' (GhdlVests
-    // tc318 and ten more).
-    std::set<std::string> vhdl_block_vars;
-    if (is_vhdl_source(uhdm_process) && uhdm_process->Stmt())
-        if (auto bb = dynamic_cast<const UHDM::scope*>(uhdm_process->Stmt()); bb && bb->Variables())
-            for (auto v : *bb->Variables()) vhdl_block_vars.insert(std::string(v->VpiName()));
     for (const auto& sig : assigned_signals) {
-        if (!vhdl_block_vars.empty() && vhdl_block_vars.count(sig.name)) continue;
         RTLIL::SigSpec lhs_spec = import_expression(sig.lhs_expr);
         // A whole-array write to an unpacked array materialised as element
         // wires (`a = new[3]`, `a = '{...}`) is expanded by
