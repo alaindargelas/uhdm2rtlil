@@ -13338,6 +13338,17 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                                 RTLIL::SigSpec v = import_expression(ve, input_mapping);
                                 expression_context_typespec = saved_cts;
                                 expression_context_width = saved_ctx;
+                                // A POSITIONAL element of a VHDL vector that
+                                // is itself a vector (VHDL-2008: a slice, or a
+                                // call returning one -- `(s7, others => '0')`):
+                                // it fills as many positions as it has bits,
+                                // its left (most significant) bit first.  Cut
+                                // to one element it kept only s7(0) (#2434).
+                                if (nm.empty() && ew == 1 && vec_ts && is_vhdl_source(uhdm_op) && v.size() > 1) {
+                                    for (int b = v.size() - 1; b >= 0; b--, pos_i++)
+                                        if (pos_i < n) { slot[pos_i] = v.extract(b, 1); set[pos_i] = true; }
+                                    continue;
+                                }
                                 if (v.size() < ew) v.extend_u0(ew, vhdl_signed_elem(uhdm_op, ve, v)); else if (v.size() > ew) v = v.extract(0, ew);
                                 if (nm == "default") { defval = v; have_def = true; continue; }
                                 int pos;
