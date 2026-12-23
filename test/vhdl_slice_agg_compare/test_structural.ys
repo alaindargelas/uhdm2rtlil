@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -top vhdl_slice_agg_compare
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a 3 -set b 5 -prove y1 1 -prove y2 1 -prove y3 1 -prove y4 0 -prove p4 3 -prove p3 5
+sat -verify -set a 5 -set b 3 -prove y1 0 -prove y2 0 -prove y3 0 -prove y4 1 -prove p4 5 -prove p3 3
