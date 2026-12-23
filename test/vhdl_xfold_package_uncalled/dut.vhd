@@ -1,5 +1,5 @@
 -- A PACKAGE constant `t` whose initialiser the compile-time evaluator cannot
--- complete (`abs`, #2305), read only in the body of a package function
+-- complete (`?=`, #2305), read only in the body of a package function
 -- `lookup` that the design never calls.  The X reaches nothing the design
 -- computes: the read succeeds and o = i is proven (#2305 refuses only a
 -- read of the value).
@@ -13,7 +13,7 @@ package body xfold_pu_pkg is
     variable r : iv;
   begin
     for k in 0 to 3 loop
-      r(k) := abs(k - n);
+      r(k) := bit'pos('1' ?= bit'val((k - n) mod 2));
     end loop;
     return r;
   end function;

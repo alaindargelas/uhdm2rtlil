@@ -1,7 +1,7 @@
 -- A CONSTANT whose initialiser the compile-time evaluator cannot complete
--- (`abs`, #2305), read only inside the body of a function declared in the
+-- (`?=`, #2305), read only inside the body of a function declared in the
 -- architecture: every call of `look` reads the table.  Refused.
--- nvc 1.23.1: tab(2) = (2, 1, 0, 1), so o = look(i) + 3.
+-- nvc 1.23.1: tab(2) = (0, 1, 0, 1), so o = look(i) + 3.
 entity vhdl_xfold_constant_refused is
   port ( i : in integer range 0 to 3; o : out integer );
 end entity;
@@ -11,7 +11,7 @@ architecture a of vhdl_xfold_constant_refused is
     variable r : iv;
   begin
     for k in 0 to 3 loop
-      r(k) := abs(k - n);
+      r(k) := bit'pos('1' ?= bit'val((k - n) mod 2));
     end loop;
     return r;
   end function;

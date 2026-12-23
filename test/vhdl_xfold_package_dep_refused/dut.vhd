@@ -1,8 +1,8 @@
 -- A PACKAGE constant `t` whose initialiser the compile-time evaluator cannot
--- complete (`abs`, #2305), and a second package constant `u` that only names
+-- complete (`?=`, #2305), and a second package constant `u` that only names
 -- it (`u : iv2 := (others => t)`).  The design reads `u`, never `t`: `u`
 -- rests on the same X and the read is refused.
--- nvc 1.23.1: t = (2, 1, 0, 1), so o = u(0)(i) = t(i).
+-- nvc 1.23.1: t = (0, 1, 0, 1), so o = u(0)(i) = t(i).
 package xfold_pd_pkg is
   type iv is array (0 to 3) of integer;
   type iv2 is array (0 to 1) of iv;
@@ -13,7 +13,7 @@ package body xfold_pd_pkg is
     variable r : iv;
   begin
     for k in 0 to 3 loop
-      r(k) := abs(k - n);
+      r(k) := bit'pos('1' ?= bit'val((k - n) mod 2));
     end loop;
     return r;
   end function;

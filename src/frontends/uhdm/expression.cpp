@@ -2060,6 +2060,18 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                         }
                     }
 
+                    // A slice of a VHDL STRING local (`r(1 to 1) :=
+                    // encode(...)`): its element is a character, but the
+                    // select is taken in bits, so the write lands on the
+                    // wrong bits and the rest of r reads X.  Until that is
+                    // fixed (#2435) the slice is written with a placeholder
+                    // that refuses the read if the design reads it.
+                    if (is_vhdl_source(assign) && ps_ew == 1 && base_name != func_name && width > 0)
+                        if (auto gv = dynamic_cast<const UHDM::variables*>(ps->Actual_group());
+                            gv && gv->Typespec() && gv->Typespec()->Actual_typespec() &&
+                            gv->Typespec()->Actual_typespec()->UhdmType() == uhdmstring_typespec)
+                            rhs_sig = sim_only_placeholder(width, "a string slice write from a nested call in an "
+                                                           "inlined function is not modelled", assign, "#2435");
                     if (base_spec.size() > 0 && offset + width <= base_spec.size()) {
                         if (!ssa_slice_write(base_name, offset, width))
                             lhs_sig = base_spec.extract(offset, width);

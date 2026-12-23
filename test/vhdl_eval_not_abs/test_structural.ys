@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_eval_not_abs
+proc
+flatten
+opt
+# nvc 1.23.1: o1 = 6, o2 = 5, o3 = x"FA" (#2420).
+sat -verify -prove o1 6 -prove o2 5 -prove o3 8'hfa

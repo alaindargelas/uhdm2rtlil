@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_eval_array_aggregate
+proc
+flatten
+opt
+# nvc 1.23.1 with a = x"FF": o1 = x"05", o2 = 10, o3 = 30, o4 = x"8F",
+# o5 = x"FF"; o1 is a and the mask (#2420).
+sat -verify -prove o1[7:3] 5'h00 -prove o1[2] a[2] -prove o1[1] 1'b0 -prove o1[0] a[0] -prove o2 10 -prove o3 30 -prove o4 8'h8f -prove o5 8'hff

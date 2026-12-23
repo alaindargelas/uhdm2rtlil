@@ -142,6 +142,7 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc1597.cob.vhd vacuous combinational l
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1599.cob.vhd vacuous combinational loop
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1600.cob.vhd vacuous combinational loop
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1601.cob.vhd fails check_1
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc1614.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc162.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1639.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc167.cob.vhd fails check_4 check_7

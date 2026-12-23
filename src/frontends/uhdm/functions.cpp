@@ -772,6 +772,27 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
             // block-scope ones: storage width and element geometry.
             int width = declare_function_local(var, local_vars);
             local_vars[var_name] = RTLIL::Const(0, width);
+            // #2420: a VHDL local with no initialiser starts at its type's
+            // implicit value (LRM 6.4.2.3, as a signal does): 'U' for
+            // std_ulogic and its vectors -- an X here, which the evaluator
+            // refuses to order, compute or branch on -- and the left bound
+            // of an integer subtype.  It started at 0: an `unsigned(3 downto
+            // 0)` never assigned compared `< 3` TRUE (nvc: metavalue, FALSE).
+            // An unranged integer's 'left is not pinned to 32 or 64 bits
+            // here: undefined.
+            if (is_vhdl_source(var) && width > 0)
+                if (auto vv = dynamic_cast<const UHDM::variables*>(var); vv && !vv->Expr())
+                    if (const UHDM::typespec* dts = var->Typespec() ? var->Typespec()->Actual_typespec() : nullptr) {
+                        const UHDM::VectorOfrange* irs = nullptr;
+                        bool is_int = false;
+                        if (auto it = dynamic_cast<const UHDM::int_typespec*>(dts)) { is_int = true; irs = it->Ranges(); }
+                        else if (dynamic_cast<const UHDM::integer_typespec*>(dts)) is_int = true;
+                        RTLIL::Const dv;
+                        if (is_int && (!irs || irs->empty()))
+                            local_vars[var_name] = RTLIL::Const(RTLIL::State::Sx, width);
+                        else if (vhdl_implicit_default(dts, width, dv) && dv.size() == width)
+                            local_vars[var_name] = dv;
+                    }
             // A VHDL local of an unconstrained vector type (`variable res :
             // m'element`, which Surelog resolves to m's element subtype, a
             // bare bit_vector): it is as wide as what it is assigned, not
@@ -1506,6 +1527,302 @@ RTLIL::Const UhdmImporter::vhdl_flip_ascending_dims(const RTLIL::Const& v, const
     return out;
 }
 
+// #2420: a VHDL condition that is not fully defined -- a local read before
+// it is assigned holds 'U' (an X here), and `'U' /= '0'` is TRUE in VHDL
+// where X reads as neither.  Taking a branch on it gave a defined, wrong
+// result; the fold gives up instead.
+bool UhdmImporter::vhdl_undef_condition(const any* stmt, const RTLIL::Const& cond) {
+    if (!stmt || !is_vhdl_source(stmt) || cond.size() == 0 || cond.is_fully_def()) return false;
+    if (!feval_unsupported_)
+        log_warning("compile-time evaluation: a VHDL condition at line %d is not defined "
+                    "(a local read before it is assigned?) (#2420)\n", stmt->VpiLineNo());
+    feval_unsupported_ = true;
+    return true;
+}
+
+// #2420: the width of a VHDL type whose ranges may depend on the call's
+// formals (`bit_vector(dataw - 1 downto 0)`), evaluated against
+// `local_vars`; 0 when it cannot be known.
+int UhdmImporter::vhdl_eval_type_width(const typespec* ts, const std::map<std::string, RTLIL::Const>& local_vars) {
+    if (!ts) return 0;
+    auto count = [&](const VectorOfrange* rs) -> long long {
+        long long n = 1;
+        for (auto rg : *rs) {
+            RTLIL::Const l = rg->Left_expr() ? evaluate_single_operand(rg->Left_expr(), local_vars) : RTLIL::Const();
+            RTLIL::Const r = rg->Right_expr() ? evaluate_single_operand(rg->Right_expr(), local_vars) : RTLIL::Const();
+            if (l.empty() || r.empty() || !l.is_fully_def() || !r.is_fully_def()) return 0;
+            long long li = l.size() >= 32 ? const_as_int64(l) : l.as_int(true);
+            long long ri = r.size() >= 32 ? const_as_int64(r) : r.as_int(true);
+            n *= (li > ri ? li - ri : ri - li) + 1;
+        }
+        return n;
+    };
+    if (auto at = dynamic_cast<const array_typespec*>(ts)) {
+        if (!at->Ranges() || at->Ranges()->empty() || !at->Elem_typespec()) return 0;
+        long long n = count(at->Ranges());
+        int ew = vhdl_eval_type_width(at->Elem_typespec()->Actual_typespec(), local_vars);
+        return n > 0 && ew > 0 && n * ew <= INT_MAX ? (int)(n * ew) : 0;
+    }
+    if (auto lt = dynamic_cast<const logic_typespec*>(ts); lt && lt->Ranges() && !lt->Ranges()->empty())
+        return (int)count(lt->Ranges());
+    if (auto bt = dynamic_cast<const bit_typespec*>(ts); bt && bt->Ranges() && !bt->Ranges()->empty())
+        return (int)count(bt->Ranges());
+    return get_width_from_typespec(ts, current_instance);
+}
+
+// #2420: a VHDL aggregate of a (nested) array type, evaluated natively in
+// a compile-time evaluation: positional elements, index choices (an
+// integer or an enumeration literal) and `others`, at any depth, laid out
+// as the reader lays out an aggregate (the left element on top).  The
+// type's ranges may depend on the call's formals (`res : std_logic_vector
+// (len - 1 downto 0)`), so they are evaluated against `local_vars`.
+// Returns an empty Const for anything else (a range choice, an
+// unconstrained level, a value that is not constant).
+RTLIL::Const UhdmImporter::vhdl_eval_array_aggregate(const operation* agg, const typespec* ts,
+                                                     const std::map<std::string, RTLIL::Const>& local_vars,
+                                                     int width) {
+    if (!agg || agg->VpiOpType() != vpiAssignmentPatternOp || !ts || !is_vhdl_source(agg)) return RTLIL::Const();
+    struct Level { int count; bool asc; int64_t left; std::vector<std::string> names; bool low_at_lsb = false; };
+    std::vector<Level> levels;
+    const typespec* leaf = nullptr;
+    bool unconstrained_top = false;
+    bool unc_array_top = false;   // an unconstrained ARRAY type (not a vector or string)
+    bool string_leaf = false;
+    auto eval_bound = [&](const expr* e, int64_t& v) -> bool {
+        if (!e) return false;
+        RTLIL::Const c = e->VpiType() == vpiOperation
+                             ? evaluate_operation_const(any_cast<const operation*>(e), local_vars)
+                             : evaluate_single_operand(e, local_vars);
+        if (c.empty() || !c.is_fully_def()) {
+            RTLIL::SigSpec sv = import_expression(e);
+            if (!sv.is_fully_const() || sv.empty()) return false;
+            c = sv.as_const();
+        }
+        v = c.size() >= 32 ? const_as_int64(c) : (int64_t)c.as_int(true);
+        return true;
+    };
+    auto add_ranges = [&](const VectorOfrange* rs) -> bool {
+        for (auto rg : *rs) {
+            int64_t l, r;
+            if (!eval_bound(rg->Left_expr(), l) || !eval_bound(rg->Right_expr(), r)) return false;
+            int64_t n = (l > r ? l - r : r - l) + 1;
+            if (n <= 0 || n > (1 << 20)) return false;
+            levels.push_back({(int)n, l <= r, l, {}});
+        }
+        return true;
+    };
+    auto from_choices = [&]() -> bool {
+        if (!agg->Operands() || agg->Operands()->empty()) return false;
+                // An UNCONSTRAINED top level (`return (4 => 4, 3 => 3, 5 => 5)`
+                // of `array (integer range <>) of integer`, `return (31 downto 0
+                // => '1')`, which Surelog expands to one choice per index): a
+                // named aggregate takes its bounds from its choices, and its
+                // direction from the index subtype -- ascending (LRM 9.3.3.3).
+                int64_t lo = INT64_MAX, hi = INT64_MIN;
+                for (auto o : *agg->Operands()) {
+                    auto tp = dynamic_cast<const tagged_pattern*>(o);
+                    if (!tp) return false;
+                    std::string nm(tp->VpiName());
+                    char* endp = nullptr;
+                    long long k = nm.empty() ? 0 : std::strtoll(nm.c_str(), &endp, 10);
+                    if (nm.empty() || !endp || *endp) return false;
+                    lo = std::min<int64_t>(lo, k);
+                    hi = std::max<int64_t>(hi, k);
+                }
+                if (hi - lo + 1 <= 0 || hi - lo + 1 > (1 << 20)) return false;
+                levels.push_back({(int)(hi - lo + 1), true, lo, {}});
+                unconstrained_top = true;
+                return true;
+    };
+    for (const typespec* cur = ts; cur;) {
+        if (auto at = dynamic_cast<const array_typespec*>(cur)) {
+            if (at->Ranges() && !at->Ranges()->empty()) {
+                const size_t first = levels.size();
+                if (!add_ranges(at->Ranges())) return RTLIL::Const();
+                // A constrained array level is stored as the evaluator stores
+                // an array local: its LOWEST index in the low slot
+                // (array_local_slot), whatever the direction.
+                for (size_t k = first; k < levels.size(); k++) levels[k].low_at_lsb = true;
+            } else if (at->Index_typespecs() && at->Index_typespecs()->size() == 1 && levels.empty() &&
+                       width <= 0 &&
+                       !dynamic_cast<const enum_typespec*>((*at->Index_typespecs())[0]
+                                                               ? (*at->Index_typespecs())[0]->Actual_typespec()
+                                                               : nullptr)) {
+                if (!from_choices()) return RTLIL::Const();
+                unc_array_top = true;
+            } else if (at->Index_typespecs() && !at->Index_typespecs()->empty()) {
+                for (auto irt : *at->Index_typespecs()) {
+                    auto et = dynamic_cast<const enum_typespec*>(irt ? irt->Actual_typespec() : nullptr);
+                    if (!et || !et->Enum_consts() || et->Enum_consts()->empty()) return RTLIL::Const();
+                    Level lv{(int)et->Enum_consts()->size(), true, 0, {}};
+                    lv.low_at_lsb = true;
+                    for (auto ec : *et->Enum_consts()) lv.names.push_back(std::string(ec->VpiName()));
+                    levels.push_back(lv);
+                }
+            } else {
+                return RTLIL::Const();
+            }
+            cur = at->Elem_typespec() ? at->Elem_typespec()->Actual_typespec() : nullptr;
+            continue;
+        }
+        if (auto lt = dynamic_cast<const logic_typespec*>(cur); lt && lt->Ranges() && !lt->Ranges()->empty()) {
+            if (!add_ranges(lt->Ranges())) return RTLIL::Const();
+            leaf = nullptr;   // one bit per element
+            break;
+        }
+        if (auto bt = dynamic_cast<const bit_typespec*>(cur); bt && bt->Ranges() && !bt->Ranges()->empty()) {
+            if (!add_ranges(bt->Ranges())) return RTLIL::Const();
+            leaf = nullptr;
+            break;
+        }
+        // A STRING at the top: characters of 8 bits, the left one on top,
+        // as a string literal is laid out.  Its bounds come from the
+        // choices, or from its positional count (index subtype positive).
+        if (dynamic_cast<const string_typespec*>(cur) && levels.empty()) {
+            if (width > 0) {
+                if (width % 8) return RTLIL::Const();
+                levels.push_back({width / 8, true, 1, {}});
+            } else if (agg->Operands() && !agg->Operands()->empty() &&
+                       !dynamic_cast<const tagged_pattern*>((*agg->Operands())[0])) {
+                levels.push_back({(int)agg->Operands()->size(), true, 1, {}});
+                unconstrained_top = true;
+            } else if (!from_choices()) {
+                return RTLIL::Const();
+            }
+            leaf = nullptr;
+            string_leaf = true;
+            break;
+        }
+        // An unconstrained bit_vector / std_logic_vector at the top.
+        if ((dynamic_cast<const bit_typespec*>(cur) || dynamic_cast<const logic_typespec*>(cur)) &&
+            levels.empty() && width <= 0) {
+            if (!from_choices()) return RTLIL::Const();
+            leaf = nullptr;
+            break;
+        }
+        leaf = cur;
+        break;
+    }
+    if (levels.empty()) return RTLIL::Const();
+    // An UNCONSTRAINED element type (`array (natural range <>) of
+    // bit_vector`, constrained only by the object's subtype `mat(0 to
+    // 1)(7 downto 0)`): its type measures one bit, and the elements were cut
+    // to it (vhdl_const_agg_layout_elem's m1).  Not laid out here.
+    if (leaf && is_unconstrained_vector_ts(leaf)) return RTLIL::Const();
+    if (auto lat = dynamic_cast<const array_typespec*>(leaf); lat && (!lat->Ranges() || lat->Ranges()->empty()))
+        return RTLIL::Const();
+    int leaf_w = leaf ? get_width_from_typespec(leaf, current_instance) : (string_leaf ? 8 : 1);
+    if (leaf_w <= 0) return RTLIL::Const();
+    long long total = leaf_w;
+    for (auto& lv : levels) total *= lv.count;
+    if (total <= 0 || total > (1 << 24) || (width > 0 && total != width)) return RTLIL::Const();
+    const bool leaf_signed = leaf && (is_typespec_signed(leaf) || is_vhdl_integer_ts(leaf));
+    auto lc = [](std::string v) {
+        for (auto& ch : v) ch = (char)std::tolower((unsigned char)ch);
+        return v;
+    };
+    // The position (0 = the left element) a choice names at level `d`.
+    auto choice_pos = [&](const tagged_pattern* tp, size_t d, int& pos) -> bool {
+        std::string nm(tp->VpiName());
+        const Level& lv = levels[d];
+        if (!lv.names.empty()) {
+            for (int i = 0; i < (int)lv.names.size(); i++)
+                if (lc(lv.names[i]) == lc(nm)) { pos = i; return true; }
+            return false;
+        }
+        if (nm.empty()) return false;
+        char* endp = nullptr;
+        long long k = std::strtoll(nm.c_str(), &endp, 10);
+        if (!endp || *endp) return false;
+        long long p = lv.asc ? k - lv.left : lv.left - k;
+        if (p < 0 || p >= lv.count) return false;
+        pos = (int)p;
+        return true;
+    };
+    auto is_others = [](const tagged_pattern* tp) {
+        if (!tp->Typespec()) return false;
+        std::string tn(tp->Typespec()->VpiName());
+        if (tn.empty() && tp->Typespec()->Actual_typespec()) tn = std::string(tp->Typespec()->Actual_typespec()->VpiName());
+        return tn == "default" || tn == "others";
+    };
+    std::function<bool(const any*, size_t, RTLIL::SigSpec&)> eval_level;
+    auto eval_elem = [&](const any* e, size_t d, RTLIL::SigSpec& out) -> bool {
+        if (d + 1 < levels.size()) return eval_level(e, d + 1, out);
+        RTLIL::Const c;
+        if (auto o = dynamic_cast<const operation*>(e); o && o->VpiOpType() == vpiAssignmentPatternOp) {
+            if (!leaf) return false;
+            c = evaluate_pattern_const(o, leaf, local_vars, leaf_w);
+        } else {
+            c = e->VpiType() == vpiOperation ? evaluate_operation_const(any_cast<const operation*>(e), local_vars)
+                                             : evaluate_single_operand(e, local_vars);
+        }
+        if (c.empty() || !c.is_fully_def()) return false;
+        // A vector's or string's element is one bit or one character: a
+        // wider value is a SLICE (`("1010", "101010101010", others => '0')`
+        // of a bit_vector, VHDL-2008), which this layout does not place.
+        // Cut to one bit, the aggregate read 0 (GhdlGna issue1704).
+        if (!leaf && c.size() > leaf_w) return false;
+        out = RTLIL::SigSpec(c);
+        if (out.size() < leaf_w) out.extend_u0(leaf_w, leaf_signed || (c.flags & RTLIL::CONST_FLAG_SIGNED) != 0);
+        else out = out.extract(0, leaf_w);
+        return true;
+    };
+    eval_level = [&](const any* e, size_t d, RTLIL::SigSpec& out) -> bool {
+        auto a = dynamic_cast<const operation*>(e);
+        if (!a || a->VpiOpType() != vpiAssignmentPatternOp || !a->Operands()) return false;
+        const int n = levels[d].count;
+        std::vector<RTLIL::SigSpec> slot(n);
+        std::vector<bool> set(n, false);
+        const any* others = nullptr;
+        int pos = 0;
+        for (auto o : *a->Operands()) {
+            if (auto tp = dynamic_cast<const tagged_pattern*>(o)) {
+                if (!tp->Pattern()) return false;
+                if (is_others(tp)) { others = tp->Pattern(); continue; }
+                int p;
+                if (!choice_pos(tp, d, p)) return false;
+                if (!eval_elem(tp->Pattern(), d, slot[p])) return false;
+                set[p] = true;
+            } else {
+                if (pos >= n) return false;
+                if (!eval_elem(o, d, slot[pos])) return false;
+                set[pos++] = true;
+            }
+        }
+        RTLIL::SigSpec fill;
+        for (int i = 0; i < n; i++)
+            if (!set[i]) {
+                if (!others) return false;
+                if (fill.empty() && !eval_elem(others, d, fill)) return false;
+                slot[i] = fill;
+            }
+        out = RTLIL::SigSpec();
+        if (levels[d].low_at_lsb) {
+            // the lowest index first (at the low end): position 0 is the left one
+            for (int i = 0; i < n; i++) out.append(slot[levels[d].asc ? i : n - 1 - i]);
+        } else {
+            for (int i = n - 1; i >= 0; i--) out.append(slot[i]);   // the left element on top
+        }
+        return true;
+    };
+    RTLIL::SigSpec res;
+    if (!eval_level(agg, 0, res) || !res.is_fully_const() || res.size() != total) return RTLIL::Const();
+    if (unconstrained_top && levels.size() == 1 && levels[0].left >= INT_MIN && levels[0].left <= INT_MAX)
+        last_pattern_dims_ = {{levels[0].count, true, (int)levels[0].left}};
+    // An unconstrained ARRAY aggregate (`return (4 => 4, 3 => 3, 5 => 5)` of
+    // `array (integer range <>) of integer`) of more than one element is not
+    // folded: laid out left on top, a call nested in another folded body
+    // read it reversed (x(1) = 5), and an unconstrained constant given its
+    // value read d(3) = 0; lowest index low, the outermost call's constrained
+    // target read it reversed.  Which layout the consumer wants is decided
+    // past this point (#2420).
+    if (unc_array_top && levels.size() == 1 && levels[0].count > 1) {
+        last_pattern_dims_.clear();
+        return RTLIL::Const();
+    }
+    return res.as_const();
+}
+
 RTLIL::Const UhdmImporter::evaluate_pattern_const(const operation* op, const typespec* ts,
                                                   const std::map<std::string, RTLIL::Const>& local_vars,
                                                   int width) {
@@ -1582,7 +1899,7 @@ RTLIL::Const UhdmImporter::evaluate_pattern_const(const operation* op, const typ
     // local `ArrayType(1 to Size)` is sized by a FORMAL, which the typespec
     // cannot be measured against outside the call (#2269).
     int w = width > 0 ? width : get_width_from_typespec(ts, current_instance);
-    if (w <= 0) return RTLIL::Const();
+    if (w <= 0) return is_vhdl_source(op) ? vhdl_eval_array_aggregate(op, ts, local_vars, width) : RTLIL::Const();
     std::map<std::string, RTLIL::SigSpec> mapping;
     for (auto& kv : local_vars) mapping[kv.first] = RTLIL::SigSpec(kv.second);
     const typespec* saved_ts = expression_context_typespec;
@@ -1603,7 +1920,10 @@ RTLIL::Const UhdmImporter::evaluate_pattern_const(const operation* op, const typ
         for (auto m : *rst->Members())
             if (auto a2 = m->Typespec() ? dynamic_cast<const array_typespec*>(m->Typespec()->Actual_typespec()) : nullptr)
                 unc_record |= !a2->Ranges() || a2->Ranges()->empty();
-    if (!v.is_fully_const() || (v.size() != w && !(unc_record && v.size() > w))) return RTLIL::Const();
+    if (!v.is_fully_const() || (v.size() != w && !(unc_record && v.size() > w))) {
+        if (is_vhdl_source(op)) return vhdl_eval_array_aggregate(op, ts, local_vars, width);
+        return RTLIL::Const();
+    }
     return v.as_const();
 }
 
@@ -1685,6 +2005,7 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
             // `result[i][hi:lo] = ...` on a packed multi-dim local: splice a
             // RANGE of bits starting at lhs_range_offset.
             bool lhs_is_range = false;
+            bool lhs_elem_slice = false;  // a slice of one element of an array local
             const typespec* lhs_field_ts = nullptr;   // a whole record FIELD target's type (#2338)
             int lhs_range_offset = 0;
             int lhs_range_width = 0;
@@ -1809,6 +2130,47 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                             if (w > 0)
                                 local_vars[lhs_name] = RTLIL::Const(0, w);
                         }
+                        // #2420: a slice of a VHDL vector or STRING local with a
+                        // known range (`r(2 to 2) := ...` of `string(1 to n)`):
+                        // the left element is on top, and a character is 8
+                        // bits.  As raw bit indices it wrote one bit at
+                        // offset 2 (nvc null3's encode).
+                        const typespec* vts = nullptr;
+                        if (auto ve = dynamic_cast<const expr*>(ps->Actual_group()); ve && ve->Typespec())
+                            vts = ve->Typespec()->Actual_typespec();
+                        int64_t l0 = 0, r0 = 0;
+                        bool have_rng = false;
+                        if (vhdl_local_ranges_.count(lhs_name)) {
+                            l0 = vhdl_local_ranges_.at(lhs_name).first;
+                            r0 = vhdl_local_ranges_.at(lhs_name).second;
+                            have_rng = true;
+                        } else if (is_vhdl_source(ps) && vts) {
+                            const VectorOfrange* rgs = nullptr;
+                            if (auto st = dynamic_cast<const string_typespec*>(vts)) rgs = st->Ranges();
+                            else if (auto lt = dynamic_cast<const logic_typespec*>(vts)) rgs = lt->Ranges();
+                            else if (auto bt = dynamic_cast<const bit_typespec*>(vts)) rgs = bt->Ranges();
+                            if (rgs && rgs->size() == 1) {
+                                RTLIL::Const lc = (*rgs)[0]->Left_expr() ? evaluate_single_operand((*rgs)[0]->Left_expr(), local_vars) : RTLIL::Const();
+                                RTLIL::Const rc = (*rgs)[0]->Right_expr() ? evaluate_single_operand((*rgs)[0]->Right_expr(), local_vars) : RTLIL::Const();
+                                if (lc.size() && rc.size() && lc.is_fully_def() && rc.is_fully_def()) {
+                                    l0 = lc.size() >= 32 ? const_as_int64(lc) : lc.as_int(true);
+                                    r0 = rc.size() >= 32 ? const_as_int64(rc) : rc.as_int(true);
+                                    have_rng = true;
+                                }
+                            }
+                        }
+                        if (is_vhdl_source(ps) && have_rng &&
+                            !array_local_element_widths.count(lhs_name) && local_vars.count(lhs_name)) {
+                            const int ew = dynamic_cast<const string_typespec*>(vts) ? 8 : 1;
+                            const int64_t n = (l0 > r0 ? l0 - r0 : r0 - l0) + 1;
+                            const bool asc = l0 < r0 || (l0 == r0 && l <= r);
+                            const int64_t pa = asc ? l - l0 : l0 - l, pb = asc ? r - l0 : l0 - r;
+                            const int64_t pmin = std::min(pa, pb), pmax = std::max(pa, pb);
+                            if (n * ew == local_vars.at(lhs_name).size() && pmin >= 0 && pmax < n) {
+                                lhs_range_offset = (int)((n - 1 - pmax) * ew);
+                                lhs_range_width = (int)((pmax - pmin + 1) * ew);
+                            }
+                        }
                     } else {
                         // Non-constant range: cannot const-evaluate this
                         // write; drop the statement (pre-existing behaviour).
@@ -1881,10 +2243,50 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                         array_local_element_widths.count(lhs_name) &&
                         vs->Exprs() && vs->Exprs()->size() == 2) {
                         RTLIL::Const i0 = evaluate_single_operand((*vs->Exprs())[0], local_vars);
-                        RTLIL::Const i1 = evaluate_single_operand((*vs->Exprs())[1], local_vars);
                         int elem_w = array_local_element_widths[lhs_name];
+                        const UHDM::any* e1 = (*vs->Exprs())[1];
+                        if (e1->VpiType() == vpiPartSelect && is_vhdl_source(vs)) {
+                            // #2420: a slice of an element (`m(3)(3 downto 0)
+                            // := ...`): the slice was read as one bit at index 0
+                            // of an empty value.  Element i0 sits at
+                            // (i0 - low) * elem_w; its bits from 0 up.
+                            auto ps = any_cast<const part_select*>(e1);
+                            RTLIL::Const lc = evaluate_single_operand(any_cast<const expr*>(ps->Left_range()), local_vars);
+                            RTLIL::Const rc = evaluate_single_operand(any_cast<const expr*>(ps->Right_range()), local_vars);
+                            int low = array_local_1d_bounds.count(lhs_name) ? array_local_1d_bounds.at(lhs_name).first : 0;
+                            // Only a descending element (`std_logic_vector(7
+                            // downto 0)`): bit j is at j.  An ascending one
+                            // keeps its left bit on top.
+                            bool desc = false;
+                            if (auto av = dynamic_cast<const array_var*>(vs->Actual_group()); av && av->Typespec())
+                                if (auto at = dynamic_cast<const array_typespec*>(av->Typespec()->Actual_typespec());
+                                    at && at->Elem_typespec())
+                                    if (const typespec* et = at->Elem_typespec()->Actual_typespec()) {
+                                        const VectorOfrange* rg = nullptr;
+                                        if (auto lt = dynamic_cast<const logic_typespec*>(et)) rg = lt->Ranges();
+                                        else if (auto bt = dynamic_cast<const bit_typespec*>(et)) rg = bt->Ranges();
+                                        if (rg && rg->size() == 1) {
+                                            RTLIL::Const el = evaluate_single_operand((*rg)[0]->Left_expr(), local_vars);
+                                            RTLIL::Const er = evaluate_single_operand((*rg)[0]->Right_expr(), local_vars);
+                                            desc = el.size() && er.size() && el.is_fully_def() && er.is_fully_def() &&
+                                                   el.as_int(true) >= er.as_int(true) && er.as_int(true) == 0;
+                                        }
+                                    }
+                            if (desc && lc.size() && rc.size() && lc.is_fully_def() && rc.is_fully_def() && i0.is_fully_def()) {
+                                int l = lc.as_int(), r = rc.as_int();
+                                lhs_is_range = true;
+                                lhs_elem_slice = true;
+                                lhs_range_offset = (i0.as_int() - low) * elem_w + std::min(l, r);
+                                lhs_range_width = std::abs(l - r) + 1;
+                            } else {
+                                feval_unsupported_ = true;
+                                lhs_name.clear();
+                            }
+                        } else {
+                        RTLIL::Const i1 = evaluate_single_operand(e1, local_vars);
                         lhs_is_array_bit = true;
                         lhs_array_bit_offset = i0.as_int() * elem_w + i1.as_int();
+                        }
                     } else if (array_local_element_widths.count(lhs_name) &&
                                vs->Exprs() && vs->Exprs()->size() == 2) {
                         // `result[i][j]` / `result[i][hi:lo]` on a packed
@@ -1929,6 +2331,14 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                             if (auto ve = dynamic_cast<const expr*>(ag); ve && ve->Typespec())
                                 lts = ve->Typespec()->Actual_typespec();
                         rhs_value = evaluate_pattern_const(op, lts, local_vars);
+                        // A local sized by a FORMAL (`res : std_logic_vector
+                        // (len - 1 downto 0)`) measures nothing from its type
+                        // outside the call; its declaration gave it its width
+                        // (#2420: GhdlSynth aggr02's gen_mask).
+                        if (rhs_value.size() == 0 && lts && local_vars.count(lhs_name) &&
+                            local_vars.at(lhs_name).size() > 0 && is_vhdl_source(op))
+                            rhs_value = evaluate_pattern_const(op, lts, local_vars,
+                                                               local_vars.at(lhs_name).size());
                     }
                     // A whole record FIELD target (`r.f := (1, 2, 3)`, #2338):
                     // the field's type lays the aggregate out.  Untyped, its
@@ -1937,6 +2347,73 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     if (rhs_value.size() == 0 && op->VpiOpType() == vpiAssignmentPatternOp &&
                         lhs_is_range && lhs_field_ts && is_vhdl_source(op))
                         rhs_value = evaluate_pattern_const(op, lhs_field_ts, local_vars, lhs_range_width);
+                    // #2420: an aggregate into one ELEMENT of an array local
+                    // (`r(i) := (a => i, b => "1010")`, `y(0) := (others =>
+                    // '1')`) or into a SLICE of one (`res(len downto 0) :=
+                    // (others => '1')`): the local's element type lays it out.
+                    if (rhs_value.size() == 0 && op->VpiOpType() == vpiAssignmentPatternOp &&
+                        is_vhdl_source(op) && (lhs_is_array_element || (lhs_is_range && !lhs_field_ts)) &&
+                        assign->Lhs()) {
+                        const typespec* lts = nullptr;
+                        if (auto ro = dynamic_cast<const ref_obj*>(assign->Lhs()))
+                            if (auto ag = ro->Actual_group())
+                                if (auto ve = dynamic_cast<const expr*>(ag); ve && ve->Typespec())
+                                    lts = ve->Typespec()->Actual_typespec();
+                        const typespec* ets = nullptr;
+                        if (auto at = dynamic_cast<const array_typespec*>(lts))
+                            ets = at->Elem_typespec() ? at->Elem_typespec()->Actual_typespec() : nullptr;
+                        if (lhs_is_array_element && ets && lhs_array_element_width > 0) {
+                            // The element type sized by this call's formals
+                            // (`array (natural range <>) of bit_vector(dataw-1
+                            // downto 0)`) must agree with the width the local
+                            // was declared with; a local laid out at another
+                            // element width cannot hold it (nvc issue94: one
+                            // bit per element), so the fold gives up.
+                            const int ew_native = vhdl_eval_type_width(ets, local_vars);
+                            if (ew_native > 0 && ew_native != lhs_array_element_width) {
+                                log_warning("compile-time evaluation: element of '%s' is %d bits by its type "
+                                            "but %d bits as declared (#2423)\n", lhs_name.c_str(), ew_native,
+                                            lhs_array_element_width);
+                                feval_unsupported_ = true;
+                            } else
+                            rhs_value = evaluate_pattern_const(op, ets, local_vars, lhs_array_element_width);
+                        } else if (lhs_is_range && lhs_range_width > 0 && op->Operands()) {
+                            // A slice: positional elements and `others`, one bit
+                            // each for a logic/bit vector, an element each else.
+                            int ew = 1;
+                            if (ets && !lhs_elem_slice) ew = vhdl_eval_type_width(ets, local_vars);
+                            bool tags_ok = true;
+                            const any* oth = nullptr;
+                            std::vector<const any*> posl;
+                            for (auto o : *op->Operands()) {
+                                if (auto tp = dynamic_cast<const tagged_pattern*>(o)) {
+                                    std::string tn = tp->Typespec() ? std::string(tp->Typespec()->VpiName()) : "";
+                                    if (tn == "default" && tp->Pattern()) oth = tp->Pattern();
+                                    else tags_ok = false;
+                                } else {
+                                    posl.push_back(o);
+                                }
+                            }
+                            const int cnt = ew > 0 ? lhs_range_width / ew : 0;
+                            if (tags_ok && cnt > 0 && cnt * ew == lhs_range_width && (int)posl.size() <= cnt &&
+                                (oth || (int)posl.size() == cnt)) {
+                                RTLIL::SigSpec acc;
+                                bool ok = true;
+                                for (int k = cnt - 1; ok && k >= 0; k--) {
+                                    const any* e = k < (int)posl.size() ? posl[k] : oth;
+                                    RTLIL::Const c = e->VpiType() == vpiOperation
+                                        ? evaluate_operation_const(any_cast<const operation*>(e), local_vars)
+                                        : evaluate_single_operand(e, local_vars);
+                                    if (c.empty() || !c.is_fully_def()) { ok = false; break; }
+                                    RTLIL::SigSpec part(c);
+                                    if (part.size() < ew) part.extend_u0(ew, (c.flags & RTLIL::CONST_FLAG_SIGNED) != 0);
+                                    else part = part.extract(0, ew);
+                                    acc.append(part);   // the last element below
+                                }
+                                if (ok && acc.size() == lhs_range_width) rhs_value = acc.as_const();
+                            }
+                        }
+                    }
                     if (rhs_value.size() == 0)
                         rhs_value = evaluate_operation_const(op, local_vars);
                 } else if (assign->Rhs()->VpiType() == vpiConstant) {
@@ -2145,6 +2622,7 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                 }
             }
 
+            if (vhdl_undef_condition(stmt, cond_value)) break;
             if (!cond_value.is_fully_zero()) {
                 if (is->VpiStmt()) {
                     return evaluate_function_stmt(is->VpiStmt(), local_vars, func_name);
@@ -2168,6 +2646,7 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                 }
             }
 
+            if (vhdl_undef_condition(stmt, cond_value)) break;
             if (!cond_value.is_fully_zero()) {
                 if (ie->VpiStmt()) {
                     return evaluate_function_stmt(ie->VpiStmt(), local_vars, func_name);
@@ -2274,6 +2753,7 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     }
                 }
                 uhdm_trace("    for cond = %s\n", cond_value.as_string().c_str());
+                if (vhdl_undef_condition(stmt, cond_value)) break;
                 if (cond_value.size() == 0 || cond_value.is_fully_zero()) break;
                 if (fs->VpiStmt())
                     last_result = evaluate_function_stmt(fs->VpiStmt(), local_vars, func_name);
@@ -2311,6 +2791,7 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                 }
 
                 if (mode_debug) log("    while cond = %s\n", cond_value.as_string().c_str());
+                if (vhdl_undef_condition(stmt, cond_value)) break;
                 if (cond_value.is_fully_zero()) break;
 
                 // Execute body
@@ -3170,7 +3651,39 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
             if (rg != vhdl_local_ranges_.end()) { l = rg->second.first; r = rg->second.second; }
             int64_t v = 0;
             bool ok = true;
-            if (a == "length") v = vhdl_local_null_.count(pn) ? 0 : l >= r ? l - r + 1 : r - l + 1;
+            // #2420: the recorded range must agree with the value's width: a
+            // NULL-range actual (`ta(apple downto banana)`) arrives as one
+            // element's worth of bits with the range (apple, banana), whose
+            // 'length then read 2, not 0 (nvc null3).  Disagreeing, the
+            // attribute is not known and the fold gives up.
+            if (rg != vhdl_local_ranges_.end() && !vhdl_local_null_.count(pn) && is_vhdl_source(at))
+                if (const ref_typespec* agt = [&]() -> const ref_typespec* {
+                        auto ro = dynamic_cast<const ref_obj*>(pr);
+                        const any* ag = ro ? ro->Actual_group() : nullptr;
+                        if (auto io = dynamic_cast<const io_decl*>(ag)) return io->Typespec();
+                        if (auto ve = dynamic_cast<const expr*>(ag)) return ve->Typespec();
+                        return nullptr;
+                    }())
+                    if (auto fat = dynamic_cast<const array_typespec*>(agt->Actual_typespec());
+                        fat && fat->Elem_typespec() && fat->Elem_typespec()->Actual_typespec() &&
+                        // an unconstrained element (`array (natural range <>)
+                        // of bit_vector`) measures one bit: no width to check
+                        !is_unconstrained_vector_ts(fat->Elem_typespec()->Actual_typespec()) &&
+                        !(dynamic_cast<const array_typespec*>(fat->Elem_typespec()->Actual_typespec()) &&
+                          (!dynamic_cast<const array_typespec*>(fat->Elem_typespec()->Actual_typespec())->Ranges() ||
+                           dynamic_cast<const array_typespec*>(fat->Elem_typespec()->Actual_typespec())->Ranges()->empty()))) {
+                        const int ew = get_width_from_typespec(fat->Elem_typespec()->Actual_typespec(), current_instance);
+                        const int64_t cnt = l >= r ? l - r + 1 : r - l + 1;
+                        if (ew > 0 && cnt * ew != (int64_t)local_vars.at(pn).size()) {
+                            log_warning("compile-time evaluation: the range of '%s' (%lld elements) disagrees "
+                                        "with its %d-bit value; its '%s is not known (#2424)\n", pn.c_str(),
+                                        (long long)cnt, local_vars.at(pn).size(), a.c_str());
+                            feval_unsupported_ = true;
+                            ok = false;
+                        }
+                    }
+            if (!ok) {}
+            else if (a == "length") v = vhdl_local_null_.count(pn) ? 0 : l >= r ? l - r + 1 : r - l + 1;
             else if (a == "left") v = l;
             else if (a == "right") v = r;
             else if (a == "high") v = std::max(l, r);
@@ -3270,6 +3783,16 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
                           [&] { std::string f(op->VpiFile()); auto sl = f.rfind('/');
                                 return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(),
                           (int)op->VpiLineNo());
+
+    // #2420: a QUALIFIED record aggregate (`t_rec'(elem => arg)`): the
+    // record type lays it out.
+    if (op_type == vpiCastOp && is_vhdl_source(op) && operands->size() == 1 && op->Typespec())
+        if (auto agg = dynamic_cast<const operation*>((*operands)[0]);
+            agg && agg->VpiOpType() == vpiAssignmentPatternOp)
+            if (auto st = dynamic_cast<const struct_typespec*>(op->Typespec()->Actual_typespec())) {
+                RTLIL::Const v = evaluate_pattern_const(agg, st, local_vars);
+                if (v.size() > 0) return v;
+            }
 
     // A QUALIFIED aggregate (`integer_vector'(0 => -init)`): each element at
     // the element width, in the folded layout (the left element at the
@@ -3379,6 +3902,42 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
         return f(operand_values[0], operand_values[1], opnds_signed, opnds_signed, 1);
     };
 
+    // #2420: VHDL arithmetic and ordering have no undefined operand: an
+    // integer is never 'X', and `<` on a vector holding 'U' is no number.
+    // The evaluator reads X as 0 below, so an undefined operand (an input
+    // the reader could not give a value, like ecp5pll's `request` record of
+    // generics) went on to a defined, wrong result; and a VHDL division by
+    // zero is an error, not 0.  The fold gives up instead.
+    if (is_vhdl_source(op)) {
+        bool arith = false;
+        switch (op_type) {
+            case vpiAddOp: case vpiSubOp: case vpiMultOp: case vpiDivOp: case vpiModOp:
+            case vpiPowerOp: case vpiMinusOp: case vpiAbsOp:
+            case vpiLtOp: case vpiLeOp: case vpiGtOp: case vpiGeOp:
+                arith = true;
+                break;
+            default:
+                break;
+        }
+        if (arith) {
+            for (auto& v : operand_values)
+                if (v.size() == 0 || !v.is_fully_def()) {
+                    if (!feval_unsupported_)
+                        log_warning("compile-time evaluation: VHDL arithmetic or ordering at line %d has an "
+                                    "undefined operand (#2420, #2426)\n", op->VpiLineNo());
+                    feval_unsupported_ = true;
+                    return RTLIL::Const();
+                }
+            if ((op_type == vpiDivOp || op_type == vpiModOp) && operand_values.size() >= 2 &&
+                operand_values[1].is_fully_zero()) {
+                if (!feval_unsupported_)
+                    log_warning("compile-time evaluation: VHDL division by zero at line %d\n", op->VpiLineNo());
+                feval_unsupported_ = true;
+                return RTLIL::Const();
+            }
+        }
+    }
+
     // Perform the operation
     switch (op_type) {
         case vpiAddOp:
@@ -3475,6 +4034,28 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
                 int res_len = std::max(operand_values[0].size(), 1);
                 RTLIL::Const result_c = RTLIL::const_not(operand_values[0], RTLIL::Const(), false, false, res_len);
                 return result_c;
+            }
+            break;
+
+        case vpiNotOp:  // VHDL `not` (bitwise on a vector, logical on a bit/boolean); SV `!`
+            // #2420: GhdlGna issue301's calc_transitions (`not v(i)` on a
+            // std_logic) and nvc's init_ieee_no_warning came out X.
+            if (operand_values.size() >= 1 && operand_values[0].size() > 0 &&
+                operand_values[0].is_fully_def()) {
+                if (is_vhdl_source(op))
+                    return RTLIL::const_not(operand_values[0], RTLIL::Const(), false, false,
+                                            operand_values[0].size());
+                return RTLIL::Const(operand_values[0].as_bool() ? 0 : 1, 1);
+            }
+            break;
+
+        case vpiAbsOp:  // VHDL `abs`: the operand is a signed INTEGER (or a signed vector)
+            // #2420: GhdlSynth issue1926's f_ecp5pll came out X.
+            if (operand_values.size() >= 1 && operand_values[0].size() > 0 &&
+                operand_values[0].is_fully_def()) {
+                const RTLIL::Const& v = operand_values[0];
+                if (v[v.size() - 1] != RTLIL::State::S1) return v;
+                return RTLIL::const_neg(v, RTLIL::Const(), true, false, v.size());
             }
             break;
 

@@ -2046,6 +2046,11 @@ struct UhdmImporter {
     bool variable_window(const UHDM::expr* le, const UHDM::expr* re, const UHDM::expr*& lo_core, long long& lo_c,
                          long long& width);
     void rewrite_vhdl_variable_slice_writes(const UHDM::any* stmt, UHDM::Serializer* ser);
+    bool vhdl_undef_condition(const UHDM::any* stmt, const RTLIL::Const& cond);
+    int vhdl_eval_type_width(const UHDM::typespec* ts, const std::map<std::string, RTLIL::Const>& local_vars);
+    RTLIL::Const vhdl_eval_array_aggregate(const UHDM::operation* agg, const UHDM::typespec* ts,
+                                           const std::map<std::string, RTLIL::Const>& local_vars,
+                                           int width);
     RTLIL::Const evaluate_pattern_const(const UHDM::operation* op, const UHDM::typespec* ts,
                                         const std::map<std::string, RTLIL::Const>& local_vars, int width = 0);
     // One dimension of a VHDL array type: element count, direction, low

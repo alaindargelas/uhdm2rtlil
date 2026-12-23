@@ -1,8 +1,8 @@
 -- A PACKAGE constant whose initialiser the compile-time evaluator cannot
--- complete (`abs`, #2305), read by the design only through a package
+-- complete (`?=`, #2305), read by the design only through a package
 -- function (`lookup(i)` returns `t(i)`).  The package is read before the
 -- modules, so the check runs at the end of the read.  Refused.
--- nvc 1.23.1: tab(2) = (2, 1, 0, 1), so o = lookup(i).
+-- nvc 1.23.1: tab(2) = (0, 1, 0, 1), so o = lookup(i).
 package xfold_pc_pkg is
   type iv is array (0 to 3) of integer;
   function tab (n : integer) return iv;
@@ -12,7 +12,7 @@ package body xfold_pc_pkg is
     variable r : iv;
   begin
     for k in 0 to 3 loop
-      r(k) := abs(k - n);
+      r(k) := bit'pos('1' ?= bit'val((k - n) mod 2));
     end loop;
     return r;
   end function;
