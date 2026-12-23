@@ -20933,6 +20933,33 @@ void UhdmImporter::vhdl_bit_vector_select_geometry(const UHDM::any* ag, int tota
     packed_dim = true;
 }
 
+// Is a VHDL block-local constant (a process / block `constant`) initialised
+// by a STRING literal?  Its param_assign sits in the enclosing scope's
+// Param_assigns or, as Surelog emits it, in the block's statement list.
+bool UhdmImporter::vhdl_block_param_string_init(const UHDM::parameter* p) {
+    if (!p) return false;
+    auto is_str = [&](const UHDM::param_assign* pa) {
+        auto c = pa && pa->Lhs() == p ? dynamic_cast<const UHDM::constant*>(pa->Rhs()) : nullptr;
+        return c && c->VpiConstType() == vpiStringConst;
+    };
+    for (const UHDM::any* up = p->VpiParent(); up; up = up->VpiParent()) {
+        if (auto sc = dynamic_cast<const UHDM::scope*>(up); sc && sc->Param_assigns())
+            for (auto pa : *sc->Param_assigns())
+                if (pa->Lhs() == p) return is_str(pa);
+        const UHDM::VectorOfany* stmts = nullptr;
+        if (auto b = dynamic_cast<const UHDM::begin*>(up)) stmts = b->Stmts();
+        else if (auto nb = dynamic_cast<const UHDM::named_begin*>(up)) stmts = nb->Stmts();
+        if (stmts)
+            for (auto st : *stmts)
+                if (st && st->UhdmType() == uhdmparam_assign) {
+                    auto pa = any_cast<const UHDM::param_assign*>(st);
+                    if (pa->Lhs() == p) return is_str(pa);
+                }
+        if (up->UhdmType() == uhdmmodule_inst) break;
+    }
+    return false;
+}
+
 RTLIL::SigSpec UhdmImporter::import_bit_select(const bit_select* uhdm_bit, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     // A module-level dynamic array / queue that nothing ever populates holds
     // no element: every read returns the element default (see
@@ -22679,6 +22706,61 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                 bool ascending = false, known = false;
                 const UHDM::typespec* pts = nullptr;
                 if (bp->Typespec()) pts = bp->Typespec()->Actual_typespec();
+                // A constant of a user ARRAY OF CHARACTER initialised by a
+                // string literal (`constant c1 : cstring('A' to 'H') :=
+                // "BCDEFGHA"`, GhdlVests tc1075): the literal holds its LEFT
+                // character at the MSB.  Indexed as bits, c1('A') read bit 65
+                // of a 64-bit value.  Only for a string-literal initialiser:
+                // an aggregate lays an array constant out the other way.
+                if (auto ats = dynamic_cast<const UHDM::array_typespec*>(pts);
+                    ats && is_vhdl_source(bp) && ats->Ranges() && ats->Ranges()->size() == 1 &&
+                    ats->Elem_typespec() && ats->Elem_typespec()->Actual_typespec() &&
+                    ats->Elem_typespec()->Actual_typespec()->UhdmType() == uhdmbyte_typespec &&
+                    vhdl_block_param_string_init(bp)) {
+                    auto rg = (*ats->Ranges())[0];
+                    // A CHARACTER literal that is also a std_logic one ('H',
+                    // 'L', 'Z', ...) reaches the model as the std_logic bit
+                    // (`BIN:1` for 'H', Surelog) even where the type is
+                    // CHARACTER: take it by its spelling.
+                    auto chr = [&](const UHDM::any* e) -> RTLIL::SigSpec {
+                        if (auto c = dynamic_cast<const UHDM::constant*>(e)) {
+                            std::string d(c->VpiDecompile());
+                            if (d.size() == 3 && d[0] == '\'' && d[2] == '\'')
+                                return RTLIL::SigSpec(RTLIL::Const((unsigned char)d[1], 8));
+                        }
+                        return import_expression(any_cast<const UHDM::expr*>(e));
+                    };
+                    bool sf = force_const_fold;
+                    force_const_fold = true;
+                    RTLIL::SigSpec l = chr(rg->Left_expr());
+                    RTLIL::SigSpec r = chr(rg->Right_expr());
+                    RTLIL::SigSpec idx = chr(uhdm_bit->VpiIndex());
+                    force_const_fold = sf;
+                    if (l.is_fully_const() && r.is_fully_const() && l.size() && r.size()) {
+                        int li = l.as_const().as_int(false), ri = r.as_const().as_int(false);
+                        int cnt = std::abs(li - ri) + 1;
+                        if (cnt * 8 == n) {
+                            int lo2 = std::min(li, ri), hi2 = std::max(li, ri);
+                            if (idx.is_fully_const() && idx.size()) {
+                                int iv = idx.as_const().as_int(false);
+                                if (iv < lo2 || iv > hi2) return RTLIL::SigSpec(RTLIL::State::Sx, 8);
+                                int pos = li <= ri ? hi2 - iv : iv - lo2;   // in characters, from the LSB
+                                return RTLIL::SigSpec(cv).extract(pos * 8, 8);
+                            }
+                            if (idx.size()) {
+                                RTLIL::SigSpec ix = idx;
+                                ix.extend_u0(32, false);
+                                RTLIL::SigSpec off = li <= ri
+                                    ? module->Sub(NEW_ID, RTLIL::SigSpec(RTLIL::Const(hi2, 32)), ix)
+                                    : module->Sub(NEW_ID, ix, RTLIL::SigSpec(RTLIL::Const(lo2, 32)));
+                                off = module->Mul(NEW_ID, off, RTLIL::SigSpec(RTLIL::Const(8, 32)));
+                                RTLIL::Wire* o8 = module->addWire(NEW_ID, 8);
+                                module->addShiftx(NEW_ID, RTLIL::SigSpec(cv), off, o8);
+                                return RTLIL::SigSpec(o8);
+                            }
+                        }
+                    }
+                }
                 if (auto lts = dynamic_cast<const UHDM::logic_typespec*>(pts)) {
                     if (lts->Ranges() && lts->Ranges()->size() == 1) {
                         auto rg = (*lts->Ranges())[0];
