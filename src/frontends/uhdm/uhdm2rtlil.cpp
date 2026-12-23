@@ -5673,6 +5673,32 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
         }
     } classification_guard(this);
     decl_init_sta_.clear();
+    // A VHDL instance of a COMPONENT that nothing binds (`PLL_inst :
+    // EHXPLLL`, a vendor primitive whose library is not read; GhdlGna
+    // issue1926 ecp5pll, #2426) reaches the model as a ref_module with no
+    // elaborated instance -- Surelog warns "Cannot find a module definition"
+    // -- and was dropped silently: its outputs read X.  Refuse it, as an
+    // undefined Verilog module is refused, and name it.  Not a blackbox
+    // cell yet: the model has no component declaration, so the ports'
+    // directions and types are unknown.  Keep the instance as a blackbox
+    // once the pinned Surelog carries Surelog #4839 (port directions,
+    // typespecs and generics on an unbound component's ref_module).
+    // An instance bound to an entity is a module_inst; in the elaborated
+    // model a ref_module is one nothing bound -- also one inside a generate
+    // or a block, which Surelog lists on the enclosing module.
+    if (uhdm_module && uhdm_module->Ref_modules() && is_vhdl_source(uhdm_module)) {
+        for (auto rm : *uhdm_module->Ref_modules()) {
+            if (!rm || !is_vhdl_source(rm)) continue;
+            std::string def(rm->VpiDefName());
+            if (auto at = def.find('@'); at != std::string::npos) def = def.substr(at + 1);
+            std::string f(rm->VpiFile());
+            if (auto sl = f.rfind('/'); sl != std::string::npos) f = f.substr(sl + 1);
+            log_error("%s:%d: instance '%s' of component '%s' is bound to no entity or module (Surelog: \"Cannot "
+                      "find a module definition\"), so its outputs have no driver; add the source that defines "
+                      "'%s'\n",
+                      f.c_str(), (int)rm->VpiLineNo(), std::string(rm->VpiName()).c_str(), def.c_str(), def.c_str());
+        }
+    }
     // A child imported from inside the parent's generate scope must not
     // evaluate its own expressions against the PARENT's gen_scope:
     // import_gen_scope leaves current_scope set while its instances import,
