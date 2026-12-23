@@ -21943,6 +21943,11 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
             bool elem_exists = module->wire(RTLIL::escape_id(en)) ||
                                find_wire_in_scope(en);
             int off = (idxv - outer_lo) * elem_w;
+            // The base is an ascending wire (an interface member `logic
+            // [0:3] s`): its range is the wire's (#2317).
+            if (elem_w == 1 && fbase.is_wire() && fbase.as_wire()->upto &&
+                !wire_index_offset(fbase.as_wire(), idxv, off))
+                off = -1;
             if (!elem_exists && off >= 0 &&
                 off + elem_w <= (int)fbase.size()) {
                 if (mode_debug)
@@ -26044,6 +26049,23 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
     return true;
 }
 
+// The bit offset of declared index `idx` in `w`, by the wire's own range:
+// an `upto` wire (`[0:3]`, `[2:5]`) holds its LEFT index at the MSB.
+bool wire_index_offset(const RTLIL::Wire* w, int idx, int& off) {
+    if (!w) return false;
+    off = w->upto ? w->start_offset + w->width - 1 - idx : idx - w->start_offset;
+    return off >= 0 && off < w->width;
+}
+
+// The low bit offset and width of the declared range [l:r] of `w`.
+bool wire_range_offset(const RTLIL::Wire* w, int l, int r, int& lo, int& width) {
+    int a = 0, b = 0;
+    if (!wire_index_offset(w, l, a) || !wire_index_offset(w, r, b)) return false;
+    lo = std::min(a, b);
+    width = std::abs(a - b) + 1;
+    return true;
+}
+
 RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     // `mem[addr].field` READ on a memory of structs / records (#2090): the
     // element read the memory path already builds (a $memrd, with any
@@ -28959,12 +28981,27 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                             full.c_str(), full.c_str(), g_ew);
                         return RTLIL::SigSpec(ow);
                     }
+                    if (!idx_sig.is_fully_const() && !geom && sig_wire->upto && idx_sig.size() > 0) {
+                        // Dynamic index into an ascending member (`gc.cv[k]`,
+                        // logic [0:3]): bit (start + W - 1) - k (#2317).
+                        int iw = std::max(idx_sig.size(), 32);
+                        RTLIL::SigSpec ix = idx_sig;
+                        ix.extend_u0(iw, false);
+                        RTLIL::SigSpec pos = module->Sub(NEW_ID,
+                            RTLIL::SigSpec(RTLIL::Const(sig_wire->start_offset + sig_wire->width - 1, iw)), ix);
+                        RTLIL::Wire* ow = module->addWire(NEW_ID, 1);
+                        module->addShiftx(NEW_ID, RTLIL::SigSpec(sig_wire), pos, ow);
+                        uhdm_trace("    hier_path: %s[dyn] → $shiftx (ascending)\n", full.c_str());
+                        return RTLIL::SigSpec(ow);
+                    }
                     if (idx_sig.is_fully_const()) {
-                        int idx = idx_sig.as_const().as_int();
-                        if (idx >= 0 && idx < sig_wire->width) {
+                        int idx = idx_sig.as_const().as_int(), off = 0;
+                        // an ascending member (`logic [0:3] cv`) by its wire's range (#2317)
+                        if (sig_wire->upto ? wire_index_offset(sig_wire, idx, off)
+                                           : (idx >= 0 && idx < sig_wire->width && (off = idx, true))) {
                             uhdm_trace("    hier_path: %s[%d] → \\%s[%d]\n",
-                                full.c_str(), idx, full.c_str(), idx);
-                            return RTLIL::SigSpec(sig_wire).extract(idx, 1);
+                                full.c_str(), idx, full.c_str(), off);
+                            return RTLIL::SigSpec(sig_wire).extract(off, 1);
                         }
                     }
                 } else {
@@ -28989,6 +29026,7 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                         int r = rs.as_int();
                         int lo = std::min(l, r);
                         int w  = std::abs(l - r) + 1;
+                        if (sig_wire->upto && !wire_range_offset(sig_wire, l, r, lo, w)) lo = -1;
                         if (lo >= 0 && lo + w <= sig_wire->width) {
                             uhdm_trace("    hier_path: %s[%d:%d] → \\%s[%d+:%d]\n",
                                 full.c_str(), l, r, full.c_str(), lo, w);
@@ -34017,7 +34055,6 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                 }
                 if (aw) {
                     RTLIL::SigSpec base(aw);
-                    int lsb_off = aw->start_offset;
                     bool saved_fcf = force_const_fold;
                     force_const_fold = true;
                     RTLIL::SigSpec out;
@@ -34025,22 +34062,18 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                         auto tps = any_cast<const part_select*>(tail);
                         RTLIL::SigSpec l = import_expression(tps->Left_range(), input_mapping);
                         RTLIL::SigSpec r = import_expression(tps->Right_range(), input_mapping);
-                        if (l.is_fully_const() && r.is_fully_const()) {
-                            int hi = l.as_const().as_int() - lsb_off;
-                            int lo = r.as_const().as_int() - lsb_off;
-                            int lo2 = std::min(hi, lo), w2 = std::abs(hi - lo) + 1;
-                            if (lo2 >= 0 && lo2 + w2 <= aw->width)
-                                out = base.extract(lo2, w2);
-                        }
+                        int lo2 = 0, w2 = 0;
+                        if (l.is_fully_const() && r.is_fully_const() &&
+                            wire_range_offset(aw, l.as_const().as_int(), r.as_const().as_int(), lo2, w2))
+                            out = base.extract(lo2, w2);
                     } else if (tail->UhdmType() == uhdmbit_select) {
                         auto tbs = any_cast<const bit_select*>(tail);
                         RTLIL::SigSpec ix;
                         if (tbs->VpiIndex())
                             ix = import_expression(tbs->VpiIndex(), input_mapping);
-                        if (ix.is_fully_const()) {
-                            int i = ix.as_const().as_int() - lsb_off;
-                            if (i >= 0 && i < aw->width) out = base.extract(i, 1);
-                        }
+                        int i = 0;
+                        if (ix.is_fully_const() && wire_index_offset(aw, ix.as_const().as_int(), i))
+                            out = base.extract(i, 1);
                     } else if (tail->UhdmType() == uhdmref_obj) {
                         out = base;
                     }

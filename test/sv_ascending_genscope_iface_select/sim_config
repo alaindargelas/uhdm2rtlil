@@ -1,0 +1,6 @@
+# read_verilog (yosys 0.71) reads an ascending INTERFACE member's selects in
+# the descending order (ok1, ok2, ok3, ok5, ok6 come out wrong), so its
+# netlist is not a valid reference for this test and the uhdm-vs-verilog
+# formal check is skipped.  The gates are test_structural.ys (every okN is 1)
+# and the Verilator co-sim against the RTL.
+SKIP_FORMAL=1

@@ -531,6 +531,8 @@ void UhdmImporter::import_interface_instances(const UHDM::module_inst* uhdm_modu
 
                     RTLIL::Wire* wire = create_wire(full_name, width);
                     add_src_attribute(wire->attributes, var);
+                    apply_block_local_range(wire, var);   // `logic [0:3] s` keeps its order (#2317)
+                    if (!wire->upto) wire->start_offset = 0;
                     name_map[full_name] = wire;
                     // Element geometry of an ARRAY member declared as a variable
                     // (`T din[2]` over a logic typedef lands in Array_vars, not
@@ -651,6 +653,8 @@ void UhdmImporter::import_interface_instances(const UHDM::module_inst* uhdm_modu
 
                     RTLIL::Wire* wire = create_wire(full_name, width);
                     add_src_attribute(wire->attributes, net);
+                    apply_block_local_range(wire, net);   // `wire [0:3] s` keeps its order (#2317)
+                    if (!wire->upto) wire->start_offset = 0;
                     name_map[full_name] = wire;
                     if (net->Typespec() && net->Typespec()->Actual_typespec())
                         iface_signal_ts_[full_name] = net->Typespec()->Actual_typespec();

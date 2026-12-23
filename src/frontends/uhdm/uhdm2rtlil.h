@@ -230,6 +230,10 @@ void remove_target_from_switches(YOSYS_NAMESPACE_PREFIX RTLIL::CaseRule* cr, con
 // (#2151, expression.cpp).
 bool vhdl_loop_escapes(const UHDM::any* s);
 
+// expression.cpp: a declared index / range of a wire, by its own upto /
+// start_offset, as a bit offset (#2317).
+bool wire_index_offset(const YOSYS_NAMESPACE_PREFIX RTLIL::Wire* w, int idx, int& off);
+bool wire_range_offset(const YOSYS_NAMESPACE_PREFIX RTLIL::Wire* w, int l, int r, int& lo, int& width);
 static inline bool is_vhdl_source(const UHDM::any* o) {
     if (!o) return false;
     std::string_view f = o->VpiFile();
