@@ -67,6 +67,7 @@ GhdlGna/gna/bug0122/tab1.vhdl PA0207@tab1.vhdl:3 ghdl testsuite.sh: analyze_fail
 GhdlGna/gna/bug0139/repro4.vhdl UH0701@repro4.vhdl:17 ghdl testsuite.sh: analyze_failure repro4.vhdl 2> repro4.err
 GhdlGna/gna/bug014/bug3.vhdl PA0207@bug3.vhdl:3 ghdl testsuite.sh: analyze_failure bug3.vhdl
 GhdlGna/gna/bug0144/quote1.vhdl PA0207@quote1.vhdl:5 ghdl testsuite.sh: analyze_failure quote1.vhdl 2> quote1.err
+GhdlGna/gna/bug021/tb_cosim.vhd EL0567@tb_cosim.vhd:30 ghdl testsuite.sh: analyze_failure tb_cosim.vhd (a slice of a call of a function with a formal without default, Surelog #4829)
 GhdlGna/gna/bug031/ams1.vhdl PA0207@ams1.vhdl:5 nvc 1.23.1: unexpected identifier while parsing block declarative item, expecting one of signal, type, subtype, file, constant, function, impure, pure, procedure, alias, attribute, for, component, use, shared, disconnect, group or package (GhdlGna/gna)
 GhdlGna/gna/bug042/centerconfig.vhdl UH0701@centerconfig.vhdl:58 ghdl testsuite.sh: analyze_failure centerconfig.vhdl
 GhdlGna/gna/bug059/tb.vhdl EL0562@tb.vhdl:8 ghdl testsuite.sh: analyze_failure tb.vhdl
@@ -164,10 +165,10 @@ GhdlGna/gna/issue2070/crash25.vhdl PA0207@crash28.vhdl:1 ghdl testsuite.sh: anal
 GhdlGna/gna/issue2070/crash26.vhdl PA0207@crash26.vhdl:1 ghdl testsuite.sh: analyze_failure crash26.vhdl
 GhdlGna/gna/issue2070/crash27.vhdl PA0207@crash27.vhdl:1 ghdl testsuite.sh: analyze_failure crash27.vhdl
 GhdlGna/gna/issue2070/crash28.vhdl PA0207@crash25.vhdl:2 ghdl testsuite.sh: analyze_failure crash28.vhdl
-GhdlGna/gna/issue2070/crash29.vhdl UH0701@crash30.vhdl:3 ghdl testsuite.sh: analyze_failure crash29.vhdl
-GhdlGna/gna/issue2070/crash29_2.vhdl UH0701@crash30.vhdl:3 nvc 1.23.1: type mark N does not denote a type or a subtype (GhdlGna/gna/issue2070/crash30.vhdl:2)
+GhdlGna/gna/issue2070/crash29.vhdl CP0387@crash30.vhdl:3 ghdl testsuite.sh: analyze_failure crash29.vhdl
+GhdlGna/gna/issue2070/crash29_2.vhdl CP0387@crash30.vhdl:3 nvc 1.23.1: type mark N does not denote a type or a subtype (GhdlGna/gna/issue2070/crash30.vhdl:2)
 GhdlGna/gna/issue2070/crash3.vhdl PA0207@crash3.vhdl:1 ghdl testsuite.sh: analyze_failure crash3.vhdl
-GhdlGna/gna/issue2070/crash30.vhdl UH0701@crash29.vhdl:4 ghdl testsuite.sh: analyze_failure crash30.vhdl
+GhdlGna/gna/issue2070/crash30.vhdl CP0387@crash30.vhdl:3 ghdl testsuite.sh: analyze_failure crash30.vhdl
 GhdlGna/gna/issue2070/crash31.vhdl PA0207@crash31.vhdl:1 ghdl testsuite.sh: analyze_failure crash31.vhdl
 GhdlGna/gna/issue2070/crash32.vhdl PA0207@crash28.vhdl:1 ghdl testsuite.sh: analyze_failure crash32.vhdl
 GhdlGna/gna/issue2070/crash33.vhdl PA0207@crash33.vhdl:1 ghdl testsuite.sh: analyze_failure crash33.vhdl
@@ -211,7 +212,7 @@ GhdlGna/gna/issue2116/attr1.vhdl PA0207@attr13.vhdl:1 ghdl testsuite.sh: analyze
 GhdlGna/gna/issue2116/attr10.vhdl UH0701@attr10.vhdl:2 ghdl testsuite.sh: analyze_failure attr10.vhdl
 GhdlGna/gna/issue2116/attr11.vhdl UH0705@attr11.vhdl:3 ghdl testsuite.sh: analyze_failure attr11.vhdl
 GhdlGna/gna/issue2116/attr13.vhdl PA0207@attr13.vhdl:1 ghdl testsuite.sh: analyze_failure attr13.vhdl
-GhdlGna/gna/issue2116/attr14.vhdl UH0701@attr14.vhdl:2 ghdl testsuite.sh: analyze_failure attr14.vhdl
+GhdlGna/gna/issue2116/attr14.vhdl CP0387@attr14.vhdl:2 nvc 1.23.1: T already declared in this region (GhdlGna/gna/issue2116/attr14.vhdl:2)
 GhdlGna/gna/issue2116/attr15.vhdl UH0701@attr1.vhdl:2 ghdl testsuite.sh: analyze_failure attr15.vhdl
 GhdlGna/gna/issue2116/attr16.vhdl PA0207@attr16.vhdl:1 ghdl testsuite.sh: analyze_failure attr16.vhdl
 GhdlGna/gna/issue2116/attr17.vhdl UH0701@attr17.vhdl:2 ghdl testsuite.sh: analyze_failure attr17.vhdl
@@ -225,7 +226,7 @@ GhdlGna/gna/issue2116/attr26.vhdl PA0207@attr16.vhdl:1 ghdl testsuite.sh: analyz
 GhdlGna/gna/issue2116/attr3.vhdl UH0705@attr3.vhdl:5 ghdl testsuite.sh: analyze_failure attr3.vhdl
 GhdlGna/gna/issue2116/attr4.vhdl PA0207@attr24.vhdl:1 ghdl testsuite.sh: analyze_failure attr4.vhdl
 GhdlGna/gna/issue2116/attr5.vhdl UH0701@attr1.vhdl:2 ghdl testsuite.sh: analyze_failure attr5.vhdl
-GhdlGna/gna/issue2116/attr6.vhdl UH0701@attr6.vhdl:2 ghdl testsuite.sh: analyze_failure attr6.vhdl
+GhdlGna/gna/issue2116/attr6.vhdl CP0387@attr6.vhdl:2 nvc 1.23.1: T already declared in this region (GhdlGna/gna/issue2116/attr6.vhdl:2)
 GhdlGna/gna/issue2116/attr7.vhdl PA0207@attr7.vhdl:4 ghdl testsuite.sh: analyze_failure attr7.vhdl
 GhdlGna/gna/issue2116/attr8.vhdl UH0701@attr8.vhdl:2 ghdl testsuite.sh: analyze_failure attr8.vhdl
 GhdlGna/gna/issue2116/cons01.vhdl UH0701@cons01.vhdl:2 ghdl testsuite.sh: analyze_failure cons01.vhdl
@@ -240,7 +241,7 @@ GhdlGna/gna/issue2116/func3.vhdl PA0207@attr16.vhdl:1 ghdl testsuite.sh: analyze
 GhdlGna/gna/issue2116/func3_1.vhdl UH0701@attr1.vhdl:2 nvc 1.23.1: object STD has no attribute U (GhdlGna/gna/issue2116/attr1.vhdl:2)
 GhdlGna/gna/issue2116/func4.vhdl UH0705@func4.vhdl:10 ghdl testsuite.sh: analyze_failure func4.vhdl
 GhdlGna/gna/issue2116/func5.vhdl UH0705@func5.vhdl:5 ghdl testsuite.sh: analyze_failure func5.vhdl
-GhdlGna/gna/issue2116/name01.vhdl UH0701@name01.vhdl:1 ghdl testsuite.sh: analyze_failure name01.vhdl
+GhdlGna/gna/issue2116/name01.vhdl CP0387@name01.vhdl:1 ghdl testsuite.sh: analyze_failure name01.vhdl
 GhdlGna/gna/issue2116/name02.vhdl PA0207@name02.vhdl:49 ghdl testsuite.sh: analyze_failure name02.vhdl
 GhdlGna/gna/issue2116/pkg1.vhdl UH0701@attr1.vhdl:2 ghdl testsuite.sh: analyze_failure pkg1.vhdl
 GhdlGna/gna/issue2116/pkg10.vhdl PA0207@attr16.vhdl:1 ghdl testsuite.sh: analyze_failure pkg10.vhdl
@@ -267,6 +268,7 @@ GhdlGna/gna/issue2218/test2.vhdl UH0705@test2.vhdl:9 ghdl testsuite.sh: analyze_
 GhdlGna/gna/issue2233/free_slice_name.vhdl EL0562@free_slice_name.vhdl:23 ghdl testsuite.sh: run -s --std=08 --expect-failure free_slice_name.vhdl
 GhdlGna/gna/issue2233/to_string_real-1.vhdl EL0562@to_string_real-1.vhdl:25 ghdl testsuite.sh: run -s --std=08 --expect-failure to_string_real-1.vhdl
 GhdlGna/gna/issue2233/to_string_real-2.vhdl PA0207@to_string_real-2.vhdl:17 ghdl testsuite.sh: run -s --std=08 --expect-failure to_string_real-2.vhdl
+GhdlGna/gna/issue2271/ent.vhdl CP0387@ent.vhdl:16 nvc 1.23.1: COMP already declared in this region (GhdlGna/gna/issue2271/ent.vhdl:16)
 GhdlGna/gna/issue2466/t4.vhdl PA0207@t4.vhdl:8 ghdl testsuite.sh: analyze_failure t4.vhdl
 GhdlGna/gna/issue2506/B.vhdl UH0725@B_pkg.vhdl:14 nvc 1.23.1: relative pathname has no enclosing concurrent region (B_pkg.vhdl:14); GHDL analyzes it (elab_simulate_failure C)
 GhdlGna/gna/issue2506/B_pkg.vhdl UH0725@B_pkg.vhdl:14 nvc 1.23.1: relative pathname has no enclosing concurrent region (B_pkg.vhdl:14); GHDL analyzes it
@@ -300,23 +302,28 @@ GhdlGna/gna/issue441/e.vhdl UH0701@e.vhdl:8 ghdl testsuite.sh: analyze_failure e
 GhdlGna/gna/issue470/e.vhdl PA0207@e.vhdl:4 ghdl testsuite.sh: analyze_failure e.vhdl
 GhdlGna/gna/issue471/a.vhdl UH0705@b.vhdl:6 ghdl testsuite.sh: analyze_failure a.vhdl
 GhdlGna/gna/issue471/b.vhdl UH0705@b.vhdl:6 ghdl testsuite.sh: analyze_failure b.vhdl
+GhdlGna/gna/issue474/t.vhdl EL0575@t.vhdl:2 ghdl testsuite.sh: ghdl -i t.vhdl must fail (Failure expected); nvc 1.23.1: expected trailing entity declaration label to match T
 GhdlGna/gna/issue478/repro.vhdl PA0207@repro.vhdl:18 ghdl testsuite.sh: analyze_failure repro.vhdl
 GhdlGna/gna/issue478/repro2.vhdl UH0701@repro2.vhdl:8 ghdl testsuite.sh: analyze_failure repro2.vhdl
 GhdlGna/gna/issue478/repro3.vhdl UH0701@repro3.vhdl:8 ghdl testsuite.sh: analyze_failure repro3.vhdl
 GhdlGna/gna/issue478/repro4.vhdl UH0701@repro4.vhdl:8 ghdl testsuite.sh: analyze_failure repro4.vhdl
 GhdlGna/gna/issue520/lrm.vhdl PA0207@lrm.vhdl:26 nvc 1.23.1: design unit MY_MONITOR not found (exists nowhere; LRM fragment, missing ; at lrm.vhdl:24)
-GhdlGna/gna/issue553/repro.vhdl UH0705@repro.vhdl:15 ghdl testsuite.sh: analyze_failure repro.vhdl
-GhdlGna/gna/issue553/stimulus_response.vhd UH0705@stimulus_response.vhd:21 nvc 1.23.1: ambiguous use of enumeration literal FALSE (stimulus_response.vhd:21)
+GhdlGna/gna/issue542/nest.vhdl CP0387@nest.vhdl:7 nvc 1.23.1: C already declared in this region (GhdlGna/gna/issue542/nest.vhdl:7)
+GhdlGna/gna/issue542/wrapper.vhd CP0387@wrapper.vhd:17 nvc 1.23.1: WRITE already declared in this region (GhdlGna/gna/issue542/wrapper.vhd:17)
+GhdlGna/gna/issue553/repro.vhdl EL0569@repro.vhdl:15 ghdl testsuite.sh: analyze_failure repro.vhdl
+GhdlGna/gna/issue553/stimulus_response.vhd EL0569@stimulus_response.vhd:21 nvc 1.23.1: ambiguous use of enumeration literal FALSE (stimulus_response.vhd:21)
 GhdlGna/gna/issue563/repro.vhdl PA0207@repro.vhdl:44 ghdl testsuite.sh: analyze_failure repro.vhdl
 GhdlGna/gna/issue563/tb_counter.vhdl PA0207@tb_counter.vhdl:23 ghdl testsuite.sh: analyze_failure tb_counter.vhdl
 GhdlGna/gna/issue609/test.vhd PA0207@test.vhd:20 ghdl testsuite.sh: analyze_failure test.vhd
 GhdlGna/gna/issue627/ent.vhdl PA0207@ent.vhdl:2 ghdl testsuite.sh: analyze_failure ent.vhdl
 GhdlGna/gna/issue697/test.vhdl UH0705@test.vhdl:22 ghdl testsuite.sh: analyze_failure test.vhdl
 GhdlGna/gna/issue779/tvm_pkg.vhdl PA0207@tvm_pkg.vhdl:56 ghdl testsuite.sh: -s --expect-failure --std=08 tvm_pkg.vhdl
+GhdlGna/gna/issue860/testit.vhdl CP0387@testit.vhdl:18 nvc 1.23.1: ACLK already declared in this region (GhdlGna/gna/issue860/testit.vhdl:18)
 GhdlGna/gna/issue875/test.vhdl PA0207@test.vhdl:58 ghdl testsuite.sh: analyze_failure test.vhdl
 GhdlGna/gna/sr2553/2553.vhd EL0562@2553.vhd:40 ghdl testsuite.sh: analyze_failure 2553.vhd
 GhdlGna/gna/ticket35/utf16be.vhdl PA0207@utf16be.vhdl:1 ghdl testsuite.sh: analyze_failure utf16be.vhdl
 GhdlGna/gna/ticket35/utf16le.vhdl PA0207@utf16le.vhdl:1 ghdl testsuite.sh: analyze_failure utf16le.vhdl
+GhdlGna/gna/ticket41/bug1.vhdl CP0387@bug1.vhdl:7 nvc 1.23.1: C already declared in this region (GhdlGna/gna/ticket41/bug1.vhdl:7)
 GhdlGna/gna/ticket63/bug.vhdl UH0705@bug.vhdl:11 ghdl testsuite.sh: analyze_failure bug.vhdl
 GhdlGna/gna/ticket88/bug.vhdl UH0701@bug.vhdl:8 ghdl testsuite.sh: analyze_failure bug.vhdl
 GhdlGnaCob/gna/bug0100/attr3.cob.vhdl PA0207@attr3.cob.vhdl:20 nvc 1.23.1: unexpected ' while parsing sequential statement, expecting one of wait, identifier, assert, report, if, null, return, case, while, for, loop, exit, next, with, <<, ( or block (GhdlGnaCob/gna/bug0100/attr3.cob.vhdl:20)
@@ -331,6 +338,7 @@ GhdlGnaCob/gna/bug0110/tb3.cob.vhdl UH0701@tb3.cob.vhdl:37 derived from GhdlGna/
 GhdlGnaCob/gna/bug0110/tb4.cob.vhdl UH0701@tb4.cob.vhdl:34 derived from GhdlGna/gna/bug0110/tb4.vhdl: ghdl testsuite.sh: analyze_failure tb4.vhdl (individual association misses a subelement)
 GhdlGnaCob/gna/bug0110/tb5.cob.vhdl UH0701@tb5.cob.vhdl:34 derived from GhdlGna/gna/bug0110/tb5.vhdl: ghdl testsuite.sh: analyze_failure tb5.vhdl (individual association misses a subelement)
 GhdlGnaCob/gna/bug0139/repro4.cob.vhdl UH0701@repro4.cob.vhdl:23 nvc 1.23.1 -e repro4: unresolved signal A has multiple sources
+GhdlGnaCob/gna/bug021/tb_cosim.cob.vhd EL0567@tb_cosim.cob.vhd:36 the Cob copy of GhdlGna/gna/bug021/tb_cosim.vhd:30 (ghdl testsuite.sh: analyze_failure tb_cosim.vhd)
 GhdlGnaCob/gna/bug042/centerconfig.cob.vhdl UH0701@centerconfig.cob.vhdl:64 nvc 1.23.1: formal name must be locally static (GhdlGnaCob/gna/bug042/centerconfig.cob.vhdl:64)
 GhdlGnaCob/gna/bug088/assemble.cob.vhdl UH0705@assemble.cob.vhdl:34 nvc 1.23.1: dimension index 0 out of range for type STD_LOGIC_2D (GhdlGnaCob/gna/bug088/assemble.cob.vhdl:34)
 GhdlGnaCob/gna/bug090/crash1.cob.vhdl PA0207@crash1.cob.vhdl:27 derived from GhdlGna/gna/bug090/crash1.vhdl: ghdl testsuite.sh: analyze_failure crash1.vhdl (stray % at crash1.cob.vhdl:27)
@@ -360,9 +368,10 @@ GhdlGnaCob/gna/issue2688/bad.cob.vhdl UH0701@bad.cob.vhdl:41 nvc 1.23.1 -e: inde
 GhdlGnaCob/gna/issue2955/dyn_mismatch.cob.vhd UH0701@dyn_mismatch.cob.vhd:35 nvc 1.23.1 -e: actual length 8 does not match formal length 16
 GhdlGnaCob/gna/issue2955/mismatch.cob.vhd UH0701@mismatch.cob.vhd:32 nvc 1.23.1 -e: actual length 8 does not match formal length 16
 GhdlGnaCob/gna/issue478/repro.cob.vhdl PA0207@repro.cob.vhdl:25 nvc 1.23.1: unexpected string while parsing report statement, expecting one of **, severity or ; (GhdlGnaCob/gna/issue478/repro.cob.vhdl:25)
-GhdlGnaCob/gna/issue553/repro.cob.vhdl UH0705@repro.cob.vhdl:19 nvc 1.23.1: ambiguous use of enumeration literal FALSE (GhdlGnaCob/gna/issue553/repro.cob.vhdl:19)
-GhdlGnaCob/gna/issue553/stimulus_response.cob.vhd UH0705@stimulus_response.cob.vhd:25 nvc 1.23.1: ambiguous use of enumeration literal FALSE
+GhdlGnaCob/gna/issue553/repro.cob.vhdl EL0569@repro.cob.vhdl:19 nvc 1.23.1: ambiguous use of enumeration literal FALSE (GhdlGnaCob/gna/issue553/repro.cob.vhdl:19)
+GhdlGnaCob/gna/issue553/stimulus_response.cob.vhd EL0569@stimulus_response.cob.vhd:25 nvc 1.23.1: ambiguous use of enumeration literal FALSE
 GhdlGnaCob/gna/issue563/tb_counter.cob.vhdl PA0207@tb_counter.cob.vhdl:29 nvc 1.23.1: interface list cannot be empty (GhdlGnaCob/gna/issue563/tb_counter.cob.vhdl:29)
+GhdlGnaCob/gna/issue860/testit.cob.vhdl CP0387@testit.cob.vhdl:21 nvc 1.23.1: ACLK already declared in this region (GhdlGnaCob/gna/issue860/testit.cob.vhdl:21)
 GhdlGnaCob/gna/sr2553/2553.cob.vhd EL0562@2553.cob.vhd:46 nvc 1.23.1: no visible declaration for R2_WRONG (GhdlGnaCob/gna/sr2553/2553.cob.vhd:46)
 GhdlSanity/sanity/004all08/ams08.vhdl PA0207@ams08.vhdl:5 nvc 1.23.1: no visible declaration for TOLERANCE (GhdlSanity/sanity/004all08/ams08.vhdl:5)
 GhdlSynth/synth/external01/externalerr14.vhdl EL0562@externalerr14.vhdl:59 nvc 1.23.1: no visible declaration for XX (GhdlSynth/synth/external01/externalerr14.vhdl:59)
@@ -414,6 +423,7 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1001.vhd UH0705@tc
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1006.vhd UH0705@tc1006.vhd:43 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1007.vhd UH0705@tc1007.vhd:43 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1008.vhd EL0528@tc1008.vhd:35 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1015.vhd EL0575@tc1015.vhd:52 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1036.vhd PA0207@tc1036.vhd:41 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1042.vhd PA0207@tc1042.vhd:43 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1043.vhd PA0207@tc1043.vhd:43 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -469,6 +479,7 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc12.vhd PA0207@tc12
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1229.vhd PA0207@tc1229.vhd:33 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1235.vhd PA0207@tc1235.vhd:40 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1241.vhd PA0207@tc1241.vhd:41 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1250.vhd EL0575@tc1250.vhd:48 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc126.vhd PA0207@tc126.vhd:32 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1272.vhd PA0207@tc1272.vhd:39 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1273.vhd EL0562@tc1273.vhd:39 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -497,10 +508,12 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc132.vhd PA0207@tc1
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1324.vhd PA0207@tc1324.vhd:39 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1326.vhd PA0207@tc1326.vhd:39 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1330.vhd EL0562@tc1330.vhd:42 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
-GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1381.vhd EL0562@tc1381.vhd:46 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1355.vhd EL0568@tc1355.vhd:42 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1381.vhd EL0575@tc1381.vhd:33 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1382.vhd EL0562@tc1382.vhd:41 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1383.vhd EL0562@tc1383.vhd:41 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1385.vhd PA0207@tc1385.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1398.vhd EL0575@tc1398.vhd:48 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1419.vhd PA0207@tc1419.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1431.vhd PA0207@tc1431.vhd:43 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1432.vhd PA0207@tc1432.vhd:44 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -529,6 +542,7 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1492.vhd PA0207@tc
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1494.vhd EL0562@tc1494.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1506.vhd PA0207@tc1506.vhd:45 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1513.vhd PA0207@tc1513.vhd:40 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc153.vhd EL0575@tc153.vhd:33 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1556.vhd PA0207@tc1556.vhd:41 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1557.vhd PA0207@tc1557.vhd:41 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1584.vhd PA0207@tc1584.vhd:41 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -628,6 +642,7 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2377.vhd PA0207@tc
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2379.vhd PA0207@tc2379.vhd:39 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2381.vhd PA0207@tc2381.vhd:36 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2418.vhd PA0207@tc2418.vhd:53 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc244.vhd EL0575@tc244.vhd:48 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2488.vhd PA0207@tc2488.vhd:45 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2492.vhd EL0562@tc2492.vhd:51 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc250.vhd EL0562@tc250.vhd:35 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -690,6 +705,7 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2628.vhd PA0207@tc
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2629.vhd PA0207@tc2629.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2630.vhd PA0207@tc2630.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2631.vhd PA0207@tc2631.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2632.vhd CP0387@tc2632.vhd:38 nvc 1.23.1: K already declared in this region (GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2632.vhd:38)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2633.vhd PA0207@tc2633.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2634.vhd PA0207@tc2634.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2635.vhd PA0207@tc2635.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -732,6 +748,7 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2671.vhd PA0207@tc
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2672.vhd PA0207@tc2672.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2673.vhd PA0207@tc2673.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2674.vhd PA0207@tc2674.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2678.vhd CP0387@tc2678.vhd:37 nvc 1.23.1: UPPER_CASE already declared in this region (GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2678.vhd:37)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc268.vhd PA0207@tc268.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2680.vhd PA0207@tc2680.vhd:33 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2681.vhd PA0207@tc2681.vhd:33 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -862,6 +879,7 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2925.vhd PA0207@tc
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2926.vhd PA0207@tc785.vhd:32 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2928.vhd PA0207@tc2928.vhd:37 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2929.vhd PA0207@tc2929.vhd:37 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2930.vhd EL0575@tc2930.vhd:46 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2939.vhd PA0207@tc2939.vhd:33 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2954.vhd PA0207@tc2954.vhd:34 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2956.vhd PA0207@tc2956.vhd:36 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -872,6 +890,7 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2965.vhd PA0207@tc
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2983.vhd PA0207@tc2983.vhd:33 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2984.vhd PA0207@tc2984.vhd:31 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2985.vhd PA0207@tc2985.vhd:35 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2986.vhd EL0575@tc2986.vhd:32 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2992.vhd PA0207@tc2997.vhd:32 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2994.vhd PA0207@tc2994.vhd:32 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2995.vhd PA0207@tc2995.vhd:32 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -881,13 +900,16 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2998.vhd PA0207@tc
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2999.vhd PA0207@tc2807.vhd:31 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3.vhd PA0207@tc3.vhd:35 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3000.vhd PA0207@tc3000.vhd:45 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3002.vhd EL0575@tc3002.vhd:35 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3006.vhd EL0575@tc3006.vhd:37 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3013.vhd PA0207@tc2776.vhd:31 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3015.vhd PA0207@tc3015.vhd:32 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3017.vhd PA0207@tc3017.vhd:35 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3020.vhd PA0207@tc3020.vhd:31 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3021.vhd PA0207@tc3021.vhd:31 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3025.vhd EL0575@tc3025.vhd:32 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3027.vhd EL0528@tc3027.vhd:35 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
-GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3064.vhd EL0562@tc3064.vhd:60 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3064.vhd EL0575@tc3064.vhd:44 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3089.vhd PA0207@tc3089.vhd:37 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3091.vhd PA0207@tc3091.vhd:37 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc3092.vhd PA0207@tc3092.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -913,9 +935,10 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc375.vhd UH0705@tc3
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc384.vhd PA0207@tc384.vhd:41 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc4.vhd PA0207@tc4.vhd:36 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc42.vhd UH0705@tc42.vhd:36 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
-GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc44.vhd UH0705@tc44.vhd:35 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc44.vhd EL0569@tc44.vhd:35 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc46.vhd PA0207@tc46.vhd:50 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc47.vhd PA0207@tc47.vhd:51 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc49.vhd EL0569@tc49.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc5.vhd PA0207@tc5.vhd:34 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc50.vhd PA0207@tc50.vhd:46 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc504.vhd PA0207@tc504.vhd:41 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -927,6 +950,8 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc514.vhd PA0207@tc5
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc540.vhd PA0207@tc540.vhd:36 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc543.vhd PA0207@tc543.vhd:41 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc58.vhd PA0207@tc58.vhd:47 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc61.vhd EL0569@tc61.vhd:36 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc62.vhd EL0569@tc62.vhd:36 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc65.vhd PA0207@tc65.vhd:35 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc71.vhd PA0207@tc71.vhd:48 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc714.vhd PA0207@tc714.vhd:33 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -948,7 +973,7 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc735.vhd EL0562@tc7
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc739.vhd EL0558@tc739.vhd:79 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc74.vhd PA0207@tc74.vhd:47 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc75.vhd PA0207@tc75.vhd:56 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
-GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc783.vhd UH0701@tc783.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc783.vhd EL0575@tc783.vhd:36 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc785.vhd PA0207@tc2997.vhd:32 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc786.vhd PA0207@tc2795.vhd:31 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc788.vhd PA0207@tc788.vhd:32 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -971,6 +996,7 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc810.vhd PA0207@tc8
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc811.vhd PA0207@tc811.vhd:46 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc812.vhd PA0207@tc812.vhd:46 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc813.vhd UH0701@tc813.vhd:31 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc815.vhd EL0575@tc815.vhd:45 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc819.vhd PA0207@tc819.vhd:45 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc821.vhd PA0207@tc821.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc822.vhd PA0207@tc822.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -990,7 +1016,7 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc836.vhd PA0207@tc8
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc838.vhd PA0207@tc831.vhd:52 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc839.vhd PA0207@tc831.vhd:52 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc845.vhd PA0207@tc829.vhd:48 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
-GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc847.vhd UH0701@tc847.vhd:70 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc847.vhd EL0576@tc847.vhd:75 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc85.vhd PA0207@tc85.vhd:46 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc875.vhd PA0207@tc875.vhd:60 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc89.vhd PA0207@tc89.vhd:48 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -1006,6 +1032,7 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc909.vhd EL0562@tc9
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc910.vhd UH0705@tc910.vhd:46 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc92.vhd PA0207@tc92.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc929.vhd PA0207@tc2776.vhd:31 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc939.vhd CP0387@tc939.vhd:40 nvc 1.23.1: AT1 already declared in this region (GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc939.vhd:40)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc941.vhd PA0207@tc941.vhd:39 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc946.vhd PA0207@tc946.vhd:43 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc947.vhd PA0207@tc947.vhd:43 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
@@ -1015,6 +1042,10 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc950.vhd PA0207@tc9
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc971.vhd EL0562@tc971.vhd:55 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc972.vhd EL0562@tc972.vhd:49 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc994.vhd EL0528@tc994.vhd:38 GhdlVests non_compliant: a VESTS test that must fail analysis or elaboration (vests non_compliant/)
+GhdlVests/vhdl-93/clifton-labs/compliant/functional/subtypes/modified-character-subtype.vhdl EL0569@modified-character-subtype.vhdl:8 LRM 1076-2008 6.4.2.2: a constant declaration without := is a deferred constant, only allowed in a package; nvc 1.23.1: deferred constant declarations are only permitted in packages (line 8); GHDL 4.1 rejects it too, and GHDL's vests compliant1.exp comments the case out (Surelog #4832)
+GhdlVests/vhdl-93/clifton-labs/compliant/functional/subtypes/modified-integer-subtype.vhdl EL0569@modified-integer-subtype.vhdl:8 LRM 1076-2008 6.4.2.2: a constant declaration without := is a deferred constant, only allowed in a package; nvc 1.23.1: deferred constant declarations are only permitted in packages (line 8); GHDL 4.1 rejects it too, and GHDL's vests compliant1.exp comments the case out (Surelog #4832)
+GhdlVests/vhdl-93/clifton-labs/compliant/functional/subtypes/simple-enumeration-subtype.vhdl EL0569@simple-enumeration-subtype.vhdl:8 LRM 1076-2008 6.4.2.2: a constant declaration without := is a deferred constant, only allowed in a package; nvc 1.23.1: deferred constant declarations are only permitted in packages (line 8); GHDL 4.1 rejects it too, and GHDL's vests compliant1.exp comments the case out (Surelog #4832)
+GhdlVests/vhdl-93/clifton-labs/compliant/functional/types/integer-types/subprogram-dynamic-type.vhdl EL0569@subprogram-dynamic-type.vhdl:8 LRM 1076-2008 6.4.2.2: a constant declaration without := is a deferred constant, only allowed in a package; nvc 1.23.1: deferred constant declarations are only permitted in packages (line 8); GHDL 4.1 rejects it too, and GHDL's vests compliant1.exp comments the case out (Surelog #4832)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_03_tb_03_05.cob.vhd EL0557@ch_03_tb_03_05.cob.vhd:44 nvc 1.23.1: WORK.COUNTER has no port named RESET (GhdlVestsCob/vhdl-93/ashenden/compliant/ch_03_tb_03_05.cob.vhd:44)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_05_ch_05_26.cob.vhd EL0562@ch_05_ch_05_05.vhd:32 nvc 1.23.1: no visible declaration for SUM (GhdlVests/vhdl-93/ashenden/compliant/ch_05_ch_05_05.vhd:32)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_05_ch_05_27.cob.vhd EL0562@ch_05_ch_05_05.vhd:32 nvc 1.23.1: no visible declaration for SUM (GhdlVests/vhdl-93/ashenden/compliant/ch_05_ch_05_05.vhd:32)
@@ -1068,6 +1099,7 @@ NvcUnit/bounds/bounds.vhd UH0701@bounds.vhd:242 nvc 1.23.1: missing body for pro
 NvcUnit/bounds/issue251.vhd UH0701@issue251.vhd:24 nvc 1.23.1: array X index -1 outside of NATURAL range 3 downto 0 (NvcUnit/bounds/issue251.vhd:24)
 NvcUnit/bounds/issue817.vhd UH0701@issue817.vhd:36 nvc 1.23.1: length of value 7 does not match length of target 8 (NvcUnit/bounds/issue817.vhd:37)
 NvcUnit/charset/iso8859-1.vhd PA0207@iso8859-1.vhd:11 nvc 1.23.1: unexpected error while parsing constant declaration, expecting one of , or : (NvcUnit/charset/iso8859-1.vhd:11)
+NvcUnit/diag/diag1.vhd CP0387@diag1.vhd:9 nvc 1.23.1: X already declared in this region (NvcUnit/diag/diag1.vhd:9)
 NvcUnit/elab/comp3.vhd EL0558@comp3.vhd:36 nvc 1.23.1 -e top: generic X in entity WORK.SUB1 without a default value has no corresponding generic in component SUB1
 NvcUnit/elab/eval1.vhd UH0701@eval1.vhd:16 nvc 1.23.1 -e eval1: index -1 outside of INTEGER range 7 downto 0 (eval1.vhd:12)
 NvcUnit/parse/aggregate2.vhd PA0207@aggregate2.vhd:11 nvc 1.23.1: empty record is not supported in VHDL-2008 (NvcUnit/parse/aggregate2.vhd:2)
@@ -1097,6 +1129,7 @@ NvcUnit/parse/issue1038.vhd PA0207@issue1038.vhd:26 nvc 1.23.1: unexpected next 
 NvcUnit/parse/issue1091.vhd UH0705@names5.vhd:17 nvc 1.23.1: name TT not found in package WORK.ADDER (NvcUnit/parse/names5.vhd:17)
 NvcUnit/parse/issue1202.vhd PA0207@issue1202.vhd:7 nvc 1.23.1: unexpected identifier while parsing interface package declaration, expecting new (NvcUnit/parse/issue1202.vhd:7)
 NvcUnit/parse/issue1535.vhd UH0703@issue1535.vhd:28 nvc 1.23.1: design unit WORK.SUB is not a component declaration (NvcUnit/parse/issue1535.vhd:16)
+NvcUnit/parse/issue1610.vhd CP0387@issue1610.vhd:37 nvc 1.23.1: U already declared in this region (NvcUnit/parse/issue1610.vhd:37)
 NvcUnit/parse/issue1718.vhd PA0207@issue1718.vhd:4 nvc test/test_parse.c test_issue1718 (nvc 98867437, the commit NvcUnit is taken from) expects: excess significant digits in bit string literal (2,3); invalid base d for signed / unsigned bit string (4,5)
 NvcUnit/parse/issue222.vhd PA0207@issue222.vhd:13 nvc 1.23.1: component instantiation statement must have a label (NvcUnit/parse/issue222.vhd:13)
 NvcUnit/parse/issue360.vhd PA0207@issue360.vhd:8 nvc 1.23.1: unexpected ; while parsing process statement, expecting process (NvcUnit/parse/issue360.vhd:8)
@@ -1108,7 +1141,7 @@ NvcUnit/parse/issue654.vhd UH0701@issue654.vhd:22 nvc 1.23.1: invalid use of arc
 NvcUnit/parse/issue753.vhd PA0207@issue753.vhd:21 nvc test/test_parse.c test_issue753 (nvc 98867437, the commit NvcUnit is taken from) expects: no matching synthesis translate_on directive seen before end of design unit (issue753.vhd:17)
 NvcUnit/parse/issue942.vhd PA0207@issue942.vhd:9 nvc 1.23.1: interface list cannot be empty (NvcUnit/parse/issue942.vhd:8)
 NvcUnit/parse/literal.vhd PA0207@literal.vhd:39 nvc 1.23.1: shared variable K must have protected type (NvcUnit/parse/literal.vhd:19)
-NvcUnit/parse/names.vhd UH0705@names.vhd:386 nvc 1.23.1: FUNC4 [INTEGER return INTEGER] already declared in this region (NvcUnit/parse/names.vhd:14)
+NvcUnit/parse/names.vhd CP0387@names.vhd:84 nvc 1.23.1: PROC8 already declared in this region (NvcUnit/parse/names.vhd:84)
 NvcUnit/parse/names5.vhd UH0705@names5.vhd:17 nvc 1.23.1: name TT not found in package WORK.ADDER (a unit that exists nowhere)
 NvcUnit/parse/names6.vhd UH0701@names6.vhd:53 nvc 1.23.1 -e test: missing body for package WORK.PACK
 NvcUnit/parse/pkgindecl.vhd PA0207@pkgindecl.vhd:5 nvc 1.23.1: unexpected end while parsing interface package declaration, expecting new (NvcUnit/parse/pkgindecl.vhd:5)
@@ -1116,9 +1149,10 @@ NvcUnit/parse/procedure.vhd PA0207@procedure.vhd:34 nvc 1.23.1: unexpected proce
 NvcUnit/parse/protect1.vhd PA0207@protect1.vhd:8 nvc 1.23.1: `protect directives are not supported (NvcUnit/parse/protect1.vhd:1)
 NvcUnit/parse/protected3.vhd PA0207@protected3.vhd:14 nvc 1.23.1: type mark does not denote a type or a subtype (NvcUnit/parse/protected3.vhd:4)
 NvcUnit/parse/range1.vhd PA0207@range1.vhd:21 nvc 1.23.1: object prefix of attribute RANGE must be an array (NvcUnit/parse/range1.vhd:17)
-NvcUnit/parse/types.vhd UH0705@types.vhd:55 nvc 1.23.1: expected type of range bounds to be RESISTANCE but have universal_integer (NvcUnit/parse/types.vhd:16)
-NvcUnit/parse/typo.vhd UH0705@typo.vhd:6 nvc 1.23.1: no visible declaration for BOLEAN (NvcUnit/parse/typo.vhd:6)
+NvcUnit/parse/types.vhd EL0569@types.vhd:55 nvc 1.23.1: expected type of range bounds to be RESISTANCE but have universal_integer (NvcUnit/parse/types.vhd:16)
+NvcUnit/parse/typo.vhd EL0569@typo.vhd:6 nvc 1.23.1: no visible declaration for BOLEAN (NvcUnit/parse/typo.vhd:6)
 NvcUnit/parse/universal.vhd UH0705@universal.vhd:5 nvc test/test_parse.c test_universal (nvc 98867437, the commit NvcUnit is taken from) expects: no visible declaration for UNIVERSAL_INTEGER / UNIVERSAL_REAL (universal.vhd:5,6)
+NvcUnit/parse/uvvm2.vhd EL0573@uvvm2.vhd:24 nvc test/test_parse.c test_uvvm2 expects: 24 initial value T does not match type of declaration INTEGER
 NvcUnit/parse/vests2.vhd UH0701@vests2.vhd:41 nvc 1.23.1: design unit FAIL-C12S03B02X02P05N01I03064ARCH_A not found in library WORK (a unit that exists nowhere)
 NvcUnit/parse/vests3.vhd PA0207@vests3.vhd:38 nvc 1.23.1: unterminated string literal (NvcUnit/parse/vests3.vhd:38)
 NvcUnit/parse/vhdl2008.vhd UH0700@vhdl2008.vhd:126 nvc 1.23.1: subprogram "??" [INTEGER return BOOLEAN] called before its body has been elaborated (NvcUnit/parse/vhdl2008.vhd:84)
@@ -1131,11 +1165,14 @@ NvcUnit/sem/alias.vhd PA0207@alias.vhd:68 nvc 1.23.1: nonobject alias may not ha
 NvcUnit/sem/array.vhd EL0566@array.vhd:120 nvc 1.23.1: positional associations must appear first in aggregate (NvcUnit/sem/array.vhd:27)
 NvcUnit/sem/attr.vhd UH0705@attr.vhd:337 nvc 1.23.1: object Z has no attribute FOO (NvcUnit/sem/attr.vhd:30)
 NvcUnit/sem/config2.vhd EL0558@config2.vhd:56 nvc 1.23.1: generic G in component COMP has no corresponding generic in entity WORK.OTHER (NvcUnit/sem/config2.vhd:55)
+NvcUnit/sem/const.vhd CP0387@const.vhd:58 nvc 1.23.1: C already declared in this region (NvcUnit/sem/const.vhd:58)
 NvcUnit/sem/ename.vhd UH0725@ename.vhd:3 nvc 1.23.1: relative pathname has no enclosing concurrent region (NvcUnit/sem/ename.vhd:3)
 NvcUnit/sem/entity.vhd UH0701@entity.vhd:30 nvc 1.23.1: design unit E-INVALID not found in library WORK (a unit that exists nowhere)
 NvcUnit/sem/error1.vhd PA0207@error1.vhd:25 nvc 1.23.1: unexpected ; while parsing port map aspect, expecting one of **, when, , or ) (NvcUnit/sem/error1.vhd:25)
 NvcUnit/sem/error2.vhd PA0207@error2.vhd:2 nvc 1.23.1: unexpected ) while parsing element association, expecting one of **, | or => (NvcUnit/sem/error2.vhd:2)
 NvcUnit/sem/error3.vhd PA0207@error3.vhd:7 nvc 1.23.1: unexpected integer while parsing type definition, expecting one of range, access, file or record (NvcUnit/sem/error3.vhd:7)
+NvcUnit/sem/file.vhd EL0571@file.vhd:62 nvc test/test_sem.c test_file expects: 62 index constraint cannot be used with non-array type FT
+NvcUnit/sem/file_and_access.vhd EL0571@file_and_access.vhd:18 nvc test/test_sem.c test_file_and_access expects: 18 signals may not have file type
 NvcUnit/sem/force.vhd UH0701@force.vhd:13 nvc 1.23.1: variable V is not a valid target of simple force assignment (NvcUnit/sem/force.vhd:13)
 NvcUnit/sem/func.vhd PA0207@generics.vhd:116 nvc 1.23.1: missing actual for generic N without a default expression (NvcUnit/sem/generics.vhd:34)
 NvcUnit/sem/generate.vhd UH0701@generate.vhd:15 nvc 1.23.1: type of condition must be BOOLEAN but have INTEGER (NvcUnit/sem/generate.vhd:15)
@@ -1151,6 +1188,7 @@ NvcUnit/sem/issue1010.vhd UH0725@issue1010.vhd:8 nvc 1.23.1: cannot reference ex
 NvcUnit/sem/issue1038.vhd UH0705@issue1038.vhd:2 nvc 1.23.1: cannot use attribute HIGH as range (NvcUnit/sem/issue1038.vhd:2)
 NvcUnit/sem/issue1067.vhd UH0705@issue1067.vhd:10 nvc 1.23.1: object prefix of attribute RANGE must be an array (NvcUnit/sem/issue1067.vhd:10)
 NvcUnit/sem/issue165.vhd UH0705@issue165.vhd:5 nvc 1.23.1: no visible declaration for TYPE_T (NvcUnit/sem/issue165.vhd:5)
+NvcUnit/sem/issue359.vhd CP0387@issue359.vhd:8 nvc 1.23.1: FOO already declared in this region (NvcUnit/sem/issue359.vhd:8)
 NvcUnit/sem/issue465.vhd EL0528@issue465.vhd:1 nvc 1.23.1: design unit TESTTEST_PKG not found in library WORK (a unit that exists nowhere)
 NvcUnit/sem/jcore1.vhd UH0705@jcore1.vhd:33 nvc 1.23.1: no visible declaration for STD_LOGIC (NvcUnit/sem/jcore1.vhd:15)
 NvcUnit/sem/lcs2016_07.vhd EL0562@lcs2016_07.vhd:16 nvc 1.23.1: sequential block statements are not supported in VHDL-2008 (NvcUnit/sem/lcs2016_07.vhd:10)
@@ -1159,12 +1197,14 @@ NvcUnit/sem/lcs2016_45a.vhd UH0701@lcs2016_45a.vhd:20 nvc 1.23.1: unexpected ide
 NvcUnit/sem/lcs2016_49.vhd UH0705@lcs2016_49.vhd:22 nvc 1.23.1: generic map on function call is not supported in VHDL-2008 (NvcUnit/sem/lcs2016_49.vhd:17)
 NvcUnit/sem/ports.vhd PA0207@generics.vhd:116 nvc 1.23.1: missing actual for generic N without a default expression (NvcUnit/sem/generics.vhd:34)
 NvcUnit/sem/procedure.vhd PA0207@procedure.vhd:6 nvc 1.23.1: subprogram body is not allowed in package specification (NvcUnit/sem/procedure.vhd:5)
-NvcUnit/sem/record.vhd UH0705@record.vhd:13 nvc 1.23.1: duplicate field name X (NvcUnit/sem/record.vhd:9)
+NvcUnit/sem/protected.vhd CP0387@protected.vhd:47 nvc 1.23.1: SHAREDCOUNTER already declared in this region (NvcUnit/sem/protected.vhd:47)
+NvcUnit/sem/protected2.vhd EL0570@protected2.vhd:5 nvc test/test_sem.c test_protected2 expects: 5 deferred constant C was not given a value in the package body
+NvcUnit/sem/record.vhd EL0574@record.vhd:13 nvc 1.23.1: duplicate field name X (NvcUnit/sem/record.vhd:9)
 NvcUnit/sem/record2008.vhd UH0705@record2008.vhd:12 nvc 1.23.1: declaration of signal S1 cannot have unconstrained type REC1 (NvcUnit/sem/record2008.vhd:10)
 NvcUnit/sem/resolution.vhd PA0207@resolution.vhd:17 nvc 1.23.1: no visible subprogram declaration for BIT_VECTOR (NvcUnit/sem/resolution.vhd:6)
-NvcUnit/sem/scope.vhd UH0705@scope.vhd:114 nvc 1.23.1: type of value WORK.PACK1.MY_INT1 does not match type of target WORK.PACK2.MY_INT1 (NvcUnit/sem/scope.vhd:31)
+NvcUnit/sem/scope.vhd CP0387@scope.vhd:63 nvc 1.23.1: G already declared in this region (NvcUnit/sem/scope.vhd:63)
 NvcUnit/sem/seq.vhd PA0207@seq.vhd:228 nvc 1.23.1: type of condition must be BOOLEAN but have universal_integer (NvcUnit/sem/seq.vhd:15)
-NvcUnit/sem/signal.vhd UH0701@signal.vhd:78 nvc 1.23.1: type of aggregate cannot be determined from the surrounding context (NvcUnit/sem/signal.vhd:14)
+NvcUnit/sem/signal.vhd EL0572@signal.vhd:69 nvc 1.23.1: type of aggregate cannot be determined from the surrounding context (NvcUnit/sem/signal.vhd:14)
 NvcUnit/sem/spec2.vhd EL0558@spec2.vhd:33 nvc 1.23.1: generic G1 in entity WORK.ENT1 without a default value has no corresponding generic in component COMP1 (NvcUnit/sem/spec2.vhd:33)
 NvcUnit/sem/supersede.vhd EL0557@supersede.vhd:18 nvc 1.23.1: WORK.PORTLISTTEST has no port named A (NvcUnit/sem/supersede.vhd:18)
 NvcUnit/sem/use.vhd PA0207@use.vhd:34 nvc 1.23.1: no visible declaration for MY_INT3 (NvcUnit/sem/use.vhd:25)
@@ -1178,6 +1218,7 @@ NvcUnitCob/parse/generate.cob.vhd PA0207@issue222.vhd:13 nvc 1.23.1: component i
 NvcUnitCob/parse/guarded.cob.vhd UH0701@guarded.cob.vhd:16 nvc 1.23.1: guarded assignment has no visible guard signal (NvcUnitCob/parse/guarded.cob.vhd:16)
 NvcUnitCob/parse/implicit.cob.vhd EL0562@implicit.cob.vhd:29 nvc 1.23.1: missing body for function ">=" [UNSIGNED, UNSIGNED return BOOLEAN] (NvcUnitCob/parse/implicit.cob.vhd:6)
 NvcUnitCob/parse/instance.cob.vhd EL0557@instance.cob.vhd:63 nvc 1.23.1: X is not a formal generic of WORK.FOO (upstream instance.vhd:55)
+NvcUnitCob/parse/issue1610.cob.vhd CP0387@issue1610.cob.vhd:42 nvc 1.23.1: U already declared in this region (NvcUnitCob/parse/issue1610.cob.vhd:42)
 NvcUnitCob/parse/names6.cob.vhd UH0701@names6.cob.vhd:62 nvc 1.23.1 -e test: missing body for package WORK.PACK
 NvcUnitCob/parse/visibility13.cob.vhd EL0562@visibility13.cob.vhd:21 nvc 1.23.1: no visible declaration for G (NvcUnitCob/parse/visibility13.cob.vhd:21)
 NvcUnitCob/sem/error1.cob.vhd PA0207@error1.cob.vhd:31 nvc 1.23.1: unexpected ; while parsing port map aspect, expecting one of **, when, , or ) (NvcUnitCob/sem/error1.cob.vhd:31)
@@ -1185,7 +1226,8 @@ NvcUnitCob/sem/force.cob.vhd UH0701@force.cob.vhd:19 nvc 1.23.1: variable V is n
 NvcUnitCob/sem/generics.cob.vhd PA0207@generics.cob.vhd:122 nvc 1.23.1: missing actual for generic N without a default expression (NvcUnitCob/sem/generics.cob.vhd:37)
 NvcUnitCob/sem/generics.cob.vhd#1 PA0207@func.vhd:29 nvc 1.23.1: function parameters must have mode IN (NvcUnit/sem/func.vhd:5)
 NvcUnitCob/sem/integer.cob.vhd UH0705@integer.cob.vhd:45 nvc 1.23.1: type of value MY_INT1 does not match type of target MY_INT2 (NvcUnitCob/sem/integer.cob.vhd:30)
+NvcUnitCob/sem/issue359.cob.vhd CP0387@issue359.cob.vhd:13 nvc 1.23.1: FOO already declared in this region (NvcUnitCob/sem/issue359.cob.vhd:13)
 NvcUnitCob/sem/record2008.cob.vhd UH0705@record2008.cob.vhd:26 nvc 1.23.1: declaration of signal S1 cannot have unconstrained type REC1 (NvcUnitCob/sem/record2008.cob.vhd:24)
-NvcUnitCob/sem/signal.cob.vhd UH0701@signal.cob.vhd:85 nvc 1.23.1: type of aggregate cannot be determined from the surrounding context (NvcUnitCob/sem/signal.cob.vhd:21)
+NvcUnitCob/sem/signal.cob.vhd EL0572@signal.cob.vhd:76 nvc 1.23.1: type of aggregate cannot be determined from the surrounding context (NvcUnitCob/sem/signal.cob.vhd:21)
 NvcUnitCob/sem/vhdl2008.cob.vhd UH0705@vhdl2008.cob.vhd:91 nvc 1.23.1: type of condition must be BOOLEAN but have INTEGER (NvcUnitCob/sem/vhdl2008.cob.vhd:18)
 VhdlSliceDirection EL0566@illegal.vhd:30 Surelog test of the EL0566 diagnostic (tests/VhdlSliceDirection/illegal.vhd); nvc 1.23.1: range direction of slice does not match prefix

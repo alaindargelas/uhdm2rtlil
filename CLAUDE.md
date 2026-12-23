@@ -1600,7 +1600,7 @@ Of the 13 the bare-reset lowering closed, 2 were wrong netlists
 for an empty design.  `--prove` (on in sweep-vhdl.yml) also proves the
 `check_<n>` ports of every *Cob case that reads clean on the read_uhdm
 netlist, and `test/VHDL/cob_expected.txt` ratchets the ones that do not
-prove (321 of 4668 after #2414: 1128 proven) --
+prove (317 of 4632 at Surelog 3176afa3da: 1129 proven) --
 a read pass that dropped what the design computes shows up there.  `-k @FILE` runs exactly the cases listed in FILE.  It is NOT part of
 run_all_tests.sh or the PR gate: the full run takes about 40 minutes on 8
 jobs.  `sweep-vhdl.yml` runs it every other day in four shards (`--shard

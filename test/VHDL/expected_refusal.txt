@@ -140,7 +140,6 @@ NvcRegress/regress/issue726.vhd protected issue726.vhd:79.25-79.65: method 'get_
 NvcRegress/regress/issue820.vhd time-wait issue820.vhd:61.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's_clk' it writes (#2249)
 NvcRegress/regress/open1.vhd time-wait open1.vhd:12.5-20.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o0' it writes (#2249)
 NvcRegress/regress/protected6.vhd protected protected6.vhd:33.20-33.25: method 'sum' of protected-type variable 'x': a shared variable of a protected type is supported only when ONE process uses it (#2252
-NvcRegress/regress/protected7.vhd protected protected7.vhd:30.23-30.39: method 'next_id' of protected-type variable 'id_alloc': a shared variable of a protected type is supported only when ONE process use
 NvcRegress/regress/protected8.vhd protected protected8.vhd:35.5-35.29: method 'increment' of protected-type variable 'v': a shared variable of a protected type is supported only when ONE process uses it (
 NvcRegress/regress/record22.vhd time-wait record22.vhd:32.5-40.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'y' it writes (#2249)
 NvcRegress/regress/record31.vhd time-wait record31.vhd:27.5-36.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'r' it writes (#2249)
@@ -180,7 +179,6 @@ NvcRegressCob/regress/signal19.cob.vhd time-wait signal19.cob.vhd:18.5-24.17: a 
 NvcRegressCob/regress/signal21.cob.vhd time-wait signal21.cob.vhd:17.5-33.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegressCob/regress/wait21.cob.vhd time-wait wait21.cob.vhd:60.5-66.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ctl' it writes (#2249)
 NvcUnit/perf/bigcase.vhd stimulus-unroll UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
-NvcUnit/sem/protected.vhd protected protected.vhd:120.16-120.23: VHDL subprogram 'value' assigns state outside itself (a protected type's state) in a combinational process, which the reader does n (#2252)
 VhdlReflectFold access dut.vhd:146.12-146.30: the query 'stm.get_type_class' of a mirror or access object is simulation-only state, but the design reads the value it computes (#2248)
 VhdlRunOnceProcess time-wait dut.vhd:39.3-45.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 't' it writes (#2249)
 VhdlSynthDrop now dut.vhd:30.10-30.13: `now` (the simulation time) is simulation-only state, but the design reads the value it computes (#2249)

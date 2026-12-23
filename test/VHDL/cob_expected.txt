@@ -20,9 +20,6 @@ GhdlGnaCob/gna/issue123/adder.cob.vhdl error Module `adder' is used with paramet
 GhdlGnaCob/gna/issue1268/ent.cob.vhdl fails check_1 check_2 check_3 check_4
 GhdlGnaCob/gna/issue1381/repro.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue1381/repro2.cob.vhdl fails check_1
-GhdlGnaCob/gna/issue1704/repro1.cob.vhdl fails check_1
-GhdlGnaCob/gna/issue1704/repro2.cob.vhdl fails check_1
-GhdlGnaCob/gna/issue1704/repro3.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue2155/e.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue2175/tb2.cob.vhdl fails check_1 check_2
 GhdlGnaCob/gna/issue2175/tb3.cob.vhdl fails check_1 check_2
@@ -109,7 +106,6 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc1027.cob.vhd fails check_5 check_6 c
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1033.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1034.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1035.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1069.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1070.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1071.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1072.cob.vhd fails check_1
@@ -203,7 +199,7 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc346.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc388.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc45.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc541.cob.vhd fails check_1 check_2
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc82.cob.vhd fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_46 check_47 check_48 check_49 check_50 check_51 check_90 check_91 check_92 check_93 check_94 check_95 check_96 check_97 check_98 check_99 check_120 check_121 check_122 check_123 check_124 check_125 check_126 check_127 check_128 check_129 check_130 check_131 check_132 check_133 check_134 check_135 check_136 check_137 check_138 check_139 check_143 check_149 check_150 check_152
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc82.cob.vhd fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_46 check_47 check_48 check_49 check_50 check_51 check_90 check_91 check_92 check_93 check_94 check_95 check_96 check_97 check_98 check_99 check_120 check_121 check_122 check_123 check_124 check_125 check_126 check_127 check_128 check_129 check_143 check_149 check_150 check_152
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc88.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc897.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc917.cob.vhd fails check_2
