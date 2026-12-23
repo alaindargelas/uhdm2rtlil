@@ -11349,7 +11349,7 @@ bool UhdmImporter::unpacked_array_concat_geometry(const UHDM::operation* op, int
 // A VHDL value laid out as an unpacked array (its lowest index at the LSB):
 // a whole user array object, a slice of one, or a conversion to a user array
 // type.  `ew` the element width, `asc` the direction of its range.
-bool UhdmImporter::vhdl_unpacked_layout(const UHDM::any* o, int& ew, bool& asc) {
+bool UhdmImporter::vhdl_unpacked_layout(const UHDM::any* o, int& ew, bool& asc, int* low) {
     if (!o || !is_vhdl_source(o)) return false;
     int n = 0;
     const UHDM::any* decl = nullptr;
@@ -11392,8 +11392,50 @@ bool UhdmImporter::vhdl_unpacked_layout(const UHDM::any* o, int& ew, bool& asc) 
                 auto r = dynamic_cast<const UHDM::ref_obj*>(any_cast<const UHDM::return_stmt*>(st)->VpiCondition());
                 int rn = 0, rew = 0;
                 bool rasc = false;
-                if (!r || !r->Actual_group() || r->Actual_group()->UhdmType() != uhdmarray_var ||
-                    !unpacked_decl_geometry(r->Actual_group(), rn, rew, rasc) || (found && (rew != ew || rasc != asc))) {
+                bool geo = false;
+                // `variable tmp : tv(x'range)`, x a formal: the range is
+                // `x'left .. x'right`, which outside a call folds to nothing
+                // useful.  The variable takes the range of the actual of x,
+                // so its direction (NvcRegress operator2, `(xv and yv) =
+                // (B, A)`).
+                if (r && r->Actual_group() && r->Actual_group()->UhdmType() == uhdmarray_var && fn->Io_decls() &&
+                    fc->Tf_call_args()) {
+                    auto av = any_cast<const UHDM::array_var*>(r->Actual_group());
+                    const UHDM::ref_obj* fx = nullptr;
+                    if (av->Ranges() && av->Ranges()->size() == 1) {
+                        auto an = dynamic_cast<const UHDM::attribute_name*>((*av->Ranges())[0]->Left_expr());
+                        auto bn = dynamic_cast<const UHDM::attribute_name*>((*av->Ranges())[0]->Right_expr());
+                        auto ap = an ? dynamic_cast<const UHDM::ref_obj*>(an->Prefix()) : nullptr;
+                        auto bp = bn ? dynamic_cast<const UHDM::ref_obj*>(bn->Prefix()) : nullptr;
+                        if (ap && bp && std::string_view(an->VpiName()) == "left" &&
+                            std::string_view(bn->VpiName()) == "right" && ap->VpiName() == bp->VpiName())
+                            fx = ap;
+                    }
+                    if (fx) {
+                        size_t k = 0;
+                        for (; k < fn->Io_decls()->size(); k++)
+                            if ((*fn->Io_decls())[k]->VpiName() == fx->VpiName()) break;
+                        int aew = 0, n0 = 0, dew = 0, an0 = 0, alow = 0;
+                        bool aasc = false, dasc = false;
+                        const UHDM::any* act = k < fn->Io_decls()->size() && k < fc->Tf_call_args()->size()
+                                                   ? (*fc->Tf_call_args())[k]
+                                                   : nullptr;
+                        auto ar = dynamic_cast<const UHDM::ref_obj*>(act);
+                        if (ar && act->UhdmType() == uhdmref_obj && ar->Actual_group() &&
+                            (ar->Actual_group()->UhdmType() == uhdmarray_var ||
+                             ar->Actual_group()->UhdmType() == uhdmarray_net) &&
+                            unpacked_decl_geometry(ar->Actual_group(), an0, aew, aasc, &alow) &&
+                            unpacked_decl_geometry(av, n0, dew, dasc) && dew == aew) {
+                            rew = aew;
+                            rasc = aasc;
+                            geo = true;
+                            if (low) *low = alow;
+                        }
+                    }
+                }
+                if (!geo && r && r->Actual_group() && r->Actual_group()->UhdmType() == uhdmarray_var)
+                    geo = unpacked_decl_geometry(r->Actual_group(), rn, rew, rasc);
+                if (!geo || (found && (rew != ew || rasc != asc))) {
                     ok = false;
                     return;
                 }
@@ -25407,18 +25449,19 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
     // type, or of a conversion to such a type, is laid out as an unpacked
     // array: its LOWEST index at the LSBs (#2409: `f3(0)` of a `bov(0 to
     // 2)` read the right end).
-    int uew = 0;
+    int uew = 0, ulow = 0;
     bool uasc = false;
-    const bool unpacked = is_vhdl_source(uhdm_hier) && vhdl_unpacked_layout(head, uew, uasc) && uew == ew;
+    const bool unpacked = is_vhdl_source(uhdm_hier) && vhdl_unpacked_layout(head, uew, uasc, &ulow) && uew == ew;
     const int64_t count = v.size() / ew;
     // A whole user array object, a slice of one or a conversion to a user
     // array type is laid out as an unpacked array, its LOWEST index at the
     // LSB (#2409): with no range of its own, the range that layout says
-    // (lowest index 0); on an ascending range that is its LEFT element at
+    // (lowest index 0, or that of the actual whose range a call's result
+    // takes); on an ascending range that is its LEFT element at
     // the low end.
     if (!have_range && unpacked) {
-        if (uasc) { vleft = 0; vright = count - 1; }
-        else { vleft = count - 1; vright = 0; }
+        if (uasc) { vleft = ulow; vright = ulow + count - 1; }
+        else { vleft = ulow + count - 1; vright = ulow; }
         have_range = true;
     }
     if (unpacked && uasc) left_low = true;
