@@ -168,7 +168,7 @@ GhdlGna/gna/issue2070/crash28.vhdl PA0207@crash25.vhdl:2 ghdl testsuite.sh: anal
 GhdlGna/gna/issue2070/crash29.vhdl CP0387@crash30.vhdl:3 ghdl testsuite.sh: analyze_failure crash29.vhdl
 GhdlGna/gna/issue2070/crash29_2.vhdl CP0387@crash30.vhdl:3 nvc 1.23.1: type mark N does not denote a type or a subtype (GhdlGna/gna/issue2070/crash30.vhdl:2)
 GhdlGna/gna/issue2070/crash3.vhdl PA0207@crash3.vhdl:1 ghdl testsuite.sh: analyze_failure crash3.vhdl
-GhdlGna/gna/issue2070/crash30.vhdl CP0387@crash30.vhdl:3 ghdl testsuite.sh: analyze_failure crash30.vhdl
+GhdlGna/gna/issue2070/crash30.vhdl CP0387@crash29.vhdl:3 ghdl testsuite.sh: analyze_failure crash30.vhdl
 GhdlGna/gna/issue2070/crash31.vhdl PA0207@crash31.vhdl:1 ghdl testsuite.sh: analyze_failure crash31.vhdl
 GhdlGna/gna/issue2070/crash32.vhdl PA0207@crash28.vhdl:1 ghdl testsuite.sh: analyze_failure crash32.vhdl
 GhdlGna/gna/issue2070/crash33.vhdl PA0207@crash33.vhdl:1 ghdl testsuite.sh: analyze_failure crash33.vhdl
