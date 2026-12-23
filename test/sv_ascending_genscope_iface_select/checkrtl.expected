@@ -1,0 +1,23 @@
+==== checkrtl report ====
+
+Clocks: 1 domain, 8 flip-flop bits
+  clk                          8 flip-flop bits (8 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   8 flip-flop bits
+
+Violations: 3
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. sv_ascending_genscope_iface_select.gf[0].fv [3]  [unused]
+        wire is never used (1 bit) [same net as \a [0], \gc.cv [0] and 7 more]
+    2. sv_ascending_genscope_iface_select.gf[1].fv [0:2]  [unused]
+        wire is never used (3 bits) [same net as \a [1], \gc.cv [1] and 7 more]
+    3. sv_ascending_genscope_iface_select.i.d [2]  [unused]  dut.sv:6.73-6.74
+        wire is never used (1 bit) [same net as \a [2], \gc.cv [2] and 7 more]
+
+Summary
+  rule           violations   waived
+  unused                  3        0
+  total                   3        0
+==== end of checkrtl report ====

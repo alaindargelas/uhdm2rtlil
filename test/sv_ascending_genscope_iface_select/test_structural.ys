@@ -1,0 +1,11 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top sv_ascending_genscope_iface_select
+proc
+flatten
+opt
+# ascending interface / generate-scope variables keep their order (#2317)
+sat -prove ok1 1 -prove ok2 1 -prove ok3 1 -prove ok4 1 -prove ok5 1 -verify
+sat -prove ok6 1 -prove ok7 1 -prove ok8 1 -prove ok9 1 -prove ok10 1 -verify
+sat -prove ok11 1 -prove ok12 1 -prove ok13 1 -prove ok14 1 -prove ok15 1 -verify
+sat -prove ok16 1 -prove ok17 1 -prove ok18 1 -prove ok19 1 -verify
+sat -seq 2 -set-init-zero -prove-skip 1 -prove ok20 1 -verify

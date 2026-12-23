@@ -7954,6 +7954,10 @@ void UhdmImporter::import_gen_scope(const gen_scope* uhdm_scope) {
                 w = name_map[hierarchical_name];
             } else {
                 w = create_wire(hierarchical_name, width);
+                // An ascending vector (`logic [0:3] cv`) keeps its order, as
+                // at module level (#2317).
+                apply_block_local_range(w, var);
+                if (!w->upto) w->start_offset = 0;
                 wire_map[var] = w;
                 // Don't map simple name to avoid conflicts between generate instances
                 name_map[hierarchical_name] = w;  // Map the full hierarchical name
