@@ -17380,6 +17380,14 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 RTLIL::SigSpec a = operands[0], b = operands[1];
                 int n = std::max(a.size(), b.size());
                 a.extend_u0(n); b.extend_u0(n);
+                // Constant operands fold: a VHDL `constant na : bit_vector :=
+                // l nand r;` must have a value for `na(i)` (GhdlVests tc1974).
+                if (a.is_fully_const() && b.is_fully_const()) {
+                    RTLIL::Const c = op_type == vpiBitNandOp
+                        ? RTLIL::const_and(a.as_const(), b.as_const(), false, false, n)
+                        : RTLIL::const_or(a.as_const(), b.as_const(), false, false, n);
+                    return RTLIL::SigSpec(RTLIL::const_not(c, RTLIL::Const(), false, false, n));
+                }
                 RTLIL::SigSpec r = op_type == vpiBitNandOp ? module->And(NEW_ID, a, b)
                                                           : module->Or(NEW_ID, a, b);
                 return module->Not(NEW_ID, r);
