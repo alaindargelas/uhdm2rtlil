@@ -9658,6 +9658,54 @@ void UhdmImporter::repoint_unpacked_port_twin_cells() {
                 twin[pw] = w;
         }
         if (twin.empty()) continue;
+        auto to_twin = [&](RTLIL::SigSpec& ns) {
+            bool changed = false;
+            for (int i = 0; i < ns.size(); i++) {
+                RTLIL::SigBit b = ns[i];
+                auto it = b.wire ? twin.find(b.wire) : twin.end();
+                if (it == twin.end()) continue;
+                ns[i] = RTLIL::SigBit(it->second, b.offset);
+                changed = true;
+            }
+            return changed;
+        };
+        // An instance actual that is an EXPRESSION (`pi => inc(si)`, `a =>
+        // first(si)`) was imported after the public face was reversed: its
+        // cells and connections read the public wire, and must read the
+        // body's layout as the expression's own assignments do (#2443).
+        // The reversal itself (twin bits on one side) is kept.
+        pool<RTLIL::Wire*> twins;
+        for (auto& [pw, tw] : twin) twins.insert(tw);
+        auto touches = [&](const RTLIL::SigSpec& sg) {
+            for (auto& c : sg.chunks()) if (c.wire && (twins.count(c.wire) || twin.count(c.wire))) return true;
+            return false;
+        };
+        {
+            std::vector<RTLIL::SigSig> conns = mod->connections();
+            bool any = false;
+            for (auto& [lhs, rhs] : conns) {
+                if (touches(lhs)) continue;
+                bool tw = false;
+                for (auto& c : rhs.chunks()) if (c.wire && twins.count(c.wire)) tw = true;
+                if (tw) continue;
+                if (to_twin(rhs)) any = true;
+            }
+            if (any) mod->new_connections(conns);
+        }
+        for (auto cell : mod->cells()) {
+            if (ustr(cell->type)[0] != '$') continue;
+            auto conns = cell->connections();
+            for (auto& [port, sig] : conns) {
+                if (!cell->input(port)) continue;
+                RTLIL::SigSpec ns = sig;
+                if (to_twin(ns)) cell->setPort(port, ns);
+            }
+        }
+        for (auto& [pname, proc] : mod->processes) {
+            (void)pname;
+            auto fn = [&](RTLIL::SigSpec& sg) { to_twin(sg); };
+            proc->rewrite_sigspecs(fn);
+        }
         for (auto cell : mod->cells()) {
             if (ustr(cell->type)[0] == '$') continue;
             auto conns = cell->connections();   // a copy: setPort below edits the original
