@@ -1,8 +1,8 @@
 -- A GENERIC whose default is a call the compile-time evaluator cannot
--- complete (`abs`, #2305), as NvcRegress issue843's `w := weight(DIM)`.
+-- complete (`?=`, #2305), as NvcRegress issue843's `w := weight(DIM)`.
 -- The value enters the child's $paramod as a constant, so no wire stands
 -- for it: the read is refused because the child reads the generic.
--- nvc 1.23.1: tab(2) = (2, 1, 0, 1), so o = i + 1.
+-- nvc 1.23.1: tab(2) = (0, 1, 0, 1), so o = i + 1.
 package xfold_gen_pkg is
   type iv is array (0 to 3) of integer;
   function tab (n : integer) return iv;
@@ -12,7 +12,7 @@ package body xfold_gen_pkg is
     variable r : iv;
   begin
     for k in 0 to 3 loop
-      r(k) := abs(k - n);
+      r(k) := bit'pos('1' ?= bit'val((k - n) mod 2));
     end loop;
     return r;
   end function;

@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_eval_string_slice
+proc
+flatten
+opt
+# nvc 1.23.1: o = "BC.A" (#2420).
+sat -verify -prove o 32'h42432e41

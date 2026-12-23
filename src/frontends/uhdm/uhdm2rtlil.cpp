@@ -5178,11 +5178,12 @@ void UhdmImporter::check_sim_only_writes() {
         if (!alive) continue;
         RTLIL::Wire* wire = v.mod->wire(v.wire);
         if (!wire) continue;
-        const bool xfold = v.issue == "#2305";
+        // A wrong-value guard (#2435) refuses the read like an X fold.
+        const bool xfold = v.issue == "#2305" || v.issue == "#2435";
         if (v.issue == "#2249" && unobservable_top(v.mod)) continue;
         if (!live(v.mod, xfold).count(wire)) continue;
         if (xfold)
-            log_error("%s: %s, and the design reads it (#2305)\n", v.src.c_str(), v.construct.c_str());
+            log_error("%s: %s, and the design reads it (%s)\n", v.src.c_str(), v.construct.c_str(), v.issue.c_str());
         if (!simonly_poison)
             log_error("%s: %s is simulation-only state, but the design reads the value it computes "
                       "(%s)\n", v.src.c_str(), v.construct.c_str(), v.issue.c_str());

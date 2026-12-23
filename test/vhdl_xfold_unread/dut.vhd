@@ -9,13 +9,13 @@ architecture a of vhdl_xfold_unread is
   type iv is array (0 to 3) of integer;
   function f (n : integer) return integer is
   begin
-    return abs(n) + 1;
+    return bit'pos('1' ?= bit'val(n mod 2)) + 1;
   end function;
   function tab (n : integer) return iv is
     variable r : iv;
   begin
     for k in 0 to 3 loop
-      r(k) := abs(k - n);
+      r(k) := bit'pos('1' ?= bit'val((k - n) mod 2));
     end loop;
     return r;
   end function;
