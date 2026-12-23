@@ -11586,6 +11586,11 @@ bool UhdmImporter::vhdl_qualified_named_aggregate(const UHDM::operation* op,
 bool UhdmImporter::vhdl_array_conversion_reverse(const UHDM::operation* op, const RTLIL::SigSpec& v,
                                                  RTLIL::SigSpec& out) {
     if (!is_vhdl_source(op) || !op->Typespec() || v.empty()) return false;
+    // `return int_vec_3'(a, b, c);`: the return lays the qualified
+    // aggregate out as the function's value itself (vhdl_local_array_return);
+    // reversed here too, the inlined call came back reversed
+    // (vhdl_func_qualified_agg_return).
+    if (op->VpiParent() && op->VpiParent()->UhdmType() == uhdmreturn_stmt) return false;
     const UHDM::any* arg = (*op->Operands())[0];
     int tew = 0, sew = 0;
     bool tasc = false, sasc = false;
