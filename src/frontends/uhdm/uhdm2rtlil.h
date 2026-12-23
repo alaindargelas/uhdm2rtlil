@@ -2963,6 +2963,11 @@ struct UhdmImporter {
                                         std::map<std::string, RTLIL::Const>& local_vars,
                                         const std::string& func_name);
     
+    // `v(i)(j)`, `v(i)(j)(k)`, `v(i)(j)(hi downto lo)` on a function-local
+    // VHDL array whose element is an array of VECTORS (#2427): the bit
+    // offset and width in the local's flat value.  False for other shapes.
+    bool vhdl_local_aoa_vector_select(const UHDM::var_select* vs,
+                                      const std::map<std::string, RTLIL::Const>& local_vars, int& off, int& w);
     // Helper to evaluate a single operand in compile-time context
     RTLIL::Const evaluate_single_operand(const UHDM::any* operand,
                                          const std::map<std::string, RTLIL::Const>& local_vars);
