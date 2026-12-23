@@ -1,0 +1,1 @@
+a select \(3 downto 0\) of a value whose index range is \(1 to 8\) is out of range \(#2376\)

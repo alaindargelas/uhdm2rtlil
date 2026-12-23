@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -top vhdl_func_unconstrained_result_select
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set x 4'b0110 -set y 4'b1100 -set j 0 -prove o1 1 -prove o4 1 -prove oj 1 -prove s23 2'b00 -prove a2 1 -prove u3 0
+sat -verify -set x 4'b1010 -set y 4'b0011 -set j 1 -prove o1 0 -prove o4 1 -prove oj 1 -prove s23 2'b10 -prove a2 0 -prove u3 1
+sat -verify -set x 4'b1010 -set y 4'b0011 -set j 2 -prove oj 0

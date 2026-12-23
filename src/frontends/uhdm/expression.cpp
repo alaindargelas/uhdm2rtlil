@@ -25671,6 +25671,120 @@ RTLIL::SigSpec UhdmImporter::import_xmr_read(const hier_path* uhdm_hier) {
 // takes the value as (W-1 downto 0) -- what numeric_std returns, and what a
 // function returning a transform of a `downto 0` argument returns -- and an
 // ascending one as (1 to W) for a string, (0 to W-1) otherwise.
+// The index range of what a VHDL function returning an UNCONSTRAINED vector
+// type returns, from the `return` statements of its body (#2376): a select
+// of the result (`inv(x)(1)`) indexes the RETURNED value's range, which the
+// type does not give.  std_logic_1164's logical operators return `1 to n`,
+// numeric_std's `n - 1 downto 0`, and a constrained local or formal returned
+// as it is its own range.  1 when every return gives the same range, -1 when
+// two returns give different ones, 0 when one of them is not evident.
+int UhdmImporter::vhdl_unconstrained_return_range(const UHDM::function* f, int64_t count, int64_t& left,
+                                                  int64_t& right) {
+    if (!f || !f->Stmt() || count <= 0) return 0;
+    auto const_of = [&](const UHDM::any* e, int64_t& v) -> bool {
+        auto x = dynamic_cast<const UHDM::expr*>(e);
+        if (!x) return false;
+        bool sf = force_const_fold;
+        force_const_fold = true;
+        RTLIL::SigSpec c = import_expression(x);
+        force_const_fold = sf;
+        if (!c.is_fully_const() || c.empty() || c.size() > 64) return false;
+        v = c.as_const().as_int(true);
+        return true;
+    };
+    auto type_names = [](const UHDM::ref_typespec* rt, std::string& a, std::string& b) {
+        if (!rt) return;
+        a = std::string(rt->VpiName());
+        if (auto ts = rt->Actual_typespec()) b = std::string(ts->VpiName());
+    };
+    auto obj_typespec = [](const UHDM::any* o) -> const UHDM::ref_typespec* {
+        if (auto io = dynamic_cast<const UHDM::io_decl*>(o)) return io->Typespec();
+        if (auto x = dynamic_cast<const UHDM::expr*>(o)) return x->Typespec();
+        return nullptr;
+    };
+    // 1 and the range of one returned expression, or 0.
+    std::function<int(const UHDM::any*, int64_t&, int64_t&)> range_of =
+        [&](const UHDM::any* e, int64_t& l, int64_t& r) -> int {
+        if (auto op = dynamic_cast<const UHDM::operation*>(e)) {
+            switch (op->VpiOpType()) {
+            case vpiBitNegOp: case vpiBitAndOp: case vpiBitOrOp: case vpiBitXorOp:
+            case vpiBitXnorOp: case vpiBitNandOp: case vpiBitNorOp: break;
+            default: return 0;
+            }
+            if (op->Typespec() || !op->Operands() || op->Operands()->empty()) return 0;
+            const UHDM::any* a = (*op->Operands())[0];
+            std::string n1, n2;
+            if (auto ro = dynamic_cast<const UHDM::ref_obj*>(a); ro && ro->UhdmType() == UHDM::uhdmref_obj)
+                type_names(obj_typespec(ro->Actual_group()), n1, n2);
+            else if (dynamic_cast<const UHDM::operation*>(a)) {
+                int64_t il, ir;
+                if (range_of(a, il, ir) != 1) return 0;
+                n1 = il < ir ? "std_ulogic_vector" : "unsigned";
+            }
+            auto is = [&](const char* t) { return n1 == t || n2 == t; };
+            if (is("std_logic_vector") || is("std_ulogic_vector")) { l = 1; r = count; return 1; }
+            if (is("unsigned") || is("signed") || is("u_unsigned") || is("u_signed")) {
+                l = count - 1; r = 0; return 1;
+            }
+            return 0;
+        }
+        if (auto ro = dynamic_cast<const UHDM::ref_obj*>(e); ro && ro->UhdmType() == UHDM::uhdmref_obj) {
+            const UHDM::ref_typespec* rt = obj_typespec(ro->Actual_group());
+            auto lt = rt ? dynamic_cast<const UHDM::logic_typespec*>(rt->Actual_typespec()) : nullptr;
+            if (!lt || !lt->Ranges() || lt->Ranges()->size() != 1) return 0;
+            if (!const_of((*lt->Ranges())[0]->Left_expr(), l) || !const_of((*lt->Ranges())[0]->Right_expr(), r))
+                return 0;
+            return std::llabs(l - r) + 1 == count ? 1 : 0;
+        }
+        return 0;
+    };
+    int state = 1;   // 1 agreed so far, 0 not evident, -1 conflicting
+    bool any = false;
+    std::function<void(const UHDM::any*)> walk = [&](const UHDM::any* s) {
+        if (!s || state == -1) return;
+        if (auto b = dynamic_cast<const UHDM::scope*>(s); b && (s->UhdmType() == UHDM::uhdmbegin ||
+                                                                 s->UhdmType() == UHDM::uhdmnamed_begin)) {
+            const UHDM::VectorOfany* st = s->UhdmType() == UHDM::uhdmbegin
+                                               ? any_cast<const UHDM::begin*>(s)->Stmts()
+                                               : any_cast<const UHDM::named_begin*>(s)->Stmts();
+            if (st)
+                for (auto x : *st) walk(x);
+            return;
+        }
+        switch (s->UhdmType()) {
+        case UHDM::uhdmif_stmt: walk(any_cast<const UHDM::if_stmt*>(s)->VpiStmt()); return;
+        case UHDM::uhdmif_else:
+            walk(any_cast<const UHDM::if_else*>(s)->VpiStmt());
+            walk(any_cast<const UHDM::if_else*>(s)->VpiElseStmt());
+            return;
+        case UHDM::uhdmcase_stmt:
+            if (auto items = any_cast<const UHDM::case_stmt*>(s)->Case_items())
+                for (auto ci : *items) walk(ci->Stmt());
+            return;
+        case UHDM::uhdmfor_stmt: walk(any_cast<const UHDM::for_stmt*>(s)->VpiStmt()); return;
+        case UHDM::uhdmwhile_stmt: walk(any_cast<const UHDM::while_stmt*>(s)->VpiStmt()); return;
+        case UHDM::uhdmreturn_stmt: {
+            any = true;
+            int64_t l = 0, r = 0;
+            if (range_of(any_cast<const UHDM::return_stmt*>(s)->VpiCondition(), l, r) != 1) {
+                if (state == 1) state = 0;
+                return;
+            }
+            if (left != INT64_MIN && (l != left || r != right)) { state = -1; return; }
+            left = l;
+            right = r;
+            return;
+        }
+        default: return;
+        }
+    };
+    left = INT64_MIN;
+    right = 0;
+    walk(f->Stmt());
+    if (!any || left == INT64_MIN) return state == -1 ? -1 : 0;
+    return state;
+}
+
 bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
                                           const std::map<std::string, RTLIL::SigSpec>* input_mapping,
                                           RTLIL::SigSpec& out) {
@@ -25826,6 +25940,41 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
         vright = last_vhdl_array_result_right_;
         have_range = true;
     }
+    // A function returning an UNCONSTRAINED vector type: the range is the
+    // returned value's (#2376).  `inv(x)(1)` of `return not v;` is element 1
+    // of (1 to 4), std_logic_1164's result, the LEFTMOST bit: read as (3
+    // downto 0) it was v's bit 1.  Two returns of two ranges are refused.
+    if (!have_range && !left_low && head->UhdmType() == uhdmfunc_call && is_vhdl_source(head))
+        if (auto f = any_cast<const func_call*>(head)->Function();
+            f && f->Return() && f->Return()->Typespec() &&
+            is_unconstrained_vector_ts(f->Return()->Typespec()->Actual_typespec())) {
+            int64_t l = 0, r = 0;
+            int st = vhdl_unconstrained_return_range(f, count, l, r);
+            if (st == -1)
+                log_error("%s:%d: a select of the result of '%s', whose returns have different index ranges, "
+                          "is not supported (#2376)\n",
+                          std::string(head->VpiFile()).c_str(), (int)head->VpiLineNo(),
+                          std::string(f->VpiName()).c_str());
+            if (st == 1) {
+                vleft = l;
+                vright = r;
+                have_range = true;
+            }
+        }
+    // A range the value is KNOWN to have (its type's, or its returns'): a
+    // constant select outside it is an index error in VHDL (nvc: "index 0
+    // outside of NATURAL range 1 to 8"), refused by name rather than read
+    // as some other bits.  A guessed range below does not refuse.
+    const bool range_known = have_range && is_vhdl_source(head);
+    auto out_of_range = [&](int64_t a, int64_t b) {
+        std::string fn(uhdm_hier->VpiFile());
+        if (auto sl = fn.rfind('/'); sl != std::string::npos) fn = fn.substr(sl + 1);
+        log_error("%s:%d: a select (%lld%s%lld) of a value whose index range is (%lld %s %lld) is out of range (#2376)\n",
+                  fn.c_str(), uhdm_hier->VpiLineNo(),
+                  (long long)a, a == b ? "" : (a >= b ? " downto " : " to "), a == b ? 0LL : (long long)b,
+                  (long long)(left_low ? vright : vleft), (left_low ? vright >= vleft : vleft >= vright) ? "downto" : "to",
+                  (long long)(left_low ? vleft : vright));
+    };
     if (!have_range) {
         bool descending = true;
         if (pe[1]->UhdmType() == uhdmpart_select) {
@@ -25852,7 +26001,10 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
             auto ps = any_cast<const part_select*>(pe[k]);
             int64_t l, r, pl, pr;
             if (!const_of(ps->Left_range(), l) || !const_of(ps->Right_range(), r)) return false;
-            if (!pos(l, vleft, vright, pl) || !pos(r, vleft, vright, pr)) return false;
+            if (!pos(l, vleft, vright, pl) || !pos(r, vleft, vright, pr)) {
+                if (range_known && k == 1) out_of_range(l, r);
+                return false;
+            }
             int64_t lo = std::min(pl, pr), n = std::llabs(pl - pr) + 1;
             v = v.extract(int(lo * ew), int(n * ew));
             vleft = left_low ? r : l;
@@ -25880,7 +26032,10 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
                 v = RTLIL::SigSpec(res);
                 continue;
             }
-            if (!pos(i, vleft, vright, p)) return false;
+            if (!pos(i, vleft, vright, p)) {
+                if (range_known && k == 1) out_of_range(i, i);
+                return false;
+            }
             v = v.extract(int(p * ew), ew);
             if (k + 1 < pe.size()) return false; // an element of an element: not handled
         }
