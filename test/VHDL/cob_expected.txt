@@ -106,12 +106,8 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc1027.cob.vhd fails check_5 check_6 c
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1033.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1034.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1035.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1070.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1071.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1072.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1073.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1076.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1081.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1119.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1123.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1126.cob.vhd fails check_1
@@ -127,14 +123,12 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc1392.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1393.cob.vhd fails check_1 check_2
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1394.cob.vhd fails check_1 check_2 check_3 check_4 check_5
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1422.cob.vhd fails check_1 check_2
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1507.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1543.cob.vhd vacuous combinational loop
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1544.cob.vhd vacuous combinational loop
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1545.cob.vhd vacuous combinational loop
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1546.cob.vhd vacuous combinational loop
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1547.cob.vhd vacuous combinational loop
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1549.cob.vhd fails check_13
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1550.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1552.cob.vhd fails check_1 check_2 check_3 check_4 check_9
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1554.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1555.cob.vhd fails check_1
@@ -192,10 +186,6 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc3169.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3170.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3173.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc32.cob.vhd fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_8 check_9 check_11 check_15 check_17 check_18 check_22 check_23 check_24 check_25 check_26 check_27 check_28 check_30 check_31 check_35
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc322.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc323.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc337.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc346.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc388.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc45.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc541.cob.vhd fails check_1 check_2
@@ -224,7 +214,7 @@ GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_xor_t
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/types/record-types/date-record.cob.vhdl fails check_2
 NvcRegressCob/regress/agg11.cob.vhd fails check_1
 NvcRegressCob/regress/agg12.cob.vhd fails check_3 check_4 check_8 check_9 check_13 check_14 check_16 check_17 check_18 check_19 check_21 check_22 check_23 check_24 check_26 check_27 check_28 check_29
-NvcRegressCob/regress/alias3.cob.vhd fails check_1 check_2 check_3 check_4
+NvcRegressCob/regress/alias3.cob.vhd fails check_3 check_4
 NvcRegressCob/regress/array1.cob.vhd fails check_2 check_4
 NvcRegressCob/regress/array13.cob.vhd fails check_1 check_2 check_3
 NvcRegressCob/regress/array19.cob.vhd fails check_2 check_3
@@ -263,7 +253,6 @@ NvcRegressCob/regress/issue148.cob.vhd fails check_1
 NvcRegressCob/regress/issue1543.cob.vhd fails check_3
 NvcRegressCob/regress/issue1687.cob.vhd fails check_1 check_2
 NvcRegressCob/regress/issue183.cob.vhd fails check_1 check_2
-NvcRegressCob/regress/issue309.cob.vhd fails check_1
 NvcRegressCob/regress/issue323.cob.vhd fails check_1
 NvcRegressCob/regress/issue338b.cob.vhd fails check_3 check_4
 NvcRegressCob/regress/issue367.cob.vhd fails check_1
