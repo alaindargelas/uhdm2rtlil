@@ -3780,8 +3780,8 @@ void UhdmImporter::import_parameter(const any* uhdm_param) {
                         if (auto sl = fn.rfind('/'); sl != std::string::npos) fn = fn.substr(sl + 1);
                         if (!param_obj->VpiLocalParam() && !param_obj->Expr())
                             log_error("%s:%d: generic '%s' has no default and nothing maps it (a top-level "
-                                      "entity's generic needs a default; Surelog's -P override does not "
-                                      "apply to VHDL), and the design reads it (#2313)\n",
+                                      "entity's generic needs a default, or a value set with Surelog's "
+                                      "-P<name>=<value>), and the design reads it (#2313)\n",
                                       fn.c_str(), (int)param_obj->VpiLineNo(), param_name.c_str());
                         log_error("%s:%d: the value of '%s' is not a constant read_uhdm can compute, and "
                                   "the design reads it (#2313)\n",
@@ -3824,8 +3824,8 @@ void UhdmImporter::import_parameter(const any* uhdm_param) {
                                   "value Surelog did not compute; the design reads it (#2313)\n",
                                   fn.c_str(), (int)param_obj->VpiLineNo(), param_name.c_str());
                     log_error("%s:%d: generic '%s' has no default and nothing maps it (a top-level "
-                              "entity's generic needs a default; Surelog's -P override does not "
-                              "apply to VHDL), and the design reads it (#2313)\n",
+                              "entity's generic needs a default, or a value set with Surelog's "
+                              "-P<name>=<value>), and the design reads it (#2313)\n",
                               fn.c_str(), (int)param_obj->VpiLineNo(), param_name.c_str());
                 }
             }
