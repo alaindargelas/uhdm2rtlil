@@ -1,0 +1,11 @@
+# Each dropped instance (two generate iterations) is warned about by name;
+# the bound instance is read: check_1 holds for every input.
+logger -expect warning "instance 'u_prim' of component 'vendor_prim' is bound to no entity or module.*DROPPED" 2
+logger -expect-no-warnings
+read_uhdm slpp_all/surelog.uhdm
+logger -check-expected
+hierarchy -check -top vhdl_unbound_component_warned
+proc
+flatten
+opt
+sat -prove check_1 1 -verify

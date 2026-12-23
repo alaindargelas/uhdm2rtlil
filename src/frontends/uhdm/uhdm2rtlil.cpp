@@ -697,6 +697,40 @@ void UhdmImporter::collect_elem_select_bases(const UHDM::any* e,
     }
 }
 
+// A VHDL instance of a COMPONENT that nothing binds (`PLL_inst : EHXPLLL`, a
+// vendor primitive whose library is not read; GhdlGna issue1926 ecp5pll,
+// #2426) reaches the model as a ref_module, Surelog warning "Cannot find a
+// module definition".  When no import path made a cell of it, it is dropped
+// and the outputs it drives have no driver: say so, naming it, in every log.
+// (A blackbox cell needs the component's port directions and types, which
+// the model does not carry yet: Surelog #4839.)
+void UhdmImporter::warn_dropped_vhdl_components() {
+    for (auto& u : vhdl_ref_module_uses_) {
+        bool found_module = false, found_cell = false;
+        for (auto mod : design->modules()) {
+            std::string mn = mod->name.str();
+            std::string base = mn.rfind("$paramod\\", 0) == 0 ? mn.substr(9) : (mn.size() && mn[0] == '\\' ? mn.substr(1) : mn);
+            base = base.substr(0, base.find('\\'));
+            if (base.rfind(u.def, 0) != 0 || (base.size() > u.def.size() && base[u.def.size()] != '$')) continue;
+            found_module = true;
+            for (auto cell : mod->cells()) {
+                std::string cn = cell->name.str();
+                if (!cn.empty() && cn[0] == '\\') cn = cn.substr(1);
+                if (cn == u.inst || (cn.size() > u.inst.size() + 1 && cn.compare(cn.size() - u.inst.size() - 1, std::string::npos, "." + u.inst) == 0)) {
+                    found_cell = true;
+                    break;
+                }
+            }
+            if (found_cell) break;
+        }
+        if (found_module && !found_cell)
+            log_warning("%s:%d: instance '%s' of component '%s' is bound to no entity or module (Surelog: \"Cannot find a "
+                        "module definition\"); it is DROPPED, and the outputs it drives have no driver (#2426)\n",
+                        u.file.c_str(), u.line, u.inst.c_str(), u.comp.c_str());
+    }
+    vhdl_ref_module_uses_.clear();
+}
+
 void UhdmImporter::import_design(UHDM::design* uhdm_design) {
     uhdm_trace("UHDM: Starting import_design\n");
     
@@ -1344,6 +1378,7 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
         uhdm_trace("UHDM: resolved deferred XMR write %s.%s\n", inst.c_str(), sig.c_str());
     }
     pending_xmr_writes_.clear();
+    warn_dropped_vhdl_components();
 
     // Final safety pass: every process action's RHS must be exactly as wide as
     // its LHS, or yosys `proc_prune` dereferences rhs[i] out of range and
@@ -5673,6 +5708,19 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
         }
     } classification_guard(this);
     decl_init_sta_.clear();
+    // VHDL component instances left as ref_modules: see warn_dropped_vhdl_components.
+    if (uhdm_module && uhdm_module->Ref_modules() && is_vhdl_source(uhdm_module))
+        for (auto rm : *uhdm_module->Ref_modules()) {
+            if (!rm || !is_vhdl_source(rm)) continue;
+            auto strip = [](std::string x) {
+                if (auto at = x.find('@'); at != std::string::npos) x = x.substr(at + 1);
+                return x;
+            };
+            std::string f(rm->VpiFile());
+            if (auto sl = f.rfind('/'); sl != std::string::npos) f = f.substr(sl + 1);
+            vhdl_ref_module_uses_.push_back({strip(std::string(uhdm_module->VpiDefName())), std::string(rm->VpiName()),
+                                             strip(std::string(rm->VpiDefName())), f, (int)rm->VpiLineNo()});
+        }
     // A child imported from inside the parent's generate scope must not
     // evaluate its own expressions against the PARENT's gen_scope:
     // import_gen_scope leaves current_scope set while its instances import,
