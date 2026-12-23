@@ -7074,6 +7074,27 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                         if (off >= 0 && off + elem_w <= mapped_base_sig.size())
                             element_sig = mapped_base_sig.extract(off, elem_w);
                     }
+                    // An element of a VHDL subprogram's ARRAY formal
+                    // (`dv(63)(j)`, `kv(7)(0)`): the actual's index range,
+                    // laid out as import_bit_select_inner lays a whole
+                    // element of the formal out.
+                    if (element_sig.empty() && is_vhdl_source(vs) && input_mapping &&
+                        input_mapping->count(base_name)) {
+                        if (auto fr = unconstrained_formal_range_.find(vs->Actual_group());
+                            fr != unconstrained_formal_range_.end()) {
+                            const int l = fr->second.first, r = fr->second.second;
+                            const int n = std::abs(l - r) + 1;
+                            RTLIL::SigSpec fbase = mapped_inflight(input_mapping->at(base_name));
+                            int few = 0;
+                            if (auto fe = unconstrained_formal_elem_w_.find(vs->Actual_group());
+                                fe != unconstrained_formal_elem_w_.end())
+                                few = fe->second;
+                            if (few <= 0 && n > 0 && fbase.size() % n == 0) few = fbase.size() / n;
+                            int pos = array_idx - std::min(l, r);
+                            if (few > 0 && fbase.size() == n * few && pos >= 0 && pos < n)
+                                element_sig = fbase.extract(pos * few, few);
+                        }
+                    }
                     if (element_sig.empty()) {
                         // `tuser(1)(0)` of a VHDL subprogram's ARRAY formal
                         // (GhdlGna issue1549 ent4..ent8): an assertion over it
