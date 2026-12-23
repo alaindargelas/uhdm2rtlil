@@ -1,0 +1,10 @@
+# The default read refuses this design (expect_read_error.txt).  Opted in,
+# the run-time 'image poisons only check_1, and check_2 proves (#2294).
+read_uhdm -simonly-poison -require-outputs check_2 slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_simonly_poison
+proc
+uhdm_poison
+select -assert-none t:uhdm_poison_w*
+flatten
+opt
+sat -verify -prove check_2 1

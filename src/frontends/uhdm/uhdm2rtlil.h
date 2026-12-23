@@ -45,7 +45,7 @@ namespace UHDM { class UhdmListener; }
 
 YOSYS_NAMESPACE_BEGIN
 
-// The sink cone of a module (sink_cone.cpp, #2305): for each wire,
+// The sink cone of a module (sink_cone.cpp, #2305 / #2294): for each wire,
 // the wires it is computed from, and the module's sinks.
 struct SinkConeOptions {
     bool checks_are_sinks = false;   // $check / $assert ... read what they check
@@ -713,6 +713,11 @@ struct UhdmImporter {
     // as a blackbox cell instead of refusing the read (see the stub resolution
     // in import_design).
     bool allow_undefined_modules = false;
+    // read_uhdm -simonly-poison (#2294): a simulation-only value the design
+    // reads is a $uhdm_poison cell (resolved by the uhdm_poison pass), not a
+    // read error; -require-outputs lists the outputs that pass must find clean.
+    bool simonly_poison = false;
+    std::string require_outputs;
     
     // Counter for unique cell names
     int logic_not_counter = 0;

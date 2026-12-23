@@ -125,11 +125,35 @@ test workflow, or for caching/debugging the `.uhdm`):
   -p "read_uhdm slpp_all/surelog.uhdm; synth -top simple_counter"
 ```
 
-Options: `-debug`, `-formal`, `-keep_names`, `-allow-undefined-modules`.  An
+Options: `-debug`, `-formal`, `-keep_names`, `-allow-undefined-modules`,
+`-simonly-poison`, `-require-outputs <list>`.  An
 instance of a module that has no definition is REFUSED by default, with the
 modules named (Surelog only warns and would hand over an empty cell); the flag
 keeps such instances as blackbox cells for a design read file by file, which
 is what `read_verilog` does.
+
+A value read_uhdm does not build -- simulation-only state such as a run-time
+`'image` / `to_string`, `now` or an access-type allocator -- REFUSES the read
+when the design reads it.  `-simonly-poison` opts out of that refusal for
+those values: each one the design reads becomes a poison cell (an instance of
+a blackbox `uhdm_poison_w<width>`), and the `uhdm_poison` pass, run after
+`hierarchy` and `proc`, follows it to the top's outputs, warns for each output
+it reaches (naming the construct and its issue) and replaces it by `x`:
+
+```bash
+yosys -m build/uhdm2rtlil.so -p "read_uhdm -simonly-poison -require-outputs check_2 slpp_all/surelog.uhdm;
+  hierarchy -top top; proc; uhdm_poison; flatten; opt; sat -verify -prove check_2 1"
+```
+
+`uhdm_poison` fails if the value reaches a REQUIRED output: those listed with
+`-require-outputs <a>,<b>` (on `read_uhdm` or on the pass itself), or every
+output of the top when no list is given.  Until the pass runs, the poison
+cells stay in the netlist and `sat` / `abc` refuse them, so an output is never
+silently X.  A compile-time function evaluation that comes out X (an
+operation the evaluator does not model, or past its step budget) is not
+simulation-only state: the read is refused whenever an observable sink (an
+output, a child instance, a memory write or an assertion) reads it, with or
+without the option (#2305).
 
 ### Using the test workflow
 ```bash

@@ -211,6 +211,12 @@ struct ReadUHDMPass : public Frontend {
         uhdm_trace("                     blackbox cell (the read_verilog behaviour, for designs read\n");
         uhdm_trace("                     file by file).  By default the read is REFUSED and the\n");
         uhdm_trace("                     undefined modules are listed.\n");
+        uhdm_trace("    -simonly-poison  a simulation-only value the design reads (a run-time\n");
+        uhdm_trace("                     'image, `now`, an allocator) is a poison cell instead of\n");
+        uhdm_trace("                     a read error; run `uhdm_poison` after hierarchy and proc.\n");
+        uhdm_trace("    -require-outputs <a>,<b>\n");
+        uhdm_trace("                     with -simonly-poison: the outputs uhdm_poison must find\n");
+        uhdm_trace("                     clean (default: every output of the top).\n");
         log("\n");
     }
 
@@ -221,6 +227,8 @@ struct ReadUHDMPass : public Frontend {
         bool debug = false;
         bool formal = false;
         bool allow_undefined_modules = false;
+        bool simonly_poison = false;
+        std::string require_outputs;
         
         size_t argidx = 1;
         for (; argidx < args.size(); argidx++) {
@@ -240,6 +248,14 @@ struct ReadUHDMPass : public Frontend {
                 allow_undefined_modules = true;
                 continue;
             }
+            if (args[argidx] == "-simonly-poison") {
+                simonly_poison = true;
+                continue;
+            }
+            if (args[argidx] == "-require-outputs" && argidx + 1 < args.size()) {
+                require_outputs = args[++argidx];
+                continue;
+            }
             if (args[argidx] == "-help" || args[argidx] == "--help") {
                 help();
                 return;
@@ -249,6 +265,8 @@ struct ReadUHDMPass : public Frontend {
 
         if (argidx >= args.size())
             log_cmd_error("Usage: read_uhdm [options] <uhdm_file>\n");
+        if (!require_outputs.empty() && !simonly_poison)
+            log_cmd_error("read_uhdm: -require-outputs applies to -simonly-poison only\n");
 
         filename = args[argidx];
         log("Reading UHDM file: %s\n", filename.c_str());
@@ -329,6 +347,8 @@ struct ReadUHDMPass : public Frontend {
         UhdmImporter importer(design, keep_names, debug);
         importer.mode_formal = formal;
         importer.allow_undefined_modules = allow_undefined_modules;
+        importer.simonly_poison = simonly_poison;
+        importer.require_outputs = require_outputs;
         importer.import_design(uhdm_design);
         drop_unexposed_iface_member_conns(design, debug);
 
@@ -5086,7 +5106,8 @@ void UhdmImporter::check_sim_only_writes() {
     // sinks for simulation-only state: they are no hardware, and in RTLIL a
     // $check no longer says which process it came from.  An assertion IS a
     // sink for a compile-time fold that came out X (#2305): it would check
-    // nothing.  The cone is build_sink_cone_graph's (sink_cone.cpp).
+    // nothing.  The cone is build_sink_cone_graph's (sink_cone.cpp), shared
+    // with the uhdm_poison pass.
     std::map<std::pair<RTLIL::Module*, bool>, pool<RTLIL::Wire*>> live_of;
     auto live = [&](RTLIL::Module* m, bool checks) -> pool<RTLIL::Wire*>& {
         auto key = std::make_pair(m, checks);
@@ -5162,8 +5183,36 @@ void UhdmImporter::check_sim_only_writes() {
         if (!live(v.mod, xfold).count(wire)) continue;
         if (xfold)
             log_error("%s: %s, and the design reads it (#2305)\n", v.src.c_str(), v.construct.c_str());
-        log_error("%s: %s is simulation-only state, but the design reads the value it computes "
-                  "(%s)\n", v.src.c_str(), v.construct.c_str(), v.issue.c_str());
+        if (!simonly_poison)
+            log_error("%s: %s is simulation-only state, but the design reads the value it computes "
+                      "(%s)\n", v.src.c_str(), v.construct.c_str(), v.issue.c_str());
+        // read_uhdm -simonly-poison (#2294): the value is the output of a
+        // poison cell (a uhdm_poison_w<width> blackbox), which the uhdm_poison pass follows to the
+        // outputs after `hierarchy` and `proc`.  Until it runs, no pass that
+        // needs a model of every cell (sat, abc) accepts the netlist.
+        std::vector<RTLIL::SigSig> keep;
+        for (auto& c : v.mod->connections())
+            if (!(c.first.is_wire() && c.first.as_wire() == wire && c.second.is_fully_undef()))
+                keep.push_back(c);
+        v.mod->new_connections(keep);
+        // A blackbox of the value's width, so `hierarchy -check` and
+        // `flatten` keep it as it is.
+        RTLIL::IdString bb = uid(stringf("\\uhdm_poison_w%d", wire->width));
+        if (!design->module(bb)) {
+            RTLIL::Module* bm = design->addModule(bb);
+            bm->set_bool_attribute(ID::blackbox);
+            RTLIL::Wire* y = bm->addWire(ID::Y, wire->width);
+            y->port_output = true;
+            bm->fixup_ports();
+        }
+        RTLIL::Cell* pc = v.mod->addCell(NEW_ID, bb);
+        pc->set_string_attribute(uid("\\uhdm_poison"), stringf("%s (%s)", v.construct.c_str(), v.issue.c_str()));
+        pc->setPort(ID::Y, RTLIL::SigSpec(wire));
+        if (!v.src.empty()) pc->set_src_attribute(v.src);
+        if (!require_outputs.empty()) pc->set_string_attribute(uid("\\uhdm_require_outputs"), require_outputs);
+        log_warning("%s: %s is simulation-only state and the design reads it: under -simonly-poison it "
+                    "is a poison cell, for the uhdm_poison pass (%s)\n",
+                    v.src.c_str(), v.construct.c_str(), v.issue.c_str());
     }
     sim_only_values_.clear();
 }
