@@ -1,0 +1,1 @@
+instance 'u' has the name of a signal or port of 'vhdl_instance_signal_name_clash_refused'

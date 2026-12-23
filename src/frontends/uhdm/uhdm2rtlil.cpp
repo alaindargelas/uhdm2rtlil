@@ -2712,6 +2712,20 @@ bool UhdmImporter::param_assign_is_override(const module_inst* inst, const std::
     return true;
 }
 
+// An instance named like a wire of its parent (`u : entity work.dummy` next
+// to a port `u`, nvc issue1610): illegal -- VHDL declares a name once in a
+// region -- and RTLIL keeps wires and cells in one namespace, so addCell
+// died on an assertion.  A clean read error instead.
+static void refuse_cell_wire_name_clash(RTLIL::Module* parent, RTLIL::IdString id, const UHDM::any* inst) {
+    if (!parent || !parent->wire(id)) return;
+    std::string f = inst ? std::string(inst->VpiFile()) : std::string();
+    if (auto sl = f.rfind('/'); sl != std::string::npos) f = f.substr(sl + 1);
+    log_error("%s:%d: instance '%s' has the name of a signal or port of '%s'; a name is declared once in "
+              "a design region, so the design is not legal\n",
+              f.c_str(), inst ? (int)inst->VpiLineNo() : 0, log_id(id),
+              log_id(parent->name));
+}
+
 void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool create_instances) {
     // Port actuals of the cells created below are imported after the parent's
     // body import returned, so `current_instance` is null here; keep the
@@ -2777,6 +2791,7 @@ void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool 
                     this->name_map[wn] = wire_pair.second;
                 }
 
+                refuse_cell_wire_name_clash(parent_rtlil_module, uid(RTLIL::escape_id(inst_name)), uhdm_module);
                 RTLIL::Cell* cell = parent_rtlil_module->addCell(
                     RTLIL::escape_id(inst_name),
                     RTLIL::escape_id(cell_type));
@@ -3273,6 +3288,7 @@ void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool 
                             if (wn[0] == '\\') wn = wn.substr(1);
                             this->name_map[wn] = wp.second;
                         }
+                        refuse_cell_wire_name_clash(parent_rtlil_module, icell_id, uhdm_module);
                         RTLIL::Cell* cell = parent_rtlil_module->addCell(
                             icell_id, RTLIL::escape_id(def_base));
                         add_src_attribute(cell->attributes, uhdm_module);
@@ -3459,6 +3475,7 @@ void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool 
                 }
 
                 // Create the cell
+                refuse_cell_wire_name_clash(parent_rtlil_module, cell_id, uhdm_module);
                 RTLIL::Cell* cell = parent_rtlil_module->addCell(
                     cell_id,
                     RTLIL::escape_id(cell_type)
