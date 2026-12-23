@@ -1019,6 +1019,18 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     if (local_vars.count(func_name)) {
         RTLIL::Const result = local_vars[func_name];
         if (ret_unconstrained && (int)result.size() > ret_width) ret_width = result.size();
+        // ... and an unconstrained ARRAY of composite elements is exactly
+        // as wide as the value returned: measured from the return
+        // expression at its operands' widths (`int_vector'(a, b) & c` with
+        // 64-bit formals), it took a fourth element (#2414).
+        if (ret_unconstrained && is_vhdl_source(func_def) && result.size() > 0 && (int)result.size() < ret_width &&
+            func_def->Return() && func_def->Return()->Typespec())
+            if (auto rat = dynamic_cast<const UHDM::array_typespec*>(func_def->Return()->Typespec()->Actual_typespec());
+                rat && rat->Elem_typespec() && rat->Elem_typespec()->Actual_typespec() &&
+                !dynamic_cast<const UHDM::array_typespec*>(rat->Elem_typespec()->Actual_typespec())) {
+                int ew = get_width_from_typespec(rat->Elem_typespec()->Actual_typespec(), current_instance);
+                if (ew > 1 && result.size() % ew == 0) ret_width = result.size();
+            }
         if ((int)result.size() != ret_width) {
             bool effective_signed = ret_signed
                 || (result.flags & RTLIL::CONST_FLAG_SIGNED);
@@ -3517,6 +3529,42 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
                                 rev.set(k * ew + b, ov[(n - 1 - k) * ew + b]);
                         ov = rev;
                     }
+            // `return int_vector'(a, b) & c;` of a function returning an
+            // ARRAY: a SCALAR operand is one element, at the element's width.
+            // At its own (a 64-bit integer formal) the result came out one
+            // element too wide, and v(2) of the 3-element target read 0
+            // (#2414).
+            if (is_vhdl_source(op) && op->VpiParent() && op->VpiParent()->UhdmType() == uhdmreturn_stmt) {
+                const UHDM::function* rf = nullptr;
+                for (const UHDM::any* p = op->VpiParent(); p && !rf; p = p->VpiParent())
+                    rf = dynamic_cast<const UHDM::function*>(p);
+                auto rat = (rf && rf->Return() && rf->Return()->Typespec())
+                               ? dynamic_cast<const UHDM::array_typespec*>(rf->Return()->Typespec()->Actual_typespec())
+                               : nullptr;
+                const UHDM::typespec* ets = (rat && rat->Elem_typespec()) ? rat->Elem_typespec()->Actual_typespec() : nullptr;
+                int rew = (ets && !dynamic_cast<const UHDM::array_typespec*>(ets))
+                              ? get_width_from_typespec(ets, current_instance) : 0;
+                auto scalar_of = [&](const UHDM::any* o) -> bool {
+                    const UHDM::ref_typespec* rt = nullptr;
+                    if (auto r = dynamic_cast<const ref_obj*>(o); r && r->VpiType() == vpiRefObj) {
+                        if (auto io = dynamic_cast<const io_decl*>(r->Actual_group())) rt = io->Typespec();
+                        else if (auto ex = dynamic_cast<const expr*>(r->Actual_group())) rt = ex->Typespec();
+                    } else if (auto c = dynamic_cast<const constant*>(o)) {
+                        return c->VpiConstType() == vpiDecConst || c->VpiConstType() == vpiIntConst ||
+                               c->VpiConstType() == vpiUIntConst;
+                    }
+                    const UHDM::typespec* t = rt ? rt->Actual_typespec() : nullptr;
+                    return t && (t->UhdmType() == uhdminteger_typespec || t->UhdmType() == uhdmint_typespec);
+                };
+                if (rew > 1)
+                    for (size_t i = 0; i < operands->size() && i < operand_values.size(); i++)
+                        if (scalar_of((*operands)[i]) && operand_values[i].size() != rew) {
+                            RTLIL::SigSpec e(operand_values[i]);
+                            if (e.size() < rew) e.extend_u0(rew, true);
+                            else e = e.extract(0, rew);
+                            operand_values[i] = e.as_const();
+                        }
+            }
             RTLIL::Const::Builder builder;
             // Concatenation: MSB first, so iterate in reverse to build LSB-first RTLIL::Const
             for (int i = (int)operand_values.size() - 1; i >= 0; i--) {
@@ -4661,8 +4709,17 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
             // (#2205: rv(1) landed in slot 1 and rv(3) past the end).
             if (is_vhdl_source(func_def) && var->UhdmType() == uhdmarray_var &&
                 !unconstrained_formal_range_.count(var))
-                if (auto av = any_cast<const array_var*>(var); av && av->Ranges() && av->Ranges()->size() == 1) {
-                    const range* r0 = (*av->Ranges())[0];
+                if (auto av = any_cast<const array_var*>(var); av) {
+                    // ... declared on the variable, or by its named TYPE
+                    // (`variable v : ivd`, ivd an `array (2 downto 0)`): a
+                    // typed one's writes were 0-based, its reads by the range
+                    // (#2414).
+                    const VectorOfrange* rgs = av->Ranges();
+                    if ((!rgs || rgs->empty()) && av->Typespec())
+                        if (auto at = dynamic_cast<const array_typespec*>(av->Typespec()->Actual_typespec()))
+                            rgs = at->Ranges();
+                    if (rgs && rgs->size() == 1) {
+                    const range* r0 = (*rgs)[0];
                     if (r0->Left_expr() && r0->Right_expr() && r0->Left_expr()->UhdmType() == uhdmconstant &&
                         r0->Right_expr()->UhdmType() == uhdmconstant) {
                         RTLIL::SigSpec ls = import_expression(r0->Left_expr(), nullptr);
@@ -4682,6 +4739,7 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                         force_const_fold = sf;
                         if (ls.is_fully_const() && rs.is_fully_const() && ls.size() && rs.size())
                             vhdl_local_array_range_[var] = {ls.as_const().as_int(true), rs.as_const().as_int(true)};
+                    }
                     }
                 }
             // A STRUCT / enum / packed-array-typed local (var->UhdmType() is
@@ -6261,9 +6319,41 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                         return n > 0 && elw > 0 ? n * elw : -1;
                     }
                     case vpiConcatOp: {
+                        // An array of composite elements: a SCALAR operand
+                        // (`& c`, c an integer) is one element and a
+                        // positional aggregate, qualified or not, one per
+                        // choice -- not their own widths (#2414).
+                        int celw = 0;
+                        if (ret_unc_array && ret_arr->Elem_typespec() && ret_arr->Elem_typespec()->Actual_typespec() &&
+                            !dynamic_cast<const UHDM::array_typespec*>(ret_arr->Elem_typespec()->Actual_typespec()))
+                            celw = get_width_from_typespec(ret_arr->Elem_typespec()->Actual_typespec(), current_instance);
                         int sum = 0;
                         for (auto o : *op->Operands()) {
-                            int k = ew(o);
+                            int k = -1;
+                            if (celw > 1) {
+                                const UHDM::ref_typespec* ort = nullptr;
+                                if (auto r = dynamic_cast<const UHDM::ref_obj*>(o); r && r->VpiType() == vpiRefObj) {
+                                    if (auto io = dynamic_cast<const UHDM::io_decl*>(r->Actual_group())) ort = io->Typespec();
+                                    else if (auto ex = dynamic_cast<const UHDM::expr*>(r->Actual_group())) ort = ex->Typespec();
+                                }
+                                const UHDM::typespec* ot = ort ? ort->Actual_typespec() : nullptr;
+                                if (ot && (ot->UhdmType() == UHDM::uhdminteger_typespec || ot->UhdmType() == UHDM::uhdmint_typespec))
+                                    k = celw;
+                                if (auto c = dynamic_cast<const UHDM::constant*>(o);
+                                    c && (c->VpiConstType() == vpiDecConst || c->VpiConstType() == vpiIntConst ||
+                                          c->VpiConstType() == vpiUIntConst))
+                                    k = celw;
+                                auto ag = dynamic_cast<const UHDM::operation*>(o);
+                                if (ag && ag->VpiOpType() == vpiCastOp && ag->Operands() && ag->Operands()->size() == 1)
+                                    ag = dynamic_cast<const UHDM::operation*>((*ag->Operands())[0]);
+                                if (ag && ag->VpiOpType() == vpiAssignmentPatternOp && ag->Operands() && !ag->Operands()->empty()) {
+                                    bool positional = true;
+                                    for (auto e : *ag->Operands())
+                                        if (!e || e->UhdmType() == UHDM::uhdmtagged_pattern) positional = false;
+                                    if (positional) k = (int)ag->Operands()->size() * celw;
+                                }
+                            }
+                            if (k <= 0) k = ew(o);
                             if (k <= 0) return -1;
                             sum += k;
                         }

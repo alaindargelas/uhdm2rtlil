@@ -1809,6 +1809,30 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
             if (lhs_is_named) {
                 {
                     std::string lhs_name = std::string(assign->Lhs()->VpiName());
+                    // A positional aggregate assigned whole to a DESCENDING
+                    // VHDL array local (`v := (a, b, c)`, v `(2 downto 0)`):
+                    // the local keeps its LEFT element at the low end, as its
+                    // element writes and reads do (#2205), where the pattern
+                    // laid it out lowest index first (#2414).
+                    if (auto lr = dynamic_cast<const ref_obj*>(assign->Lhs()); lr && is_vhdl_source(lr))
+                        if (auto ar = vhdl_local_array_range_.find(lr->Actual_group());
+                            ar != vhdl_local_array_range_.end() && ar->second.first > ar->second.second) {
+                            const int n = ar->second.first - ar->second.second + 1;
+                            const operation* agg = dynamic_cast<const operation*>(assign->Rhs());
+                            if (agg && agg->VpiOpType() == vpiCastOp && agg->Operands() && agg->Operands()->size() == 1)
+                                agg = dynamic_cast<const operation*>((*agg->Operands())[0]);
+                            bool positional = agg && agg->VpiOpType() == vpiAssignmentPatternOp && agg->Operands() &&
+                                              (int)agg->Operands()->size() == n;
+                            if (positional)
+                                for (auto e : *agg->Operands())
+                                    if (!e || e->UhdmType() == uhdmtagged_pattern) positional = false;
+                            if (positional && rhs_sig.size() > 0 && rhs_sig.size() % n == 0) {
+                                const int ew = rhs_sig.size() / n;
+                                RTLIL::SigSpec rev;
+                                for (int k = n - 1; k >= 0; k--) rev.append(rhs_sig.extract(k * ew, ew));
+                                rhs_sig = rev;
+                            }
+                        }
                     // Check input_mapping first - this handles function params, return variable,
                     // and block-local variables that may shadow the function name
                     auto it = input_mapping.find(lhs_name);
@@ -12357,9 +12381,11 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 RTLIL::SigSpec l = rr->Left_expr() ? import_expression(any_cast<const UHDM::expr*>(rr->Left_expr()), input_mapping) : RTLIL::SigSpec();
                 RTLIL::SigSpec r = rr->Right_expr() ? import_expression(any_cast<const UHDM::expr*>(rr->Right_expr()), input_mapping) : RTLIL::SigSpec();
                 if (!l.is_fully_const() || !r.is_fully_const() || l.empty() || r.empty() ||
-                    r.as_const().as_int() - l.as_const().as_int() + 1 != n)
+                    std::abs(r.as_const().as_int() - l.as_const().as_int()) + 1 != n)
                     break;
-                left_low = true;
+                // ... or DESCENDING: an array value either way (#2414),
+                // except an array of one-bit elements, a vector.
+                left_low = !(l.as_const().as_int() > r.as_const().as_int() && val.size() == n);
             }
             int ew = val.size() / n;
             std::vector<RTLIL::SigSpec> elems;
@@ -20878,8 +20904,10 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
             RTLIL::SigSpec fbase = input_mapping->at(signal_name);
             RTLIL::SigSpec fidx = import_expression(any_cast<const expr*>(uhdm_bit->VpiIndex()), input_mapping);
             // An ARRAY of unconstrained elements (#2167): k selects a whole
-            // element, laid out the variable way -- the element at the LEFT
-            // bound at the low end.
+            // element.  The formal holds its actual's bits as an object
+            // does, the LOWEST index at the low end (vhdl_const_array_actual):
+            // read from the left bound, `x(4)` of a `(4 downto 2)` signal
+            // actual read x(2) (#2414).
             int few = 0;
             if (auto fe = unconstrained_formal_elem_w_.find(uhdm_bit->Actual_group());
                 fe != unconstrained_formal_elem_w_.end())
@@ -20888,15 +20916,14 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                 fbase = mapped_inflight(fbase);
                 if (fidx.is_fully_const()) {
                     int k = fidx.as_const().as_int(true);
-                    int pos = l <= r ? k - l : l - k;
+                    int pos = k - std::min(l, r);
                     if (pos >= 0 && pos < n) return fbase.extract(pos * few, few);
                     return RTLIL::SigSpec(RTLIL::State::Sx, few);
                 }
                 if (module) {
                     RTLIL::SigSpec idx32 = fidx;
                     idx32.extend_u0(32, false);
-                    RTLIL::SigSpec off = l <= r ? module->Sub(NEW_ID, idx32, RTLIL::Const(l, 32), true)
-                                                : module->Sub(NEW_ID, RTLIL::Const(l, 32), idx32, true);
+                    RTLIL::SigSpec off = module->Sub(NEW_ID, idx32, RTLIL::Const(std::min(l, r), 32), true);
                     off = module->Mul(NEW_ID, off, RTLIL::Const(few, 32), true);
                     RTLIL::SigSpec y = module->addWire(NEW_ID, few);
                     module->addShiftx(NEW_ID, fbase, off, y, true);
@@ -20919,6 +20946,36 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                     else
                         module->addSub(NEW_ID, RTLIL::SigSpec(RTLIL::Const(r, 32)), idx32, off, true);
                     RTLIL::SigSpec y = module->addWire(NEW_ID, 1);
+                    module->addShiftx(NEW_ID, mapped_inflight(fbase), off, y, true);
+                    return y;
+                }
+            }
+        }
+    // A VHDL ARRAY local keeps the element at its LEFT bound at the low end,
+    // where its element writes put it (#2205).  Read from the lowest index,
+    // `v(2) := a; return v(2)` on a `(2 downto 0)` local returned v(0)
+    // (#2414).
+    if (input_mapping && input_mapping->count(signal_name) && uhdm_bit->VpiIndex())
+        if (auto ar = vhdl_local_array_range_.find(uhdm_bit->Actual_group()); ar != vhdl_local_array_range_.end()) {
+            const int l = ar->second.first, r = ar->second.second;
+            const int n = std::abs(l - r) + 1;
+            RTLIL::SigSpec fbase = input_mapping->at(signal_name);
+            if (n > 0 && fbase.size() > 0 && fbase.size() % n == 0) {
+                const int ew = fbase.size() / n;
+                RTLIL::SigSpec fidx = import_expression(any_cast<const expr*>(uhdm_bit->VpiIndex()), input_mapping);
+                if (fidx.size() > 0 && fidx.is_fully_const()) {
+                    int k = fidx.as_const().as_int(true);
+                    int pos = l <= r ? k - l : l - k;
+                    if (pos >= 0 && pos < n) return mapped_inflight(fbase).extract(pos * ew, ew);
+                    return RTLIL::SigSpec(RTLIL::State::Sx, ew);
+                }
+                if (fidx.size() > 0 && module) {
+                    RTLIL::SigSpec idx32 = fidx;
+                    idx32.extend_u0(32, false);
+                    RTLIL::SigSpec off = l <= r ? module->Sub(NEW_ID, idx32, RTLIL::Const(l, 32), true)
+                                                : module->Sub(NEW_ID, RTLIL::Const(l, 32), idx32, true);
+                    if (ew > 1) off = module->Mul(NEW_ID, off, RTLIL::Const(ew, 32), true);
+                    RTLIL::SigSpec y = module->addWire(NEW_ID, ew);
                     module->addShiftx(NEW_ID, mapped_inflight(fbase), off, y, true);
                     return y;
                 }
@@ -24752,7 +24809,7 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
     // unconstrained array type, which the call site laid out with its LEFT
     // element at the LSB (#2286), not on top as a vector: `get(5)(1)` of
     // `(5, 6, 7, 8)` read 7 (#2196).
-    const bool left_low = head == vhdl_left_low_call_;
+    bool left_low = head == vhdl_left_low_call_;
 
     auto const_of = [&](const any* e, int64_t& val) -> bool {
         if (!e) return false;
@@ -24790,6 +24847,25 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
         }
     if (v.size() % ew != 0) return false;
     const int64_t count = v.size() / ew;
+    // An INLINED call returning a constrained array of composite elements
+    // is an array VALUE too, its left element at the low end (#2286); read
+    // as a vector, `gd(p, q, r)(2)` of `return (a, b, c)` on `(2 downto 0)`
+    // gave c (#2414).  An array of bits is a vector: its own bit order.
+    // A STRING (an array of characters, an enumeration) is laid out as a
+    // vector, its left character on top (paren9).
+    if (!left_low && have_range && ew > 1 && count > 1 && head->UhdmType() == uhdmfunc_call && is_vhdl_source(head)) {
+        bool enum_elems = false;
+        if (auto f = static_cast<const func_call*>(head)->Function())
+            if (auto rv = dynamic_cast<const expr*>(f->Return()); rv && rv->Typespec()) {
+                if (rv->Typespec()->Actual_typespec() &&
+                    rv->Typespec()->Actual_typespec()->UhdmType() == uhdmstring_typespec)
+                    enum_elems = true;
+                if (auto at = dynamic_cast<const array_typespec*>(rv->Typespec()->Actual_typespec());
+                    at && at->Elem_typespec() && at->Elem_typespec()->Actual_typespec())
+                    enum_elems = at->Elem_typespec()->Actual_typespec()->UhdmType() == uhdmenum_typespec;
+            }
+        if (!enum_elems) left_low = true;
+    }
     // ... with the range of that aggregate.
     if (left_low && !have_range) {
         if (!last_vhdl_array_result_range_ok_ ||
@@ -33772,9 +33848,65 @@ RTLIL::SigSpec UhdmImporter::vhdl_local_array_return(const UHDM::any* e, const R
             RTLIL::SigSpec out;
             int saved_ctx = expression_context_width;
             expression_context_width = 0;
+            // A SCALAR operand (`& c`, c an integer formal) is one element,
+            // at the element's width; at its own it shifted every element
+            // after it (#2414).
+            const typespec* rets = dynamic_cast<const array_typespec*>(rts)->Elem_typespec()
+                                       ? dynamic_cast<const array_typespec*>(rts)->Elem_typespec()->Actual_typespec()
+                                       : nullptr;
+            const int rew = (rets && !dynamic_cast<const array_typespec*>(rets))
+                                ? get_width_from_typespec(rets, current_instance) : 0;
+            bool resized = false;
             for (auto o : *cop->Operands()) {
+                // A positional aggregate operand, qualified or not
+                // (`int_vector'(a, b)`): its elements at the element width,
+                // the left one at the low end.  Imported whole, each took its
+                // own width (64-bit formals) and the first sat on top.
+                const operation* agg = dynamic_cast<const operation*>(o);
+                if (agg && agg->VpiOpType() == vpiCastOp && agg->Operands() && agg->Operands()->size() == 1)
+                    agg = dynamic_cast<const operation*>((*agg->Operands())[0]);
+                if (rew > 1 && agg && agg->VpiOpType() == vpiAssignmentPatternOp && agg->Operands() &&
+                    !agg->Operands()->empty()) {
+                    bool positional = true;
+                    for (auto e : *agg->Operands())
+                        if (!e || e->UhdmType() == uhdmtagged_pattern) positional = false;
+                    if (positional) {
+                        RTLIL::SigSpec av;
+                        expression_context_width = rew;
+                        for (auto e : *agg->Operands()) {
+                            RTLIL::SigSpec ev = import_expression(any_cast<const expr*>(e), mapping);
+                            if (ev.empty()) { av = RTLIL::SigSpec(); break; }
+                            if (ev.size() < rew) ev.extend_u0(rew, vhdl_signed_elem(agg, any_cast<const expr*>(e), ev));
+                            else if (ev.size() > rew) ev = ev.extract(0, rew);
+                            av.append(ev);
+                        }
+                        expression_context_width = 0;
+                        if (!av.empty()) {
+                            out.append(av);
+                            resized = true;
+                            continue;
+                        }
+                    }
+                }
                 RTLIL::SigSpec ov = import_expression(any_cast<const expr*>(o), mapping);
                 if (ov.empty()) { out = RTLIL::SigSpec(); break; }
+                if (rew > 1 && ov.size() != rew) {
+                    const ref_typespec* ort = nullptr;
+                    if (auto r = dynamic_cast<const ref_obj*>(o); r && r->VpiType() == vpiRefObj) {
+                        if (auto io = dynamic_cast<const io_decl*>(r->Actual_group())) ort = io->Typespec();
+                        else if (auto ex = dynamic_cast<const expr*>(r->Actual_group())) ort = ex->Typespec();
+                    }
+                    const typespec* ot = ort ? ort->Actual_typespec() : nullptr;
+                    bool scalar = (ot && (ot->UhdmType() == uhdminteger_typespec || ot->UhdmType() == uhdmint_typespec));
+                    if (auto c = dynamic_cast<const constant*>(o))
+                        scalar = c->VpiConstType() == vpiDecConst || c->VpiConstType() == vpiIntConst ||
+                                 c->VpiConstType() == vpiUIntConst;
+                    if (scalar) {
+                        if (ov.size() < rew) ov.extend_u0(rew, true);
+                        else ov = ov.extract(0, rew);
+                        resized = true;
+                    }
+                }
                 // A function-local array CONSTANT (`constant two :
                 // integer_vector(0 to 1) := (..)`) reads in a constant's
                 // folded layout, its left element at the high end, unlike a
@@ -33809,6 +33941,10 @@ RTLIL::SigSpec UhdmImporter::vhdl_local_array_return(const UHDM::any* e, const R
             }
             expression_context_width = saved_ctx;
             if (!out.empty() && out.size() == v.size()) return out;
+            // Narrower once its elements took the element width: the result
+            // wire, sized from the operands' own widths, keeps it at its low
+            // end, where the target reads it.
+            if (resized && !out.empty() && out.size() < v.size() && out.size() % rew == 0) return out;
         }
         return v;
     }
