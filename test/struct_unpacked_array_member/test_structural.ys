@@ -1,0 +1,8 @@
+# The read must FAIL: an unpacked member in a PACKED struct is illegal
+# (LRM 7.2.1: a packed structure's members are packed).  Yosys's own
+# read_verilog accepts it as an extension (tests/svtypes/struct_array.sv);
+# Surelog reports CP0345 and read_sv stops on it.  The exact error count
+# pins it to this construct; without the check the read succeeds and this
+# script fails.
+logger -expect error "Surelog reported 0 fatal, 0 syntax and 1 other error" 1
+read_sv -nonote -noinfo -nowarning dut.sv
