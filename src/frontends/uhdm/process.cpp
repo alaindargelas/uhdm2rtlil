@@ -11622,6 +11622,15 @@ void UhdmImporter::import_initial_comb(const process_stmt* uhdm_process, RTLIL::
     // Extract signals that will be assigned in this process
     std::vector<AssignedSignal> assigned_signals;
     if (auto stmt = uhdm_process->Stmt()) {
+        // A run-once VHDL process lowered here (vhdl_once_comb_): its process
+        // VARIABLES are block locals, promoted to wires before the scan, as
+        // import_always_comb does -- an element write `q(1) := 1` to an array
+        // variable otherwise found no wire and the read failed (#2437,
+        // GhdlVests tc1069).
+        if (vhdl_once_comb_) {
+            next_block_local_epoch();
+            create_block_local_wires(stmt);
+        }
         extract_assigned_signals(stmt, assigned_signals);
     }
 
@@ -16888,6 +16897,13 @@ void UhdmImporter::import_begin_block_comb(const UHDM::scope* uhdm_begin, RTLIL:
                         saved_name_map[var_name] = name_map[var_name];
                     name_map[var_name] = pre;
                     block_local_vars.insert(var_name);
+                    // #2383: a run-once VHDL process starts the promoted
+                    // local from its initial value, as a scoped one is below
+                    // (promoted by import_initial_comb, #2437).
+                    if (vhdl_once_comb_ && is_vhdl_source(var)) {
+                        RTLIL::SigSpec iv;
+                        if (vhdl_once_local_init(var, pre->width, iv)) current_comb_values[var_name] = iv;
+                    }
                     continue;
                 }
             }

@@ -12340,6 +12340,45 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             return op_type == vpiEqOp ? module->Eq(NEW_ID, a2, b2) : module->Ne(NEW_ID, a2, b2);
         }
     }
+    // A SLICE of an array object compared with an aggregate (`q(1 to 2) =
+    // (1 => 1, 2 => 2)`, `q(1 to 2) = (1, 2)`): the slice holds its LOWEST
+    // index at the LSB, as the object does, while the aggregate packed
+    // without a type put its first element at the MSB, so the two never
+    // matched and the comparison folded to FALSE (#2437, GhdlVests tc1069).
+    // Equality is element by element, left to right: the aggregate's left
+    // element (its first, or its lowest integer choice) meets the slice's
+    // left one, at the LSB of an ascending slice and the MSB of a
+    // descending one.
+    if ((op_type == vpiEqOp || op_type == vpiNeqOp) && is_vhdl_source(uhdm_op) &&
+        uhdm_op->Operands() && uhdm_op->Operands()->size() == 2) {
+        auto& ops = *uhdm_op->Operands();
+        for (int side = 0; side < 2; side++) {
+            const any* ao = ops[side];
+            if (auto q = dynamic_cast<const UHDM::operation*>(ao);
+                q && q->VpiOpType() == vpiCastOp && q->Operands() && q->Operands()->size() == 1)
+                ao = (*q->Operands())[0];
+            auto agg = dynamic_cast<const UHDM::operation*>(ao);
+            auto ps = dynamic_cast<const UHDM::part_select*>(ops[1 - side]);
+            if (!agg || agg->VpiOpType() != vpiAssignmentPatternOp || !agg->Operands() || !ps) continue;
+            int n_all = 0, ew = 0;
+            bool asc = false;
+            if (!unpacked_decl_geometry(ps->Actual_group(), n_all, ew, asc) || ew <= 0) break;
+            RTLIL::SigSpec sl = import_expression(ps, input_mapping);
+            if (sl.empty() || sl.size() % ew) break;
+            int n = sl.size() / ew;
+            int w = ew;
+            bool sgn = false;
+            std::vector<RTLIL::SigSpec> elems;
+            if (!vhdl_array_ordering_elems(agg, w, sgn, input_mapping, elems) || w != ew) break;
+            if ((int)elems.size() != n) break;
+            RTLIL::SigSpec lay;   // LSB first
+            if (asc) for (auto& v : elems) lay.append(v);
+            else for (auto it = elems.rbegin(); it != elems.rend(); ++it) lay.append(*it);
+            uhdm_trace("    VHDL slice '%s' = aggregate: %d elements of %d bits, %s\n",
+                       std::string(ps->VpiName()).c_str(), n, ew, asc ? "ascending" : "descending");
+            return op_type == vpiEqOp ? module->Eq(NEW_ID, lay, sl) : module->Ne(NEW_ID, lay, sl);
+        }
+    }
     // `f(xv, yv) = (B, A)` with f returning a VHDL ARRAY (NvcRegress
     // operator2): a folded array result is in the signal layout, its LEFT
     // element at the LSB, unless it is a descending array of one-bit
@@ -20483,7 +20522,17 @@ RTLIL::SigSpec UhdmImporter::vhdl_array_var_slice(const part_select* ps, const R
     int n = std::abs(l - r) + 1;
     if (n <= 0 || base.size() % n != 0 || base.size() <= n) return RTLIL::SigSpec();
     int ew = base.size() / n;
-    int pa = l <= r ? a - l : l - a, pb = l <= r ? b - l : l - b;
+    // A FUNCTION-local array keeps its left element at the low end (#2205);
+    // a PROCESS variable is an object, its LOWEST index at the low end, as
+    // its element writes and reads are.  Offset from the left bound,
+    // `v := d(4 downto 3)` on a (4 downto 1) process variable read d(1)
+    // and d(2) (#2437).
+    bool fn_local = false;
+    for (const UHDM::any* p = av->VpiParent(); p && !fn_local; p = p->VpiParent())
+        fn_local = dynamic_cast<const task_func*>(p) != nullptr;
+    int pa, pb;
+    if (fn_local) { pa = l <= r ? a - l : l - a; pb = l <= r ? b - l : l - b; }
+    else { pa = a - std::min(l, r); pb = b - std::min(l, r); }
     int lo = std::min(pa, pb), hi = std::max(pa, pb);
     if (lo < 0 || hi >= n) return RTLIL::SigSpec();
     uhdm_trace("      PartSelect: VHDL array %s(%d, %d) -> elements %d..%d of %d bits\n",
