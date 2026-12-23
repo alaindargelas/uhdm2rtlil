@@ -1,0 +1,7 @@
+# The read must FAIL, as Yosys's tests/various/reg_wire_error.sv expects:
+# procedural writes to the wires o_reg, mw2 and mw3 (UH0718, four), and the
+# variable l_reg driven both by continuous assignments and an always block
+# (UH0759, two).  The exact error count pins it to these constructs; without
+# the check the read succeeds and this script fails.
+logger -expect error "Surelog reported 0 fatal, 0 syntax and 6 other error" 1
+read_sv -nonote -noinfo -nowarning dut.sv

@@ -1,3 +1,9 @@
+// Surelog is a strict SystemVerilog frontend, like Verific: an unpacked
+// array member of a PACKED struct is illegal (LRM 7.2.1) and it reports
+// CP0345.  The `ifndef VERIFIC block below is Yosys's extension, skipped
+// here as the upstream test skips it for Verific (struct_unpacked_array_member
+// is the negative test for it).
+`define VERIFIC
 // test for array indexing in structures
 
 module top;
