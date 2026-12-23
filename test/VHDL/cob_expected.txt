@@ -175,8 +175,6 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc2428.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2439.cob.vhd fails check_4 check_5 check_34
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2453.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2454.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2456.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2463.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2467.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2472.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2562.cob.vhd fails check_1
