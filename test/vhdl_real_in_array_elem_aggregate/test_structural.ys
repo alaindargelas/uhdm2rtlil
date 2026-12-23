@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_real_in_array_elem_aggregate
+proc
+flatten
+opt
+# nvc 1.23.1, N = 20, s = 7: x = (5, 7, 3, 10), y = (5, 7, 5).
+sat -set s 7 -prove x 256'h000000000000000500000000000000070000000000000003000000000000000a -verify
+sat -set s 7 -prove y 192'h000000000000000500000000000000070000000000000005 -verify

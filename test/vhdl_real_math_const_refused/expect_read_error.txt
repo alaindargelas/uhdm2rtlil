@@ -1,1 +1,0 @@
-needs real arithmetic \(a call of 'ceil'\)

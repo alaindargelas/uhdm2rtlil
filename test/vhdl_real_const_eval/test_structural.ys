@@ -1,0 +1,11 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_real_const_eval
+proc
+flatten
+opt
+# the values nvc 1.23 gives (#2321)
+sat -prove n_ceil 64'd10 -prove n_log 64'd18 -prove n_pow 64'd4 -prove n_div 64'd4 -verify
+sat -prove n_rnd 64'hfffffffffffffffd -prove n_neg 64'hfffffffffffffffd -prove n_mid 64'd141 -verify
+sat -prove b_lt 1 -prove b_eq 1 -prove b_ne 0 -verify
+sat -prove f_neg 19'b1111111111111110100 -prove f_pi 8'b00110010 -prove f_sat 8'b01111111 -verify
+sat -prove f_tie 8'b11111110 -prove f_u 8'b11111111 -prove f_res 8'b00010100 -verify

@@ -230,10 +230,17 @@ void remove_target_from_switches(YOSYS_NAMESPACE_PREFIX RTLIL::CaseRule* cr, con
 // (#2151, expression.cpp).
 bool vhdl_loop_escapes(const UHDM::any* s);
 
+// vhdl_real.cpp: a VHDL constant / generic of type REAL; a VHDL conversion
+// to REAL (#2321).
+bool vhdl_real_typed_param(const UHDM::any* a);
+bool vhdl_real_cast(const UHDM::operation* op);
+bool vhdl_real_tree(const UHDM::any* e);
+bool vhdl_real_const_is_literal(const UHDM::any* a);
 // expression.cpp: a declared index / range of a wire, by its own upto /
 // start_offset, as a bit offset (#2317).
 bool wire_index_offset(const YOSYS_NAMESPACE_PREFIX RTLIL::Wire* w, int idx, int& off);
 bool wire_range_offset(const YOSYS_NAMESPACE_PREFIX RTLIL::Wire* w, int l, int r, int& lo, int& width);
+
 static inline bool is_vhdl_source(const UHDM::any* o) {
     if (!o) return false;
     std::string_view f = o->VpiFile();
@@ -2567,6 +2574,24 @@ struct UhdmImporter {
     void vhdl_xfold_package_dep(const UHDM::any* param_obj, const std::string& full_name,
                                 const std::string& name, const UHDM::any* expr);
     void check_xfold_package_consts();
+    // vhdl_real.cpp: compile-time REAL arithmetic as IEEE doubles (#2321).
+    struct VhdlRealValue {
+        double d = 0;          // the value, when is_real
+        long long i = 0;       // the value of an INTEGER / BOOLEAN
+        bool is_real = false;
+        bool approx = false;   // not bit-exact (log2 of a non-power of two, ...)
+        bool is_bool = false;
+    };
+    bool vhdl_real_eval(const UHDM::any* e, VhdlRealValue& out, int depth = 0);
+    bool vhdl_real_fold(const UHDM::operation* op, RTLIL::SigSpec& result);
+    bool vhdl_real_fixed_call(const UHDM::func_call* fc, RTLIL::SigSpec& result);
+    RTLIL::SigSpec vhdl_real_unmodelled(const UHDM::any* src, const std::string& what);
+    bool vhdl_real_param_computable(const UHDM::any* param_obj);
+    const UHDM::any* vhdl_real_param_expr(const UHDM::parameter* p, bool& override_literal);
+    bool vhdl_real_param_is_computed(const UHDM::any* a);
+    bool vhdl_real_param_value(const UHDM::parameter* p, VhdlRealValue& out, int depth);
+    std::set<const UHDM::parameter*> vhdl_real_eval_stack_;
+    bool vhdl_real_saw_real_ = false;
     bool vhdl_name_referenced_depth(const UHDM::any* scope, const std::string& name, const UHDM::any* self, int depth);
     int vhdl_literal_actual_width(const UHDM::port* uhdm_port);
     void vhdl_bit_vector_select_geometry(const UHDM::any* ag, int total, int& elem_w, int& outer_lo,

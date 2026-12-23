@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_to_sfixed_real_taps
+proc
+flatten
+opt
+# H = (-0.25, 1.5) as nvc computes them (#2321): x = 1.0, then x = -2.5
+sat -set x 8'h10 -prove y0 16'hffc0 -prove y1 16'h0180 -verify
+sat -set x 8'hd8 -prove y0 16'h00a0 -prove y1 16'hfc40 -verify

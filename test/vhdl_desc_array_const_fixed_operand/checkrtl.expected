@@ -1,0 +1,83 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 24
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. vhdl_desc_array_const_fixed_operand.hq[-1]  [unused]  dut.vhd:11.9-11.11
+        wire is driven but never used (1 bit) [same net as \hq [3]]; driven by: constant in connect
+        \hq = 8'11111100
+    2. vhdl_desc_array_const_fixed_operand.hq[-2]  [unused]  dut.vhd:11.9-11.11
+        wire is driven but never used (1 bit) [same net as \hq [2]]; driven by: constant in connect
+        \hq = 8'11111100
+    3. vhdl_desc_array_const_fixed_operand.hq[-3]  [unused]  dut.vhd:11.9-11.11
+        wire is driven but never used (1 bit) [same net as \hq [1]]; driven by: constant in connect
+        \hq = 8'11111100
+    4. vhdl_desc_array_const_fixed_operand.hq[-4]  [unused]  dut.vhd:11.9-11.11
+        wire is driven but never used (1 bit) [same net as \hq [0]]; driven by: constant in connect
+        \hq = 8'11111100
+    5. vhdl_desc_array_const_fixed_operand.p0[-1]  [unused]  dut.vhd:12.9-12.11
+        wire is driven but never used (1 bit) [same net as \p0 [7], $auto$rtlil.cc:Mul$N [7]];
+        driven by: port Y[7] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+    6. vhdl_desc_array_const_fixed_operand.p0[-2]  [unused]  dut.vhd:12.9-12.11
+        wire is driven but never used (1 bit) [same net as \p0 [6], $auto$rtlil.cc:Mul$N [6]];
+        driven by: port Y[6] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+    7. vhdl_desc_array_const_fixed_operand.p0[-3]  [unused]  dut.vhd:12.9-12.11
+        wire is driven but never used (1 bit) [same net as \p0 [5], $auto$rtlil.cc:Mul$N [5]];
+        driven by: port Y[5] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+    8. vhdl_desc_array_const_fixed_operand.p0[-4]  [unused]  dut.vhd:12.9-12.11
+        wire is driven but never used (1 bit) [same net as \p0 [4], $auto$rtlil.cc:Mul$N [4]];
+        driven by: port Y[4] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+    9. vhdl_desc_array_const_fixed_operand.p0[-5]  [unused]  dut.vhd:12.9-12.11
+        wire is driven but never used (1 bit) [same net as \p0 [3], $auto$rtlil.cc:Mul$N [3]];
+        driven by: port Y[3] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+   10. vhdl_desc_array_const_fixed_operand.p0[-6]  [unused]  dut.vhd:12.9-12.11
+        wire is driven but never used (1 bit) [same net as \p0 [2], $auto$rtlil.cc:Mul$N [2]];
+        driven by: port Y[2] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+   11. vhdl_desc_array_const_fixed_operand.p0[-7]  [unused]  dut.vhd:12.9-12.11
+        wire is driven but never used (1 bit) [same net as \p0 [1], $auto$rtlil.cc:Mul$N [1]];
+        driven by: port Y[1] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+   12. vhdl_desc_array_const_fixed_operand.p0[-8]  [unused]  dut.vhd:12.9-12.11
+        wire is driven but never used (1 bit) [same net as \p0 [0], $auto$rtlil.cc:Mul$N [0]];
+        driven by: port Y[0] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+   13. vhdl_desc_array_const_fixed_operand.p1[-1]  [unused]  dut.vhd:12.13-12.15
+        wire is driven but never used (1 bit) [same net as \p1 [7], $auto$rtlil.cc:Mul$N [7]];
+        driven by: port Y[7] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+   14. vhdl_desc_array_const_fixed_operand.p1[-2]  [unused]  dut.vhd:12.13-12.15
+        wire is driven but never used (1 bit) [same net as \p1 [6], $auto$rtlil.cc:Mul$N [6]];
+        driven by: port Y[6] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+   15. vhdl_desc_array_const_fixed_operand.p1[-3]  [unused]  dut.vhd:12.13-12.15
+        wire is driven but never used (1 bit) [same net as \p1 [5], $auto$rtlil.cc:Mul$N [5]];
+        driven by: port Y[5] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+   16. vhdl_desc_array_const_fixed_operand.p1[-4]  [unused]  dut.vhd:12.13-12.15
+        wire is driven but never used (1 bit) [same net as \p1 [4], $auto$rtlil.cc:Mul$N [4]];
+        driven by: port Y[4] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+   17. vhdl_desc_array_const_fixed_operand.p1[-5]  [unused]  dut.vhd:12.13-12.15
+        wire is driven but never used (1 bit) [same net as \p1 [3], $auto$rtlil.cc:Mul$N [3]];
+        driven by: port Y[3] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+   18. vhdl_desc_array_const_fixed_operand.p1[-6]  [unused]  dut.vhd:12.13-12.15
+        wire is driven but never used (1 bit) [same net as \p1 [2], $auto$rtlil.cc:Mul$N [2]];
+        driven by: port Y[2] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+   19. vhdl_desc_array_const_fixed_operand.p1[-7]  [unused]  dut.vhd:12.13-12.15
+        wire is driven but never used (1 bit) [same net as \p1 [1], $auto$rtlil.cc:Mul$N [1]];
+        driven by: port Y[1] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+   20. vhdl_desc_array_const_fixed_operand.p1[-8]  [unused]  dut.vhd:12.13-12.15
+        wire is driven but never used (1 bit) [same net as \p1 [0], $auto$rtlil.cc:Mul$N [0]];
+        driven by: port Y[0] of cell $auto$expression.cpp:vhdl_fixed_value$N ($mul)
+   21. vhdl_desc_array_const_fixed_operand.x[-1]  [unused]  dut.vhd:10.9-10.10
+        wire is never used (1 bit) [same net as \x [3]]
+   22. vhdl_desc_array_const_fixed_operand.x[-2]  [unused]  dut.vhd:10.9-10.10
+        wire is never used (1 bit) [same net as \x [2]]
+   23. vhdl_desc_array_const_fixed_operand.x[-3]  [unused]  dut.vhd:10.9-10.10
+        wire is never used (1 bit) [same net as \x [1]]
+   24. vhdl_desc_array_const_fixed_operand.x[-4]  [unused]  dut.vhd:10.9-10.10
+        wire is never used (1 bit) [same net as \x [0]]
+
+Summary
+  rule           violations   waived
+  unused                 24        0
+  total                  24        0
+==== end of checkrtl report ====
