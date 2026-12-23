@@ -2143,6 +2143,7 @@ struct UhdmImporter {
     bool vhdl_process_has_real_local(const UHDM::any* body);
     RTLIL::Const vhdl_default_value(const UHDM::typespec* ts, int depth);
     bool vhdl_block_local_target(const UHDM::any* sel, const std::string& name);
+    bool vhdl_block_param_string_init(const UHDM::parameter* p);
     void refuse_vhdl_package_shared_variable(const UHDM::any* actual, const UHDM::any* where);
     void vhdl_once_process_drivers(RTLIL::Process* proc);
     // #2383: a run-once VHDL process (no event control, reads no signal).
