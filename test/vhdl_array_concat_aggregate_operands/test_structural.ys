@@ -1,0 +1,8 @@
+# Every check holds for every a (nvc runs them TRUE).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_array_concat_aggregate_operands
+proc
+flatten
+delete t:$check
+opt
+sat -prove check_1 1 -prove check_2 1 -prove check_3 1 -prove check_4 1 -prove check_5 1 -verify

@@ -17044,7 +17044,9 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 // using a width of 32").  Surelog sizes it 64, so `{1, 2}`
                 // became {64'd1, 64'd2} and the 64-bit target kept only the 2
                 // (MikePopoloski/slang#2082: 64'h2 instead of 64'h100000002).
-                if (uhdm_op->Operands()) {
+                // Not in VHDL: an integer literal there is an ELEMENT of an
+                // integer array (`9 & (2, 7)`), as wide as the element.
+                if (uhdm_op->Operands() && !is_vhdl_source(uhdm_op)) {
                     for (size_t i = 0; i < operands.size() && i < uhdm_op->Operands()->size(); i++) {
                         auto c = dynamic_cast<const UHDM::constant*>((*uhdm_op->Operands())[i]);
                         if (!c || c->VpiSize() <= 32 || !operands[i].is_fully_const()) continue;
@@ -17098,6 +17100,7 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 // user-array-concat).  The function-return case is
                 // vhdl_local_array_return's.
                 bool vhdl_array_concat = false;
+                int vhdl_concat_ew = 0;  // the target's element width
                 if (is_vhdl_source(uhdm_op) && !uhdm_op->VpiReordered())
                     if (auto par = uhdm_op->VpiParent();
                         par && (par->UhdmType() == uhdmassignment || par->UhdmType() == uhdmcont_assign)) {
@@ -17111,10 +17114,40 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                         // `v := unsigned(d) & "0000"` (lrm_inferred_constraints).
                         if (auto r = dynamic_cast<const UHDM::ref_obj*>(lhs); r && r->VpiType() == vpiRefObj)
                             if (auto ex = dynamic_cast<const UHDM::expr*>(r->Actual_group()); ex && ex->Typespec())
-                                if (auto lat = dynamic_cast<const UHDM::array_typespec*>(ex->Typespec()->Actual_typespec()))
-                                    vhdl_array_concat = !(lat->Elem_typespec() && lat->Elem_typespec()->Actual_typespec() &&
-                                                          get_width_from_typespec(lat->Elem_typespec()->Actual_typespec(),
-                                                                                  current_instance) == 1);
+                                if (auto lat = dynamic_cast<const UHDM::array_typespec*>(ex->Typespec()->Actual_typespec())) {
+                                    vhdl_concat_ew = lat->Elem_typespec() && lat->Elem_typespec()->Actual_typespec()
+                                                         ? get_width_from_typespec(lat->Elem_typespec()->Actual_typespec(),
+                                                                                   current_instance)
+                                                         : 0;
+                                    vhdl_array_concat = vhdl_concat_ew != 1;
+                                }
+                    }
+                // An AGGREGATE operand (`(6 => 2, 7 => 9)`, `(a, 2)`) imports as a
+                // concatenation, its left element at the MSB and each element
+                // at its own width, while an array value keeps its left element
+                // at the low end: lay it out as the array is, element by
+                // element at the element width, or `x := (6 => 7) & (2, 9)`
+                // read (7, 9, 2) (#2428, NvcRegress agg3.cob check_1).  A
+                // named aggregate of no other context ascends: its left
+                // element is the lowest key.  A narrower ELEMENT operand
+                // (`a`, an `integer range 0 to 15`) is one element, extended
+                // to the element width.
+                if (vhdl_array_concat && vhdl_concat_ew > 1 && uhdm_op->Operands())
+                    for (size_t i = 0; i < operands.size() && i < uhdm_op->Operands()->size(); i++) {
+                        const UHDM::any* o = (*uhdm_op->Operands())[i];
+                        auto agg = dynamic_cast<const UHDM::operation*>(o);
+                        if (agg && agg->VpiOpType() == vpiAssignmentPatternOp) {
+                            int ew = vhdl_concat_ew;
+                            bool sgn = false;
+                            std::vector<RTLIL::SigSpec> el;
+                            if (!vhdl_array_ordering_elems(agg, ew, sgn, input_mapping, el)) continue;
+                            RTLIL::SigSpec lay;
+                            for (auto& v : el) lay.append(v);
+                            operands[i] = lay;
+                        } else if (operands[i].size() > 0 && operands[i].size() < vhdl_concat_ew) {
+                            operands[i].extend_u0(vhdl_concat_ew,
+                                                  operands[i].is_wire() && operands[i].as_wire()->is_signed);
+                        }
                     }
                 // An AGGREGATE operand of such a concatenation (`x := (6 => 7) &
                 // (6 => 2, 7 => 9)`) is an array value too, its LEFT element
