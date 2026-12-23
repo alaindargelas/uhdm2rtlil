@@ -1,0 +1,18 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 1
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. vhdl_call_result_select.tc [191:64]  [unused]  dut.vhd:25.10-25.12
+        wire is driven but never used (128 bits) [same net as \tc[1] [0]]; driven by: constant in
+        connect \tc = a 256-bit constant
+
+Summary
+  rule           violations   waived
+  unused                  1        0
+  total                   1        0
+==== end of checkrtl report ====

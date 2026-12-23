@@ -925,7 +925,39 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                                 init = all.as_const();
                             }
                         }
-                        if (init.empty()) init = evaluate_pattern_const(agg, vts, local_vars, width);
+                        if (init.empty()) {
+                            init = evaluate_pattern_const(agg, vts, local_vars, width);
+                            // A POSITIONAL aggregate initialising an
+                            // ASCENDING one-dimensional local (`variable v :
+                            // c_array := (b, b + 1, ...)`, `c_array` 0 to 3)
+                            // comes laid out first-on-top, as a declaration
+                            // with no assignment to type it does; the
+                            // evaluator keeps element i at (i - low) * ew,
+                            // the left element at the LSB, as `v := (...)`
+                            // stores it.  Unreversed, a returned v came out
+                            // mirrored (#2407).
+                            auto av1 = dynamic_cast<const UHDM::array_var*>(v);
+                            bool positional = is_vhdl_source(v) && agg->Operands() && agg->Operands()->size() > 1;
+                            if (positional)
+                                for (auto o : *agg->Operands())
+                                    if (!o || o->UhdmType() == uhdmtagged_pattern) positional = false;
+                            if (positional && av1 && av1->Ranges() && av1->Ranges()->size() == 1 && !init.empty()) {
+                                const UHDM::range* r0 = (*av1->Ranges())[0];
+                                RTLIL::Const lc = r0->Left_expr() ? evaluate_single_operand(r0->Left_expr(), local_vars) : RTLIL::Const();
+                                RTLIL::Const rc = r0->Right_expr() ? evaluate_single_operand(r0->Right_expr(), local_vars) : RTLIL::Const();
+                                const int n = (int)agg->Operands()->size();
+                                if (!lc.empty() && !rc.empty() && lc.is_fully_def() && rc.is_fully_def() &&
+                                    const_as_int64(lc) < const_as_int64(rc) &&
+                                    const_as_int64(rc) - const_as_int64(lc) + 1 == n && init.size() % n == 0) {
+                                    const int ew = init.size() / n;
+                                    RTLIL::Const rev = init;
+                                    for (int k = 0; k < n; k++)
+                                        for (int b = 0; b < ew; b++)
+                                            rev.set((n - 1 - k) * ew + b, init[k * ew + b]);
+                                    init = rev;
+                                }
+                            }
+                        }
                         if (!init.empty())
                             local_vars[var_name] = init;
                     } else {

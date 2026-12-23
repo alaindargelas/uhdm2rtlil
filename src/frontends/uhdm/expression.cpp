@@ -9697,7 +9697,11 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                             for (int b = 0; b < ew; b++)
                                 lay.set(k * ew + b, result[(n - 1 - k) * ew + b]);
                         result = lay;
-                        if (last_vhdl_array_result_range_ok_) vhdl_left_low_call_ = fc;
+                        // A select of this value (`get_c(5)(1)`) must read
+                        // it left-low too, whatever ranges it: the
+                        // constrained return type, or the returned
+                        // aggregate (#2196, #2407).
+                        vhdl_left_low_call_ = fc;
                     }
                     // A fold that came out X (#2305): in the netlist, a
                     // placeholder the end of the read checks against the
