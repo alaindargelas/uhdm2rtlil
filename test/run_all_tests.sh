@@ -1074,6 +1074,9 @@ analyze_test_result() {
            grep -qE "ERROR: .*${want_err}" "${test_dir}/uhdm_path.log" 2>/dev/null; then
             echo "✅ Test $test_dir PASSED - read_uhdm refused the design as expected (/${want_err}/)"
             PASSED_TESTS=$((PASSED_TESTS + 1))
+            # A refused design can still ship a test_structural.ys: the read
+            # under an opt-in option (read_uhdm -simonly-poison, #2294).
+            run_structural_check "$test_dir"
             return 0
         fi
         echo "❌ Test $test_dir FAILED - read_uhdm must refuse this design with an error matching /${want_err}/"
