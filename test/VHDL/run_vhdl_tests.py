@@ -12,18 +12,50 @@ Each case runs Surelog with the test's own arguments, then
 `read_uhdm; proc; check` in Yosys, and lands in one of:
 
   pass            read_uhdm read the design
-  no-top          the design is empty after the read (packages only, or an
-                  entity whose generic has no default, which is not an
-                  implicit top): nothing was checked.  Counted only, like a
-                  rejection -- never a pass
+  no-top          the design is empty after the read although the case
+                  declares an entity or a module (an entity whose generic has
+                  no default is not an implicit top): nothing was checked.
+                  Counted only, like a rejection -- never a pass
+  n/a             the design is empty because there is nothing to read: the
+                  case's own files declare packages only, no entity and no
+                  module.  Not a pass either, counted in its own column
   surelog-reject  Surelog reported an error or wrote no database: the case
-                  never reaches the reader (testbenches, negative tests,
-                  constructs Surelog does not lower yet)
+                  never reaches the reader (testbenches, constructs Surelog
+                  does not lower yet)
+  expected-reject a surelog-reject of a case listed in expected_reject.txt:
+                  a negative test, one meant to fail analysis or elaboration
   read-fail       read_uhdm / proc / check stopped with an ERROR
+  expected-refusal a read-fail of a case listed in expected_refusal.txt, with
+                  the message listed there: the reader correctly refuses
+                  simulation-only code the design reaches
   read-crash      Yosys died on a signal
   timeout         either tool ran out of time -- or, under --mem-limit-kb, of
                   memory: a few cases grow without bound, and unbounded they
                   take a 16 GB CI runner down with them
+
+`expected_reject.txt` lists the negative tests, each with its evidence (the
+upstream GHDL testsuite.sh runs analyze_failure / elab_failure on it, nvc
+1.23.1 rejects it, it is a VESTS non_compliant test).  Each entry also
+records Surelog's first error (`PA0207@AlertLogPkg.vhd:2862`, which a
+surelog-reject reports as its detail), so that a negative label cannot hide
+another bug.  It is a ratchet too: a listed case that Surelog accepts fails
+the run (Surelog lost the diagnostic, or the entry is wrong), and so does
+one rejected with another first error -- another code, or in another file;
+another line of the same file is only reported, lines move --, and a reject
+that is not listed stays a surelog-reject.  It is edited by hand -- `--update` does not touch it -- since
+every entry needs its evidence.
+
+`expected_refusal.txt` lists the cases whose read correctly stops on
+simulation-only code (a time wait, `now`, a package's shared variable, a
+protected type's state, an access object, a stimulus loop past the unroll
+bound), each with its construct and the reader's message.  A ratchet too: a
+listed case that reads clean, or that fails with another message (another
+construct or another issue: compared without its file:line locations and
+the names it quotes; the entry may go on with a note, such as the issue it
+cites), fails the run, and a read-fail that is not
+listed stays a read-fail.  A case is listed there or in expected.txt, never
+in both; `--update` leaves the refusals out of expected.txt and does not
+touch expected_refusal.txt.
 
 `expected.txt` lists the cases that reach the reader and do NOT pass, with
 their status.  It is a ratchet in both directions: a case that starts failing
@@ -76,11 +108,27 @@ SURELOG = REPO / "build" / "third_party" / "Surelog" / "bin" / "surelog"
 YOSYS = REPO / "out" / "current" / "bin" / "yosys"
 PLUGIN = REPO / "build" / "uhdm2rtlil.so"
 EXPECTED = HERE / "expected.txt"
+EXPECTED_REJECT = HERE / "expected_reject.txt"
+EXPECTED_REFUSAL = HERE / "expected_refusal.txt"
 COB_EXPECTED = HERE / "cob_expected.txt"
 WORK = HERE / "work"
 
 VHDL_SRC = re.compile(r"\.vhdl?\b", re.I)
 SURELOG_ERR = re.compile(r"^\[(ERR|FAT|SNT):", re.M)
+# The first error of a Surelog log: its code and where (`[SNT:PA0207]
+# /path/AlertLogPkg.vhd:2862:7: ...`).
+SURELOG_FIRST = re.compile(r"^\[(?:ERR|FAT|SNT):(\w+)\]\s+(?:(\S+?):(\d+):)?", re.M)
+
+
+def first_error(log):
+    """`CODE@file:line` of the first error of a Surelog log (`CODE` alone
+    when it has no location), or `no-database`."""
+    m = SURELOG_FIRST.search(log)
+    if m is None:
+        return "no-database"
+    if m.group(2) is None:
+        return m.group(1)
+    return f"{m.group(1)}@{os.path.basename(m.group(2))}:{m.group(3)}"
 READER_STATUSES = ("read-fail", "read-crash", "timeout")
 
 
@@ -291,6 +339,27 @@ def prove_case(name, cwd, args, out, uhdm, timeout):
         return f"error {e}"
 
 
+VHDL_COMMENT = re.compile(r"--[^\n]*")
+SV_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
+DESIGN_UNIT = re.compile(r"^\s*(?:entity\s+\w+\s+is\b|(?:macro)?module\b)", re.I | re.M)
+
+
+def declares_design(cwd, args):
+    """True if a source file of the case's own command line declares an
+    entity or a module -- False for a case of packages only."""
+    for a in args:
+        if a.startswith("-") or not re.search(r"\.(vhdl?|s?v|svh?)$", a, re.I):
+            continue
+        try:
+            text = (cwd / a).read_text(errors="replace")
+        except OSError:
+            return True  # unknown: do not claim there is nothing to read
+        strip = VHDL_COMMENT if VHDL_SRC.search(a) else SV_COMMENT
+        if DESIGN_UNIT.search(strip.sub("", text)):
+            return True
+    return False
+
+
 def one_case(case, timeout, keep, prove=False):
     """(name, status, detail[, proof]): the proof only under --prove, for a
     *Cob case that read clean."""
@@ -317,7 +386,7 @@ def one_case(case, timeout, keep, prove=False):
             return name, "timeout", "surelog: memory limit"
         uhdm = out / "slpp_all" / "surelog.uhdm"
         if SURELOG_ERR.search(log) or not uhdm.exists():
-            return name, "surelog-reject", ""
+            return name, "surelog-reject", first_error(log)
         mods = out / "modules.txt"
         mods.unlink(missing_ok=True)
         script = f"read_uhdm {uhdm}; proc; check; tee -q -o {mods} ls"
@@ -331,7 +400,7 @@ def one_case(case, timeout, keep, prove=False):
         if rc == 0:
             # `ls` prints nothing at all for an empty design.
             if not (mods.exists() and "modules:" in mods.read_text()):
-                return name, "no-top", ""
+                return name, ("no-top" if declares_design(cwd, args) else "n/a"), ""
             if prove and name.split("/")[0].endswith("Cob"):
                 return name, "pass", "", prove_case(name, cwd, args, out, uhdm, timeout)
             return name, "pass", ""
@@ -359,9 +428,10 @@ def read_expected():
 def write_expected(results, ran_all, old):
     exp = {} if ran_all else dict(old)
     reasons = {}
+    refusals = read_expected_refusal()
     for name, status, why in results:
         exp.pop(name, None)
-        if status in READER_STATUSES:
+        if status in READER_STATUSES and name not in refusals:
             exp[name] = status
             reasons[name] = why
     with EXPECTED.open("w") as f:
@@ -374,7 +444,119 @@ def write_expected(results, ran_all, old):
             f.write(f"{name} {exp[name]}{' ' + why if why else ''}\n")
 
 
-STATUSES = ("pass", "no-top", "surelog-reject") + READER_STATUSES
+# New statuses go at the end: the table's columns keep their places.
+STATUSES = (("pass", "no-top", "surelog-reject") + READER_STATUSES +
+            ("expected-reject", "n/a", "expected-refusal"))
+
+
+def read_expected_reject():
+    """{case: (first error, evidence)} of expected_reject.txt."""
+    exp = {}
+    if EXPECTED_REJECT.exists():
+        for line in EXPECTED_REJECT.read_text().splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                name, first, why = (line.split(None, 2) + ["", ""])[:3]
+                exp[name] = (first, why)
+    return exp
+
+
+def split_first_error(first):
+    """(code, file, line) of a first_error() field."""
+    code, _, where = first.partition("@")
+    file, _, line = where.rpartition(":")
+    return code, file, line
+
+
+def mark_expected_rejects(rows, listed):
+    """A surelog-reject of a listed case becomes an expected-reject; the rest
+    of the row is kept as it is."""
+    return [(r[0], "expected-reject") + tuple(r[2:])
+            if r[1] == "surelog-reject" and r[0] in listed else tuple(r)
+            for r in rows]
+
+
+def reject_ratchet(results, listed, ran_all):
+    """(listed cases Surelog accepted, listed cases it rejects with another
+    first error -- another code, or in another file --, listed cases that
+    timed out, listed cases that no longer exist, listed cases whose first
+    error moved to another line of its file)."""
+    accepted, other, timing, seen, moved = [], [], [], set(), []
+    for name, status, why in results:
+        seen.add(name)
+        if name not in listed:
+            continue
+        line = f"{name}: {status} {why}".rstrip()
+        if status == "expected-reject":
+            want = listed[name][0]
+            if why == want:
+                continue
+            got_code, got_file, _ = split_first_error(why)
+            want_code, want_file, _ = split_first_error(want)
+            if (got_code, got_file) == (want_code, want_file):
+                moved.append(f"{line} (listed: {want})")
+            else:
+                other.append(f"{line} (listed: {want})")
+        else:
+            (timing if status == "timeout" else accepted).append(line)
+    stale = sorted(set(listed) - seen) if ran_all else []
+    return accepted, other, timing, stale, moved
+
+
+def read_expected_refusal():
+    """{case: (construct, first error)} of expected_refusal.txt."""
+    exp = {}
+    if EXPECTED_REFUSAL.exists():
+        for line in EXPECTED_REFUSAL.read_text().splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                name, construct, why = (line.split(None, 2) + ["", ""])[:3]
+                exp[name] = (construct, why)
+    return exp
+
+
+QUOTED = re.compile(r"'[^'\s]*'")
+LOCATION = re.compile(r"[\w./+-]+:\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?:?")
+
+
+def same_refusal(got, want):
+    """The reader's message is the listed one -- the same construct, the
+    same issue -- file:line locations and the names it quotes aside (the
+    first of several refusals of one construct is not always the same).
+    The listed one may go on with a note -- the issue it cites, say -- as
+    expected.txt's entries do."""
+    norm = lambda m: " ".join(QUOTED.sub("'_'", LOCATION.sub("", m)).split())
+    got = norm(got)
+    return bool(got) and norm(want).startswith(got)
+
+
+def mark_expected_refusals(rows, listed):
+    """A read-fail of a listed case with the listed message becomes an
+    expected-refusal; the rest of the row is kept as it is."""
+    return [(r[0], "expected-refusal") + tuple(r[2:])
+            if r[1] == "read-fail" and r[0] in listed
+            and same_refusal(r[2], listed[r[0]][1]) else tuple(r)
+            for r in rows]
+
+
+def refusal_ratchet(results, listed, ran_all):
+    """(listed cases that read clean, listed cases that fail with another
+    message, listed cases that timed out, listed cases that no longer
+    exist)."""
+    clean, other, timing, seen = [], [], [], set()
+    for name, status, why in results:
+        seen.add(name)
+        if name not in listed or status == "expected-refusal":
+            continue
+        line = f"{name}: {status} {why}".rstrip()
+        if status == "timeout":
+            timing.append(line)
+        elif status in READER_STATUSES:
+            other.append(f"{line} (listed: {listed[name][1]})")
+        else:
+            clean.append(line)
+    stale = sorted(set(listed) - seen) if ran_all else []
+    return clean, other, timing, stale
 
 
 def tally(results):
@@ -392,7 +574,7 @@ def tally(results):
 def print_table(results):
     suites, total = tally(results)
     width = max(len(s) for s in suites) + 2
-    print(f"{'suite':<{width}}" + "".join(f"{s:>16}" for s in STATUSES))
+    print(f"{'suite':<{width}}" + "".join(f"{s:>{max(16, len(s) + 1)}}" for s in STATUSES))
     for s in sorted(suites):
         print(f"{s:<{width}}" + "".join(f"{suites[s][k]:>16}" for k in STATUSES))
     print(f"{'total':<{width}}" + "".join(f"{total[k]:>16}" for k in STATUSES),
@@ -421,18 +603,22 @@ def ratchet(results, expected, ran_all):
     return new_fail, fixed, timing, stale
 
 
-def markdown(results, verdict, path, cob=None, proofs=None):
+def markdown(results, verdict, path, cob=None, proofs=None, rejects=None,
+             refusals=None):
     suites, total = tally(results)
     new_fail, fixed, timing, stale = verdict
 
     def row(label, c):
-        return (f"| {label} | {sum(c.values())} | {c['pass']} | {c['no-top']} | "
+        return (f"| {label} | {sum(c.values())} | {c['pass']} | {c['n/a']} | "
+                f"{c['expected-reject']} | {c['expected-refusal']} | {c['no-top']} | "
                 f"{c['surelog-reject']} | {c['read-fail']} | {c['read-crash']} | "
                 f"{c['timeout']} |")
 
     out = ["## VHDL sweep: Surelog's VHDL tests through read_uhdm", "",
-           "| suite | cases | read clean | no top | rejected by Surelog | reader fail | "
-           "reader crash | timeout |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+           "| suite | cases | read clean | n/a (packages only) | negative test, rejected | "
+           "simulation-only, refused | no top | rejected by Surelog | reader fail | "
+           "reader crash | timeout |",
+           "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     out += [row(s, suites[s]) for s in sorted(suites)]
     out += [row("**total**", total), ""]
     ok = not (new_fail or fixed or stale)
@@ -445,6 +631,35 @@ def markdown(results, verdict, path, cob=None, proofs=None):
         if items:
             out += ["", f"<details><summary>{title}: {len(items)}</summary>", "",
                     "```"] + items[:500] + ["```", "</details>"]
+    if rejects is not None:
+        accepted, r_other, r_timing, r_stale, r_moved = rejects
+        out.append("")
+        out.append("✅ `test/VHDL/expected_reject.txt` matches this run."
+                   if not (accepted or r_other or r_stale) else
+                   "❌ `test/VHDL/expected_reject.txt` does not match this run.")
+        for title, items in (("Listed negative tests that Surelog accepts", accepted),
+                             ("Listed negative tests rejected for another reason",
+                              r_other),
+                             ("Listed negative tests that no longer exist", r_stale),
+                             ("Listed negative tests that timed out (not a failure)", r_timing),
+                             ("Listed negative tests whose first error moved to "
+                              "another line (not a failure)", r_moved)):
+            if items:
+                out += ["", f"<details><summary>{title}: {len(items)}</summary>", "",
+                        "```"] + items[:500] + ["```", "</details>"]
+    if refusals is not None:
+        clean, other, f_timing, f_stale = refusals
+        out.append("")
+        out.append("✅ `test/VHDL/expected_refusal.txt` matches this run."
+                   if not (clean or other or f_stale) else
+                   "❌ `test/VHDL/expected_refusal.txt` does not match this run.")
+        for title, items in (("Listed refusals that read clean (remove them)", clean),
+                             ("Listed refusals that fail with another message", other),
+                             ("Listed refusals that no longer exist", f_stale),
+                             ("Listed refusals that timed out (not a failure)", f_timing)):
+            if items:
+                out += ["", f"<details><summary>{title}: {len(items)}</summary>", "",
+                        "```"] + items[:500] + ["```", "</details>"]
     if cob is not None:
         proofs = proofs or {}
         n = len(proofs)
@@ -537,8 +752,12 @@ def finish(results, opt, ran_all, proofs=None):
         cob = cob_ratchet(proofs or {}, cob_exp, ran_all and bool(proofs))
     verdict = ratchet(results, expected, ran_all)
     new_fail, fixed, timing, stale = verdict
+    rejects = reject_ratchet(results, read_expected_reject(), ran_all)
+    accepted, r_other, r_timing, r_stale, r_moved = rejects
+    refusals = refusal_ratchet(results, read_expected_refusal(), ran_all)
+    f_clean, f_other, f_timing, f_stale = refusals
     if opt.markdown:
-        markdown(results, verdict, opt.markdown, cob, proofs)
+        markdown(results, verdict, opt.markdown, cob, proofs, rejects, refusals)
     for title, items in (("NEW FAILURES", new_fail),
                          ("UNEXPECTED SUCCESSES -- remove them from expected.txt",
                           fixed),
@@ -546,7 +765,25 @@ def finish(results, opt, ran_all, proofs=None):
                          ("TIMING CHANGES (not a failure)", timing)):
         if items:
             print(f"\n{title} ({len(items)}):\n" + "\n".join("  " + i for i in items))
-    bad = bool(new_fail or fixed or stale)
+    for title, items in (("LISTED NEGATIVE TESTS THAT SURELOG ACCEPTS -- remove them "
+                          "from expected_reject.txt", accepted),
+                         ("LISTED NEGATIVE TESTS REJECTED FOR ANOTHER REASON "
+                          "(another first error code, or in another file)", r_other),
+                         ("LISTED NEGATIVE TESTS THAT NO LONGER EXIST", r_stale),
+                         ("NEGATIVE TEST TIMING CHANGES (not a failure)", r_timing),
+                         ("NEGATIVE TEST FIRST ERRORS ON ANOTHER LINE (not a failure)",
+                          r_moved)):
+        if items:
+            print(f"\n{title} ({len(items)}):\n" + "\n".join("  " + i for i in items))
+    for title, items in (("LISTED REFUSALS THAT READ CLEAN -- remove them from "
+                          "expected_refusal.txt", f_clean),
+                         ("LISTED REFUSALS THAT FAIL WITH ANOTHER MESSAGE", f_other),
+                         ("LISTED REFUSALS THAT NO LONGER EXIST", f_stale),
+                         ("REFUSAL TIMING CHANGES (not a failure)", f_timing)):
+        if items:
+            print(f"\n{title} ({len(items)}):\n" + "\n".join("  " + i for i in items))
+    bad = bool(new_fail or fixed or stale or accepted or r_other or r_stale
+               or f_clean or f_other or f_stale)
     if cob:
         c_new, c_fixed, c_timing, c_stale = cob
         n = len(proofs or {})
@@ -605,6 +842,8 @@ def main():
         results = []
         for f in opt.report:
             results += [tuple(r) for r in json.loads(Path(f).read_text())]
+        results = mark_expected_rejects(results, read_expected_reject())
+        results = mark_expected_refusals(results, read_expected_refusal())
         results, proofs = split_proofs(results)
         return finish(results, opt, ran_all=not opt.partial, proofs=proofs)
 
@@ -648,7 +887,8 @@ def main():
                 print(f"\r{i}/{len(futs)}", end="", file=sys.stderr)
     if sys.stderr.isatty():
         print(file=sys.stderr)
-    results.sort()
+    results = sorted(mark_expected_refusals(
+        mark_expected_rejects(results, read_expected_reject()), read_expected_refusal()))
     if opt.json:
         Path(opt.json).write_text(json.dumps(results))
     results, proofs = split_proofs(results)
