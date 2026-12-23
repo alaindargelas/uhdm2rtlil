@@ -12516,8 +12516,71 @@ bool UhdmImporter::vhdl_array_ordering(const operation* op,
     return true;
 }
 
+// #2441: see import_operation.
+void UhdmImporter::vhdl_refuse_array_elem_aggregate(const UHDM::operation* agg) {
+    const UHDM::any* p = agg->VpiParent();
+    const UHDM::any* lhs = nullptr;
+    if (p && p->UhdmType() == uhdmassignment && any_cast<const UHDM::assignment*>(p)->Rhs() == agg)
+        lhs = any_cast<const UHDM::assignment*>(p)->Lhs();
+    else if (p && p->UhdmType() == uhdmcont_assign && any_cast<const UHDM::cont_assign*>(p)->Rhs() == agg)
+        lhs = any_cast<const UHDM::cont_assign*>(p)->Lhs();
+    auto lr = dynamic_cast<const UHDM::ref_obj*>(lhs);
+    if (!lr || lhs->UhdmType() != uhdmref_obj || !lr->Actual_group()) return;
+    const UHDM::ref_typespec* rt = nullptr;
+    if (auto ex = dynamic_cast<const UHDM::expr*>(lr->Actual_group())) rt = ex->Typespec();
+    else if (auto io = dynamic_cast<const UHDM::io_decl*>(lr->Actual_group())) rt = io->Typespec();
+    auto at = rt ? dynamic_cast<const UHDM::array_typespec*>(rt->Actual_typespec()) : nullptr;
+    if (!at || !at->Elem_typespec() || !at->Elem_typespec()->Actual_typespec()) return;
+    const UHDM::typespec* et = at->Elem_typespec()->Actual_typespec();
+    if (et->UhdmType() != uhdmint_typespec && et->UhdmType() != uhdminteger_typespec &&
+        et->UhdmType() != uhdmenum_typespec && et->UhdmType() != uhdmreal_typespec)
+        return;
+    if (get_width_from_typespec(et, current_instance) <= 1) return;
+    auto array_valued = [&](const UHDM::any* o) {
+        if (auto r = dynamic_cast<const UHDM::ref_obj*>(o); r && o->UhdmType() == uhdmref_obj && r->Actual_group()) {
+            const UHDM::ref_typespec* ort = nullptr;
+            if (auto ex = dynamic_cast<const UHDM::expr*>(r->Actual_group())) ort = ex->Typespec();
+            else if (auto io = dynamic_cast<const UHDM::io_decl*>(r->Actual_group())) ort = io->Typespec();
+            return ort && dynamic_cast<const UHDM::array_typespec*>(ort->Actual_typespec()) != nullptr;
+        }
+        return false;
+    };
+    int arrays = 0, scalars = 0;
+    const UHDM::any* bad = nullptr;
+    for (auto o : *agg->Operands()) {
+        if (!o || o->UhdmType() == uhdmtagged_pattern) return;   // named: not this shape
+        auto op = dynamic_cast<const UHDM::operation*>(o);
+        if (op && (op->VpiOpType() == vpiAssignmentPatternOp ||
+                   (op->VpiOpType() == vpiCastOp && op->Typespec() &&
+                    dynamic_cast<const UHDM::array_typespec*>(op->Typespec()->Actual_typespec())))) {
+            if (!bad) bad = o;
+            continue;
+        }
+        if (array_valued(o)) arrays++;
+        else scalars++;
+    }
+    if (!bad && !(arrays > 0 && scalars > 0)) return;
+    std::string f(agg->VpiFile());
+    if (auto sl = f.rfind('/'); sl != std::string::npos) f = f.substr(sl + 1);
+    log_error("%s:%d: a VHDL positional aggregate whose elements are arrays (%s), assigned to an array of "
+              "scalar elements, is laid out wrong by read_uhdm (#2441); not supported yet\n",
+              f.c_str(), (int)agg->VpiLineNo(),
+              bad ? "a qualified or nested aggregate element" : "array elements mixed with scalar ones");
+}
+
 RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     int op_type = uhdm_op->VpiOpType();
+
+    // A VHDL positional aggregate assigned to an array of scalar multi-bit
+    // elements (`x : integer_vector(1 to 4)`) whose elements are themselves
+    // arrays (LRM 9.3.3.3) -- a qualified or nested aggregate element, or
+    // array elements mixed with scalar ones: `(integer_vector'(1, s),
+    // integer_vector'(3, 4))`, `(y, 9, 8)`, `(9, s, (1, 2))`.  The import
+    // lays these out wrong (#2441); refused until it does.  Array elements
+    // only, `(y, z)`, read right.
+    if (op_type == vpiAssignmentPatternOp && is_vhdl_source(uhdm_op) && uhdm_op->Operands() &&
+        uhdm_op->Operands()->size() > 1)
+        vhdl_refuse_array_elem_aggregate(uhdm_op);
 
     // `a = b` / `a /= b` on an EMPTY VHDL record type: two values of a type
     // with no elements are always equal (#2194).

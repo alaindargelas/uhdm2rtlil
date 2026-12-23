@@ -1595,6 +1595,9 @@ struct UhdmImporter {
     bool unpacked_decl_geometry(const UHDM::any* decl, int& n, int& ew, bool& asc, int* low = nullptr);
     // `low`, when given, receives the lowest index of a call whose result
     // takes the range of an actual (`tv(x'range)`), else is left alone.
+    // #2441: refuse a positional aggregate of array elements into an array
+    // of scalar multi-bit elements.
+    void vhdl_refuse_array_elem_aggregate(const UHDM::operation* agg);
     bool vhdl_unpacked_layout(const UHDM::any* o, int& ew, bool& asc, int* low = nullptr);
     bool vhdl_literal_unpacked_context(const UHDM::constant* c, int& ew, bool& asc);
     bool in_vhdl_literal_relayout_ = false;
