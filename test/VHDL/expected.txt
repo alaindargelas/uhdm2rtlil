@@ -74,7 +74,6 @@ GhdlGna/gna/issue2572/tb.vhdl read-fail tb.vhdl:12: 'x' is of a type holding REA
 GhdlGna/gna/issue2572/tb2.vhdl read-fail tb2.vhdl:12: 'x' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlGna/gna/issue2592/bug2.vhdl read-fail bug2.vhdl:38: the value of 'p' comes from a compile-time evaluation of function 'even_elem' that read_uhdm cannot complete (an operation it does not model, or p
 GhdlGna/gna/issue2592/bug2a.vhdl read-fail bug2a.vhdl:38: the value of 'p' comes from a compile-time evaluation of function 'even_elem' that read_uhdm cannot complete (an operation it does not model, or 
-GhdlGna/gna/issue2598/test.vhdl read-fail test.vhdl:41: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGna/gna/issue2610/repro1.vhdl read-fail repro1.vhdl:77.5-77.26: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
 GhdlGna/gna/issue2610/repro5.vhdl read-fail repro5.vhdl:51.7-51.24: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
 GhdlGna/gna/issue2624/bug.vhdl read-fail bug.vhdl:7: generic 'gc_reset_value' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to V
@@ -215,7 +214,6 @@ GhdlGnaCob/gna/issue2437/tapped_delay_line.cob.vhdl read-fail Signal taps[1] not
 GhdlGnaCob/gna/issue2454/repro1.cob.vhdl read-fail repro1.cob.vhdl:23: call of 'to_ufixed' with a REAL argument #1: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGnaCob/gna/issue2572/tb.cob.vhdl read-fail tb.cob.vhdl:24: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlGnaCob/gna/issue2572/tb2.cob.vhdl read-fail tb2.cob.vhdl:24: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
-GhdlGnaCob/gna/issue2598/test.cob.vhdl read-fail test.cob.vhdl:64: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGnaCob/gna/issue262/repro.cob.vhdl read-fail repro.cob.vhdl:18: operation 6210: run-once VHDL process: the interpreter cannot compute it (#2383), at repro.cob.vhdl:15.3-21.15
 GhdlGnaCob/gna/issue263/mac.cob.vhdl read-fail mac.cob.vhdl:17: port 'x_complex' connects 'x_complex', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlGnaCob/gna/issue263/mac_test.cob.vhdl read-fail mac.vhdl:24: call of 'to_real' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
@@ -342,7 +340,6 @@ GhdlSynthCob/synth/oper03/match01.cob.vhdl read-fail match01.cob.vhdl:23: operat
 GhdlSynthCob/synth/oper03/mul01.cob.vhdl read-fail mul01.cob.vhdl:16: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlSynthCob/synth/oper03/mul02.cob.vhdl read-fail mul02.cob.vhdl:16: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlSynthCob/synth/synth179/repro2.cob.vhdl read-fail repro2.cob.vhdl:26: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
-GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_01.vhd read-fail ap_a_fg_a_01.vhd:106: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_09.vhd read-fail ap_a_fg_a_09.vhd:46: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVests/vhdl-93/ashenden/compliant/ch_03_fg_03_05.vhd read-fail ch_03_fg_03_05.vhd:28: port 'theta' connects 'theta', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/ashenden/compliant/ch_03_fg_03_06.vhd read-fail ch_03_fg_03_05.vhd:28: port 'theta' connects 'theta', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -479,7 +476,6 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1838.vhd read-fail
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1898.vhd read-fail tc1898.vhd:40: generic 'bus_width' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHD
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1899.vhd read-fail tc1899.vhd:40: generic 'bus_width' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHD
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc253.vhd read-fail tc253.vhd:32: generic 'gencons' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL),
-GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_01.cob.vhd read-fail ap_a_fg_a_01.cob.vhd:106: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_09.cob.vhd read-fail ap_a_fg_a_09.cob.vhd:56: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_03_tb_03_10.cob.vhd read-fail ch_03_fg_03_09.vhd:29: port 'd_in' connects 'd_in', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_05.cob.vhd read-fail ch_04_ch_04_05.cob.vhd:73: the initial value of variable 'short_sample_buf': run-once VHDL process: the interpreter cannot compute it (#2383), at ch_04_ch_04_05
@@ -787,7 +783,6 @@ NvcRegressCob/regress/agg3.cob.vhd read-fail agg3.cob.vhd:26.14-26.23: the compi
 NvcRegressCob/regress/agg6.cob.vhd read-fail agg6.cob.vhd:24: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at agg6.cob.vhd:19.5-31.17
 NvcRegressCob/regress/agg7.cob.vhd read-fail agg7.cob.vhd:24: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at agg7.cob.vhd:19.5-39.17
 NvcRegressCob/regress/array17.cob.vhd read-fail array17.cob.vhd:37.5-51.14: the for loop over 'byte_idx' in function 'convert_slv_to_byte_array' has a bound read_uhdm cannot unroll (a run-time value wider tha
-NvcRegressCob/regress/array2.cob.vhd read-fail array2.cob.vhd:21.17-21.24: 'a(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
 NvcRegressCob/regress/array6.cob.vhd read-fail array6.cob.vhd:35.9-35.16: 'v(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
 NvcRegressCob/regress/attr15.cob.vhd read-fail attr15.cob.vhd:34.13-36.22: the for loop over 'j' in function 'double' has a bound read_uhdm cannot unroll (a run-time value wider than 8 bits, or a shape it do
 NvcRegressCob/regress/attr18.cob.vhd read-fail attr18.cob.vhd:25.17-25.24: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but the design reads
