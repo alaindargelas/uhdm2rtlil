@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_xfold_unread
+proc
+flatten
+opt
+# The X folds reach no sink: o = i (#2305).
+sat -verify -prove o i

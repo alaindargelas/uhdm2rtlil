@@ -1260,6 +1260,7 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
     // A VHDL signal's bits that nothing drives keep their initial value
     // (after the \init stamps above).
     tie_undriven_vhdl_inits();
+    check_xfold_package_consts();
     check_sim_only_writes();
     uhdm_trace("UHDM: Finished import_design\n");
     log_flush();
@@ -2822,12 +2823,23 @@ void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool 
                         const module_inst* saved_oc = override_eval_child_;
                         override_eval_child_ = param_assign_is_override(uhdm_module, param_name, param_assign->Rhs())
                                                    ? uhdm_module : nullptr;
+                        const int xf2 = feval_x_folds_;
                         RTLIL::SigSpec vs2 = this->import_expression(
                             any_cast<const expr*>(param_assign->Rhs()));
                         override_eval_child_ = saved_oc;
                         force_const_fold = saved_fcf;
                         discard_eval_module(this->module);
                         this->module = saved_module;
+                        // An actual whose compile-time evaluation came out X
+                        // appends no value, and the instance became the
+                        // DEFAULT definition (`generic map (g => f(-3))` read
+                        // g's default, #2305): refused when the child reads it.
+                        if (is_vhdl_source(param_assign->Lhs())) {
+                            const module_inst* saved_ci = current_instance;
+                            current_instance = uhdm_module;
+                            vhdl_xfold_param_result(param_assign->Lhs(), param_name, xf2);
+                            current_instance = saved_ci;
+                        }
                         if (vs2.is_fully_const() && vs2.is_fully_def() &&
                             vs2.size() > 0) {
                             param_signature += param_signature_value(vs2.as_const());
@@ -2868,12 +2880,19 @@ void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool 
                         const module_inst* saved_oc3 = override_eval_child_;
                         override_eval_child_ = param_assign_is_override(uhdm_module, param_name, param_assign->Rhs())
                                                    ? uhdm_module : nullptr;
+                        const int xf3 = feval_x_folds_;
                         RTLIL::SigSpec vs3 = this->import_expression(
                             any_cast<const expr*>(param_assign->Rhs()));
                         override_eval_child_ = saved_oc3;
                         force_const_fold = saved_fcf3;
                         discard_eval_module(this->module);
                         this->module = saved_module;
+                        if (is_vhdl_source(param_assign->Lhs())) {   // as above (#2305)
+                            const module_inst* saved_ci = current_instance;
+                            current_instance = uhdm_module;
+                            vhdl_xfold_param_result(param_assign->Lhs(), param_name, xf3);
+                            current_instance = saved_ci;
+                        }
                         if (vs3.is_fully_const() && vs3.size() > 0) {
                             param_signature += param_signature_value(vs3.as_const());
                             uhdm_trace("UHDM: Added operation parameter %s=%d to signature\n",
@@ -5064,101 +5083,20 @@ void UhdmImporter::check_sim_only_writes() {
     // child instances and of memory writes -- not every reader: VUnit's
     // `runner` is read by the watchdog call and the test process, which
     // drive nothing the design sees (#2253).  Reports and assertions are not
-    // sinks: they are no hardware, and in RTLIL a $check no longer says which
-    // process it came from.  A process is conservative: every signal it
-    // reads feeds every signal it assigns.
-    std::map<RTLIL::Module*, pool<RTLIL::Wire*>> live_of;
-    auto live = [&](RTLIL::Module* m) -> pool<RTLIL::Wire*>& {
-        auto it = live_of.find(m);
+    // sinks for simulation-only state: they are no hardware, and in RTLIL a
+    // $check no longer says which process it came from.  An assertion IS a
+    // sink for a compile-time fold that came out X (#2305): it would check
+    // nothing.  The cone is build_sink_cone_graph's (sink_cone.cpp).
+    std::map<std::pair<RTLIL::Module*, bool>, pool<RTLIL::Wire*>> live_of;
+    auto live = [&](RTLIL::Module* m, bool checks) -> pool<RTLIL::Wire*>& {
+        auto key = std::make_pair(m, checks);
+        auto it = live_of.find(key);
         if (it != live_of.end()) return it->second;
-        dict<RTLIL::Wire*, pool<RTLIL::Wire*>> feeds;   // wire -> wires it is computed from
-        pool<RTLIL::Wire*>& seen = live_of[m];
-        std::vector<RTLIL::Wire*> todo;
-        auto wires = [](const RTLIL::SigSpec& sig, pool<RTLIL::Wire*>& out) {
-            for (auto& c : sig.chunks()) if (c.wire) out.insert(c.wire);
-        };
-        auto sink = [&](const RTLIL::SigSpec& sig) {
-            pool<RTLIL::Wire*> ws;
-            wires(sig, ws);
-            for (auto w : ws) if (seen.insert(w).second) todo.push_back(w);
-        };
-        auto edge = [&](const pool<RTLIL::Wire*>& to, const pool<RTLIL::Wire*>& from) {
-            for (auto t : to) for (auto f : from) feeds[t].insert(f);
-        };
-        for (auto c : m->cells()) {
-            pool<RTLIL::Wire*> in, out;
-            const bool known = yosys_celltypes.cell_known(c->type);
-            for (auto& [port, sig] : c->connections()) {
-                if (!known) { sink(sig); continue; }   // a child instance: its ports reach the design
-                if (yosys_celltypes.cell_output(c->type, port)) wires(sig, out);
-                else wires(sig, in);
-            }
-            if (!known) continue;
-            // A report or an assertion is no hardware: one over bookkeeping
-            // (a testbench's `assert runner ...`) does not make it a design
-            // read.  Any other cell without an output ($memwr, ...) is a sink.
-            if (c->type.in(ID($print), ID($check), ID($assert), ID($assume), ID($cover), ID($live),
-                           ID($fair)))
-                continue;
-            if (out.empty()) for (auto w : in) sink(RTLIL::SigSpec(w));
-            else edge(out, in);
-        }
-        for (auto& [l, r] : m->connections()) {
-            pool<RTLIL::Wire*> lw, rw;
-            wires(l, lw);
-            wires(r, rw);
-            edge(lw, rw);
-        }
-        // A process action's target depends on its own value and on the
-        // conditions of the switches it sits under, not on everything the
-        // process reads (#2248: `dbg <= r.all; z <= a;` in one process made
-        // the allocator reach the output `z`).  A value threaded through a
-        // wire the process also writes is followed through that wire's own
-        // actions.
-        for (auto& [name, proc] : m->processes) {
-            std::function<void(const RTLIL::CaseRule*, pool<RTLIL::Wire*>)> walk_case =
-                [&](const RTLIL::CaseRule* cr, pool<RTLIL::Wire*> cond) {
-                    for (auto& cmp : cr->compare) wires(cmp, cond);
-                    for (auto& [l, r] : cr->actions) {
-                        pool<RTLIL::Wire*> lw, rw = cond;
-                        wires(l, lw);
-                        wires(r, rw);
-                        edge(lw, rw);
-                    }
-                    for (auto sw : cr->switches) {
-                        pool<RTLIL::Wire*> c2 = cond;
-                        wires(sw->signal, c2);
-                        for (auto c : sw->cases) walk_case(c, c2);
-                    }
-                };
-            walk_case(&proc->root_case, {});
-            for (auto sy : proc->syncs) {
-                pool<RTLIL::Wire*> trig;
-                wires(sy->signal, trig);
-                for (auto& [l, r] : sy->actions) {
-                    pool<RTLIL::Wire*> lw, rw = trig;
-                    wires(l, lw);
-                    wires(r, rw);
-                    edge(lw, rw);
-                }
-                for (auto& mw : sy->mem_write_actions) {
-                    pool<RTLIL::Wire*> rw = trig;
-                    wires(mw.address, rw);
-                    wires(mw.data, rw);
-                    wires(mw.enable, rw);
-                    for (auto w : rw) sink(RTLIL::SigSpec(w));
-                }
-            }
-        }
-        for (auto w : m->wires()) if (w->port_output) sink(RTLIL::SigSpec(w));
-        while (!todo.empty()) {
-            RTLIL::Wire* w = todo.back();
-            todo.pop_back();
-            auto it = feeds.find(w);
-            if (it == feeds.end()) continue;
-            for (auto f : it->second) if (seen.insert(f).second) todo.push_back(f);
-        }
-        return seen;
+        SinkConeOptions opt;
+        opt.checks_are_sinks = checks;
+        SinkConeGraph g;
+        build_sink_cone_graph(m, opt, g);
+        return live_of[key] = sink_cone_backward(g, g.sinks);
     };
     // A TOP that nothing instantiates and that has no output port -- a test
     // bench driving its design under test from a `wait for` clock generator
@@ -5203,7 +5141,7 @@ void UhdmImporter::check_sim_only_writes() {
             if (keep.size() != w.mod->connections().size()) w.mod->new_connections(keep);
             continue;
         }
-        if (wire->port_output || wire->port_input || live(w.mod).count(wire)) {
+        if (wire->port_output || wire->port_input || live(w.mod, false).count(wire)) {
             if (!w.why.empty())
                 log_error("%s: %s, which only a simulator can run, but the design reads the signal "
                           "'%s' it writes (#2249)\n", w.src.c_str(), w.why.c_str(), w.signal.c_str());
@@ -5218,10 +5156,14 @@ void UhdmImporter::check_sim_only_writes() {
         for (auto dm : design->modules()) alive |= dm == v.mod;   // never dereference a removed module
         if (!alive) continue;
         RTLIL::Wire* wire = v.mod->wire(v.wire);
+        if (!wire) continue;
+        const bool xfold = v.issue == "#2305";
         if (v.issue == "#2249" && unobservable_top(v.mod)) continue;
-        if (wire && live(v.mod).count(wire))
-            log_error("%s: %s is simulation-only state, but the design reads the value it computes "
-                      "(%s)\n", v.src.c_str(), v.construct.c_str(), v.issue.c_str());
+        if (!live(v.mod, xfold).count(wire)) continue;
+        if (xfold)
+            log_error("%s: %s, and the design reads it (#2305)\n", v.src.c_str(), v.construct.c_str());
+        log_error("%s: %s is simulation-only state, but the design reads the value it computes "
+                  "(%s)\n", v.src.c_str(), v.construct.c_str(), v.issue.c_str());
     }
     sim_only_values_.clear();
 }
@@ -6076,10 +6018,12 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                             typed_param_context_width(param_assign->Lhs(), rhs_expr);
                         const bool vhdl_pa = is_vhdl_source(param_assign->Lhs());
                         const int real_hits0 = vhdl_real_hits_;
+                        const int xf0 = feval_x_folds_;
                         if (vhdl_pa && vhdl_param_import_depth_++ == 0) vhdl_real_first_.clear();
                         value_spec = import_expression(rhs_expr);
                         if (vhdl_pa) {
                             vhdl_param_import_depth_--;
+                            vhdl_xfold_param_result(param_assign->Lhs(), param_name, xf0, real_hits0);
                             vhdl_real_param_result(param_assign->Lhs(), param_name, value_spec, real_hits0);
                         }
                         expression_context_width = saved_pctx;

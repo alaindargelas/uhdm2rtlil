@@ -79,9 +79,15 @@ void UhdmImporter::import_package(const package* uhdm_package) {
                     
                     sim_state_call_ = false;
                     const int real_hits0 = vhdl_real_hits_;
+                    const int xf0 = feval_x_folds_;
                     vhdl_param_import_depth_++;
                     RTLIL::SigSpec value_spec = import_expression(expr);
                     vhdl_param_import_depth_--;
+                    // A value resting on a compile-time evaluation that came
+                    // out X (#2305): checked against the modules that read
+                    // the constant at the end of the read.
+                    if (feval_x_folds_ > xf0) note_vhdl_xfold_package_const(param_obj, full_name, param_name);
+                    else vhdl_xfold_package_dep(param_obj, full_name, param_name, expr);
                     
                     module = saved_module;
                     // An initialiser over simulation-only state (#2222), or
@@ -167,10 +173,13 @@ void UhdmImporter::import_package(const package* uhdm_package) {
                             }
                             sim_state_call_ = false;
                             const int real_hits0 = vhdl_real_hits_;
+                            const int xf0 = feval_x_folds_;
                             vhdl_param_import_depth_++;
                             if (value_spec.empty())
                                 value_spec = import_expression(re);
                             vhdl_param_import_depth_--;
+                            if (feval_x_folds_ > xf0) note_vhdl_xfold_package_const(param_obj, full_name, param_name);
+                            else vhdl_xfold_package_dep(param_obj, full_name, param_name, re);
                             module = saved_module;
                             // An initialiser over simulation-only state
                             // (#2222), or one needing real arithmetic

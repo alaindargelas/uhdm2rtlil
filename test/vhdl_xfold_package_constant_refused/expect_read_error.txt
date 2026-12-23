@@ -1,0 +1,1 @@
+the value of package constant 'xfold_pc_tab::t' comes from a compile-time evaluation of function 'tab'.*reads it \(#2305\)

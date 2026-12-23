@@ -282,6 +282,10 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                               std::string(func_def->VpiName()).c_str()));
             r = RTLIL::Const(RTLIL::State::Sx, r.size() > 0 ? r.size() : 32);
         }
+        if (feval_over_budget_ || feval_unsupported_) {
+            feval_x_folds_++;
+            feval_x_fn_ = std::string(func_def->VpiName());
+        }
         return r;
     }
     // A function that recurses without end (`function crc` whose body
@@ -5515,9 +5519,13 @@ RTLIL::SigSpec UhdmImporter::process_function_with_context(const function* func_
         std::map<std::string, RTLIL::Const> output_params;
         bool saved_hit = const_eval_hit_signal_;
         const_eval_hit_signal_ = false;
+        const int xf0 = feval_x_folds_;
         RTLIL::Const result = evaluate_function_call(func_def, const_args, output_params);
         bool hit = const_eval_hit_signal_;
         const_eval_hit_signal_ = saved_hit || hit;
+        // A fold that came out X, read in the netlist (#2305).
+        if (!hit && feval_x_folds_ > xf0 && module && !force_const_fold && call_site && is_vhdl_source(call_site))
+            return vhdl_xfold_value(result, call_site);
         if (!hit)
             return RTLIL::SigSpec(result);
         // The body read a SIGNAL: not a constant after all -- inline it.

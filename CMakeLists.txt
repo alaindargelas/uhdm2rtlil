@@ -174,6 +174,7 @@ set(UHDM_FRONTEND_SOURCES
     src/frontends/uhdm/interpreter.cpp
     src/frontends/uhdm/tagged.cpp
     src/frontends/uhdm/assoc_eval.cpp
+    src/frontends/uhdm/sink_cone.cpp
 )
 
 # Build as a shared library (Yosys plugin)

@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_xfold_package_uncalled
+proc
+flatten
+opt
+# The X package constant is read by no function the design calls: o = i (#2305).
+sat -verify -prove o i
