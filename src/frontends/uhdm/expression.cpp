@@ -12531,6 +12531,10 @@ void UhdmImporter::vhdl_refuse_array_elem_aggregate(const UHDM::operation* agg) 
     else if (auto io = dynamic_cast<const UHDM::io_decl*>(lr->Actual_group())) rt = io->Typespec();
     auto at = rt ? dynamic_cast<const UHDM::array_typespec*>(rt->Actual_typespec()) : nullptr;
     if (!at || !at->Elem_typespec() || !at->Elem_typespec()->Actual_typespec()) return;
+    // A multi-dimensional array (`array (1 to 2, 1 to 2) of integer`): its
+    // nested aggregate is one row per element of the first index (GhdlVests
+    // tc135), not this shape.
+    if (at->Ranges() && at->Ranges()->size() > 1) return;
     const UHDM::typespec* et = at->Elem_typespec()->Actual_typespec();
     if (et->UhdmType() != uhdmint_typespec && et->UhdmType() != uhdminteger_typespec &&
         et->UhdmType() != uhdmenum_typespec && et->UhdmType() != uhdmreal_typespec)
