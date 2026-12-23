@@ -1,0 +1,17 @@
+# Surelog arguments appended to a case's command line (run_vhdl_tests.py):
+# the top-level generics with no default, valued as the upstream suite does.
+# <case> <arg>...   (shell-quoted, like a .sl line)
+GhdlGna/gna/issue1386/example.vhdl -Pparameter=1001
+GhdlGna/gna/issue3011/toto.vhdl "-Pg_rst='1'"
+GhdlGna/gna/ticket47/ent.vhdl -Pstr=Hello
+GhdlSynth/synth/issue1062/ent.vhdl -Pgen1=5 -Pgens=TRUE
+GhdlSynth/synth/issue1117/ent.vhdl '-Pg=x"ff_ff_00_01"'
+GhdlSynth/synth/issue1911/neorv32_fifo.vhd -Pfifo_depth=16 -Pfifo_width=8 -Pfifo_rsync=true -Pfifo_safe=true
+GhdlSynth/synth/issue1911/neorv32_package.vhd -Pfifo_depth=16 -Pfifo_width=8 -Pfifo_rsync=true -Pfifo_safe=true
+GhdlSynth/synth/issue2214/avm_cache.vhd -PG_CACHE_SIZE=8 -PG_ADDRESS_SIZE=4 -PG_DATA_SIZE=8
+GhdlSynth/synth/issue3096/repro-latch.vhdl -Parch=2 -Pworks=1
+GhdlSynth/synth/issue3096/repro.vhdl -Parch=2 -Pworks=1
+GhdlSynthCob/synth/issue2214/avm_cache.cob.vhd -PG_CACHE_SIZE=8 -PG_ADDRESS_SIZE=4 -PG_DATA_SIZE=8
+GhdlSynthCob/synth/issue3096/repro-latch.cob.vhdl -Parch=2 -Pworks=1
+GhdlSynthCob/synth/issue3096/repro.cob.vhdl -Parch=2 -Pworks=1
+NvcRegress/regress/toplevel2.vhd -PI=2 -PS=2

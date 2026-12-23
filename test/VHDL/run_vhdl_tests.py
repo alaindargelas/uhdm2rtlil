@@ -57,6 +57,11 @@ listed stays a read-fail.  A case is listed there or in expected.txt, never
 in both; `--update` leaves the refusals out of expected.txt and does not
 touch expected_refusal.txt.
 
+`generics.txt` gives the Surelog arguments (`-P<name>=<value>`) a case needs
+beyond its own command line: the values of a top-level generic with no
+default, which the upstream suite sets on its simulator's command line.  One
+case per line, its name first; a line naming no case fails the run.
+
 `expected.txt` lists the cases that reach the reader and do NOT pass, with
 their status.  It is a ratchet in both directions: a case that starts failing
 and a listed case that starts passing both make the run fail, so an entry is
@@ -111,6 +116,7 @@ EXPECTED = HERE / "expected.txt"
 EXPECTED_REJECT = HERE / "expected_reject.txt"
 EXPECTED_REFUSAL = HERE / "expected_refusal.txt"
 COB_EXPECTED = HERE / "cob_expected.txt"
+GENERICS = HERE / "generics.txt"
 WORK = HERE / "work"
 
 VHDL_SRC = re.compile(r"\.vhdl?\b", re.I)
@@ -187,6 +193,33 @@ def discover():
             if sl.stem == sl.parent.name:
                 cases += cases_of(sl)
     return cases
+
+
+def read_generics():
+    """{case: [arg, ...]} of generics.txt: Surelog arguments (`-P<name>=<value>`)
+    appended to a case's own command line.  A case whose top-level entity has
+    a generic with no default is not elaborated without them; the values are
+    the ones the upstream suite passes (GHDL's testsuite.sh `-g`, nvc's
+    `-g`).  One line per case, shell-quoted like a .sl line."""
+    gen = {}
+    if GENERICS.exists():
+        for line in GENERICS.read_text().splitlines():
+            if line.strip().startswith("#"):
+                continue
+            a = split_args(line)
+            if a:
+                gen[a[0]] = a[1:]
+    return gen
+
+
+def apply_generics(cases, gen):
+    """The cases with their generics.txt arguments appended.  A listed case
+    that does not exist is an error, so the file cannot go stale."""
+    names = {c[0] for c in cases}
+    unknown = sorted(set(gen) - names)
+    if unknown:
+        sys.exit("generics.txt names no such case: " + ", ".join(unknown))
+    return [(n, cwd, args + gen.get(n, [])) for n, cwd, args in cases]
 
 
 MEM_LIMIT_KB = 0  # --mem-limit-kb: address space of each tool run, 0 = none
@@ -853,7 +886,7 @@ def main():
         if not tool.exists():
             sys.exit(f"missing {tool}: build the project first")
 
-    cases = discover()
+    cases = apply_generics(discover(), read_generics())
     ran_all = not opt.suites and not opt.match and not opt.shard
     if opt.suites:
         known = {c[0].split("/")[0] for c in cases}
