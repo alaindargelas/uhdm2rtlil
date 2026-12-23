@@ -12436,6 +12436,53 @@ bool UhdmImporter::vhdl_array_ordering_elems(const any* e, int& ew, bool& sgn,
     return !out.empty();
 }
 
+// The predefined ordering of two BIT_VECTORs of DIFFERENT lengths (`"00" <
+// y` on `y : bit_vector(1 to 3)`, nvc operator3): lexicographic from the
+// left element, a proper prefix ordering first.  Compared as unsigned
+// numbers, the shorter one was zero-extended at the left and "00" < "000"
+// came out false.  Equal lengths are the unsigned comparison already.
+// Only where an operand is an object declared of a bit_vector type: the
+// numeric_bit / numeric_std `unsigned` and `signed` orderings are numeric.
+bool UhdmImporter::vhdl_bit_vector_ordering(const operation* op,
+                                            const std::map<std::string, RTLIL::SigSpec>* input_mapping,
+                                            RTLIL::SigSpec& out) {
+    auto& ops = *op->Operands();
+    auto bv_object = [&](const any* e) {
+        auto ref = dynamic_cast<const ref_obj*>(e);
+        if (!ref || ref->VpiType() != vpiRefObj) return false;
+        const ref_typespec* rt = nullptr;
+        if (auto x = dynamic_cast<const expr*>(ref->Actual_group())) rt = x->Typespec();
+        else if (auto io = dynamic_cast<const io_decl*>(ref->Actual_group())) rt = io->Typespec();
+        auto bt = rt ? dynamic_cast<const bit_typespec*>(rt->Actual_typespec()) : nullptr;
+        if (!bt || !bt->VpiVector()) return false;
+        std::string nm(rt->VpiName());
+        for (auto& c : nm) c = (char)std::tolower((unsigned char)c);
+        return nm == "bit_vector";
+    };
+    auto bv_literal = [&](const any* e) {
+        auto c = dynamic_cast<const constant*>(e);
+        return c && (c->VpiConstType() == vpiBinaryConst);
+    };
+    for (int k = 0; k < 2; k++)
+        if (!bv_object(ops[k]) && !bv_literal(ops[k])) return false;
+    if (!bv_object(ops[0]) && !bv_object(ops[1])) return false;
+    int saved_ctx = expression_context_width;
+    expression_context_width = 0;
+    RTLIL::SigSpec a = import_expression(any_cast<const expr*>(ops[0]), input_mapping);
+    RTLIL::SigSpec b = import_expression(any_cast<const expr*>(ops[1]), input_mapping);
+    expression_context_width = saved_ctx;
+    const int na = a.size(), nb = b.size();
+    if (na == 0 || nb == 0 || na == nb) return false;
+    const int m = std::min(na, nb);
+    RTLIL::SigSpec pa = a.extract(na - m, m), pb = b.extract(nb - m, m);   // the left m elements
+    RTLIL::SigSpec eq = module->Eq(NEW_ID, pa, pb);
+    const int t = op->VpiOpType();
+    const bool len_ok = t == vpiLtOp ? na < nb : t == vpiLeOp ? na <= nb : t == vpiGtOp ? na > nb : na >= nb;
+    RTLIL::SigSpec strict = (t == vpiLtOp || t == vpiLeOp) ? module->Lt(NEW_ID, pa, pb) : module->Gt(NEW_ID, pa, pb);
+    out = len_ok ? module->Or(NEW_ID, strict, eq) : strict;
+    return true;
+}
+
 bool UhdmImporter::vhdl_array_ordering(const operation* op,
                                        const std::map<std::string, RTLIL::SigSpec>* input_mapping,
                                        RTLIL::SigSpec& out) {
@@ -12567,6 +12614,7 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
         is_vhdl_source(uhdm_op) && uhdm_op->Operands() && uhdm_op->Operands()->size() == 2) {
         RTLIL::SigSpec lex;
         if (vhdl_array_ordering(uhdm_op, input_mapping, lex)) return lex;
+        if (vhdl_bit_vector_ordering(uhdm_op, input_mapping, lex)) return lex;
     }
     // `f3 = (true, false, false)` with f3 a design function returning a
     // variable of a user array type, or a conversion to such a type: the
@@ -19498,6 +19546,17 @@ bool UhdmImporter::same_uhdm_expr(const any* a, const any* b) {
     return false;
 }
 
+// A slice WRITE of a VHDL process variable lowered by import_begin_block_comb
+// (`sv(1 to 3) := "foo"`): the variable is a block-local wire, known under its
+// short name in name_map, not a module wire.  Its in-flight value in the
+// comb map may be a CONSTANT (a run-once process starts from the initial
+// value, #2383), and taken as the target the write landed on that constant
+// and was lost (clifton-labs slice-lvalue, GhdlVests tc2081).
+bool UhdmImporter::vhdl_block_local_target(const UHDM::any* sel, const std::string& name) {
+    return sel && is_vhdl_source(sel) && name_map.count(name) && name_map.at(name) &&
+           name_map.at(name)->name.str().find('.') != std::string::npos;
+}
+
 RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     if (mode_debug)
         uhdm_trace("    Importing part select\n");
@@ -19587,7 +19646,8 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
             uhdm_trace("      PartSelect: substituting loop var '%s' = %d\n", base_signal_name.c_str(), lv);
         } else if (input_mapping && input_mapping->count(base_signal_name) &&
                    (!comb_lhs_keep_base ||
-                    !module->wire(RTLIL::escape_id(base_signal_name)))) {
+                    !(module->wire(RTLIL::escape_id(base_signal_name)) ||
+                      vhdl_block_local_target(uhdm_part, base_signal_name)))) {
             // Function-inline (legacy) path: a part-select of a function param
             // or local (e.g. op[6:2] in rp32's dec32) — the base signal lives in
             // input_mapping, not as a module wire.  Without this it resolves to
@@ -19684,7 +19744,8 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
         if (base.empty() && input_mapping &&
             input_mapping->count(base_signal_name) &&
             (!comb_lhs_keep_base ||
-             !module->wire(RTLIL::escape_id(base_signal_name)))) {
+             !(module->wire(RTLIL::escape_id(base_signal_name)) ||
+               vhdl_block_local_target(uhdm_part, base_signal_name)))) {
             // Function argument sliced inside the function body (`data[hi:lo]`
             // in repData64) — the base is the call argument in input_mapping,
             // not a module wire.  (Write targets keep a real wire base — see
