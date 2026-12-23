@@ -24827,6 +24827,11 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
     case uhdmmethod_func_call:
     case uhdmattribute_name:
         break;
+    case uhdmconstant:
+        // A head Surelog folded to its value (`integer'image(n)(k)`, the
+        // string "5678"): VHDL only, its own typespec gives the range.
+        if (!is_vhdl_source(head)) return false;
+        break;
     case uhdmoperation: {
         auto op = any_cast<const operation*>(head);
         if (op->VpiOpType() != vpiCastOp) return false;
