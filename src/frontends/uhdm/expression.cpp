@@ -22720,8 +22720,9 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                     auto rg = (*ats->Ranges())[0];
                     // A CHARACTER literal that is also a std_logic one ('H',
                     // 'L', 'Z', ...) reaches the model as the std_logic bit
-                    // (`BIN:1` for 'H', Surelog) even where the type is
-                    // CHARACTER: take it by its spelling.
+                    // (`BIN:1` for 'H', Surelog #4830) even where the type is
+                    // CHARACTER: take it by its spelling.  Dead once the
+                    // pinned Surelog carries the #4830 fix; remove then.
                     auto chr = [&](const UHDM::any* e) -> RTLIL::SigSpec {
                         if (auto c = dynamic_cast<const UHDM::constant*>(e)) {
                             std::string d(c->VpiDecompile());
