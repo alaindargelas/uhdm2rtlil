@@ -32,8 +32,6 @@ GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1549/ent.vhdl read-fail ent.vhdl:42: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
 GhdlGna/gna/issue1549/ent2.vhdl read-fail ent2.vhdl:30: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
 GhdlGna/gna/issue1549/ent3.vhdl read-fail ent3.vhdl:24: select 'tuser[1]' of the array formal 'tuser' is not supported
-GhdlGna/gna/issue1549/ent4.vhdl read-fail ent4.vhdl:19: select 'tuser[1]' of the array formal 'tuser' is not supported
-GhdlGna/gna/issue1549/ent5.vhdl read-fail ent5.vhdl:16: select 'c[1]' of the array formal 'c' is not supported
 GhdlGna/gna/issue1602/repro1.vhdl read-fail repro1.vhdl:2: generic 'c' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL), and
 GhdlGna/gna/issue1612/exposep.vhdl read-fail exposep.vhdl:14: generic 'arg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL),
 GhdlGna/gna/issue1625/level2.vhdl read-fail level2.vhdl:7: generic 'g_addr_size' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to V
@@ -47,12 +45,6 @@ GhdlGna/gna/issue1704/repro3.vhdl read-fail repro3.vhdl:17.10-17.11: the compile
 GhdlGna/gna/issue1876/ent.vhdl read-fail ent.vhdl:2: generic 'mygeneric' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL),
 GhdlGna/gna/issue1876/pkgent.vhdl read-fail pkgent.vhdl:8: generic 'mygeneric' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHD
 GhdlGna/gna/issue1914/tb_delayline-orig.vhdl read-fail tb_delayline-orig.vhdl:10: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not
-GhdlGna/gna/issue2/repro.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
-GhdlGna/gna/issue2/repro2.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
-GhdlGna/gna/issue2/sortnet_BitonicSort.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
-GhdlGna/gna/issue2/sortnet_BitonicSort_tb.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
-GhdlGna/gna/issue2/sortnet_OddEvenSort.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
-GhdlGna/gna/issue2/sortnet_OddEvenSort_tb.vhdl read-fail sortnet_OddEvenSort_tb.vhdl:76: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGna/gna/issue2097/tb_fixed.vhdl read-fail tb_fixed.vhdl:30: call of 'to_sfixed' with the REAL formal 'arg': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGna/gna/issue2097/tb_fixed1.vhdl read-fail tb_fixed1.vhdl:23: call of 'to_sfixed' with the REAL formal 'arg': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGna/gna/issue2097/tb_fixed2.vhdl read-fail tb_fixed2.vhdl:23: call of 'to_sfixed' with the REAL formal 'arg': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
@@ -154,8 +146,6 @@ GhdlGna/gna/ticket40/generic_when.vhdl read-fail generic_when.vhdl:7: generic 'f
 GhdlGna/gna/ticket90/test.vhdl read-fail test.vhdl:3: generic 'a' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL), and th
 GhdlGna/gna/ticket90/test2.vhdl read-fail test2.vhdl:3: generic 'a' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL), and t
 GhdlGnaCob/gna/bug0141/LFSR_segfault.cob.vhdl read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
-GhdlGnaCob/gna/bug0147/format_n_runtime.cob.vhdl read-fail format_n_runtime.cob.vhdl:21: the initial value of variable 'format_string': run-once VHDL process: the interpreter cannot compute it (#2383), at format_n_runti
-GhdlGnaCob/gna/bug0147/format_p_disclosure.cob.vhdl read-fail format_p_disclosure.cob.vhdl:17: a 184-bit constant: run-once VHDL process: the interpreter cannot compute it (#2383), at format_p_disclosure.cob.vhdl:12.3-21.1
 GhdlGnaCob/gna/bug019/PoC/src/common/components.use.vhdl read-fail uart_bclk.vhdl:67: the value of 'time_unit_interval' needs real arithmetic (a call of 'to_real'), which read_uhdm does not model: it would read the reals as int
 GhdlGnaCob/gna/bug019/PoC/src/common/config.use.vhdl read-fail uart_bclk.vhdl:67: the value of 'time_unit_interval' needs real arithmetic (a call of 'to_real'), which read_uhdm does not model: it would read the reals as int
 GhdlGnaCob/gna/bug019/PoC/src/common/physical.use.vhdl read-fail uart_bclk.vhdl:67: the value of 'time_unit_interval' needs real arithmetic (a call of 'to_real'), which read_uhdm does not model: it would read the reals as int
@@ -178,12 +168,8 @@ GhdlGnaCob/gna/bug071/atod.cob.vhdl read-fail atod.cob.vhdl:50.13-50.35: to_stri
 GhdlGnaCob/gna/bug084/func_test3.cob.vhdl read-fail func_test3.cob.vhdl:31.24-31.38: the compile-time evaluation of function 'mod5' meets an operation read_uhdm does not model (or runs past its step budget): its
 GhdlGnaCob/gna/bug15993/cells.cob.vhdl read-fail cells.cob.vhdl:20: generic 'n' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL),
 GhdlGnaCob/gna/bug18659/crash.cob.vhd read-fail crash.cob.vhd:33: the initial value of variable 'var_array': run-once VHDL process: the interpreter cannot compute it (#2383), at crash.cob.vhd:29.5-34.17
-GhdlGnaCob/gna/issue1051/psi_tb_txt_util.use.vhd read-fail psi_tb_txt_util.vhd:463.7-465.16: the for loop over 'i' in function 'to_upper' has a bound read_uhdm cannot unroll (a run-time value wider than 8 bits, or a sha
 GhdlGnaCob/gna/issue1063/matching.cob.vhdl read-fail matching.cob.vhdl:15: the value of 'ceq11' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlGnaCob/gna/issue14/repro.cob.vhdl read-fail repro.cob.vhdl:19: operation 6209: run-once VHDL process: the interpreter cannot compute it (#2383), at repro.cob.vhdl:14.3-25.15
-GhdlGnaCob/gna/issue1549/ent6.cob.vhdl read-fail ent6.cob.vhdl:30: select 'c[1]' of the array formal 'c' is not supported
-GhdlGnaCob/gna/issue1549/ent7.cob.vhdl read-fail ent7.cob.vhdl:34: select 'c[0]' of the array formal 'c' is not supported
-GhdlGnaCob/gna/issue1549/ent8.cob.vhdl read-fail ent8.cob.vhdl:37: select 'c[0]' of the array formal 'c' is not supported
 GhdlGnaCob/gna/issue1602/repro1.cob.vhdl read-fail repro1.cob.vhdl:5: generic 'c' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL),
 GhdlGnaCob/gna/issue1655/absenc_master.cob.vhdl read-fail absenc_master_endat.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not
 GhdlGnaCob/gna/issue1655/absenc_master_endat.cob.vhdl read-fail absenc_master.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply
@@ -194,14 +180,8 @@ GhdlGnaCob/gna/issue1704/repro2.cob.vhdl read-fail repro2.cob.vhdl:19.24-19.25: 
 GhdlGnaCob/gna/issue1704/repro3.cob.vhdl read-fail repro3.cob.vhdl:22.24-22.25: the compile-time evaluation of function 'f' meets an operation read_uhdm does not model (or runs past its step budget): its value i
 GhdlGnaCob/gna/issue18/integer_ambig.cob.vhdl read-fail integer_ambig.cob.vhdl:20: call of 'foo' with the REAL formal 'input': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGnaCob/gna/issue1914/tb_delayline-orig.cob.vhdl read-fail tb_delayline-orig.cob.vhdl:13: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does
-GhdlGnaCob/gna/issue2/repro.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
-GhdlGnaCob/gna/issue2/repro2.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
-GhdlGnaCob/gna/issue2/sortnet_BitonicSort.cob.vhdl read-fail sortnet_BitonicSort_tb.vhdl:67: select 'kv[7]' of the array formal 'kv' is not supported
-GhdlGnaCob/gna/issue2/sortnet_BitonicSort_tb.cob.vhdl read-fail sortnet_BitonicSort_tb.cob.vhdl:87: select 'kv[7]' of the array formal 'kv' is not supported
-GhdlGnaCob/gna/issue2/sortnet_OddEvenSort_tb.cob.vhdl read-fail sortnet_OddEvenSort_tb.cob.vhdl:103: select 'kv[7]' of the array formal 'kv' is not supported
 GhdlGnaCob/gna/issue2097/tb_fixed1.cob.vhdl read-fail tb_fixed1.cob.vhdl:43: call of 'to_sfixed' with the REAL formal 'arg': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGnaCob/gna/issue2097/tb_fixed2.cob.vhdl read-fail tb_fixed2.cob.vhdl:43: call of 'to_sfixed' with the REAL formal 'arg': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
-GhdlGnaCob/gna/issue216/repro1.cob.vhdl read-fail repro1.cob.vhdl:18: the element select 'cmap(...)': run-once VHDL process: the interpreter cannot compute it (#2383), at repro1.cob.vhdl:14.3-21.15
 GhdlGnaCob/gna/issue2166/sram.cob.vhdl read-fail MemoryGenericPkg.vhd:1463.12-1463.44: method 'memread' of protected-type variable 'memorystore': a shared variable of a protected type is supported only when ON
 GhdlGnaCob/gna/issue2185/avm_arbit.cob.vhd read-fail avm_arbit.cob.vhd:13: generic 'g_address_size' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not
 GhdlGnaCob/gna/issue2185/avm_master.cob.vhd read-fail avm_master.cob.vhd:31: generic 'g_address_size' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not
@@ -336,7 +316,6 @@ GhdlSynthCob/synth/issue3166/board.cob.vhdl read-fail board.cob.vhdl:22: unsuppo
 GhdlSynthCob/synth/issue3194/tb.cob.vhdl read-fail Could not find wire 'exponl' for bit select (#2284)
 GhdlSynthCob/synth/mem02/tb_dpram8.cob.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/oper03/div01.cob.vhdl read-fail div01.cob.vhdl:18: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
-GhdlSynthCob/synth/oper03/match01.cob.vhdl read-fail match01.cob.vhdl:23: operation 6214: run-once VHDL process: the interpreter cannot compute it (#2383), at match01.cob.vhdl:17.3-27.15
 GhdlSynthCob/synth/oper03/mul01.cob.vhdl read-fail mul01.cob.vhdl:16: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlSynthCob/synth/oper03/mul02.cob.vhdl read-fail mul02.cob.vhdl:16: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlSynthCob/synth/synth179/repro2.cob.vhdl read-fail repro2.cob.vhdl:26: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
@@ -397,7 +376,6 @@ GhdlVests/vhdl-93/billowitch/compliant/tc1413.vhd read-fail tc1413.vhd:54: call 
 GhdlVests/vhdl-93/billowitch/compliant/tc1785.vhd read-fail tc1785.vhd:47: port 'port_5' connects 'port_5', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc1787.vhd read-fail tc1787.vhd:51: port 'port5' connects 'port5', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc188.vhd read-fail tc188.vhd:33: port 'v2' connects 'v2', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
-GhdlVests/vhdl-93/billowitch/compliant/tc1974.vhd read-fail Could not find wire 'na' for bit select
 GhdlVests/vhdl-93/billowitch/compliant/tc1993.vhd read-fail tc1993.vhd:39: 'm' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc1998.vhd read-fail tc1998.vhd:39: 'm' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc2959.vhd read-fail tc2959.vhd:99: port 'rr' connects 'rr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -478,22 +456,18 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1899.vhd read-fail
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc253.vhd read-fail tc253.vhd:32: generic 'gencons' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL),
 GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_09.cob.vhd read-fail ap_a_fg_a_09.cob.vhd:56: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_03_tb_03_10.cob.vhd read-fail ch_03_fg_03_09.vhd:29: port 'd_in' connects 'd_in', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
-GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_05.cob.vhd read-fail ch_04_ch_04_05.cob.vhd:73: the initial value of variable 'short_sample_buf': run-once VHDL process: the interpreter cannot compute it (#2383), at ch_04_ch_04_05
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_tb_04_01.cob.vhd read-fail ch_04_fg_04_01.vhd:35: port 'd_in' connects 'd_in', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_06_tofpt.cob.vhd read-fail ch_06_tofp.vhd:31: port 'r' connects 'r', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_06_tofpt.cob.vhd#1 read-fail ch_06_tofp.vhd:31: port 'r' connects 'r', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_06_tovect.cob.vhd read-fail ch_06_tovec.vhd:30: port 'r' connects 'r', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_06_tovect.cob.vhd#1 read-fail ch_06_tovec.vhd:30: port 'r' connects 'r', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_08_fg_08_04.cob.vhd read-fail VHDL signal 'clock_phase1' declared in package 'clock_pkg' is used by bus_sequencer, io_controller: a package signal is ONE sig
-GhdlVestsCob/vhdl-93/ashenden/compliant/ch_11_fg_11_05.use.vhd read-fail ch_11_fg_11_05.vhd:64: select 'contribution[0]' of the array formal 'contribution' is not supported
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_14_fg_14_02.cob.vhd read-fail ch_14_fg_14_02.cob.vhd:40: port 'p' connects 'p', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_19_ds.cob.vhd read-fail ch_19_srvr-b.vhd:42: 'random_info' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as int
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_19_ds.cob.vhd#1 read-fail ch_19_srvr-b.vhd:42: 'random_info' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as int
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1.cob.vhd read-fail tc1.cob.vhd:43: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1050.cob.vhd read-fail tc1050.cob.vhd:45: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1067.cob.vhd read-fail tc1067.cob.vhd:45: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1069.cob.vhd read-fail tc1069.cob.vhd:53: the 512-bit variable 'q': run-once VHDL process: the interpreter cannot compute it (#2383), at tc1069.cob.vhd:49.3-69.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1075.cob.vhd read-fail tc1075.cob.vhd:57: the element select 'c1(...)': run-once VHDL process: the interpreter cannot compute it (#2383), at tc1075.cob.vhd:45.3-71.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc113.cob.vhd read-fail tc113.cob.vhd:49: port 'p28' connects 'p28', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1137.cob.vhd read-fail tc1137.cob.vhd:54: the initial value of variable 'nul': run-once VHDL process: the interpreter cannot compute it (#2383), at tc1137.cob.vhd:43.3-58.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1147.cob.vhd read-fail tc1147.cob.vhd:53: the initial value of variable 'null_array': run-once VHDL process: the interpreter cannot compute it (#2383), at tc1147.cob.vhd:42.3-61.23
@@ -509,7 +483,6 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc1371.cob.vhd read-fail tc1371.cob.vh
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1374.cob.vhd read-fail tc1374.cob.vhd:168: 'v_st_arr3' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as intege
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1412.cob.vhd read-fail tc1412.cob.vhd:53: 'v1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#231
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1413.cob.vhd read-fail tc1413.cob.vhd:62: call of 'check' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1414.cob.vhd read-fail tc1414.cob.vhd:47: the 640-bit variable 'v1': run-once VHDL process: the interpreter cannot compute it (#2383), at tc1414.cob.vhd:42.3-55.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc148.cob.vhd read-fail tc148.cob.vhd:59: call of 'float' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc15.cob.vhd read-fail tc15.cob.vhd:61: 'k6' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc150.cob.vhd read-fail tc150.cob.vhd:60: call of 'float' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
@@ -521,33 +494,22 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc1735.cob.vhd read-fail tc1735.cob.vh
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1785.cob.vhd read-fail tc1785.cob.vhd:50: port 'port_5' connects 'port_5', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1787.cob.vhd read-fail tc1787.cob.vhd:54: port 'port5' connects 'port5', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc188.cob.vhd read-fail tc188.cob.vhd:36: port 'v2' connects 'v2', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1974.cob.vhd read-fail Could not find wire 'na' for bit select
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1987.cob.vhd read-fail tc1987.cob.vhd:43: 'r1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#231
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2005.cob.vhd read-fail tc2005.cob.vhd:50: 'x' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2006.cob.vhd read-fail tc2006.cob.vhd:49: 'slice_8b' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2013.cob.vhd read-fail tc2013.cob.vhd:142: the value of 'c2_usa1_1': run-once VHDL process: the interpreter cannot compute it (#2383), at tc2013.cob.vhd:107.3-337.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2021.cob.vhd read-fail tc2021.cob.vhd:45: 'w' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2022.cob.vhd read-fail tc2022.cob.vhd:45: 'w' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2080.cob.vhd read-fail tc2080.cob.vhd:43: 'target' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2081.cob.vhd read-fail tc2081.cob.vhd:44: a 80-bit constant: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2081.cob.vhd:42.3-58.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2082.cob.vhd read-fail tc2082.cob.vhd:43: 'target' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2083.cob.vhd read-fail tc2083.cob.vhd:44: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2083.cob.vhd:42.3-58.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2084.cob.vhd read-fail tc2084.cob.vhd:44: a 80-bit constant: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2084.cob.vhd:42.3-58.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2086.cob.vhd read-fail tc2086.cob.vhd:56: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2086.cob.vhd:49.3-69.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2088.cob.vhd read-fail tc2088.cob.vhd:52: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2088.cob.vhd:46.3-61.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2089.cob.vhd read-fail tc2089.cob.vhd:52: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2089.cob.vhd:46.3-61.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2093.cob.vhd read-fail tc2093.cob.vhd:56: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2093.cob.vhd:49.3-69.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2099.cob.vhd read-fail tc2099.cob.vhd:52: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2099.cob.vhd:50.3-67.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2100.cob.vhd read-fail tc2100.cob.vhd:52: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2100.cob.vhd:50.3-65.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2101.cob.vhd read-fail tc2101.cob.vhd:53: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2101.cob.vhd:50.3-65.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2102.cob.vhd read-fail tc2102.cob.vhd:52: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2102.cob.vhd:50.3-65.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2103.cob.vhd read-fail tc2103.cob.vhd:47: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2103.cob.vhd:45.3-62.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2104.cob.vhd read-fail tc2104.cob.vhd:48: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2104.cob.vhd:46.3-61.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2105.cob.vhd read-fail tc2105.cob.vhd:49: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2105.cob.vhd:46.3-61.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2106.cob.vhd read-fail tc2106.cob.vhd:48: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2106.cob.vhd:46.3-63.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2107.cob.vhd read-fail tc2107.cob.vhd:48: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2107.cob.vhd:46.3-61.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2108.cob.vhd read-fail tc2108.cob.vhd:49: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2108.cob.vhd:46.3-61.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2109.cob.vhd read-fail tc2109.cob.vhd:48: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2109.cob.vhd:46.3-61.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2110.cob.vhd read-fail tc2110.cob.vhd:50: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2110.cob.vhd:48.3-65.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2111.cob.vhd read-fail tc2111.cob.vhd:50: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2111.cob.vhd:48.3-63.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2112.cob.vhd read-fail tc2112.cob.vhd:51: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2112.cob.vhd:48.3-63.23
@@ -555,28 +517,17 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc2113.cob.vhd read-fail tc2113.cob.vh
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2114.cob.vhd read-fail tc2114.cob.vhd:49: 'result' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2115.cob.vhd read-fail tc2115.cob.vhd:49: 'result' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2116.cob.vhd read-fail tc2116.cob.vhd:49: 'result' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2117.cob.vhd read-fail tc2117.cob.vhd:48: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2117.cob.vhd:46.3-63.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2118.cob.vhd read-fail tc2118.cob.vhd:48: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2118.cob.vhd:46.3-61.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2119.cob.vhd read-fail tc2119.cob.vhd:49: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2119.cob.vhd:46.3-61.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2120.cob.vhd read-fail tc2120.cob.vhd:48: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2120.cob.vhd:46.3-61.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2121.cob.vhd read-fail tc2121.cob.vhd:54: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2121.cob.vhd:46.3-63.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2122.cob.vhd read-fail tc2122.cob.vhd:49: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2122.cob.vhd:46.3-61.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2123.cob.vhd read-fail tc2123.cob.vhd:48: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2123.cob.vhd:46.3-61.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2126.cob.vhd read-fail tc2126.cob.vhd:49: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2126.cob.vhd:48.3-78.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2127.cob.vhd read-fail tc2127.cob.vhd:52: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2127.cob.vhd:46.3-61.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2130.cob.vhd read-fail tc2130.cob.vhd:52: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2130.cob.vhd:46.3-61.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2131.cob.vhd read-fail tc2131.cob.vhd:48: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2131.cob.vhd:47.3-71.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2132.cob.vhd read-fail tc2132.cob.vhd:51: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2132.cob.vhd:49.3-67.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2133.cob.vhd read-fail tc2133.cob.vhd:51: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2133.cob.vhd:49.3-67.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2134.cob.vhd read-fail tc2134.cob.vhd:51: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2134.cob.vhd:49.3-67.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2135.cob.vhd read-fail tc2135.cob.vhd:52: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2135.cob.vhd:49.3-67.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2136.cob.vhd read-fail tc2136.cob.vhd:49: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2136.cob.vhd:46.3-64.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2137.cob.vhd read-fail tc2137.cob.vhd:48: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2137.cob.vhd:46.3-64.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2138.cob.vhd read-fail tc2138.cob.vhd:55: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2138.cob.vhd:46.3-64.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2139.cob.vhd read-fail tc2139.cob.vhd:55: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2139.cob.vhd:46.3-64.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2140.cob.vhd read-fail tc2140.cob.vhd:48: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2140.cob.vhd:46.3-61.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2141.cob.vhd read-fail tc2141.cob.vhd:49: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2141.cob.vhd:46.3-61.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2142.cob.vhd read-fail tc2142.cob.vhd:48: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2142.cob.vhd:46.3-64.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2143.cob.vhd read-fail tc2143.cob.vhd:55: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2143.cob.vhd:46.3-64.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2144.cob.vhd read-fail tc2144.cob.vhd:55: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2144.cob.vhd:46.3-64.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2145.cob.vhd read-fail tc2145.cob.vhd:51: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2145.cob.vhd:48.3-66.23
@@ -586,19 +537,12 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc2148.cob.vhd read-fail tc2148.cob.vh
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2149.cob.vhd read-fail tc2149.cob.vhd:49: 'result' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2150.cob.vhd read-fail tc2150.cob.vhd:49: 'result' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2151.cob.vhd read-fail tc2151.cob.vhd:50: 'l_operand' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integer
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2152.cob.vhd read-fail tc2152.cob.vhd:49: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2152.cob.vhd:46.3-64.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2153.cob.vhd read-fail tc2153.cob.vhd:48: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2153.cob.vhd:46.3-64.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2154.cob.vhd read-fail tc2154.cob.vhd:55: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2154.cob.vhd:46.3-64.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2155.cob.vhd read-fail tc2155.cob.vhd:55: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2155.cob.vhd:46.3-64.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2156.cob.vhd read-fail tc2156.cob.vhd:55: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2156.cob.vhd:46.3-64.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2157.cob.vhd read-fail tc2157.cob.vhd:55: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2157.cob.vhd:46.3-64.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2158.cob.vhd read-fail tc2158.cob.vhd:55: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2158.cob.vhd:46.3-64.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2162.cob.vhd read-fail tc2162.cob.vhd:51: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2162.cob.vhd:49.3-67.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2163.cob.vhd read-fail tc2163.cob.vhd:54: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2163.cob.vhd:45.3-63.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2164.cob.vhd read-fail tc2164.cob.vhd:54: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2164.cob.vhd:45.3-63.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2165.cob.vhd read-fail tc2165.cob.vhd:54: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2165.cob.vhd:45.3-63.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2166.cob.vhd read-fail tc2166.cob.vhd:48: 'result' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2167.cob.vhd read-fail tc2167.cob.vhd:54: operation 33: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2167.cob.vhd:45.3-63.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2181.cob.vhd read-fail tc2181.cob.vhd:45: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2182.cob.vhd read-fail tc2182.cob.vhd:45: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2183.cob.vhd read-fail tc2183.cob.vhd:45: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
@@ -612,32 +556,16 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc2326.cob.vhd read-fail tc2326.cob.vh
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2359.cob.vhd read-fail tc2359.cob.vhd:43: 'r1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#231
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2360.cob.vhd read-fail tc2360.cob.vhd:43: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2363.cob.vhd read-fail tc2363.cob.vhd:44: 'res' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2373.cob.vhd read-fail tc2373.cob.vhd:66: a 96-bit constant: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2373.cob.vhd:42.4-79.24
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2399.cob.vhd read-fail tc2399.cob.vhd:49: 'v23' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2400.cob.vhd read-fail tc2400.cob.vhd:47: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2400.cob.vhd:42.3-56.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2401.cob.vhd read-fail tc2401.cob.vhd:47: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2401.cob.vhd:42.3-56.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2417.cob.vhd read-fail tc2417.cob.vhd:54: 'v24' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2432.cob.vhd read-fail tc2432.cob.vhd:47: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2432.cob.vhd:42.3-55.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2448.cob.vhd read-fail tc2448.cob.vhd:51: the element select 'v13(...)': run-once VHDL process: the interpreter cannot compute it (#2383), at tc2448.cob.vhd:42.3-55.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2457.cob.vhd read-fail tc2457.cob.vhd:55: the element select 'v(...)': run-once VHDL process: the interpreter cannot compute it (#2383), at tc2457.cob.vhd:42.3-59.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2458.cob.vhd read-fail tc2458.cob.vhd:56: the element select 'v(...)': run-once VHDL process: the interpreter cannot compute it (#2383), at tc2458.cob.vhd:42.3-60.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2474.cob.vhd read-fail tc2474.cob.vhd:47: operation 67: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2474.cob.vhd:43.3-55.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2475.cob.vhd read-fail tc2475.cob.vhd:48: operation 67: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2475.cob.vhd:44.3-56.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2485.cob.vhd read-fail tc2485.cob.vhd:52: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2487.cob.vhd read-fail tc2487.cob.vhd:51: 'x' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2495.cob.vhd read-fail tc2495.cob.vhd:54: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2496.cob.vhd read-fail tc2496.cob.vhd:47: 'x' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2501.cob.vhd read-fail tc2501.cob.vhd:47: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2501.cob.vhd:42.3-55.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2513.cob.vhd read-fail tc2513.cob.vhd:46: 'k2' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#231
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2531.cob.vhd read-fail tc2531.cob.vhd:46: 'k2' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#231
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2533.cob.vhd read-fail tc2533.cob.vhd:45: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2533.cob.vhd:43.3-56.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2535.cob.vhd read-fail tc2535.cob.vhd:48: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2535.cob.vhd:46.3-60.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2547.cob.vhd read-fail tc2547.cob.vhd:43: 'i' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2550.cob.vhd read-fail tc2550.cob.vhd:47: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2550.cob.vhd:44.3-59.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2718.cob.vhd read-fail tc2718.cob.vhd:45: 'total_time' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as intege
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2733.cob.vhd read-fail tc2733.cob.vhd:47: the 760-bit variable 'k': run-once VHDL process: the interpreter cannot compute it (#2383), at tc2733.cob.vhd:42.3-59.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2734.cob.vhd read-fail tc2734.cob.vhd:47: the 760-bit variable 'k': run-once VHDL process: the interpreter cannot compute it (#2383), at tc2734.cob.vhd:42.4-431.24
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc2736.cob.vhd read-fail tc2736.cob.vhd:47: a 352-bit constant: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2736.cob.vhd:42.3-60.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2861.cob.vhd read-fail tc2861.cob.vhd:43: 'total_time' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as intege
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2883.cob.vhd read-fail tc2883.cob.vhd:47: 'v' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2964.cob.vhd read-fail tc2964.cob.vhd:164: call of 'f4d' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
@@ -653,15 +581,6 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc3123.cob.vhd read-fail tc3123.cob.vh
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc313.cob.vhd read-fail tc313.cob.vhd:44: 'k1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc320.cob.vhd read-fail tc320.cob.vhd:48: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc326.cob.vhd read-fail tc326.cob.vhd:53: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc344.cob.vhd read-fail tc344.cob.vhd:49: the 192-bit variable 'v_a1_s': run-once VHDL process: the interpreter cannot compute it (#2383), at tc344.cob.vhd:42.3-66.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc351.cob.vhd read-fail tc351.cob.vhd:46: the 640-bit variable 'k': run-once VHDL process: the interpreter cannot compute it (#2383), at tc351.cob.vhd:42.3-54.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc355.cob.vhd read-fail tc355.cob.vhd:46: the 640-bit variable 'k': run-once VHDL process: the interpreter cannot compute it (#2383), at tc355.cob.vhd:42.3-54.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc365.cob.vhd read-fail tc365.cob.vhd:47: the 3200-bit variable 'k': run-once VHDL process: the interpreter cannot compute it (#2383), at tc365.cob.vhd:43.3-56.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc378.cob.vhd read-fail tc378.cob.vhd:47: the 12736-bit variable 'k': run-once VHDL process: the interpreter cannot compute it (#2383), at tc378.cob.vhd:43.3-59.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc381.cob.vhd read-fail tc381.cob.vhd:46: the 128-bit variable 'k': run-once VHDL process: the interpreter cannot compute it (#2383), at tc381.cob.vhd:42.3-58.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc382.cob.vhd read-fail tc382.cob.vhd:47: the 320-bit variable 'k': run-once VHDL process: the interpreter cannot compute it (#2383), at tc382.cob.vhd:43.3-71.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc393.cob.vhd read-fail tc393.cob.vhd:46: the 448-bit variable 'v1': run-once VHDL process: the interpreter cannot compute it (#2383), at tc393.cob.vhd:42.3-55.23
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc397.cob.vhd read-fail tc397.cob.vhd:48: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at tc397.cob.vhd:44.3-57.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc417.cob.vhd read-fail tc417.cob.vhd:65: port 's1' connects 's1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc434.cob.vhd read-fail tc434.cob.vhd:67: port 's1' connects 's1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc438.cob.vhd read-fail tc438.cob.vhd:84: port 's1' connects 's1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -703,11 +622,7 @@ GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1428.cob.vhd re
 GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1838.cob.vhd read-fail tc1838.cob.vhd:42: generic 'bus_width' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to
 GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1898.cob.vhd read-fail tc1898.cob.vhd:43: generic 'bus_width' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to
 GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1899.cob.vhd read-fail tc1899.cob.vhd:43: generic 'bus_width' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to
-GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/aggregates/simple-integer-aggregate.cob.vhdl read-fail simple-integer-aggregate.cob.vhdl:18: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at simple-integer-aggregate.cob.vhdl:14.3-
-GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/slices/slice-lvalue.cob.vhdl read-fail slice-lvalue.cob.vhdl:15: an assignment target of kind 2281: run-once VHDL process: the interpreter cannot compute it (#2383), at slice-lvalue.cob.vhdl:11.3-20.
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_std_logic_type.cob.vhdl read-fail test_std_logic_type.cob.vhdl:57.13-57.28: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but th
-GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/types/array-types/integer-array-using-tick-range.cob.vhdl read-fail integer-array-using-tick-range.cob.vhdl:17: the 640-bit variable 'myarray': run-once VHDL process: the interpreter cannot compute it (#2383), at integer-array-u
-GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/types/array-types/simple-integer-array.cob.vhdl read-fail simple-integer-array.cob.vhdl:18: the 192-bit variable 'myarray': run-once VHDL process: the interpreter cannot compute it (#2383), at simple-integer-array.cob.
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/types/simple-subtypes.cob.vhdl read-fail simple-subtypes.cob.vhdl:38: 'k6' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as inte
 IeeeVhdlPackages/testbench/complex_tests.vhdl read-fail complex_tests.vhdl:83: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not app
 IeeeVhdlPackages/testbench/real_tests.vhdl read-fail real_tests.vhdl:83: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply
@@ -717,14 +632,14 @@ IeeeVhdlPackages/testbench/test_fp32.vhdl read-fail test_fp32.vhdl:14: generic '
 IeeeVhdlPackages/testbench/test_fphdl64.vhdl read-fail test_fphdl64.vhdl:14: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not appl
 IeeeVhdlPackages/testbench/test_fphdlbase.vhdl read-fail test_fphdlbase.vhdl:16: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not ap
 IeeeVhdlPackages/testbench/test_new1164.vhdl read-fail test_new1164.vhdl:19: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not appl
+NvcRegress/regress/agg7.vhd read-fail agg7.vhd:11: a VHDL positional aggregate whose elements are arrays (a qualified or nested aggregate element), assigned to an array of scalar elements, is laid o
 NvcRegress/regress/array8.vhd read-fail array8.vhd:55.16-55.81: the compile-time evaluation of function 'convert_byte_array_to_slv' meets an operation read_uhdm does not model (or runs past its step b
 NvcRegress/regress/assign8.vhd read-fail assign8.vhd:16: procedure local 'x' is sized by its formals and its range does not fold to a non-null constant range under this call; not supported
 NvcRegress/regress/attr15.vhd read-fail attr15.vhd:21.13-23.22: the for loop over 'j' in function 'double' has a bound read_uhdm cannot unroll (a run-time value wider than 8 bits, or a shape it does n
-NvcRegress/regress/bounds38.vhd read-fail bounds38.vhd:14: select 'x[1]' of the array formal 'x' is not supported
+NvcRegress/regress/bounds34.vhd read-fail bounds34.vhd:11: a VHDL positional aggregate whose elements are arrays (a qualified or nested aggregate element), assigned to an array of scalar elements, is la
 NvcRegress/regress/conf5.vhd read-fail conf5.vhd:37: port 'x' connects 'xr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/const10.vhd read-fail const10.vhd:15.41-15.47: VHDL subprogram 'get_id' assigns state outside itself (count) in a combinational process, which the reader does not thread through yet 
 NvcRegress/regress/conv11.vhd read-fail conv11.vhd:20: 'sr' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
-NvcRegress/regress/conv14.vhd read-fail conv14.vhd:12: select 'x[1]' of the array formal 'x' is not supported
 NvcRegress/regress/conv17.vhd read-fail conv17.vhd:24: call of 'to_logic' with the REAL formal 'x': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegress/regress/conv2.vhd read-fail conv2.vhd:3: port 'o2' connects 'o2', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/conv20.vhd read-fail Could not find wire 'pi' for bit select
@@ -778,18 +693,11 @@ NvcRegress/regress/vests32.vhd read-fail vests32.vhd:47: port 'port_5' connects 
 NvcRegress/regress/vests41.vhd read-fail vests41.vhd:88: port 's4' connects 's4', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/vhpi7.vhd read-fail vhpi7.vhd:13.13-13.20: 'm(..)(..)' writes an element of an element of a VHDL array of arrays in a function evaluated at compile time, which is not supported yet
 NvcRegress/regress/vital2.vhd read-fail vital2.vhd:24: generic 'timingcheckson' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply t
-NvcRegressCob/regress/agg1.cob.vhd read-fail agg1.cob.vhd:20: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at agg1.cob.vhd:14.5-25.17
 NvcRegressCob/regress/agg3.cob.vhd read-fail agg3.cob.vhd:26.14-26.23: the compile-time evaluation of function 'get_array' meets an operation read_uhdm does not model (or runs past its step budget): its va
-NvcRegressCob/regress/agg6.cob.vhd read-fail agg6.cob.vhd:24: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at agg6.cob.vhd:19.5-31.17
 NvcRegressCob/regress/agg7.cob.vhd read-fail agg7.cob.vhd:24: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at agg7.cob.vhd:19.5-39.17
 NvcRegressCob/regress/array17.cob.vhd read-fail array17.cob.vhd:37.5-51.14: the for loop over 'byte_idx' in function 'convert_slv_to_byte_array' has a bound read_uhdm cannot unroll (a run-time value wider tha
 NvcRegressCob/regress/array6.cob.vhd read-fail array6.cob.vhd:35.9-35.16: 'v(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
-NvcRegressCob/regress/attr15.cob.vhd read-fail attr15.cob.vhd:34.13-36.22: the for loop over 'j' in function 'double' has a bound read_uhdm cannot unroll (a run-time value wider than 8 bits, or a shape it do
 NvcRegressCob/regress/attr18.cob.vhd read-fail attr18.cob.vhd:25.17-25.24: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but the design reads
-NvcRegressCob/regress/bounds38.cob.vhd read-fail bounds38.cob.vhd:25: select 'x[1]' of the array formal 'x' is not supported
-NvcRegressCob/regress/concat1.cob.vhd read-fail concat1.cob.vhd:25: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at concat1.cob.vhd:18.5-38.17
-NvcRegressCob/regress/concat5.cob.vhd read-fail concat5.cob.vhd:17.9-21.18: the for loop over 'i' in function 'count_as' has a bound read_uhdm cannot unroll (a run-time value wider than 8 bits, or a shape it 
-NvcRegressCob/regress/const1.cob.vhd read-fail const1.cob.vhd:22: the element select 'c(...)': run-once VHDL process: the interpreter cannot compute it (#2383), at const1.cob.vhd:17.5-29.17
 NvcRegressCob/regress/const10.cob.vhd read-fail const10.cob.vhd:24.41-24.47: VHDL subprogram 'get_id' assigns state outside itself (count) in a combinational process, which the reader does not thread through 
 NvcRegressCob/regress/conv11.cob.vhd read-fail conv11.cob.vhd:17: port 'sr' connects 'sr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/conv17.cob.vhd read-fail conv17.cob.vhd:32: call of 'to_logic' with the REAL formal 'x': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
@@ -829,7 +737,6 @@ NvcRegressCob/regress/issue903.cob.vhd read-fail issue903.cob.vhd:26: call of 'c
 NvcRegressCob/regress/issue94.cob.vhd read-fail issue94.cob.vhd:35.17-35.27: the compile-time evaluation of function 'func' meets an operation read_uhdm does not model (or runs past its step budget): its valu
 NvcRegressCob/regress/issue983.cob.vhd read-fail issue983.cob.vhd:6: generic 'a' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL),
 NvcRegressCob/regress/null3.cob.vhd read-fail null3.cob.vhd:23.22-23.36: the compile-time evaluation of function 'encode' meets an operation read_uhdm does not model (or runs past its step budget): its valu
-NvcRegressCob/regress/operator3.cob.vhd read-fail operator3.cob.vhd:37: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at operator3.cob.vhd:32.5-60.17
 NvcRegressCob/regress/predef6.cob.vhd read-fail predef6.cob.vhd:6: port 'r' connects 'r', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/real1.cob.vhd read-fail real1.cob.vhd:23: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegressCob/regress/real2.cob.vhd read-fail real2.cob.vhd:19: 'a' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
@@ -842,12 +749,9 @@ NvcRegressCob/regress/vests11.cob.vhd read-fail vests11.cob.vhd:116: port 's1' c
 NvcRegressCob/regress/vests12.cob.vhd read-fail vests12.cob.vhd:282: port 's4' connects 's4', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/vests13.cob.vhd read-fail vests13.cob.vhd:169: 'v_st_rec3' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integ
 NvcRegressCob/regress/vests14.cob.vhd read-fail vests22.vhd:117: 's1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
-NvcRegressCob/regress/vests2.cob.vhd read-fail vests2.cob.vhd:51: operation 75: run-once VHDL process: the interpreter cannot compute it (#2383), at vests2.cob.vhd:49.3-67.23
 NvcRegressCob/regress/vests22.cob.vhd read-fail vests22.cob.vhd:96: port 's1' connects 's1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/vests23.cob.vhd read-fail vests23.cob.vhd:135: port 'v11' connects 'v11', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/vests32.cob.vhd read-fail vests32.cob.vhd:50: port 'port_5' connects 'port_5', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
-NvcUnit/bounds/case.vhd read-fail case.vhd:30: a statement of kind 2051: run-once VHDL process: the interpreter cannot compute it (#2383), at case.vhd:26.5-62.17
-NvcUnit/bounds/case4.vhd read-fail case4.vhd:29: a statement of kind 2051: run-once VHDL process: the interpreter cannot compute it (#2383), at case4.vhd:26.5-32.17
 NvcUnit/cover/merge1.vhd read-fail merge1.vhd:6: generic 'g_val' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL), a
 NvcUnit/cover/merge2.vhd read-fail merge2.vhd:6: generic 'g_val' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL), a
 NvcUnit/elab/genpack5.vhd read-fail genpack5.vhd:21: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
