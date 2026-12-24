@@ -1,0 +1,13 @@
+# Neither bound instance becomes a blackbox cell: no blackbox module, no
+# blackbox warning, and both cells are their entities, so check_1 and
+# check_2 prove (a blackbox has no SAT model).
+logger -expect-no-warnings
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_bound_instance_not_blackbox
+select -assert-none A:blackbox
+select -assert-count 1 vhdl_bound_instance_not_blackbox_mid/u0
+select -assert-count 1 vhdl_bound_instance_not_blackbox_mid/u1
+proc
+flatten
+opt
+sat -prove check_1 1 -prove check_2 1 -verify
