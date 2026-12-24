@@ -181,7 +181,7 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc953.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc954.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/disputed/tc1120.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/disputed/tc1158.cob.vhd fails check_1
-GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1319.cob.vhd error Conflicting init values for signal 1'0 ($auto$process.cpp:495:build_check_cell$2 = 1'1 != 1'0).
+GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1319.cob.vhd error Conflicting init values for signal 1'0 ($auto$process.cpp:497:build_check_cell$2 = 1'1 != 1'0).
 GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2572.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/attributes/type/base/simple-integer-test.cob.vhdl fails check_1
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/attributes/type/range/simple-range-attribute.cob.vhdl fails check_2
