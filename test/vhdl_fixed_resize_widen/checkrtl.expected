@@ -1,0 +1,41 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 10
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. vhdl_fixed_resize_widen.fa[-1]  [unused]  dut.vhd:21.10-21.12
+        wire is never used (1 bit) [same net as \a [3], \fa [3]]
+    2. vhdl_fixed_resize_widen.fa[-2]  [unused]  dut.vhd:21.10-21.12
+        wire is never used (1 bit) [same net as \a [2], \fa [2]]
+    3. vhdl_fixed_resize_widen.fa[-3]  [unused]  dut.vhd:21.10-21.12
+        wire is never used (1 bit) [same net as \a [1], \fa [1]]
+    4. vhdl_fixed_resize_widen.fa[-4]  [unused]  dut.vhd:21.10-21.12
+        wire is never used (1 bit) [same net as \a [0], \fa [0]]
+    5. vhdl_fixed_resize_widen.t [11:0]  [unused]  dut.vhd:22.10-22.11
+        wire is driven but never used (12 bits) [same net as \t[-5]]; driven by: constant in connect
+        \t = 12'000000000000
+    6. vhdl_fixed_resize_widen.t[-1]  [unused]  dut.vhd:22.10-22.11
+        wire is driven but never used (1 bit) [same net as \t [4]]; driven by: constant in connect
+        \t = 12'000000000000
+    7. vhdl_fixed_resize_widen.t[-2]  [unused]  dut.vhd:22.10-22.11
+        wire is driven but never used (1 bit) [same net as \t [3]]; driven by: constant in connect
+        \t = 12'000000000000
+    8. vhdl_fixed_resize_widen.t[-3]  [unused]  dut.vhd:22.10-22.11
+        wire is driven but never used (1 bit) [same net as \t [2]]; driven by: constant in connect
+        \t = 12'000000000000
+    9. vhdl_fixed_resize_widen.t[-4]  [unused]  dut.vhd:22.10-22.11
+        wire is driven but never used (1 bit) [same net as \t [1]]; driven by: constant in connect
+        \t = 12'000000000000
+   10. vhdl_fixed_resize_widen.t[-5]  [unused]  dut.vhd:22.10-22.11
+        wire is driven but never used (1 bit) [same net as \t [0]]; driven by: constant in connect
+        \t = 12'000000000000
+
+Summary
+  rule           violations   waived
+  unused                 10        0
+  total                  10        0
+==== end of checkrtl report ====

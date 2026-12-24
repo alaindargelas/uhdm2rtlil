@@ -12476,15 +12476,22 @@ bool UhdmImporter::vhdl_fixed_info(const UHDM::any* e, int& left, int& right, bo
         std::string n;
         if (!fixed_pkg_call(fc, n) || !fc->Tf_call_args()) return false;
         auto& args = *fc->Tf_call_args();
-        if ((n == "to_sfixed" || n == "to_ufixed") && args.size() >= 3) {
-            if (!cint(args[1], left) || !cint(args[2], right) || left < right) return false;
+        // The range is (left, right) or, in the size_res overloads, that of
+        // a fixed-point second argument (`resize(x, data_tmp)`).
+        auto range_of = [&](int& lft, int& rgt) {
+            if (args.size() >= 3 && cint(args[1], lft) && cint(args[2], rgt)) return lft >= rgt;
+            bool s1;
+            return args.size() >= 2 && vhdl_fixed_info(args[1], lft, rgt, s1, depth + 1);
+        };
+        if (n == "to_sfixed" || n == "to_ufixed") {
+            if (!range_of(left, right)) return false;
             sgn = n == "to_sfixed";
             return true;
         }
-        if (n == "resize" && args.size() >= 3) {
+        if (n == "resize") {
             int l0, r0; bool s0;
             if (!vhdl_fixed_info(args[0], l0, r0, s0, depth + 1)) return false;
-            if (!cint(args[1], left) || !cint(args[2], right) || left < right) return false;
+            if (!range_of(left, right)) return false;
             sgn = s0;
             return true;
         }
@@ -12597,7 +12604,13 @@ RTLIL::SigSpec UhdmImporter::vhdl_fixed_value(const UHDM::any* e, const std::map
         auto& args = *fc->Tf_call_args();
         if (n == "resize") {
             // Only fixed_wrap / fixed_truncate: keep the bits of (l downto r).
-            // fixed_pkg's defaults saturate and round, which this does not do.
+            // fixed_pkg's defaults saturate and round, which this does not do
+            // -- except where neither can happen: a result range that holds
+            // the operand's whole range (no bit is lost on either side).
+            // The style arguments follow the size_res argument when there is
+            // one (`resize(x, size_res, overflow_style, round_style)`).
+            int fl, fr; bool fs;
+            const size_t so = (args.size() >= 2 && vhdl_fixed_info(args[1], fl, fr, fs)) ? 2 : 3;
             auto style = [&](size_t i, const char* dflt) -> std::string {
                 if (args.size() <= i) return dflt;
                 std::string sn;
@@ -12606,12 +12619,13 @@ RTLIL::SigSpec UhdmImporter::vhdl_fixed_value(const UHDM::any* e, const std::map
                 std::transform(sn.begin(), sn.end(), sn.begin(), ::tolower);
                 return sn;
             };
-            if (style(3, "fixed_saturate") != "fixed_wrap" || style(4, "fixed_round") != "fixed_truncate") {
+            int la, ra; bool s;
+            if (!vhdl_fixed_info(args[0], la, ra, s)) return RTLIL::SigSpec();
+            const bool exact = l >= la && r <= ra;
+            if (!exact && (style(so, "fixed_saturate") != "fixed_wrap" || style(so + 1, "fixed_round") != "fixed_truncate")) {
                 log_warning("fixed_pkg resize: only fixed_wrap / fixed_truncate are supported\n");
                 return RTLIL::SigSpec();
             }
-            int la, ra; bool s;
-            vhdl_fixed_info(args[0], la, ra, s);
             RTLIL::SigSpec v = import_fixed_operand(args[0], input_mapping);
             if (v.size() != la - ra + 1) return RTLIL::SigSpec();
             RTLIL::SigSpec out;
@@ -18925,14 +18939,18 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
     }
     if (!scope_local_scalar && (!name_map.count(ref_name) || actual_is_unpacked_array)) {
         // Probe the array's low bound — usually 0, but a `[N:1]` declaration
-        // (CVA6 perf_counters) starts at 1.
-        int wa_low = -1;
-        for (int probe = 0; probe <= 64; probe++)
+        // (CVA6 perf_counters) starts at 1, and a VHDL fixed-point signal
+        // (`sfixed(3 downto -8)`) is NEGATIVE: probed from 0 it read only
+        // the integer bits (GhdlSynth issue2782).
+        bool wa_found = false;
+        int wa_low = 0;
+        for (int probe = -64; probe <= 64; probe++)
             if (name_map.count(ref_name + "[" + std::to_string(probe) + "]")) {
                 wa_low = probe;
+                wa_found = true;
                 break;
             }
-        if (wa_low >= 0) {
+        if (wa_found) {
             std::string gs = get_current_gen_scope();
             RTLIL::SigSpec arr;
             for (int i = wa_low; ; i++) {

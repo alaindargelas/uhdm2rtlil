@@ -1509,7 +1509,10 @@ process an `always`.  Two VHDL shapes need the reader's help:
   (`= /= < <= > >=`) are aligned at the binary point (folded when
   constant -- a run-once process's interpreter needs the constant), and
   any OTHER fixed_pkg / float_pkg call is refused by name
-  (test/vhdl_fixed_pkg_compare).
+  (test/vhdl_fixed_pkg_compare).  `resize` is modelled under its default
+  saturate / round styles only when the result range holds the operand's
+  (neither style can act), also in the size_res overload
+  (test/vhdl_fixed_resize_widen).
 * **An aggregate ACTUAL takes the formal's type** (vhdl_array_aggregate_
   actual): `(others => x)` fills a constrained array formal, and a
   positional record aggregate takes the record's member widths.  Both
