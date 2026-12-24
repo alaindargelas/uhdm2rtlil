@@ -17419,6 +17419,12 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
         explicit FormalRangeScope(std::map<const UHDM::any*, std::pair<int, int>>& r) : ref(r), saved(r) {}
         ~FormalRangeScope() { ref = saved; }
     } formal_range_scope_(unconstrained_formal_range_), formal_elem_range_scope_(unconstrained_formal_elem_range_);
+    struct StructSubtypeScope {
+        std::map<const UHDM::typespec*, const UHDM::typespec*>& ref;
+        std::map<const UHDM::typespec*, const UHDM::typespec*> saved;
+        explicit StructSubtypeScope(std::map<const UHDM::typespec*, const UHDM::typespec*>& r) : ref(r), saved(r) {}
+        ~StructSubtypeScope() { ref = saved; }
+    } struct_subtype_scope_(vhdl_struct_subtype_);
     struct FormalDirScope {
         std::map<const UHDM::any*, int>& ref;
         std::map<const UHDM::any*, int> saved;
@@ -17666,14 +17672,41 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                                   (int)io->VpiLineNo(), std::string(task_def->VpiName()).c_str(), param_name.c_str(), why);
                     };
                     const typespec* ets = fat->Elem_typespec() ? fat->Elem_typespec()->Actual_typespec() : nullptr;
-                    if (auto rst = dynamic_cast<const struct_typespec*>(ets); rst && rst->Members())
-                        for (auto mb : *rst->Members()) {
-                            const typespec* mts = mb->Typespec() ? mb->Typespec()->Actual_typespec() : nullptr;
-                            auto mat = dynamic_cast<const array_typespec*>(mts);
-                            if (!mts || is_unconstrained_vector_ts(mts) || (mat && (!mat->Ranges() || mat->Ranges()->empty())))
-                                fail(" over records with an unconstrained field");
-                        }
                     const any* act = (*args)[arg_idx];
+                    auto unconstrained_member = [&](const typespec_member* mb) {
+                        const typespec* mts = mb->Typespec() ? mb->Typespec()->Actual_typespec() : nullptr;
+                        auto mat = dynamic_cast<const array_typespec*>(mts);
+                        return !mts || is_unconstrained_vector_ts(mts) || (mat && (!mat->Ranges() || mat->Ranges()->empty()));
+                    };
+                    if (auto rst = dynamic_cast<const struct_typespec*>(ets); rst && rst->Members()) {
+                        bool open = false;
+                        for (auto mb : *rst->Members())
+                            if (unconstrained_member(mb)) open = true;
+                        // The record's unconstrained fields take the
+                        // ACTUAL's element subtype (`data_array_t(0 to
+                        // 1)(tuser(0 downto 0))`, issue1549): Surelog gives
+                        // the actual a record typespec of the same fields,
+                        // constrained.  Within the call the formal's record
+                        // type measures as that one.
+                        if (open) {
+                            const struct_typespec* ast = nullptr;
+                            const any* ao = act;
+                            if (auto r = dynamic_cast<const ref_obj*>(ao); r && r->Actual_group()) ao = r->Actual_group();
+                            const ref_typespec* art = nullptr;
+                            if (auto e = dynamic_cast<const expr*>(ao)) art = e->Typespec();
+                            else if (auto aio = dynamic_cast<const io_decl*>(ao)) art = aio->Typespec();
+                            if (auto aat = art ? dynamic_cast<const array_typespec*>(art->Actual_typespec()) : nullptr)
+                                if (aat->Elem_typespec())
+                                    ast = dynamic_cast<const struct_typespec*>(aat->Elem_typespec()->Actual_typespec());
+                            bool same = ast && ast != rst && ast->Members() &&
+                                        ast->Members()->size() == rst->Members()->size();
+                            for (size_t k = 0; same && k < ast->Members()->size(); k++)
+                                same = (*ast->Members())[k]->VpiName() == (*rst->Members())[k]->VpiName() &&
+                                       !unconstrained_member((*ast->Members())[k]);
+                            if (!same) fail(" over records with an unconstrained field");
+                            vhdl_struct_subtype_[rst] = ast;
+                        }
+                    }
                     int aw = 0;
                     if (auto ae = dynamic_cast<const expr*>(act)) {
                         RTLIL::SigSpec probe = mapped_select_actual(ae);
@@ -19733,6 +19766,17 @@ bool UhdmImporter::tf_local_lhs(const UHDM::any* lhs_expr, RTLIL::SigSpec& lhs_o
         const int l = fr->second.first, r = fr->second.second, k = idx.as_const().as_int();
         off = l >= r ? k - r : r - k;
         elem_w = 1;
+    } else if (fr != unconstrained_formal_range_.end()) {
+        // An ARRAY of unconstrained elements (`variable tu : out
+        // slv_array_t`, issue1549): k writes a whole element, the LOWEST
+        // index at the low end, as its reads take it (#2167, #2414).
+        // Measured as the element type's bits, `tu(i) := v` wrote one bit.
+        const int n = std::abs(fr->second.first - fr->second.second) + 1;
+        auto fe = unconstrained_formal_elem_w_.find(bs->Actual_group());
+        if (fe != unconstrained_formal_elem_w_.end() && fe->second > 0 && n * fe->second == cur.size()) {
+            elem_w = fe->second;
+            off = (idx.as_const().as_int() - std::min(fr->second.first, fr->second.second)) * elem_w;
+        }
     }
     if (off < 0 || off + elem_w > cur.size()) return false;
     lhs_out = cur.extract(off, elem_w);
@@ -19827,6 +19871,12 @@ RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::P
         explicit FormalRangeScope(std::map<const UHDM::any*, std::pair<int, int>>& r) : ref(r), saved(r) {}
         ~FormalRangeScope() { ref = saved; }
     } formal_range_scope_(unconstrained_formal_range_), formal_elem_range_scope_(unconstrained_formal_elem_range_);
+    struct StructSubtypeScope {
+        std::map<const UHDM::typespec*, const UHDM::typespec*>& ref;
+        std::map<const UHDM::typespec*, const UHDM::typespec*> saved;
+        explicit StructSubtypeScope(std::map<const UHDM::typespec*, const UHDM::typespec*>& r) : ref(r), saved(r) {}
+        ~StructSubtypeScope() { ref = saved; }
+    } struct_subtype_scope_(vhdl_struct_subtype_);
     struct FormalDirScope {
         std::map<const UHDM::any*, int>& ref;
         std::map<const UHDM::any*, int> saved;

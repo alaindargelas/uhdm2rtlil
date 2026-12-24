@@ -29805,7 +29805,7 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
         // is in that layout too, #2438), and the record is the formal type's
         // element.  None of the module-signal geometry below applies, and the
         // read fell through to "Could not resolve struct member access".
-        if (!field.empty() && !fbit && !fpart && bs0->VpiIndex() && input_mapping && is_vhdl_source(bs0))
+        if (!field.empty() && !fpart && bs0->VpiIndex() && input_mapping && is_vhdl_source(bs0))
             if (auto fio = dynamic_cast<const io_decl*>(bs0->Actual_group());
                 fio && fio->Typespec() && fio->VpiDirection() == vpiInput)
                 if (auto fit = input_mapping->find(base); fit != input_mapping->end())
@@ -29815,9 +29815,40 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                         const UHDM::typespec* ets = fat->Elem_typespec()->Actual_typespec();
                         int ew = get_width_from_typespec(ets, inst);
                         int off = 0, mw = 0;
+                        const typespec* mts = nullptr;
                         RTLIL::SigSpec fsig = mapped_inflight(fit->second);
+                        bool fbit_ok = !fbit;
                         if (ew > 0 && fsig.size() >= ew && fsig.size() % ew == 0 &&
-                            calculate_struct_member_offset(ets, field, inst, off, mw) && mw > 0 &&
+                            calculate_struct_member_offset(ets, field, inst, off, mw, &mts) && mw > 0 &&
+                            off + mw <= ew && fbit) {
+                            // `set(idx).f(k)`: bit k of a 1-D vector field
+                            // (issue1549's `data(i).tuser(0)`), the right
+                            // bound at the LSB.  Anything else keeps the
+                            // paths below.
+                            auto flt = dynamic_cast<const logic_typespec*>(mts);
+                            auto fbt = dynamic_cast<const bit_typespec*>(mts);
+                            const VectorOfrange* frs = flt ? flt->Ranges() : fbt ? fbt->Ranges() : nullptr;
+                            if (frs && frs->size() == 1 && fbit->VpiIndex()) {
+                                bool sf = force_const_fold;
+                                force_const_fold = true;
+                                RTLIL::SigSpec fl = import_expression((*frs)[0]->Left_expr());
+                                RTLIL::SigSpec fr = import_expression((*frs)[0]->Right_expr());
+                                RTLIL::SigSpec fx = import_expression(fbit->VpiIndex(), input_mapping);
+                                force_const_fold = sf;
+                                if (fl.size() && fr.size() && fx.size() && fl.is_fully_const() &&
+                                    fr.is_fully_const() && fx.is_fully_const()) {
+                                    const int l = fl.as_const().as_int(true), r = fr.as_const().as_int(true);
+                                    const int k = fx.as_const().as_int(true);
+                                    const int bit = l >= r ? k - r : r - k;
+                                    if (std::abs(l - r) + 1 == mw && bit >= 0 && bit < mw) {
+                                        off += bit;
+                                        mw = 1;
+                                        fbit_ok = true;
+                                    }
+                                }
+                            }
+                        }
+                        if (fbit_ok && ew > 0 && fsig.size() >= ew && fsig.size() % ew == 0 && mw > 0 &&
                             off + mw <= ew) {
                             const int n = fsig.size() / ew;
                             int l = 0, r = n - 1;
@@ -35851,6 +35882,12 @@ bool UhdmImporter::calculate_struct_member_offset(const typespec* ts, const std:
                 p = e + 1;
             }
         }
+        // A record with unconstrained fields measured as its actual's
+        // constrained record within a call (vhdl_struct_subtype_,
+        // issue1549), as get_width_from_typespec measures it.
+        if (current_ts && current_ts->UhdmType() == uhdmstruct_typespec && !vhdl_struct_subtype_.empty())
+            if (auto it = vhdl_struct_subtype_.find(current_ts); it != vhdl_struct_subtype_.end())
+                current_ts = it->second;
         bool is_struct = current_ts && current_ts->UhdmType() == uhdmstruct_typespec;
         bool is_union = current_ts && current_ts->UhdmType() == uhdmunion_typespec;
         if (!is_struct && !is_union) {
