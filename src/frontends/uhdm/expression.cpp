@@ -5525,7 +5525,11 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                         }
                                         std::string meta = leaf ? vhdl_metavalue_literal(leaf, "UXWZLH-")
                                                                 : vhdl_metavalue_literal(src, "UXWZLH-");
-                                        if (meta.empty() && !leaf)
+                                        // An x / z in the value stands for a metavalue only in a
+                                        // table of one-bit (std_ulogic) elements; in an integer
+                                        // table it is the placeholder of a fold that did not
+                                        // complete (#2305), refused by its own message.
+                                        if (meta.empty() && !leaf && leaf_w == 1)
                                             for (auto b : pval.bits())
                                                 if (b.data != RTLIL::State::S0 && b.data != RTLIL::State::S1) { meta = "'U', 'X', 'W', '-' or 'Z'"; break; }
                                         if (meta.empty())
