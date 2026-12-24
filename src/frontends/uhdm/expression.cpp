@@ -17116,6 +17116,64 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                                                           get_width_from_typespec(lat->Elem_typespec()->Actual_typespec(),
                                                                                   current_instance) == 1);
                     }
+                // An AGGREGATE operand of such a concatenation (`x := (6 => 7) &
+                // (6 => 2, 7 => 9)`) is an array value too, its LEFT element
+                // (the lowest choice of an ascending index subtype, the first
+                // of a positional one) at the low end, every element at the
+                // target's element width.  Imported on its own it took the
+                // first-at-MSB packing and its expressions' own widths: x read
+                // (7, 9, 2) for (7, 2, 9), and `(6 => a)` with `a : integer
+                // range 0 to 100` was 7 bits wide (NvcRegressCob agg3 check_1).
+                if (vhdl_array_concat && uhdm_op->Operands() && uhdm_op->Operands()->size() == operands.size()) {
+                    const UHDM::any* lhs = uhdm_op->VpiParent()->UhdmType() == uhdmassignment
+                                               ? any_cast<const UHDM::assignment*>(uhdm_op->VpiParent())->Lhs()
+                                               : any_cast<const UHDM::cont_assign*>(uhdm_op->VpiParent())->Lhs();
+                    auto lex = dynamic_cast<const UHDM::expr*>(any_cast<const UHDM::ref_obj*>(lhs)->Actual_group());
+                    auto lat = any_cast<const UHDM::array_typespec*>(lex->Typespec()->Actual_typespec());
+                    const UHDM::typespec* ets = lat->Elem_typespec() ? lat->Elem_typespec()->Actual_typespec() : nullptr;
+                    const int ew = ets ? get_width_from_typespec(ets, current_instance) : 0;
+                    const bool esg = ets && (is_typespec_signed(ets) || is_vhdl_integer_ts(ets));
+                    bool desc = false;
+                    if (lat->Ranges() && lat->Ranges()->size() == 1) {
+                        RTLIL::SigSpec l = import_expression((*lat->Ranges())[0]->Left_expr());
+                        RTLIL::SigSpec r = import_expression((*lat->Ranges())[0]->Right_expr());
+                        desc = l.is_fully_const() && r.is_fully_const() && !l.empty() && !r.empty() &&
+                               const_as_int64(l.as_const()) > const_as_int64(r.as_const());
+                    }
+                    for (size_t i = 0; ew > 1 && !desc && i < operands.size(); i++) {
+                        auto agg = dynamic_cast<const UHDM::operation*>((*uhdm_op->Operands())[i]);
+                        if (!agg || agg->VpiOpType() != vpiAssignmentPatternOp || !agg->Operands() ||
+                            agg->Operands()->empty() || agg->Typespec())
+                            continue;
+                        std::vector<std::pair<long long, const UHDM::any*>> elems;
+                        bool ok = true, named = false, positional = false;
+                        for (auto o : *agg->Operands()) {
+                            if (auto tp = dynamic_cast<const UHDM::tagged_pattern*>(o)) {
+                                std::string nm(tp->VpiName());
+                                char* endp = nullptr;
+                                long long k = nm.empty() ? 0 : std::strtoll(nm.c_str(), &endp, 10);
+                                if (nm.empty() || !endp || *endp || !tp->Pattern()) { ok = false; break; }
+                                elems.push_back({k, tp->Pattern()});
+                                named = true;
+                            } else {
+                                elems.push_back({(long long)elems.size(), o});
+                                positional = true;
+                            }
+                        }
+                        if (!ok || (named && positional)) continue;
+                        std::stable_sort(elems.begin(), elems.end(),
+                                         [](const auto& a, const auto& b) { return a.first < b.first; });
+                        RTLIL::SigSpec rebuilt;
+                        for (auto& e : elems) {
+                            RTLIL::SigSpec v = import_expression(any_cast<const UHDM::expr*>(e.second));
+                            if (v.empty()) { ok = false; break; }
+                            if (v.size() > ew) v = v.extract(0, ew);
+                            else if (v.size() < ew) v.extend_u0(ew, esg || (v.is_wire() && v.as_wire()->is_signed));
+                            rebuilt.append(v);   // the left element first, at the low end
+                        }
+                        if (ok) operands[i] = rebuilt;
+                    }
+                }
                 if (uhdm_op->VpiReordered() || vhdl_array_concat) {
                     for (size_t i = 0; i < operands.size(); i++) {
                         if (operands[i].size() == 0 && !zero_repl(i))
