@@ -1,9 +1,9 @@
 -- An instance of a component that no entity binds (a vendor primitive
 -- whose library is not read: GhdlGna issue1926's ecp5pll instantiates
 -- EHXPLLL, #2426) was dropped without a word, so the outputs it drives had
--- no driver.  Until it can be kept as a blackbox (Surelog #4839) every drop
--- is warned about by name, inside a generate as well, while the instance
--- that IS bound (u_sub) is read and warned about by no one.
+-- no driver.  It is kept as a blackbox cell, inside a generate as well, and
+-- warned about by name, while the instance that IS bound (u_sub) is read
+-- and warned about by no one.
 entity vhdl_unbound_component_warned_sub is
   port (i : in bit; o : out bit);
 end entity;

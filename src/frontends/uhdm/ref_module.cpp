@@ -6,6 +6,165 @@
 
 YOSYS_NAMESPACE_BEGIN
 
+// A VHDL instance of a COMPONENT that nothing binds (`PLL_inst : EHXPLLL`, a
+// vendor primitive whose library is not read: GhdlGna issue1926 ecp5pll,
+// #2426).  Surelog leaves it a ref_module whose actual is a module_inst of
+// the component, parented by the ref_module itself, with the generic map as
+// its param_assigns.  It is kept as a cell of a blackbox module named after
+// the component: ports from the ref_module's ports (direction, and the width
+// of their type), parameters from the static generic values, and a warning
+// naming it.  Without it the instance was dropped and its outputs had no
+// driver.
+void UhdmImporter::vhdl_blackbox_unbound_component(const UHDM::module_inst* parent, const UHDM::ref_module* rm) {
+    if (!rm || !parent || !is_vhdl_source(rm)) return;
+    auto ag = dynamic_cast<const UHDM::module_inst*>(rm->Actual_group());
+    if (ag && ag->VpiParent() != rm) return;   // bound: imported through the hierarchy
+    // No actual at all: an entity instantiation (`dut: entity work.rom01`,
+    // or a component nobody declared) whose entity is not in the design.  A
+    // bound instance has no actual either, but it is one of the parent's
+    // elaborated children (in a generate scope, perhaps).
+    if (!ag) {
+        if (rm->Actual_group()) return;
+        std::string in(rm->VpiName());
+        bool child = false;
+        std::function<void(const UHDM::VectorOfmodule_inst*, const UHDM::VectorOfgen_scope_array*, int)> look =
+            [&](const UHDM::VectorOfmodule_inst* ms, const UHDM::VectorOfgen_scope_array* gas, int d) {
+                if (child || d > 32) return;
+                if (ms)
+                    for (auto m : *ms)
+                        if (m && std::string(m->VpiName()) == in) { child = true; return; }
+                if (gas)
+                    for (auto a : *gas)
+                        if (a && a->Gen_scopes())
+                            for (auto g : *a->Gen_scopes()) look(g->Modules(), g->Gen_scope_arrays(), d + 1);
+            };
+        look(parent->Modules(), parent->Gen_scope_arrays(), 0);
+        if (child) return;
+    }
+    std::string comp(rm->VpiDefName());
+    if (auto at = comp.find('@'); at != std::string::npos) comp = comp.substr(at + 1);
+    if (comp.empty()) return;
+    // The cell's name: the instance's path below the parent (`gen[0].u_prim`).
+    std::string pfull(parent->VpiFullName()), afull(ag ? std::string(ag->VpiFullName()) : std::string());
+    std::string cname = std::string(rm->VpiName());
+    if (!pfull.empty() && afull.size() > pfull.size() + 1 && afull.compare(0, pfull.size() + 1, pfull + ".") == 0)
+        cname = afull.substr(pfull.size() + 1);
+    if (module->cell(RTLIL::escape_id(cname))) return;
+    // A generate iteration's ports read its constants (`a(k)`): import them
+    // in that gen_scope.
+    const UHDM::scope* gs = nullptr;
+    if (auto dot = cname.rfind('.'); dot != std::string::npos) {
+        std::string want = pfull + "." + cname.substr(0, dot);
+        std::function<void(const UHDM::VectorOfgen_scope_array*)> find = [&](const UHDM::VectorOfgen_scope_array* v) {
+            if (!v || gs) return;
+            for (auto a : *v) {
+                if (!a || !a->Gen_scopes()) continue;
+                for (auto g : *a->Gen_scopes()) {
+                    if (gs) return;
+                    if (std::string(g->VpiFullName()) == want) { gs = g; return; }
+                    find(g->Gen_scope_arrays());
+                }
+            }
+        };
+        find(parent->Gen_scope_arrays());
+    }
+    const UHDM::scope* saved_scope = current_scope;
+    if (gs) current_scope = gs;
+
+    RTLIL::IdString type = uid(RTLIL::escape_id(comp));
+    RTLIL::Module* bb = design->module(type);
+    if (bb && !bb->get_bool_attribute(ID::blackbox)) {   // an entity of that name after all
+        current_scope = saved_scope;
+        return;
+    }
+    RTLIL::Cell* cell = module->addCell(uid(RTLIL::escape_id(cname)), type);
+    add_src_attribute(cell->attributes, rm);
+    bool new_bb = !bb, bb_ports_added = false;
+    if (new_bb) {
+        bb = design->addModule(type);
+        bb->set_bool_attribute(ID::blackbox);
+    }
+    if (rm->Ports()) {
+        int pidx = 0;
+        for (auto port : *rm->Ports()) {
+            pidx++;
+            std::string pn(port->VpiName());
+            // A positional port map with nothing to name the ports:
+            // `$1`, `$2`, ... as for a Verilog blackbox.
+            if (pn.empty()) pn = "$" + std::to_string(pidx);
+            RTLIL::SigSpec actual;
+            if (auto hc = dynamic_cast<const UHDM::expr*>(port->High_conn());
+                hc && !(hc->UhdmType() == uhdmoperation &&
+                        any_cast<const UHDM::operation*>(port->High_conn())->VpiOpType() == vpiNullOp))
+                actual = import_expression(hc);
+            int w = 0;
+            if (port->Typespec() && port->Typespec()->Actual_typespec())
+                w = get_width_from_typespec(port->Typespec()->Actual_typespec(), current_instance);
+            if (w <= 0) w = actual.size();
+            if (w <= 0) w = 1;
+            RTLIL::IdString pid = uid(RTLIL::escape_id(pn));
+            RTLIL::Wire* pw = bb->wire(pid);
+            if (!pw) {
+                // A component declared again with other ports (nvc
+                // elab/mixed1's mod1, one per block) adds them.
+                pw = bb->addWire(pid, w);
+                int d = port->VpiDirection();
+                pw->port_input = d == vpiInput || d == vpiInout;
+                pw->port_output = d == vpiOutput || d == vpiInout;
+                if (!pw->port_input && !pw->port_output) pw->port_input = pw->port_output = true;
+                bb_ports_added = true;
+            }
+            if (!actual.empty()) {
+                bool out = pw->port_output && !pw->port_input;
+                if (actual.size() > pw->width) actual = actual.extract(0, pw->width);
+                if (actual.size() < pw->width) {
+                    // An output's bits with no actual drive nothing.
+                    if (out) actual.append(RTLIL::SigSpec(module->addWire(NEW_ID, pw->width - actual.size())));
+                    else actual.extend_u0(pw->width);
+                }
+                if (out && !actual.is_wire()) {
+                    // An output actual that is not a signal (an index out of
+                    // range, `s1(0)` of a (1 to 6) array, reads as x):
+                    // those bits drive nothing.
+                    RTLIL::SigSpec fixed;
+                    for (auto& b : actual.bits())
+                        fixed.append(b.wire ? RTLIL::SigSpec(b) : RTLIL::SigSpec(module->addWire(NEW_ID)));
+                    actual = fixed;
+                }
+                cell->setPort(pid, actual);
+            }
+        }
+    }
+    if (bb_ports_added) bb->fixup_ports();
+    // The generic map: static values only.
+    std::vector<std::string> nonstatic;
+    if (ag && ag->Param_assigns())
+        for (auto pa : *ag->Param_assigns()) {
+            auto lhs = pa->Lhs();
+            auto rhs = dynamic_cast<const UHDM::expr*>(pa->Rhs());
+            if (!lhs || !rhs) continue;
+            std::string gn(lhs->VpiName());
+            if (gn.empty()) continue;
+            RTLIL::SigSpec v = rhs->UhdmType() == uhdmconstant ? import_expression(rhs) : RTLIL::SigSpec();
+            if (v.empty() || !v.is_fully_const()) { nonstatic.push_back(gn); continue; }
+            RTLIL::IdString gid = uid(RTLIL::escape_id(gn));
+            bb->avail_parameters(gid);
+            RTLIL::Const c = v.as_const();
+            if (c.size() > 32 && v.extract(32, c.size() - 32).is_fully_zero()) c = RTLIL::Const(c.as_int(), 32);
+            cell->setParam(gid, c);
+        }
+    current_scope = saved_scope;
+    std::string f(rm->VpiFile());
+    if (auto sl = f.rfind('/'); sl != std::string::npos) f = f.substr(sl + 1);
+    std::string ns;
+    for (auto& n : nonstatic) ns += (ns.empty() ? "" : ", ") + n;
+    log_warning("%s:%d: instance '%s' of component '%s' is bound to no entity or module (Surelog: \"Cannot find a "
+                "module definition\"); it is kept as a cell of the blackbox module '%s' (#2426)%s%s%s\n",
+                f.c_str(), (int)rm->VpiLineNo(), cname.c_str(), comp.c_str(), comp.c_str(),
+                ag ? "" : "; no declaration gives its ports a direction, so they are inout",
+                ns.empty() ? "" : "; generics with no static value are left out: ", ns.c_str());
+}
+
 // Import a module instance from ref_module
 void UhdmImporter::import_ref_module(const ref_module* ref_mod) {
     if (!ref_mod) return;
