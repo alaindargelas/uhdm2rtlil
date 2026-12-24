@@ -1,0 +1,9 @@
+# The concatenated values, proved (nvc agrees).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_concat_named_aggregate
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a 42 -prove y1 49 -prove y2 44 -prove y3 51 -prove z1 42 -prove z2 44 -prove z3 51 -prove p1 42 -prove p2 47 -prove p3 48
+sat -verify -set a 0 -prove y1 7 -prove y2 2 -prove y3 9 -prove z1 0 -prove p2 5 -prove p3 6
+sat -verify -set a -300 -prove y1 -293 -prove z1 -300 -prove z3 -291 -prove p1 -300 -prove p3 -294
