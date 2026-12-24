@@ -1179,6 +1179,13 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
         }
         return n;
     };
+    // Definitions some cell instantiates: an empty VHDL entity used as a
+    // CHILD keeps the cell-stub convention (an instance passes generics to
+    // it and drives its inouts, which an empty module would refuse).
+    std::set<std::string> instantiated_defs;
+    for (auto m : design->modules())
+        for (auto c : m->cells())
+            instantiated_defs.insert(def_name_of(c->type.str()));
     for (auto module : design->modules()) {
         if (defs_with_tf.count(def_name_of(module->name.str()))) continue;
         bool has_internal_wire = false;
@@ -1197,14 +1204,99 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
                        module->memories.empty() &&
                        module->connections_.empty();
 
+        // A VHDL TOP entity with an empty architecture is an empty DESIGN, not
+        // a black box: VHDL has no "empty module = cell stub" convention (that is
+        // read_verilog's), and blackboxing a top left the design empty
+        // (`ls` printed nothing and the sweep counted a top as no-top).  Its
+        // outputs stay undriven, as the source leaves them.
+        bool vhdl_src = false;
+        {
+            std::string src = module->get_src_attribute();
+            if (auto c = src.find(':'); c != std::string::npos) src = src.substr(0, c);
+            auto ends = [&](const char* x) {
+                size_t n = strlen(x);
+                return src.size() >= n && std::equal(src.end() - n, src.end(), x,
+                    [](char a, char b) { return std::tolower((unsigned char)a) == b; });
+            };
+            vhdl_src = ends(".vhd") || ends(".vhdl");
+        }
+        // Only when the SOURCE is empty too: a definition with a process, a
+        // continuous assignment or a generate scope that read as nothing lost
+        // it (GhdlGna issue695, a top whose generics have no default), and
+        // keeps the black box -- a pass that comes from dropping is not one.
+        bool src_empty = true;
+        if (vhdl_src && uhdm_design && uhdm_design->AllModules()) {
+            const std::string dn = def_name_of(module->name.str());
+            for (auto m : *uhdm_design->AllModules()) {
+                std::string mdn(m->VpiDefName());
+                if (auto at = mdn.find('@'); at != std::string::npos) mdn = mdn.substr(at + 1);
+                if (mdn != dn) continue;
+                if ((m->Process() && !m->Process()->empty()) ||
+                    (m->Cont_assigns() && !m->Cont_assigns()->empty()) ||
+                    (m->Gen_scope_arrays() && !m->Gen_scope_arrays()->empty()) ||
+                    (m->Ref_modules() && !m->Ref_modules()->empty()))
+                    src_empty = false;
+            }
+        }
+        const bool vhdl_top = vhdl_src && src_empty &&
+                              !instantiated_defs.count(def_name_of(module->name.str()));
+        // ...unless its source instantiates something: then the read lost it
+        // (an unbound component under a generate, which Surelog's elaboration
+        // drops with EL0500, NvcRegress issue1213).  Empty would read clean
+        // while dropping the instance; refuse it by name.
+        if (is_empty && vhdl_src && uhdm_design && uhdm_design->AllModules()) {
+            const std::string dn = def_name_of(module->name.str());
+            for (auto m : *uhdm_design->AllModules()) {
+                std::string mdn(m->VpiDefName());
+                if (auto at = mdn.find('@'); at != std::string::npos) mdn = mdn.substr(at + 1);
+                if (mdn != dn || !m->Ref_modules() || m->Ref_modules()->empty()) continue;
+                // Only a component with NO definition anywhere is unbound: an
+                // entity that instantiates a SystemVerilog module (or another
+                // entity) arrives here empty when its body lives in the
+                // elaborated copies, and that instance is not lost.
+                const UHDM::ref_module* rm = nullptr;
+                for (auto r : *m->Ref_modules()) {
+                    std::string rdn(r->VpiDefName());
+                    bool defined = design->module(RTLIL::escape_id(rdn)) != nullptr;
+                    if (auto at = rdn.find('@'); at != std::string::npos) {
+                        std::string bare = rdn.substr(at + 1);
+                        defined = defined || design->module(RTLIL::escape_id(bare)) != nullptr;
+                        for (auto d : *uhdm_design->AllModules()) {
+                            std::string ddn(d->VpiDefName());
+                            if (ddn == rdn || ddn == bare) { defined = true; break; }
+                        }
+                    }
+                    if (!defined) { rm = r; break; }
+                }
+                if (!rm) continue;
+                log_error("%s:%d: entity '%s' instantiates '%s' (%s), which has no definition the design "
+                          "elaborates (an unbound component): read_uhdm makes no black box for it, and the "
+                          "instance would be dropped\n",
+                          std::string(rm->VpiFile()).substr(std::string(rm->VpiFile()).rfind('/') + 1).c_str(),
+                          rm->VpiLineNo(), dn.c_str(), std::string(rm->VpiDefName()).c_str(),
+                          std::string(rm->VpiName()).c_str());
+            }
+        }
         // Only mark as blackbox if the module has ports — a portless empty module
         // (e.g., parameter-only top module) is not a blackbox
-        if (is_empty && !module->ports.empty()) {
+        if (is_empty && !module->ports.empty() && !vhdl_top) {
             module->set_bool_attribute(ID::blackbox);
             uhdm_trace("UHDM: Module %s has no implementation, marking as blackbox\n", module->name.str().c_str());
         }
     }
     
+    // A module that instantiates ITSELF: a recursive entity (`u : entity
+    // work.tree generic map (N => N / 2)`) whose generics were not derived
+    // per level arrives as one module holding a cell of its own type -- an
+    // endless netlist, read "clean" but wrong.  Refused by name until the
+    // per-level derivation exists.
+    for (auto module : design->modules())
+        for (auto cell : module->cells())
+            if (cell->type == module->name)
+                log_error("%s: module '%s' instantiates itself (cell '%s'): the generics of a recursive "
+                          "instantiation are not derived per level, which read_uhdm does not support\n",
+                          module->get_src_attribute().c_str(), log_id(module->name), log_id(cell->name));
+
     // Resolve deferred cross-module reference (XMR) reads now that every cell
     // exists (cont_assigns were imported before instances).  github #450.
     for (auto& xr : pending_xmr_reads_) {

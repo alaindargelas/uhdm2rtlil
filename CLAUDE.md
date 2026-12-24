@@ -1435,6 +1435,21 @@ process an `always`.  Two VHDL shapes need the reader's help:
   appended to that unit's own nets and imported as a local signal;
   otherwise the read is refused by name (`import_package_signals`).  GHDL's
   synthesis refuses every package signal (test/vhdl_package_signal).
+* **An empty VHDL TOP architecture is an empty design, not a black box.**
+  The "no processes, cells, connections or internal wires => (* blackbox
+  *)" rule is read_verilog's cell-stub convention; applied to an entity no
+  cell instantiates it left a top with an empty architecture reading as no
+  design at all (the sweep counted 84 such cases as no-top).  An empty
+  entity that IS instantiated stays a stub: the instance passes it generics
+  and drives its inouts (billowitch tc406: `F2 => complex_scalar(S2)`),
+  which `hierarchy` refuses on an empty non-parametric module.  Two
+  shapes that LOOK empty are refused by name instead: an entity whose
+  source instantiates a component with no definition anywhere in the
+  design (an unbound component, which Surelog drops
+  with EL0500; GHDL's synthesis makes it a black box), and a module holding
+  a cell of its OWN type (a recursive entity whose generics are not derived
+  per level).  test/vhdl_empty_architecture_kept,
+  vhdl_unbound_component_refused, vhdl_recursive_entity_refused.
 * **VHDL libraries** (Surelog #4525): an entity analyzed into a library
   other than `work` (`-map libs.map`, `--work=<lib>`) is the definition
   `<lib>@<entity>`; `work@<entity>` is unchanged.  The reader strips only

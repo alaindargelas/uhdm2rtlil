@@ -1,0 +1,1 @@
+instantiates 'work@and_gate' \(u\), which has no definition the design elaborates \(an unbound component\)

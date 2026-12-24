@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+select -assert-count 0 A:blackbox
+select -assert-count 1 vhdl_empty_architecture_sink
+hierarchy -check -top vhdl_empty_architecture_kept
+proc; flatten
+opt; check -assert
+sat -verify -set x 4'b0110 -prove y 4'b1001
