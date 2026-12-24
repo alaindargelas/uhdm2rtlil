@@ -473,7 +473,7 @@ def write_expected(results, ran_all, old):
                 "# that fails, and on a case listed here that passes.\n"
                 "# <case> <status> [first error]\n")
         for name in sorted(exp):
-            why = reasons.get(name, "")
+            why = norm_auto(reasons.get(name, ""))
             f.write(f"{name} {exp[name]}{' ' + why if why else ''}\n")
 
 
@@ -549,6 +549,16 @@ def read_expected_refusal():
 
 
 QUOTED = re.compile(r"'[^'\s]*'")
+# A Yosys auto name carries the line of the C++ source that made it
+# (`$auto$process.cpp:495:build_check_cell$2`), which moves with every edit
+# of that file: the ratchets compare error texts with the line as N.
+AUTO_ID = re.compile(r"\$auto\$([\w.+-]+):\d+")
+
+
+def norm_auto(text):
+    """`text` with the C++ line of every `$auto$<file>:<line>` as N."""
+    return AUTO_ID.sub(r"$auto$\1:N", text)
+
 LOCATION = re.compile(r"[\w./+-]+:\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?:?")
 
 
@@ -558,7 +568,7 @@ def same_refusal(got, want):
     first of several refusals of one construct is not always the same).
     The listed one may go on with a note -- the issue it cites, say -- as
     expected.txt's entries do."""
-    norm = lambda m: " ".join(QUOTED.sub("'_'", LOCATION.sub("", m)).split())
+    norm = lambda m: " ".join(QUOTED.sub("'_'", LOCATION.sub("", norm_auto(m))).split())
     got = norm(got)
     return bool(got) and norm(want).startswith(got)
 
@@ -730,13 +740,13 @@ def read_cob_expected():
             line = line.strip()
             if line and not line.startswith("#"):
                 name, _, proof = line.partition(" ")
-                exp[name] = proof.strip()
+                exp[name] = norm_auto(proof.strip())
     return exp
 
 
 def write_cob_expected(proofs, ran_all, old):
     exp = {} if ran_all else {n: p for n, p in old.items() if n not in proofs}
-    exp.update({n: p for n, p in proofs.items() if p not in PROOF_OK})
+    exp.update({n: norm_auto(p) for n, p in proofs.items() if p not in PROOF_OK})
     with COB_EXPECTED.open("w") as f:
         f.write("# *Cob cases that read clean but whose check_<n> ports read_uhdm's\n"
                 "# netlist does not prove (run_vhdl_tests.py --prove).  A ratchet in\n"
@@ -753,7 +763,7 @@ def cob_ratchet(proofs, expected, ran_all):
     new_fail, fixed, timing = [], [], []
     for name, proof in sorted(proofs.items()):
         want = expected.get(name)
-        got = None if proof in PROOF_OK else proof
+        got = None if proof in PROOF_OK else norm_auto(proof)
         if got == want:
             continue
         line = f"{name}: {proof}"
