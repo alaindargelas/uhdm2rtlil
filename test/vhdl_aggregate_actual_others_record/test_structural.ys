@@ -1,0 +1,9 @@
+# The call values (nvc agrees).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_aggregate_actual_others_record
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a 7 -set t 1 -prove o1 77 -prove o2 37 -prove o3 10 -prove o4 193
+sat -verify -set a 42 -set t 0 -prove o1 462 -prove o2 72 -prove o3 39 -prove o4 158
+sat -verify -set a -300 -set t 1 -prove o1 -3300 -prove o2 -270 -prove o3 -297 -prove o4 500

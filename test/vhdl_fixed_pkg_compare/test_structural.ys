@@ -1,0 +1,9 @@
+# Each comparison at points that separate them (nvc agrees).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_fixed_pkg_compare
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a 4'b0101 -set b 5'b00010 -set u 4'b0011 -set v 3'b011 -prove y 8'b10110010
+sat -verify -set a 4'b1110 -set b 5'b11111 -set u 4'b0001 -set v 3'b010 -prove y 8'b01101001
+sat -verify -set a 4'b1000 -set b 5'b00000 -set u 4'b1000 -set v 3'b111 -prove y 8'b00001110
