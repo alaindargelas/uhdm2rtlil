@@ -134,8 +134,8 @@ GhdlGna/gna/issue451/e.vhdl read-fail e.vhdl:6: the value of 'c' comes from a co
 GhdlGna/gna/issue563/counter.vhdl read-fail counter.vhdl:18: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGna/gna/issue635/ram.vhdl read-fail ram.vhdl:24: the value of 'ramsize' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlGna/gna/issue648/repro.vhdl read-fail repro.vhdl:5: the value of 'l' is not a constant read_uhdm can compute, and the design reads it (#2313)
-GhdlGna/gna/issue666/tb.vhdl timeout yosys: memory limit
-GhdlGna/gna/issue666/tb2.vhdl timeout yosys: memory limit
+GhdlGna/gna/issue666/tb.vhdl read-fail tb.vhdl:5: the object 's' is 402653184 bits wide, more than the 16777216 bits read_uhdm builds a netlist object of (#2432)
+GhdlGna/gna/issue666/tb2.vhdl read-fail tb2.vhdl:15: the object 's' is 402653184 bits wide, more than the 16777216 bits read_uhdm builds a netlist object of (#2432)
 GhdlGna/gna/issue690/source.vhdl read-fail source.vhdl:8: generic 'stm_file' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<valu
 GhdlGna/gna/issue816/test.vhdl read-fail test.vhdl:8: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<valu
 GhdlGna/gna/issue984/generic_check.vhd read-fail generic_check.vhd:7: generic 'i' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value
@@ -237,7 +237,7 @@ GhdlGnaCob/gna/issue50/idct.d/tb.cob.vhd read-fail tb.cob.vhd:40.2-40.34: an osc
 GhdlGnaCob/gna/issue50/vector.d/tb.cob.vhd read-fail tb.cob.vhd:40.2-40.34: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clock' i
 GhdlGnaCob/gna/issue563/counter.cob.vhdl read-fail counter.cob.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlGnaCob/gna/issue598/tb.cob.vhd read-fail tb.cob.vhd:25.10-25.22: to_string of a composite value (a string whose length depends on the value) is simulation-only state, but the design reads the value it 
-GhdlGnaCob/gna/issue666/tb.cob.vhdl timeout yosys: memory limit
+GhdlGnaCob/gna/issue666/tb.cob.vhdl read-fail the object 's' is 402653184 bits wide, more than the 16777216 bits read_uhdm builds a netlist object of (#2432)
 GhdlGnaCob/gna/issue690/source.cob.vhdl read-fail source.cob.vhdl:11: generic 'stm_file' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=
 GhdlGnaCob/gna/issue807/reproct.cob.vhdl read-fail reproct.cob.vhdl:31: port 'i_t_rec1_1' connects 'i_t_rec1_1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (
 GhdlGnaCob/gna/issue816/test.cob.vhdl read-fail integer_vector_ptr_pkg-body-2002p.vhd:297.20-302.6: method 'new_vector' of protected-type variable 'vec_ptr_storage': a shared variable of a protected type is s

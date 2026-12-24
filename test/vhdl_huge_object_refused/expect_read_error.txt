@@ -1,0 +1,1 @@
+the object .s. is 16777224 bits wide, more than the 16777216 bits read_uhdm builds a netlist object of .#2432.

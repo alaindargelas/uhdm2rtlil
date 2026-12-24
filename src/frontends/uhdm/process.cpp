@@ -10944,6 +10944,7 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
             block_local_wire_epoch[base_key] = block_local_epoch;
             int w = get_width(v, current_instance);
             if (w <= 0) w = 1;
+            refuse_huge_object(v, vname, w);
             RTLIL::Wire* wire = module->addWire(wname, w);
             // Carry signedness from the variable's logic_typespec if any.
             if (auto rts = v->Typespec()) {

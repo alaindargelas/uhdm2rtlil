@@ -2149,6 +2149,7 @@ void UhdmImporter::import_net(const net* uhdm_net, const UHDM::instance* inst) {
         }
     }
 
+    refuse_huge_object(uhdm_net, netname, width);
     RTLIL::Wire* w = create_wire(netname, width, upto, start_offset);
     add_src_attribute(w->attributes, uhdm_net);
 
@@ -5281,8 +5282,21 @@ void UhdmImporter::import_instance(const module_inst* uhdm_inst) {
     //}
 }
 
+void UhdmImporter::refuse_huge_object(const UHDM::any* obj, const std::string& name, long long width) {
+    if (width <= kMaxObjectBits) return;
+    std::string loc;
+    if (obj && obj->VpiLineNo() > 0) {
+        std::string f(obj->VpiFile());
+        if (auto sl = f.rfind('/'); sl != std::string::npos) f = f.substr(sl + 1);
+        loc = f + ":" + std::to_string(obj->VpiLineNo()) + ": ";
+    }
+    log_error("%sthe object '%s' is %lld bits wide, more than the %lld bits read_uhdm builds a "
+              "netlist object of (#2432)\n", loc.c_str(), name.c_str(), width, kMaxObjectBits);
+}
+
 // Create a wire with the given name and width
 RTLIL::Wire* UhdmImporter::create_wire(const std::string& name, int width, bool upto, int start_offset) {
+    refuse_huge_object(nullptr, name, width);
     uhdm_trace("UHDM: Creating wire '%s' (width=%d, upto=%d, start_offset=%d, mode_keep_names=%s)\n", 
         name.c_str(), width, upto ? 1 : 0, start_offset, mode_keep_names ? "true" : "false");
     
