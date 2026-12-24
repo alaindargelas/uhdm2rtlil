@@ -1290,12 +1290,24 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
     // per level arrives as one module holding a cell of its own type -- an
     // endless netlist, read "clean" but wrong.  Refused by name until the
     // per-level derivation exists.
-    for (auto module : design->modules())
+    // VHDL only: a Verilog module may legally name itself (yosys techmap's
+    // recursive_map.v), and read_verilog accepts it.
+    for (auto module : design->modules()) {
+        std::string src = module->get_src_attribute();
+        auto colon = src.find(':');
+        std::string file = colon == std::string::npos ? src : src.substr(0, colon);
+        auto ends = [&](const char* sfx) {
+            size_t n = strlen(sfx);
+            return file.size() >= n && file.compare(file.size() - n, n, sfx) == 0;
+        };
+        if (!ends(".vhd") && !ends(".vhdl"))
+            continue;
         for (auto cell : module->cells())
             if (cell->type == module->name)
                 log_error("%s: module '%s' instantiates itself (cell '%s'): the generics of a recursive "
                           "instantiation are not derived per level, which read_uhdm does not support\n",
                           module->get_src_attribute().c_str(), log_id(module->name), log_id(cell->name));
+    }
 
     // Resolve deferred cross-module reference (XMR) reads now that every cell
     // exists (cont_assigns were imported before instances).  github #450.
