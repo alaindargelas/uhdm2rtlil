@@ -4903,6 +4903,12 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
         explicit FormalRangeScope(std::map<const UHDM::any*, std::pair<int, int>>& r) : ref(r), saved(r) {}
         ~FormalRangeScope() { ref = saved; }
     } formal_range_scope_(unconstrained_formal_range_), formal_elem_range_scope_(unconstrained_formal_elem_range_);
+    struct FormalDirScope {
+        std::map<const UHDM::any*, int>& ref;
+        std::map<const UHDM::any*, int> saved;
+        explicit FormalDirScope(std::map<const UHDM::any*, int>& r) : ref(r), saved(r) {}
+        ~FormalDirScope() { ref = saved; }
+    } formal_dir_scope_(unconstrained_formal_dir_);
     struct FormalElemScope {
         std::map<const UHDM::any*, int>& ref;
         std::map<const UHDM::any*, int> saved;
@@ -5062,9 +5068,11 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                                 const any* act = (fc && fc->Tf_call_args() && arg_idx < (int)fc->Tf_call_args()->size())
                                                      ? (*fc->Tf_call_args())[arg_idx] : nullptr;
                                 int al, ar;
+                                unconstrained_formal_dir_.erase(io_decl);
                                 if (act && attribute_prefix_range(act, al, ar) && std::abs(al - ar) + 1 == width) {
                                     l = al;
                                     r = ar;
+                                    if (attribute_prefix_dir_) unconstrained_formal_dir_[io_decl] = attribute_prefix_dir_;
                                 }
                                 unconstrained_formal_range_[io_decl] = {l, r};
                             } else if (formal_width > 0) {

@@ -2520,6 +2520,10 @@ struct UhdmImporter {
     // are the actual's), keyed by its io_decl.  Read by attribute_prefix_range
     // so `v'range` / `v'left` inside the body fold.
     std::map<const UHDM::any*, std::pair<int, int>> unconstrained_formal_range_;
+    // The DIRECTION of that range when the actual gives one (+1 to, -1
+    // downto): a NULL slice actual (`k(3 downto 4)` of a descending k) has
+    // bounds that read as an ascending range of two (#2196, cond2).
+    std::map<const UHDM::any*, int> unconstrained_formal_dir_;
     // The ELEMENT width of an array formal whose element type is itself
     // unconstrained (`type t is array (natural range <>) of
     // std_logic_vector`): the actual's width over its length (#2167).  Keyed

@@ -3006,6 +3006,7 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
 
                 // Try to extract loop bounds for unrolling
                 bool can_unroll = false;
+                bool null_range_loop = false;   // a VHDL null range: the body runs no time
                 std::string loop_var_name;
                 int64_t start_value = 0;
                 int64_t end_value = 0;
@@ -3171,7 +3172,10 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                             inclusive = true;
                             downward = start_value != lo;
                             end_value = downward ? lo : hi;
-                            if (hi < lo) can_unroll = false;   // a null range: no iteration
+                            if (hi < lo) {   // a null range: no iteration
+                                can_unroll = false;
+                                null_range_loop = true;
+                            }
                         }
                     }
                 }
@@ -3998,7 +4002,12 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                     // A VHDL loop dropped here took its body with it: the
                     // function returned its variables from before the loop,
                     // silently (#2332).  Refused instead.
-                    if (is_vhdl_source(stmt))
+                    // A NULL range (`for i in x'range` over a null slice
+                    // actual, #2196) runs the body no time: nothing to add.
+                    if (null_range_loop)
+                        uhdm_trace("UHDM: for loop over %s in function %s has a null range: no iteration\n",
+                                   loop_var_name.c_str(), func_name.c_str());
+                    else if (is_vhdl_source(stmt))
                         log_error("%s: the for loop over '%s' in function '%s' has a bound read_uhdm cannot unroll "
                                   "(a run-time value wider than 8 bits, or a shape it does not know), which is not "
                                   "supported yet (#2332)\n",
@@ -20983,6 +20992,8 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
     if (auto it = unconstrained_formal_range_.find(pre); it != unconstrained_formal_range_.end()) {
         left = it->second.first;
         right = it->second.second;
+        if (auto d = unconstrained_formal_dir_.find(pre); d != unconstrained_formal_dir_.end())
+            attribute_prefix_dir_ = d->second;
         return true;
     }
     // A TYPE prefix (`dn_t'leftof(k)` with `subtype dn_t is integer range
