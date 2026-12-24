@@ -1,0 +1,8 @@
+# g(3) = 30, g(1) = 10, g(4) = 40 (nvc agrees).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_const_func_local_array_assign
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set x -50 -prove y3 -20 -prove y1 -60 -prove hit 0
+sat -verify -set x 40 -prove y3 70 -prove y1 30 -prove hit 1
