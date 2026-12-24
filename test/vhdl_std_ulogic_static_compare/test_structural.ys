@@ -1,0 +1,6 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_std_ulogic_static_compare
+proc
+flatten
+opt
+sat -prove check_1 1 -prove check_2 1 -prove check_3 1 -prove check_4 1 -prove check_5 1 -prove check_6 1 -prove check_7 1 -prove check_8 1 -prove check_9 1 -verify

@@ -1,0 +1,1 @@
+a comparison with the std_ulogic metavalue 'X' reads 's', which has more than one driver, and so is resolved and may be 'X'

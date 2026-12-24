@@ -1,0 +1,1 @@
+a case choice with the std_ulogic metavalue 'X', on 's', a port of the top-level entity, which its environment may drive with any value, cannot be represented in read_uhdm's 1-bit encoding of std_ulogic

@@ -2994,6 +2994,8 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                         continue;
                     }
                     for (auto le : *ci->VpiExprs()) {
+                        // A choice that can never match (see vhdl_std_ulogic_case_check).
+                        if (vhdl_std_ulogic_case_check(cs, le)) continue;
                         RTLIL::Const lv;
                         if (le->VpiType() == vpiOperation)
                             lv = evaluate_operation_const(
@@ -3906,6 +3908,9 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
     if (!operands || operands->empty()) {
         return RTLIL::Const();
     }
+
+    // A comparison with a std_ulogic metavalue (see vhdl_std_ulogic_compare).
+    if (RTLIL::SigSpec folded; vhdl_std_ulogic_compare(op, folded)) return folded.as_const();
 
     // `(others => '0')` / `(others => (others => '0'))`: an aggregate whose
     // ONLY choice is `others` with an all-zero value.  The evaluator does
