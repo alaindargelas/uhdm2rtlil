@@ -17418,6 +17418,12 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
         explicit FormalRangeScope(std::map<const UHDM::any*, std::pair<int, int>>& r) : ref(r), saved(r) {}
         ~FormalRangeScope() { ref = saved; }
     } formal_range_scope_(unconstrained_formal_range_), formal_elem_range_scope_(unconstrained_formal_elem_range_);
+    struct FormalDirScope {
+        std::map<const UHDM::any*, int>& ref;
+        std::map<const UHDM::any*, int> saved;
+        explicit FormalDirScope(std::map<const UHDM::any*, int>& r) : ref(r), saved(r) {}
+        ~FormalDirScope() { ref = saved; }
+    } formal_dir_scope_(unconstrained_formal_dir_);
     if (is_vhdl_textio_subprogram(task_def)) {
         uhdm_trace("    import_tf_call_comb: skipping TEXTIO %s (simulation only)\n",
                    std::string(task_def->VpiName()).c_str());
@@ -17632,9 +17638,11 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                     if (aw > 0) {
                         width = aw;
                         int l = aw - 1, r = 0, al, ar;
+                        unconstrained_formal_dir_.erase(io);
                         if (attribute_prefix_range(act, al, ar) && std::abs(al - ar) + 1 == aw) {
                             l = al;
                             r = ar;
+                            if (attribute_prefix_dir_) unconstrained_formal_dir_[io] = attribute_prefix_dir_;
                         }
                         unconstrained_formal_range_[io] = {l, r};
                     }
@@ -19785,6 +19793,12 @@ RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::P
         explicit FormalRangeScope(std::map<const UHDM::any*, std::pair<int, int>>& r) : ref(r), saved(r) {}
         ~FormalRangeScope() { ref = saved; }
     } formal_range_scope_(unconstrained_formal_range_), formal_elem_range_scope_(unconstrained_formal_elem_range_);
+    struct FormalDirScope {
+        std::map<const UHDM::any*, int>& ref;
+        std::map<const UHDM::any*, int> saved;
+        explicit FormalDirScope(std::map<const UHDM::any*, int>& r) : ref(r), saved(r) {}
+        ~FormalDirScope() { ref = saved; }
+    } formal_dir_scope_(unconstrained_formal_dir_);
 
     // Import arguments using current_comb_values for correct intermediate value resolution
     std::vector<RTLIL::SigSpec> arg_values;
@@ -19852,9 +19866,11 @@ RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::P
                     int al = 0, ar = 0;
                     bool have = act && attribute_prefix_range(act, al, ar);
                     int cnt = have ? std::abs(al - ar) + 1 : 0;
+                    unconstrained_formal_dir_.erase(io);
+                    if (have && attribute_prefix_dir_) unconstrained_formal_dir_[io] = attribute_prefix_dir_;
                     if (unc_vec) {
                         width = aw;
-                        if (!have || cnt != aw) { al = aw - 1; ar = 0; }
+                        if (!have || cnt != aw) { al = aw - 1; ar = 0; unconstrained_formal_dir_.erase(io); }
                         unconstrained_formal_range_[io] = {al, ar};
                     } else if (have && aw % cnt == 0) {
                         width = aw;
