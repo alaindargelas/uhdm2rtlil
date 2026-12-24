@@ -17359,6 +17359,9 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 // element is the lowest key.  A narrower ELEMENT operand
                 // (`a`, an `integer range 0 to 15`) is one element, extended
                 // to the element width.
+                // The operands laid out here: the aggregate rebuild below
+                // (main's, for the same shape) leaves them alone.
+                std::vector<bool> vhdl_concat_laid(operands.size(), false);
                 if (vhdl_array_concat && vhdl_concat_ew > 1 && uhdm_op->Operands())
                     for (size_t i = 0; i < operands.size() && i < uhdm_op->Operands()->size(); i++) {
                         const UHDM::any* o = (*uhdm_op->Operands())[i];
@@ -17371,6 +17374,7 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                             RTLIL::SigSpec lay;
                             for (auto& v : el) lay.append(v);
                             operands[i] = lay;
+                            vhdl_concat_laid[i] = true;
                         } else if (operands[i].size() > 0 && operands[i].size() < vhdl_concat_ew) {
                             operands[i].extend_u0(vhdl_concat_ew,
                                                   operands[i].is_wire() && operands[i].as_wire()->is_signed);
@@ -17401,6 +17405,7 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                                const_as_int64(l.as_const()) > const_as_int64(r.as_const());
                     }
                     for (size_t i = 0; ew > 1 && !desc && i < operands.size(); i++) {
+                        if (vhdl_concat_laid[i]) continue;
                         auto agg = dynamic_cast<const UHDM::operation*>((*uhdm_op->Operands())[i]);
                         if (!agg || agg->VpiOpType() != vpiAssignmentPatternOp || !agg->Operands() ||
                             agg->Operands()->empty() || agg->Typespec())
