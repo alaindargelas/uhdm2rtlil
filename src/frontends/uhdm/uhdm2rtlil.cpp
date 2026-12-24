@@ -4627,10 +4627,43 @@ std::string UhdmImporter::type_param_signature(const module_inst* uhdm_module) {
     return sig;
 }
 
+// True when child instance `k` drives its inout formal `pt` with nothing but
+// all-'Z' constant concurrent assignments (or not at all), so its connection
+// adds no value to the parent's resolved signal.  Conservative: a child with
+// a process, a generate scope or a sub-instance, or a write of the formal
+// through a select, counts as a real driver.
+bool UhdmImporter::inout_formal_z_only(const module_inst* k, const port* pt) {
+    if (!k || !pt || !is_vhdl_source(k)) return false;
+    if ((k->Process() && !k->Process()->empty()) || (k->Gen_scope_arrays() && !k->Gen_scope_arrays()->empty()) ||
+        (k->Modules() && !k->Modules()->empty()))
+        return false;
+    std::string f(pt->VpiName());
+    if (f.empty()) return false;
+    if (k->Cont_assigns())
+        for (auto ca : *k->Cont_assigns()) {
+            const any* l = ca ? ca->Lhs() : nullptr;
+            if (!l) return false;
+            if (l->UhdmType() != uhdmref_obj) {
+                if (std::string(l->VpiName()) == f || l->VpiName().empty()) return false;
+                if (l->UhdmType() == uhdmoperation) return false;   // a concatenation target
+                continue;
+            }
+            if (std::string(l->VpiName()) != f) continue;
+            auto c = dynamic_cast<const constant*>(ca->Rhs());
+            if (!c) return false;
+            RTLIL::Const v = extract_const_from_value(std::string(c->VpiValue()));
+            if (v.size() == 0) return false;
+            for (int i = 0; i < v.size(); i++)
+                if (v[i] != RTLIL::State::Sz) return false;
+        }
+    return true;
+}
+
 void UhdmImporter::collect_proc_elem_written(const module_inst* uhdm_module) {
     proc_elem_written.clear();
     src_lhs_names.clear();
     driver_source_count.clear();
+    vhdl_inout_z_only_.clear();
     dyn_array_new_size.clear();
     unpopulated_dyn_cache_.clear();
     if (!uhdm_module) return;
@@ -4849,8 +4882,12 @@ void UhdmImporter::collect_proc_elem_written(const module_inst* uhdm_module) {
             for (auto k : *kids)
                 if (k && k->Ports())
                     for (auto pt : *k->Ports())
-                        if (pt && (pt->VpiDirection() == vpiOutput || pt->VpiDirection() == vpiInout))
+                        if (pt && (pt->VpiDirection() == vpiOutput || pt->VpiDirection() == vpiInout)) {
                             as_source([&] { note_lhs(pt->High_conn()); });
+                            if (pt->VpiDirection() == vpiInout && pt->High_conn() &&
+                                pt->High_conn()->UhdmType() == uhdmref_obj && inout_formal_z_only(k, pt))
+                                vhdl_inout_z_only_[std::string(pt->High_conn()->VpiName())]++;
+                        }
         if (gsas)
             for (auto gsa : *gsas)
                 if (gsa->Gen_scopes())
@@ -5685,14 +5722,24 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
     struct ClassificationGuard {
         UhdmImporter* self;
         std::set<std::string> comb_only, inst_elem, whole, async_filled, proc_elem, clocked_acc, src_lhs;
-        std::map<std::string, int> dyn_new, drv_count;
+        std::map<std::string, int> dyn_new, drv_count, res_dropped_z, inout_z_only;
+        std::map<std::string, const UHDM::any*> res_whole;
         ClassificationGuard(UhdmImporter* s) : self(s),
             comb_only(s->comb_only_arrays), inst_elem(s->inst_elem_written_arrays),
             whole(s->whole_array_accessed_names), async_filled(s->async_reset_filled_arrays),
             proc_elem(s->proc_elem_written), clocked_acc(s->clocked_access_arrays),
             src_lhs(s->src_lhs_names), dyn_new(s->dyn_array_new_size),
-            drv_count(s->driver_source_count) {}
+            drv_count(s->driver_source_count), res_dropped_z(s->vhdl_resolved_dropped_z_),
+            inout_z_only(s->vhdl_inout_z_only_), res_whole(s->vhdl_resolved_whole_write_) {
+            // A child imported from inside the parent starts its own
+            // resolved-driver bookkeeping (refuse_vhdl_resolved_drivers).
+            s->vhdl_resolved_dropped_z_.clear();
+            s->vhdl_resolved_whole_write_.clear();
+        }
         ~ClassificationGuard() {
+            self->vhdl_resolved_dropped_z_ = std::move(res_dropped_z);
+            self->vhdl_inout_z_only_ = std::move(inout_z_only);
+            self->vhdl_resolved_whole_write_ = std::move(res_whole);
             self->src_lhs_names = std::move(src_lhs);
             self->driver_source_count = std::move(drv_count);
             self->dyn_array_new_size = std::move(dyn_new);
@@ -9732,6 +9779,7 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
 
     // A REAL signal / variable the netlist reads (#2313).
     refuse_vhdl_real_wires(uhdm_module);
+    refuse_vhdl_resolved_drivers();
 
     // Finalize module
     module->fixup_ports();
