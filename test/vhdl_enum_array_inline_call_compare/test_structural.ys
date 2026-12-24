@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_enum_array_inline_call_compare
+proc
+flatten
+opt
+# nvc: sel=1 gives all TRUE; sel=0 gives o3 TRUE and the rest FALSE.
+sat -set sel 1 -prove o1 1 -prove o2 1 -prove o3 1 -prove o4 1 -prove o5 1 -prove o6 1 -verify
+sat -set sel 0 -prove o1 0 -prove o2 0 -prove o3 1 -prove o4 0 -prove o5 0 -prove o6 0 -verify
