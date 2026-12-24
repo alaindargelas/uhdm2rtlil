@@ -19402,6 +19402,19 @@ bool UhdmImporter::varselect_const_bitslice(
         bool asc = l < r;
         int idx = is.as_const().as_int();
         long slot = asc ? (long)(r - idx) : (long)(idx - r);
+        // The OUTER index of a VHDL function's ARRAY local: its element at
+        // the LEFT bound is at the low end, where its element writes and
+        // reads put it (#2205, vhdl_local_array_range_).  In the packed
+        // order, `r(i)(j) := x` on a `(1 downto 0)` local of vectors wrote
+        // element 1's bits into element 0's slot (#2320, PoC sortnet's
+        // to_dv).
+        if (i == 0 && vs->Actual_group())
+            if (auto ar = vhdl_local_array_range_.find(vs->Actual_group());
+                ar != vhdl_local_array_range_.end() &&
+                std::abs(ar->second.first - ar->second.second) == std::abs(l - r)) {
+                const int al = ar->second.first, arr = ar->second.second;
+                slot = al <= arr ? (long)(idx - al) : (long)(al - idx);
+            }
         if (slot < 0 || slot > std::abs(l - r)) return false;
         const_off += slot * stride[i];
     }

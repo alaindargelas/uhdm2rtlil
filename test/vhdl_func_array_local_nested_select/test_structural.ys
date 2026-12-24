@@ -1,0 +1,6 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_array_local_nested_select
+proc
+flatten
+opt
+sat -prove check_1 1 -prove check_2 1 -prove check_3 1 -prove check_4 1 -set-def-inputs -verify
