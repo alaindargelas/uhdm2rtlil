@@ -5711,7 +5711,9 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
     // VHDL component instances left as ref_modules: see warn_dropped_vhdl_components.
     if (uhdm_module && uhdm_module->Ref_modules() && is_vhdl_source(uhdm_module))
         for (auto rm : *uhdm_module->Ref_modules()) {
-            if (!rm || !is_vhdl_source(rm)) continue;
+            // A defined entity binds it: one in an architecture the
+            // hierarchy does not elaborate is not a drop.
+            if (!rm || !is_vhdl_source(rm) || vhdl_ref_module_defined(rm)) continue;
             auto strip = [](std::string x) {
                 if (auto at = x.find('@'); at != std::string::npos) x = x.substr(at + 1);
                 return x;

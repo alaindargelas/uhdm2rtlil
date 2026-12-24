@@ -1772,6 +1772,7 @@ struct UhdmImporter {
     bool slice_instance_array_actual(const UHDM::module_inst* uhdm_inst, const std::string& inst_name,
                                      const std::string& port_name, RTLIL::Cell* cell, RTLIL::SigSpec& actual);
     void import_ref_module(const UHDM::ref_module* ref_mod);
+    bool vhdl_ref_module_defined(const UHDM::ref_module* rm);
     void vhdl_blackbox_unbound_component(const UHDM::module_inst* parent, const UHDM::ref_module* rm);
     void create_parameterized_modules();
     void import_parameter(const UHDM::any* uhdm_param);

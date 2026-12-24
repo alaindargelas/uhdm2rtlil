@@ -6,6 +6,23 @@
 
 YOSYS_NAMESPACE_BEGIN
 
+// Whether the design defines an entity or module of the ref_module's name,
+// in any library.
+bool UhdmImporter::vhdl_ref_module_defined(const UHDM::ref_module* rm) {
+    std::string dn(rm->VpiDefName());
+    if (auto at = dn.find('@'); at != std::string::npos) dn = dn.substr(at + 1);
+    auto lower = [](std::string x) { for (auto& c : x) c = (char)tolower((unsigned char)c); return x; };
+    std::string ldn = lower(dn);
+    if (uhdm_design && uhdm_design->AllModules())
+        for (auto m : *uhdm_design->AllModules()) {
+            if (!m) continue;
+            std::string mn(m->VpiDefName());
+            if (auto at = mn.find('@'); at != std::string::npos) mn = mn.substr(at + 1);
+            if (lower(mn) == ldn) return true;
+        }
+    return false;
+}
+
 // A VHDL instance of a COMPONENT that nothing binds (`PLL_inst : EHXPLLL`, a
 // vendor primitive whose library is not read: GhdlGna issue1926 ecp5pll,
 // #2426).  Surelog leaves it a ref_module whose actual is a module_inst of
@@ -19,6 +36,10 @@ void UhdmImporter::vhdl_blackbox_unbound_component(const UHDM::module_inst* pare
     if (!rm || !parent || !is_vhdl_source(rm)) return;
     auto ag = dynamic_cast<const UHDM::module_inst*>(rm->Actual_group());
     if (ag && ag->VpiParent() != rm) return;   // bound: imported through the hierarchy
+    // An entity or module of the component's name, in any library, binds it
+    // (default binding, `sv_top_vhdl_lib_map`'s mapped library): only an
+    // instance whose name the design defines nowhere is unbound.
+    if (vhdl_ref_module_defined(rm)) return;
     // No actual at all: an entity instantiation (`dut: entity work.rom01`,
     // or a component nobody declared) whose entity is not in the design.  A
     // bound instance has no actual either, but it is one of the parent's
