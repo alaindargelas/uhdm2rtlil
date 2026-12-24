@@ -18899,9 +18899,25 @@ void UhdmImporter::inline_task_body_comb(const any* stmt, RTLIL::Process* proc,
                         if (const UHDM::any* d = find_enclosing_tf_decl(bs, base))
                             bitselect_outer_dim(d, task_temp.size(), elem_w, outer_lo);
                         if (elem_w <= 0 || elem_w > task_temp.size()) elem_w = 1;
+                        // An UNCONSTRAINED vector formal: element k is bit
+                        // k - right of a descending actual and bit right - k
+                        // of an ASCENDING one, as its reads are (#2023).
+                        // Indexed from 0 up, `fl(0) := x(0)` with a `(0 to
+                        // 1)` actual wrote fl(1).
+                        int ufl = 0, ufr = 0;
+                        bool uf = false;
+                        if (auto fr = unconstrained_formal_range_.find(bs->Actual_group());
+                            fr != unconstrained_formal_range_.end() && elem_w == 1 &&
+                            std::abs(fr->second.first - fr->second.second) + 1 == task_temp.size()) {
+                            uf = true;
+                            ufl = fr->second.first;
+                            ufr = fr->second.second;
+                        }
+                        auto bit_of = [&](int idx) { return uf ? (ufl >= ufr ? idx - ufr : ufr - idx) : (idx - outer_lo) * elem_w; };
+                        auto idx_of = [&](int bit) { return uf ? (ufl >= ufr ? bit + ufr : ufr - bit) : bit; };
                         if (idx_sig.is_fully_const()) {
                             int idx = idx_sig.as_const().as_int();
-                            int off = (idx - outer_lo) * elem_w;
+                            int off = bit_of(idx);
                             if (off >= 0 && off + elem_w <= task_temp.size())
                                 lhs = task_temp.extract(off, elem_w);
                         } else if (!rhs.empty() && elem_w > 1) {
@@ -18950,10 +18966,11 @@ void UhdmImporter::inline_task_body_comb(const any* stmt, RTLIL::Process* proc,
                             } else if (rhs_bit.size() > 1) {
                                 rhs_bit = rhs_bit.extract(0, 1);
                             }
+                            if (uf) max_cases = n;
                             for (int i = 0; i < max_cases; i++) {
                                 RTLIL::CaseRule* cr = new RTLIL::CaseRule;
                                 cr->compare.push_back(
-                                    RTLIL::SigSpec(RTLIL::Const(i, idx_w)));
+                                    RTLIL::SigSpec(RTLIL::Const(idx_of(i), idx_w)));
                                 cr->actions.push_back(RTLIL::SigSig(
                                     task_temp.extract(i, 1), rhs_bit));
                                 sw->cases.push_back(cr);
@@ -19706,6 +19723,17 @@ bool UhdmImporter::tf_local_lhs(const UHDM::any* lhs_expr, RTLIL::SigSpec& lhs_o
     int off = (outer_hi == -1 && packed_dim && osz > 0)
         ? (outer_lo + osz - 1 - idx.as_const().as_int()) * elem_w
         : (idx.as_const().as_int() - outer_lo) * elem_w;
+    // An UNCONSTRAINED vector formal: element k is bit k - right of a
+    // descending actual and bit right - k of an ASCENDING one, as its reads
+    // are (#2023).  `fl(i) := x(i)` over a `(0 to 1)` actual wrote the mirror
+    // bits.
+    if (auto fr = unconstrained_formal_range_.find(bs->Actual_group());
+        fr != unconstrained_formal_range_.end() &&
+        std::abs(fr->second.first - fr->second.second) + 1 == cur.size()) {
+        const int l = fr->second.first, r = fr->second.second, k = idx.as_const().as_int();
+        off = l >= r ? k - r : r - k;
+        elem_w = 1;
+    }
     if (off < 0 || off + elem_w > cur.size()) return false;
     lhs_out = cur.extract(off, elem_w);
     return true;
@@ -26970,9 +26998,16 @@ void UhdmImporter::import_assignment_comb(const assignment* uhdm_assign, RTLIL::
             // Plain register: not a memory, not an expanded-array element set.
             // Skipped inside generate scopes, where the bit-select's base wire
             // needs scope-qualified resolution (gen_test1 / simple_generate).
+            // Not a formal or local of an inlined subprogram body that merely
+            // shares the caller's name (`cp(a, fl)` on `procedure cp(...;
+            // variable fl : out ...)`): `\fl` is the CALLER's variable, and
+            // the body's `fl(i) := ..` in a loop wrote it directly, before the
+            // formal's copy-out overwrote it with X.  tf_local_lhs maps it.
+            const bool tf_body_target = within_task_func(bs) && find_enclosing_tf_decl(bs, bs_name) &&
+                                        current_comb_values.count(bs_name);
             if (w && !module->memories.count(wid)
                   && !module->wire(RTLIL::escape_id(bs_name + "[0]"))
-                  && bs->VpiIndex()) {
+                  && bs->VpiIndex() && !tf_body_target) {
                 // ONLY handle a bare ref to an unrolled loop var (`q[k]`).  Such
                 // an index must come from loop_values: import_ref_obj resolves a
                 // module-level `integer k` via its net (returning the `\k` wire)
