@@ -1354,3 +1354,18 @@ Test: sv_packed_array_elem_signed
     read_slang agrees with the LRM and with read_uhdm (the test's
     Slang-Miter proves read_uhdm == read_slang), and test_structural.ys
     asserts the LRM values (#2316).
+
+Test: vhdl_unbound_component_blackbox
+    The design instantiates a component that no entity binds (#2426), which
+    read_uhdm keeps as a cell of a blackbox module.  The co-sim flow writes
+    the synthesised netlist with write_vhdl, which accepts only gates and
+    flops ("\u2 is a \box, not a single-bit internal gate or flop"), and nvc
+    could not elaborate the unbound component anyway.  There is nothing to
+    simulate: test_structural.ys asserts the cells, their ports, parameters
+    and warnings.
+
+Test: vhdl_unbound_component_warned
+    Same as vhdl_unbound_component_blackbox: two generate iterations of an
+    unbound component are blackbox cells (#2426), which write_vhdl cannot
+    write and nvc cannot elaborate.  test_structural.ys asserts the cells on
+    their own bits and proves check_1, which reads only the bound instance.
