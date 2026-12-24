@@ -314,6 +314,21 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                 return r;
             }
         }
+        // The Synopsys SHL / SHR, as on the import path: ARG'length bits,
+        // SHR of a SIGNED fills with the sign bit.  Interpreted, the body's
+        // `control(0) = 'X'` test read x, so `shl(v, n) = x"4"` inside a
+        // run-once process folded to false.
+        const int shift_sgn = const_args.size() == 2 ? synopsys_shift_arg_signed(func_def) : -1;
+        if (shift_sgn >= 0 && const_args[0].size() > 0 && const_args[1].is_fully_def()) {
+            const RTLIL::Const& v = const_args[0];
+            const RTLIL::Const& c = const_args[1];
+            const int w = v.size();
+            RTLIL::Const r = fn == "shl" ? RTLIL::const_shl(v, c, shift_sgn == 1, false, w)
+                           : shift_sgn == 1 ? RTLIL::const_sshr(v, c, true, false, w)
+                                            : RTLIL::const_shr(v, c, false, false, w);
+            if (shift_sgn == 1) r.flags |= RTLIL::CONST_FLAG_SIGNED;
+            return r;
+        }
         if (fn == "to_unsigned" || fn == "to_signed" || fn == "resize" || fn == "to_integer") {
             bool sgn = false;
             if (func_def->Io_decls() && !func_def->Io_decls()->empty()) {

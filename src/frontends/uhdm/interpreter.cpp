@@ -474,6 +474,11 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
             // signals and the call folded to nothing.
             std::map<std::string, RTLIL::SigSpec> var_values;
             for (auto& [n, v] : variables) {
+                if (auto vw = interp_vec_widths_.find(n); vw != interp_vec_widths_.end()) {
+                    var_values[n] = RTLIL::SigSpec(RTLIL::Const::from_string(
+                        std::bitset<64>((uint64_t)v).to_string()).extract(0, vw->second));
+                    continue;
+                }
                 const bool fits32 = v >= INT32_MIN && v <= INT32_MAX;
                 var_values[n] = fits32 ? RTLIL::SigSpec(RTLIL::Const((int)v, 32))
                                        : RTLIL::SigSpec(RTLIL::Const::from_string(
@@ -545,6 +550,11 @@ void UhdmImporter::interp_declare_vhdl_local(const UHDM::variables* var, const s
     // declaration.
     if (w > 64) interp_wide_vars_[name] = w;
     else interp_wide_vars_.erase(name);
+    // A bit-vector local's width, for the values a call reads: at 32 bits
+    // `shl(v, n) = x"4"` shifted v's 0101 into 10100 and compared false.
+    // Integer locals keep the interpreter's 32-bit integer.
+    if (w > 0 && w <= 64 && ts && ts->UhdmType() == UHDM::uhdmlogic_typespec) interp_vec_widths_[name] = w;
+    else interp_vec_widths_.erase(name);
     if (!var->Expr()) {
         RTLIL::Const d = vhdl_default_value(ts, 0);
         if (d.size() > 0 && d.size() <= 64) variables[name] = const_as_int64(d);

@@ -400,11 +400,6 @@ GhdlSynth/synth/issue3412/tb_repro3.vhdl read-fail tb_repro3.vhdl:18.12-18.23: a
 GhdlSynth/synth/match01/tb_match08.vhdl read-fail tb_match08.vhdl:18.12-18.19: a comparison with the std_ulogic metavalue 'X' reads 'z', which has no initial value and so starts at 'U': read_uhdm's 1-bit encodi
 GhdlSynth/synth/mem02/dpram8.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/mem02/tb_dpram8.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
-GhdlSynth/synth/sns01/shrs.vhdl read-fail std_logic_arith.vhdl:1889.6-1889.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
-GhdlSynth/synth/sns01/tb_shrs.vhdl read-fail std_logic_arith.vhdl:1889.6-1889.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
-GhdlSynth/synth/snsuns01/sshrs.vhdl read-fail std_logic_arith.vhdl:1918.6-1918.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
-GhdlSynth/synth/snsuns01/tb_shrs.vhdl read-fail std_logic_arith.vhdl:1918.6-1918.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
-GhdlSynth/synth/snsuns01/ushrs.vhdl read-fail std_logic_arith.vhdl:1889.6-1889.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
 GhdlSynth/synth/synth179/repro2.vhdl read-fail repro2.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/synth180/bitbang.vhdl read-fail bitbang.vhdl:84: the resolved signal 'active_reg' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of the
 GhdlSynthCob/synth/err01/err_elab01.cob.vhdl read-fail Could not find wire 'mem' for bit select
@@ -455,9 +450,6 @@ GhdlSynthCob/synth/mem02/tb_dpram8.cob.vhdl read-fail dpram8.vhdl:25: unsupporte
 GhdlSynthCob/synth/oper03/div01.cob.vhdl read-fail div01.cob.vhdl:18: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlSynthCob/synth/oper03/mul01.cob.vhdl read-fail mul01.cob.vhdl:16: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlSynthCob/synth/oper03/mul02.cob.vhdl read-fail mul02.cob.vhdl:16: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
-GhdlSynthCob/synth/sns01/tb_shrs.cob.vhdl read-fail std_logic_arith.vhdl:1889.6-1889.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
-GhdlSynthCob/synth/sns02/shift01.cob.vhdl read-fail std_logic_arith.vhdl:1889.6-1889.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
-GhdlSynthCob/synth/snsuns01/tb_shrs.cob.vhdl read-fail std_logic_arith.vhdl:1918.6-1918.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
 GhdlSynthCob/synth/synth121/fpadd_normalize_struct.cob.vhdl read-fail fpadd_normalize_struct.cob.vhdl:205.35-205.49: a comparison with the std_ulogic metavalue 'H' reads 'stemp', which may hold a metavalue: read_uhdm's 1-bit encod
 GhdlSynthCob/synth/synth179/repro2.cob.vhdl read-fail repro2.cob.vhdl:26: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/synth180/bitbang.cob.vhdl read-fail bitbang.cob.vhdl:96: the resolved signal 'active_reg' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of
@@ -825,7 +817,6 @@ NvcRegress/regress/conv21.vhd read-fail conv21.vhd:39.16-39.18: the block signal
 NvcRegress/regress/conv3.vhd read-fail conv3.vhd:3: port 'i1' connects 'i1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/cover20.vhd read-fail cover20.vhd:6: generic 'g_val' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>)
 NvcRegress/regress/cover5.vhd read-fail cover5.vhd:8: generic 'g_val' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>),
-NvcRegress/regress/debug1.vhd read-fail std_logic_arith.vhdl:1889.6-1889.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
 NvcRegress/regress/driver10.vhd read-fail driver10.vhd:34: the resolved signal 't' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 NvcRegress/regress/driver11.vhd read-fail driver11.vhd:5: the resolved signal 'y' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 NvcRegress/regress/driver13.vhd read-fail driver13.vhd:47: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
@@ -909,7 +900,6 @@ NvcRegressCob/regress/conv3.cob.vhd read-fail conv3.cob.vhd:6: port 'i1' connect
 NvcRegressCob/regress/conv9.cob.vhd read-fail conv9.cob.vhd:44: 'r4' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 NvcRegressCob/regress/cover3.cob.vhd read-fail cover3.cob.vhd:100.14-100.20: a case choice with the std_ulogic metavalue 'Z', on 'cnt3', a port of the top-level entity, which its environment may drive with a
 NvcRegressCob/regress/cover5.cob.vhd read-fail cover5.cob.vhd:11: generic 'g_val' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<val
-NvcRegressCob/regress/debug1.cob.vhd read-fail std_logic_arith.vhdl:1889.6-1889.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
 NvcRegressCob/regress/driver11.cob.vhd read-fail driver11.cob.vhd:8: the resolved signal 'y' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#22
 NvcRegressCob/regress/driver13.cob.vhd read-fail driver13.cob.vhd:66: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2
 NvcRegressCob/regress/driver14.cob.vhd read-fail driver14.cob.vhd:40: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2
