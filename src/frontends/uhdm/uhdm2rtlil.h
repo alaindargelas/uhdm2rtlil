@@ -271,6 +271,16 @@ static inline bool is_vhdl_source(const UHDM::any* o) {
     return ends(".vhd") || ends(".vhdl") || ends(".VHD") || ends(".VHDL");
 }
 
+// A VHDL instance under a module or a generate scope: a child, even when its
+// entity is also the top's (a recursive entity, `inst : popcount generic map
+// (SIZE => SIZE_LOWER)`).  Taken for the top by its definition name, every
+// level was bound to the top's module and the netlist instantiated itself.
+static inline bool is_vhdl_child_instance(const UHDM::any* m) {
+    if (!m || !is_vhdl_source(m) || !m->VpiParent()) return false;
+    auto t = m->VpiParent()->UhdmType();
+    return t == UHDM::uhdmmodule_inst || t == UHDM::uhdmgen_scope;
+}
+
 // A descending VHDL range with left < right: logged for #2307 review
 // when UHDM_NULL_RANGE_LOG names a file.
 bool vhdl_null_range_trace(const UHDM::range* rg, long long l, long long r);
@@ -684,6 +694,9 @@ struct UhdmImporter {
 
     // Track top-level modules (those with vpiTop:1 property)
     std::set<std::string> top_level_modules;
+    // Plain definition modules import_instance imports beside a child's
+    // $paramod one (the self-instance refusal skips them when unused).
+    pool<RTLIL::IdString> reference_def_modules_;
     // True while importing a definition from AllModules, where parameters sit
     // at their DEFAULTS.  Diagnostics that depend on a resolved parameter
     // binding (an unresolved struct-member read on a `parameter type T = logic`

@@ -4287,10 +4287,50 @@ void UhdmImporter::mark_implicit_port_resizes() {
     }
 }
 
+// The generic values of a VHDL instance (`name=value;...`), or empty when
+// one is not a constant.
+static std::string vhdl_generic_signature(const module_inst* m) {
+    std::map<std::string, std::string> g;
+    if (m->Param_assigns())
+        for (auto pa : *m->Param_assigns()) {
+            auto c = dynamic_cast<const constant*>(pa->Rhs());
+            if (!pa->Lhs() || !c) return std::string();
+            g[std::string(pa->Lhs()->VpiName())] = std::string(c->VpiValue());
+        }
+    std::string r;
+    for (auto& [k, v] : g) r += k + "=" + v + ";";
+    return r.empty() ? std::string("-") : r;
+}
+
 void UhdmImporter::import_instance(const module_inst* uhdm_inst) {
     uhdm_trace("UHDM: import_instance called for '%s' of type '%s'\n", 
         std::string(uhdm_inst->VpiName()).c_str(), 
         std::string(uhdm_inst->VpiDefName()).c_str());
+    // A VHDL instance with the definition AND the generics of an instance it
+    // sits in: a recursion that does not end (an elaboration error; Surelog
+    // reports UH0769 and cuts it).  Each level is its own $paramod
+    // (is_vhdl_child_instance), so the cell no longer has its own module's
+    // type, which the self-instance check below the import looks for.
+    if (is_vhdl_child_instance(uhdm_inst)) {
+        auto file_of_src = [](const any* o) {
+            std::string f(o->VpiFile());
+            if (auto sl = f.rfind('/'); sl != std::string::npos) f = f.substr(sl + 1);
+            return f;
+        };
+        const std::string sig = vhdl_generic_signature(uhdm_inst);
+        for (const any* p = uhdm_inst->VpiParent(); p && !sig.empty(); p = p->VpiParent()) {
+            auto pm = dynamic_cast<const module_inst*>(p);
+            if (!pm || pm->VpiDefName() != uhdm_inst->VpiDefName()) continue;
+            if (vhdl_generic_signature(pm) == sig) {
+                std::string mn(pm->VpiDefName());
+                if (mn.rfind("work@", 0) == 0) mn = mn.substr(5);
+                log_error("%s:%d: module '%s' instantiates itself (cell '%s'): the generics of a "
+                          "recursive instantiation are not derived per level, which read_uhdm does "
+                          "not support\n", file_of_src(uhdm_inst).c_str(), (int)uhdm_inst->VpiLineNo(),
+                          mn.c_str(), std::string(uhdm_inst->VpiName()).c_str());
+            }
+        }
+    }
     
     // Get the instance name - use full name if available for hierarchical names
     std::string inst_name;
@@ -4594,6 +4634,7 @@ void UhdmImporter::import_instance(const module_inst* uhdm_inst) {
                         gen_scope_stack.clear();
 
                         import_module(mod_def);
+                        if (design->module(base_module_id)) reference_def_modules_.insert(base_module_id);
 
                         module = saved_module2;
                         current_instance = saved_instance2;

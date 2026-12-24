@@ -69,7 +69,6 @@ GhdlGna/gna/issue2/sortnet_BitonicSort.vhdl read-fail sortnet_BitonicSort.vhdl:9
 GhdlGna/gna/issue2/sortnet_BitonicSort_tb.vhdl read-fail repro2.vhdl:1.1-4.12: module 'test@repro2' instantiates itself (cell 'cond.fumble'): the generics of a recursive instantiation are not derived per level, which 
 GhdlGna/gna/issue2/sortnet_OddEvenSort.vhdl read-fail sortnet_BitonicSort.vhdl:93.1-107.12: module 'test@sortnet_bitonicsort_merge' instantiates itself (cell 'merge2'): the generics of a recursive instantiation are
 GhdlGna/gna/issue2/sortnet_OddEvenSort_tb.vhdl read-fail sortnet_BitonicSort.vhdl:93.1-107.12: module 'test@sortnet_bitonicsort_merge' instantiates itself (cell 'merge2'): the generics of a recursive instantiation are
-GhdlGna/gna/issue2065/repro.vhdl read-fail repro.vhdl:1.1-4.12: module 'repro' instantiates itself (cell 'gen.inst'): the generics of a recursive instantiation are not derived per level, which read_uhdm 
 GhdlGna/gna/issue2097/tb_fixed.vhdl read-fail tb_fixed.vhdl:30: call of 'to_sfixed' with the REAL formal 'arg': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGna/gna/issue2097/tb_fixed1.vhdl read-fail tb_fixed1.vhdl:23: call of 'to_sfixed' with the REAL formal 'arg': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGna/gna/issue2097/tb_fixed2.vhdl read-fail tb_fixed2.vhdl:23: call of 'to_sfixed' with the REAL formal 'arg': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
@@ -100,7 +99,6 @@ GhdlGna/gna/issue2592/bug2.vhdl read-fail bug2.vhdl:38: the value of 'p' comes f
 GhdlGna/gna/issue2592/bug2a.vhdl read-fail bug2a.vhdl:38: the value of 'p' comes from a compile-time evaluation of function 'even_elem' that read_uhdm cannot complete (an operation it does not model, or 
 GhdlGna/gna/issue2610/repro1.vhdl read-fail repro1.vhdl:77.5-77.26: procedural continuous assignment (`force`) in an always block is not synthesizable.
 GhdlGna/gna/issue2610/repro5.vhdl read-fail repro5.vhdl:51.7-51.24: procedural continuous assignment (`force`) in an always block is not synthesizable.
-GhdlGna/gna/issue2614/recursive_xor.vhdl read-fail recursive_xor.vhdl:6.1-14.19: module 'recursive_xor' instantiates itself (cell 'g_recursion.g_split[1].u_split'): the generics of a recursive instantiation are 
 GhdlGna/gna/issue2624/bug.vhdl read-fail bug.vhdl:7: generic 'gc_reset_value' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<v
 GhdlGna/gna/issue2626/sim/sdcard_sim.vhd read-fail sdcard_sim.vhd:80: the resolved signal 'sd_cmd_io' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of th
 GhdlGna/gna/issue2626/sim/tb_sdcard.vhd read-fail sdcard_sim.vhd:80: the resolved signal 'sd_cmd_io' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of th
@@ -115,7 +113,6 @@ GhdlGna/gna/issue2716/sync_generic.vhdl read-fail sync_generic.vhdl:7: generic '
 GhdlGna/gna/issue2720/timer.vhdl read-fail timer.vhdl:6: generic 'clockfrequency' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=
 GhdlGna/gna/issue2727/tb_bug_orig.vhdl read-fail tb_bug_orig.vhdl:8: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name
 GhdlGna/gna/issue2828/a.vhdl read-fail a.vhdl:8.3-8.30: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'cnt' it writes
-GhdlGna/gna/issue2875/ent.vhdl read-fail ent.vhdl:4.1-13.36: module 'multiply_karatsuba_step' instantiates itself (cell 'karatsuba_g.multiply_karatsuba_step_high_inst'): the generics of a recursive ins
 GhdlGna/gna/issue293/repro.vhdl read-fail repro.vhdl:15: call of IEEE float_pkg '=' on operands the reader does not model by name; its package body is not inlined
 GhdlGna/gna/issue300/test_bench.vhdl read-fail test_bench.vhdl:12.24-12.48: a comparison with the std_ulogic metavalue 'U' reads 'inner_counter', which has no initial value and so starts at 'U': read_uhdm's 
 GhdlGna/gna/issue3123/t18_Timer.vhdl read-fail t18_Timer.vhdl:6: generic 'clockfrequency' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<na
@@ -263,7 +260,6 @@ GhdlGnaCob/gna/issue2691/synchro_tb.cob.vhdl read-fail synchro.vhdl:26: generic 
 GhdlGnaCob/gna/issue2720/timer.cob.vhdl read-fail timer.cob.vhdl:9: generic 'clockfrequency' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<na
 GhdlGnaCob/gna/issue2727/tb_bug.cob.vhdl read-fail tb_bug.cob.vhdl:17: 'value' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (
 GhdlGnaCob/gna/issue2851/circuit.cob.vhdl read-fail circuit.cob.vhdl:25.14-25.23: a call of '+' to which no subprogram body is bound (read_uhdm finds none): its value is not known, and the design reads it (#2323)
-GhdlGnaCob/gna/issue2875/ent.cob.vhdl read-fail ent.cob.vhdl:11.1-23.36: module 'multiply_karatsuba_step' instantiates itself (cell 'karatsuba_g.multiply_karatsuba_step_high_inst'): the generics of a recursiv
 GhdlGnaCob/gna/issue293/repro.cob.vhdl read-fail repro.cob.vhdl:22: call of IEEE float_pkg '=' on operands the reader does not model by name; its package body is not inlined
 GhdlGnaCob/gna/issue3123/t18_Timer.cob.vhdl read-fail t18_Timer.cob.vhdl:9: generic 'clockfrequency' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -
 GhdlGnaCob/gna/issue3133/tb.cob.vhdl read-fail tb.cob.vhdl:38.13-38.31: a call of std.env's 'getvhdlassertcount' (no body: its value is the simulator's, at run time) is simulation-only state, but the design 
@@ -365,7 +361,6 @@ GhdlSynth/synth/issue1460/division_float.vhdl read-fail division_float.vhdl:14: 
 GhdlSynth/synth/issue1460/tb_division_float.vhdl read-fail division_float.vhdl:14: call of IEEE float_pkg '/' on operands the reader does not model by name; its package body is not inlined
 GhdlSynth/synth/issue1563/tb_bug.vhdl read-fail tb_bug.vhdl:18.12-18.19: a comparison with the std_ulogic metavalue 'U' reads 'o', which has no initial value and so starts at 'U': read_uhdm's 1-bit encoding o
 GhdlSynth/synth/issue1563/tb_bug2.vhdl read-fail tb_bug2.vhdl:18.12-18.22: a comparison with the std_ulogic metavalue 'U' reads 'o', which has no initial value and so starts at 'U': read_uhdm's 1-bit encoding 
-GhdlSynth/synth/issue1912/popcount.vhdl read-fail popcount.vhdl:8.1-18.12: module 'popcount' instantiates itself (cell 'more.inst2'): the generics of a recursive instantiation are not derived per level, which r
 GhdlSynth/synth/issue1920/ent1.vhdl read-fail ent1.vhdl:24: the value of 'c' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlSynth/synth/issue1920/ent2.vhdl read-fail ent2.vhdl:20: the value of 'c' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlSynth/synth/issue2037/crc_entity_draft.vhd read-fail crc_entity_draft.vhd:36.17-36.27: VHDL subprogram 'initcrc4' assigns state outside itself (crcreg) in a process the reader cannot thread it through yet (an asyn
