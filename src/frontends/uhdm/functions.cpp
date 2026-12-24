@@ -6539,7 +6539,11 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
             for (auto io : *f->Io_decls()) {
                 if (std::string_view(io->VpiName()) == name) {
                     const UHDM::ref_typespec* rt = io->Typespec();
-                    if (rt && rt->Actual_typespec() && is_unconstrained_vector_ts(rt->Actual_typespec()) &&
+                    // ... and so is one of an unconstrained ARRAY type
+                    // (`x : integer_vector`, `return x;` was one element, #2394).
+                    const auto* fat = rt ? dynamic_cast<const UHDM::array_typespec*>(rt->Actual_typespec()) : nullptr;
+                    const bool unc_arr = fat && (!fat->Ranges() || fat->Ranges()->empty());
+                    if (rt && rt->Actual_typespec() && (is_unconstrained_vector_ts(rt->Actual_typespec()) || unc_arr) &&
                         k < args.size() && args[k].size() > 0)
                         return args[k].size();
                     return -1;
