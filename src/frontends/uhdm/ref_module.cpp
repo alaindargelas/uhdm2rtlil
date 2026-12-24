@@ -174,6 +174,14 @@ void UhdmImporter::vhdl_blackbox_unbound_component(const UHDM::module_inst* pare
             if (c.size() > 32 && v.extract(32, c.size() - 32).is_fully_zero()) c = RTLIL::Const(c.as_int(), 32);
             cell->setParam(gid, c);
         }
+    // A generic the model gives no value at all (a generic map actual it
+    // did not evaluate: ecp5pll's `CLKI_DIV => params.refclk_div`).
+    if (ag && ag->Parameters())
+        for (auto pa : *ag->Parameters()) {
+            std::string gn(pa->VpiName());
+            if (gn.empty() || cell->hasParam(uid(RTLIL::escape_id(gn)))) continue;
+            if (std::find(nonstatic.begin(), nonstatic.end(), gn) == nonstatic.end()) nonstatic.push_back(gn);
+        }
     current_scope = saved_scope;
     std::string f(rm->VpiFile());
     if (auto sl = f.rfind('/'); sl != std::string::npos) f = f.substr(sl + 1);
