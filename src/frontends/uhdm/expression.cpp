@@ -70,6 +70,30 @@ using namespace UHDM;
 
 static const any* vhdl_deferred_const_rhs(const parameter* prm);
 
+// The first std_ulogic METAVALUE literal of `set` ('U', 'X', 'W', '-', 'Z',
+// 'L', 'H'; or one inside a bit-string literal such as "01LZ") in the
+// expression `e`, looking through operations, as `'L'`; empty when there is
+// none.  A character literal of type character is 8 bits wide and is not one.
+static std::string vhdl_metavalue_literal(const any* e, const char* set) {
+    if (!e) return "";
+    if (auto c = dynamic_cast<const constant*>(e)) {
+        std::string d(c->VpiDecompile()), body;
+        if (d.size() == 3 && d.front() == '\'' && d.back() == '\'') body = d.substr(1, 1);
+        else if (d.size() >= 2 && d.front() == '"' && d.back() == '"') body = d.substr(1, d.size() - 2);
+        if (body.empty() || c->VpiSize() != (int)body.size()) return "";
+        for (char ch : body)
+            if (std::strchr(set, ch)) return std::string("'") + ch + "'";
+        return "";
+    }
+    if (auto op = dynamic_cast<const operation*>(e); op && op->Operands())
+        for (auto o : *op->Operands()) {
+            std::string m = vhdl_metavalue_literal(o, set);
+            if (!m.empty()) return m;
+        }
+    if (auto tp = dynamic_cast<const tagged_pattern*>(e)) return vhdl_metavalue_literal(tp->Pattern(), set);
+    return "";
+}
+
 // IEEE fixed_pkg call (sfixed / ufixed), lower-case name in `name` (#2106).
 static bool fixed_pkg_call(const func_call* fc, std::string& name);
 
@@ -5430,8 +5454,36 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                     // A DYNAMIC index of a VHDL table (`C(i)(0)(0)`,
                                     // #2427): its slot term goes to a shift.
                                     RTLIL::SigSpec dyn_slot;
+                                    // Left-to-right positions of the constant indices.
+                                    std::vector<int> lpos;
                                     for (size_t d = 0; d < n_arr; d++) {
+                                        // A std_ulogic / bit LITERAL index (`and_table('0',
+                                        // '1')` of `array (std_ulogic, std_ulogic)`, a
+                                        // 9-entry dimension): its POSITION in the type, not
+                                        // its one-bit value ('0' is 2, 'U' an x).  Read as
+                                        // the value, every entry came from the wrong row
+                                        // (GhdlVestsCob test_and_table).
+                                        if (is_vhdl_source(vs))
+                                            if (auto ic = dynamic_cast<const UHDM::constant*>((*exprs)[d]); ic && ic->VpiSize() == 1) {
+                                                std::string dc(ic->VpiDecompile());
+                                                const char* order = pcnt[d] == 9 ? "UX01ZWLH-" : pcnt[d] == 2 ? "01" : nullptr;
+                                                const char* at = (order && dc.size() == 3 && dc[0] == '\'' && dc[2] == '\'' && dc[1])
+                                                                     ? std::strchr(order, dc[1]) : nullptr;
+                                                if (!at) { ok = false; break; }
+                                                int k = int(at - order);
+                                                lpos.push_back(pasc[d] ? k : pcnt[d] - 1 - k);
+                                                slot += (long)(pasc[d] ? (pcnt[d] - 1 - k) : k) * stride[d];
+                                                continue;
+                                            }
                                         RTLIL::SigSpec is = import_expression((*exprs)[d], input_mapping);
+                                        // A one-bit std_ulogic VALUE cannot give a position in
+                                        // a dimension of more than two entries.
+                                        if (is_vhdl_source(vs) && is.size() == 1 && pcnt[d] > 2) { ok = false; break; }
+                                        if (is_vhdl_source(vs) && is.is_fully_const() && !is.is_fully_def()) { ok = false; break; }
+                                        if (is.is_fully_const()) {
+                                            int k0 = is.as_const().as_int() - plow[d];
+                                            lpos.push_back(pasc[d] ? k0 : pcnt[d] - 1 - k0);
+                                        }
                                         if (!is.is_fully_const()) {
                                             if (!is_vhdl_source(vs) || !module || is.empty()) { ok = false; break; }
                                             // (idx - low) or (count - 1 - (idx - low)), times the stride.
@@ -5451,6 +5503,44 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                     long sel_elems = 1;
                                     for (size_t d = n_arr; d < pcnt.size(); d++) sel_elems *= pcnt[d];
                                     long sel_w = sel_elems * leaf_w;
+                                    // A select whose value may be a std_ulogic METAVALUE or
+                                    // 'L' / 'H': read_uhdm keeps one bit ('U', 'X', 'W', '-'
+                                    // as x, 'Z' as z, 'L' and 'H' as 0 and 1), and a later
+                                    // comparison folds to an answer VHDL does not give
+                                    // (`and_table('U', 'U') = 'X'` came out TRUE).  The same
+                                    // for a select compared with such a literal.  Refused
+                                    // by name.
+                                    if (ok && is_vhdl_source(vs)) {
+                                        const UHDM::any* src = vhdl_deferred_const_rhs(par);
+                                        if (!src && par->VpiParent() && par->VpiParent()->UhdmType() == uhdmparam_assign)
+                                            src = any_cast<const UHDM::param_assign*>(par->VpiParent())->Rhs();
+                                        const UHDM::any* leaf = dyn_slot.empty() ? src : nullptr;
+                                        for (size_t d = 0; leaf && d < lpos.size(); d++) {
+                                            auto ag = dynamic_cast<const UHDM::operation*>(leaf);
+                                            if (!ag || ag->VpiOpType() != vpiAssignmentPatternOp || !ag->Operands() ||
+                                                (int)ag->Operands()->size() != pcnt[d]) { leaf = nullptr; break; }
+                                            for (auto o : *ag->Operands())
+                                                if (o->UhdmType() == uhdmtagged_pattern) { leaf = nullptr; break; }
+                                            if (leaf) leaf = (*ag->Operands())[lpos[d]];
+                                        }
+                                        std::string meta = leaf ? vhdl_metavalue_literal(leaf, "UXWZLH-")
+                                                                : vhdl_metavalue_literal(src, "UXWZLH-");
+                                        if (meta.empty() && !leaf)
+                                            for (auto b : pval.bits())
+                                                if (b.data != RTLIL::State::S0 && b.data != RTLIL::State::S1) { meta = "'U', 'X', 'W', '-' or 'Z'"; break; }
+                                        if (meta.empty())
+                                            if (auto pop = dynamic_cast<const UHDM::operation*>(vs->VpiParent());
+                                                pop && pop->Operands() && pop->Operands()->size() == 2 &&
+                                                (pop->VpiOpType() == vpiEqOp || pop->VpiOpType() == vpiNeqOp))
+                                                for (auto o : *pop->Operands())
+                                                    if (o != vs && meta.empty()) meta = vhdl_metavalue_literal(o, "UXWZLH-");
+                                        if (!meta.empty())
+                                            log_error("%s: a select of the table '%s' whose value may be, or is compared with, the "
+                                                      "std_ulogic metavalue %s cannot be represented in read_uhdm's 1-bit encoding "
+                                                      "of std_ulogic (U, X, W and - read as x, Z as z, L and H as 0 and 1); not "
+                                                      "supported\n",
+                                                      get_src_attribute(vs).c_str(), base_name.c_str(), meta.c_str());
+                                    }
                                     if (ok && slot * leaf_w >= 0 &&
                                         (!dyn_slot.empty() || slot * leaf_w + sel_w <= (long)pval.size())) {
                                         RTLIL::SigSpec elem;
