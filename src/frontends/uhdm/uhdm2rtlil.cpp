@@ -1338,7 +1338,18 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
     // per-level derivation exists.
     // VHDL only: a Verilog module may legally name itself (yosys techmap's
     // recursive_map.v), and read_verilog accepts it.
+    // A recursive entity's levels are derived per generic set
+    // (is_vhdl_child_instance); the plain definition module import_instance
+    // imports for reference (reference_def_modules_) still holds its own
+    // unelaborated cell, but when no other module instantiates it
+    // `hierarchy` drops it.  Skipped.
+    pool<RTLIL::IdString> instantiated;
+    for (auto m : design->modules())
+        for (auto c : m->cells())
+            if (c->type != m->name) instantiated.insert(c->type);
     for (auto module : design->modules()) {
+        if (!instantiated.count(module->name) && reference_def_modules_.count(module->name))
+            continue;
         std::string src = module->get_src_attribute();
         auto colon = src.find(':');
         std::string file = colon == std::string::npos ? src : src.substr(0, colon);
@@ -5898,6 +5909,9 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
     
     // Check if this is a top-level module
     bool is_top_level = top_level_modules.count(base_modname) > 0;
+    // A recursive VHDL entity's sub-instances share the top's definition
+    // name: each level gets its own $paramod (is_vhdl_child_instance).
+    if (is_top_level && is_vhdl_child_instance(uhdm_module)) is_top_level = false;
     
     // Use param_assigns which contain the actual parameter values in the instantiation hierarchy
     // BUT: Top-level modules should not have parameters in their names
@@ -9403,8 +9417,8 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
     if (uhdm_design && uhdm_design->TopModules()) {
         for (auto tm : *uhdm_design->TopModules()) {
             if (tm == uhdm_module ||
-                std::string(tm->VpiDefName()) ==
-                    std::string(uhdm_module->VpiDefName())) {
+                (std::string(tm->VpiDefName()) == std::string(uhdm_module->VpiDefName()) &&
+                 !is_vhdl_child_instance(uhdm_module))) {
                 is_top_module = true;
                 break;
             }
