@@ -2109,6 +2109,13 @@ struct UhdmImporter {
     // Dimensions of the value the function being evaluated returns, when
     // its `return` hands over an aggregate of an unconstrained type.
     std::vector<VhdlDim> fn_return_dims_;
+    // ... and whether that value is already in the EVALUATOR's layout (the
+    // lowest index low): a nested call's unconstrained aggregate result,
+    // handed on by `return f(...)` (#2430).
+    bool fn_return_eval_layout_ = false;
+    // The dimensions of the unconstrained aggregate the last NESTED call
+    // returned, turned into the evaluator's layout; empty otherwise.
+    std::vector<VhdlDim> feval_nested_result_dims_;
     // Dimensions (two or more) of the VHDL array the last top-level
     // evaluate_function_call returned; the layout it is in.
     std::vector<VhdlDim> last_vhdl_array_result_dims_;

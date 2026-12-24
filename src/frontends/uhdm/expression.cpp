@@ -22629,6 +22629,23 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                                         if (arr_size > 0 && total % arr_size == 0)
                                             elem_w = total / arr_size;
                                     }
+                                } else if (arr && is_vhdl_source(param) && arr->Elem_typespec() &&
+                                           arr->Elem_typespec()->Actual_typespec() &&
+                                           get_width_from_typespec(arr->Elem_typespec()->Actual_typespec(), inst) > 1) {
+                                    // A VHDL constant of an UNCONSTRAINED array
+                                    // type takes its range from its value;
+                                    // Surelog gives it that constrained subtype
+                                    // when it folds the value (`:= (3, 4, 5)`
+                                    // is `(0 to 2)`), and otherwise leaves the
+                                    // bare type (`:= get_array` of `return (4
+                                    // => 4, 3 => 3, 5 => 5)`).  Its elements and
+                                    // their indices are then unknown: `d(3)`
+                                    // read one BIT of the value (#2430).
+                                    log_error("%s:%d: a select of VHDL constant '%s', whose unconstrained array type "
+                                              "was not given its value's index range, is not supported (#2430)\n",
+                                              [&] { std::string f(uhdm_bit->VpiFile()); auto sl = f.rfind('/');
+                                                    return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(),
+                                              (int)uhdm_bit->VpiLineNo(), signal_name.c_str());
                                 }
                             } else if (ats->UhdmType() == uhdmpacked_array_typespec) {
                                 // PACKED array parameter (e.g. fpnew's
