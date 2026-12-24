@@ -68,32 +68,6 @@ YOSYS_NAMESPACE_BEGIN
 
 using namespace UHDM;
 
-static const any* vhdl_deferred_const_rhs(const parameter* prm);
-
-// The first std_ulogic METAVALUE literal of `set` ('U', 'X', 'W', '-', 'Z',
-// 'L', 'H'; or one inside a bit-string literal such as "01LZ") in the
-// expression `e`, looking through operations, as `'L'`; empty when there is
-// none.  A character literal of type character is 8 bits wide and is not one.
-static std::string vhdl_metavalue_literal(const any* e, const char* set) {
-    if (!e) return "";
-    if (auto c = dynamic_cast<const constant*>(e)) {
-        std::string d(c->VpiDecompile()), body;
-        if (d.size() == 3 && d.front() == '\'' && d.back() == '\'') body = d.substr(1, 1);
-        else if (d.size() >= 2 && d.front() == '"' && d.back() == '"') body = d.substr(1, d.size() - 2);
-        if (body.empty() || c->VpiSize() != (int)body.size()) return "";
-        for (char ch : body)
-            if (std::strchr(set, ch)) return std::string("'") + ch + "'";
-        return "";
-    }
-    if (auto op = dynamic_cast<const operation*>(e); op && op->Operands())
-        for (auto o : *op->Operands()) {
-            std::string m = vhdl_metavalue_literal(o, set);
-            if (!m.empty()) return m;
-        }
-    if (auto tp = dynamic_cast<const tagged_pattern*>(e)) return vhdl_metavalue_literal(tp->Pattern(), set);
-    return "";
-}
-
 // IEEE fixed_pkg call (sfixed / ufixed), lower-case name in `name` (#2106).
 static bool fixed_pkg_call(const func_call* fc, std::string& name);
 
@@ -130,6 +104,32 @@ std::string UhdmImporter::generate_cell_name(const UHDM::any* uhdm_obj, const st
         cell_name = stringf("$%s$expression.cpp:%d$%d", cell_type.c_str(), __LINE__, incr_autoidx());
     }
     return cell_name;
+}
+
+static const any* vhdl_deferred_const_rhs(const parameter* prm);
+
+// The first std_ulogic METAVALUE literal of `set` ('U', 'X', 'W', '-', 'Z',
+// 'L', 'H'; or one inside a bit-string literal such as "01LZ") in the
+// expression `e`, looking through operations, as `'L'`; empty when there is
+// none.  A character literal of type character is 8 bits wide and is not one.
+static std::string vhdl_metavalue_literal(const any* e, const char* set) {
+    if (!e) return "";
+    if (auto c = dynamic_cast<const constant*>(e)) {
+        std::string d(c->VpiDecompile()), body;
+        if (d.size() == 3 && d.front() == '\'' && d.back() == '\'') body = d.substr(1, 1);
+        else if (d.size() >= 2 && d.front() == '"' && d.back() == '"') body = d.substr(1, d.size() - 2);
+        if (body.empty() || c->VpiSize() != (int)body.size()) return "";
+        for (char ch : body)
+            if (std::strchr(set, ch)) return std::string("'") + ch + "'";
+        return "";
+    }
+    if (auto op = dynamic_cast<const operation*>(e); op && op->Operands())
+        for (auto o : *op->Operands()) {
+            std::string m = vhdl_metavalue_literal(o, set);
+            if (!m.empty()) return m;
+        }
+    if (auto tp = dynamic_cast<const tagged_pattern*>(e)) return vhdl_metavalue_literal(tp->Pattern(), set);
+    return "";
 }
 
 // Helper function to process a statement into a case rule for function process generation
