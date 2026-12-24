@@ -24,6 +24,15 @@
 #       <explanation, multi-line ok, indented under the Test: line>
 #   <blank line separator>
 
+Test: sv_isunknown_countbits_xz
+    The subject is $isunknown / $countbits over CONSTANT x and z bits
+    (IEEE 1800-2017 20.9): `$isunknown({s, 1'bx})` is 1, `$countbits(
+    {3'b000, 1'bx}, '0)` is 3.  Verilator is two-state: it turns the 1'bx
+    literal into a 0 before the call, so its RTL run reads u = 0 where the
+    netlist carries the standard's 1 -- `u: rtl=0x0 nl=0x1` every cycle.
+    A Verilator-vs-standard difference, not a frontend bug; the values are
+    asserted by the test's test_structural.ys.
+
 Test: genscope_blocklocal_mem_initial_dup
     The memory's power-up value comes from an `initial` loop
     (`initial for (int k...) rf_local[k] = 8'hA5;`), which both frontends

@@ -24,6 +24,7 @@
 # ---------------------------------------------------------------------------
 
 # --- miter INCONCLUSIVE: cells satgen can't model -> classify by analysis ---
+sv_isunknown_countbits_xz artefact # IEEE 20.9 x/z constants; read_verilog lowers to unconstrained $eqx, Verilator is two-state (sim_equiv_analyzed.txt)
 wandwor                artefact   # wand/wor multi-driver; UHDM==Verilog (formal); Verilator-only diff
 latch_002              artefact   # $_DLATCH_ has no satgen model; formal-equivalent latch
 simple_abc9            artefact   # abc9 MUXF7/LUT cells have no satgen model

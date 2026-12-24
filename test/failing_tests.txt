@@ -68,6 +68,14 @@ arch/nanoxplore/meminit.v
 # not meaningful under read_uhdm -> synth -> equiv.
 verilog/mem_bounds.sv
 
+# --- $isunknown / $countbits with constant x / z bits: read_verilog is the
+# wrong reference ---
+# read_verilog lowers an x / z control to `bit === 1'bx` ($eqx), which SAT
+# leaves unconstrained, so the equivalence against it cannot hold.  read_uhdm
+# folds the constant bits exactly (u = 1, n0 = 3, nx = 2) and treats a signal
+# bit as two-state; the structural proofs check those values.
+sv_isunknown_countbits_xz
+
 # (sat/alu / sat/ram_memory removed: both now pass the harness end-to-end —
 # the earlier equiv_induct-convergence limitation no longer reproduces.)
 
