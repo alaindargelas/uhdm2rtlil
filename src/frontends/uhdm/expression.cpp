@@ -7179,6 +7179,22 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                         base_cur = input_mapping->at(base_name);
                 }
                 // `element_sig` = value of `base[idx]`.
+                // The outer index of a VHDL function's ARRAY local
+                // (`r(i)(j)`): its element at the LEFT bound is at the low
+                // end, where the whole-element writes put it (#2205,
+                // vhdl_local_array_range_).  Read in the packed order,
+                // `f := r(1)(j)` on a `(1 downto 0)` local took element 0's
+                // bit (#2320, PoC sortnet's to_dv).  The slot below is the
+                // index whose packed position holds element `idx`.
+                auto vhdl_local_slot = [&](int idx) -> int {
+                    if (!is_vhdl_source(vs) || !vs->Actual_group()) return idx;
+                    auto ar = vhdl_local_array_range_.find(vs->Actual_group());
+                    if (ar == vhdl_local_array_range_.end() || ar->second.first == ar->second.second)
+                        return idx;
+                    const int al = ar->second.first, arr = ar->second.second;
+                    if (array_low != std::min(al, arr)) return idx;
+                    return array_low + (al <= arr ? idx - al : al - idx);
+                };
                 RTLIL::SigSpec element_sig;
                 if (idx_sig.is_fully_const()) {
                     int array_idx = idx_sig.as_const().as_int();
@@ -7211,12 +7227,12 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     } else if (element_wire) {
                         element_sig = RTLIL::SigSpec(element_wire);
                     } else if (elem_w > 0 && base_wire) {
-                        int off = (array_idx - array_low) * elem_w;
+                        int off = (vhdl_local_slot(array_idx) - array_low) * elem_w;
                         if (off >= 0 && off + elem_w <= base_wire->width)
                             element_sig = base_cur.extract(off, elem_w);
                     } else if (elem_w > 0 && !mapped_base_sig.empty()) {
                         // Element of a staged formal handed over as a concat.
-                        int off = (array_idx - array_low) * elem_w;
+                        int off = (vhdl_local_slot(array_idx) - array_low) * elem_w;
                         if (off >= 0 && off + elem_w <= mapped_base_sig.size())
                             element_sig = mapped_base_sig.extract(off, elem_w);
                     }
