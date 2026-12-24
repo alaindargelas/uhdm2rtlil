@@ -1500,6 +1500,21 @@ process an `always`.  Two VHDL shapes need the reader's help:
   process_function_with_context) bind each VHDL formal's actual by
   io_decl in `vhdl_formal_binds_`; a read of an up-level formal no
   inliner bound is refused by name (test/vhdl_nested_fn_uplevel_formal).
+* **fixed_pkg / float_pkg operators are CALLS since Surelog #4892**, bound
+  to their package bodies.  The reader never inlines those bodies (they
+  measure unconstrained formals by 'high / 'low and saturate / round in
+  loops; inlined, every value came out wrong with no warning):
+  `fixed_arith_parts()` hands a bound `*` / `+` / `-` to the #2106
+  by-name model like the operation it used to be, the comparisons
+  (`= /= < <= > >=`) are aligned at the binary point (folded when
+  constant -- a run-once process's interpreter needs the constant), and
+  any OTHER fixed_pkg / float_pkg call is refused by name
+  (test/vhdl_fixed_pkg_compare).
+* **An aggregate ACTUAL takes the formal's type** (vhdl_array_aggregate_
+  actual): `(others => x)` fills a constrained array formal, and a
+  positional record aggregate takes the record's member widths.  Both
+  read wrong (zeros; an even width split) once UHDM #1318 stopped folding
+  such calls away (test/vhdl_aggregate_actual_others_record).
 * **A reference bound to a declared net or variable is that object**, even
   when a package declares a constant of the same name: import_ref_obj's
   bare-name package-parameter lookup is skipped for it (a net Surelog

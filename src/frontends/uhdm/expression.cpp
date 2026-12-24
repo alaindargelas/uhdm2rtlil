@@ -9293,9 +9293,65 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 // fixed_pkg conversions and resize (#2106).
                 {
                     std::string fn;
-                    if (fixed_pkg_call(fc, fn) && (fn == "to_sfixed" || fn == "to_ufixed" || fn == "resize")) {
+                    if (fixed_pkg_call(fc, fn) && (fn == "to_sfixed" || fn == "to_ufixed" || fn == "resize" ||
+                                                   fn == "*" || fn == "+" || fn == "-")) {
                         RTLIL::SigSpec fv = vhdl_fixed_value(fc, input_mapping);
                         if (!fv.empty()) return fv;
+                    }
+                }
+                // fixed_pkg's comparisons (bound to their package bodies since
+                // Surelog #4892): the two values aligned at the binary point
+                // over the union of their ranges, compared signed for sfixed.
+                // Inlined, the body measured its operands by 'high / 'low
+                // attributes the reader does not fold (GhdlGnaCob issue2454).
+                {
+                    std::string fn;
+                    if (fixed_pkg_call(fc, fn) && fc->Tf_call_args() && fc->Tf_call_args()->size() == 2 &&
+                        (fn == "=" || fn == "/=" || fn == "<" || fn == "<=" || fn == ">" || fn == ">=")) {
+                        const UHDM::any* x0 = (*fc->Tf_call_args())[0];
+                        const UHDM::any* x1 = (*fc->Tf_call_args())[1];
+                        int la, ra, lb, rb; bool sa, sb;
+                        if (vhdl_fixed_info(x0, la, ra, sa) && vhdl_fixed_info(x1, lb, rb, sb) && sa == sb) {
+                            RTLIL::SigSpec va = import_fixed_operand(x0, input_mapping);
+                            RTLIL::SigSpec vb = import_fixed_operand(x1, input_mapping);
+                            // An object holds exactly its declared range: a
+                            // variable's in-flight value can come back at the
+                            // width of the expression that assigned it.
+                            auto fit = [&](RTLIL::SigSpec& v, int n) {
+                                if (v.size() > n) v = v.extract(0, n);
+                                else if (v.size() < n && v.size() > 0) v.extend_u0(n, sa);
+                            };
+                            fit(va, la - ra + 1);
+                            fit(vb, lb - rb + 1);
+                            if (va.size() == la - ra + 1 && vb.size() == lb - rb + 1) {
+                                const int r = std::min(ra, rb), w = std::max(la, lb) + 1 - r + 1;
+                                auto align = [&](RTLIL::SigSpec v, int rx) {
+                                    RTLIL::SigSpec o(RTLIL::State::S0, rx - r);
+                                    o.append(v);
+                                    o.extend_u0(w, sa);
+                                    return o;
+                                };
+                                RTLIL::SigSpec A = align(va, ra), B = align(vb, rb);
+                                // Constant operands fold (a run-once process's
+                                // interpreter needs a constant, GhdlGnaCob issue2454).
+                                if (A.is_fully_const() && B.is_fully_const() && A.is_fully_def() && B.is_fully_def()) {
+                                    RTLIL::Const ca = A.as_const(), cb = B.as_const();
+                                    RTLIL::Const r = fn == "=" ? RTLIL::const_eq(ca, cb, sa, sa, 1)
+                                                   : fn == "/=" ? RTLIL::const_ne(ca, cb, sa, sa, 1)
+                                                   : fn == "<" ? RTLIL::const_lt(ca, cb, sa, sa, 1)
+                                                   : fn == "<=" ? RTLIL::const_le(ca, cb, sa, sa, 1)
+                                                   : fn == ">" ? RTLIL::const_gt(ca, cb, sa, sa, 1)
+                                                   : RTLIL::const_ge(ca, cb, sa, sa, 1);
+                                    return RTLIL::SigSpec(r);
+                                }
+                                if (fn == "=") return module->Eq(NEW_ID, A, B, sa);
+                                if (fn == "/=") return module->Ne(NEW_ID, A, B, sa);
+                                if (fn == "<") return module->Lt(NEW_ID, A, B, sa);
+                                if (fn == "<=") return module->Le(NEW_ID, A, B, sa);
+                                if (fn == ">") return module->Gt(NEW_ID, A, B, sa);
+                                return module->Ge(NEW_ID, A, B, sa);
+                            }
+                        }
                     }
                 }
                 if (ieee_native && fc->Tf_call_args() && fc->Tf_call_args()->size() == 1 &&
@@ -9317,6 +9373,24 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                      func_name == "to_sulv" || func_name == "to_slv" || func_name == "to_std_logic_vector" ||
                      func_name == "to_std_ulogic_vector" || func_name == "to_bv"))
                     return import_expression(any_cast<const expr*>((*fc->Tf_call_args())[0]), input_mapping);
+                // Any other fixed_pkg / float_pkg subprogram: its package body
+                // (attributes over unconstrained formals, rounding and
+                // saturation loops, float classification) is not something
+                // the inliner reads correctly -- inlined, it gave a value with
+                // no warning that it was wrong.  Refused by name.
+                if (fc->Function() && is_ieee_subprogram(fc->Function())) {
+                    std::string_view full = fc->Function()->VpiFullName();
+                    if (full.find("fixed_pkg") != std::string_view::npos ||
+                        full.find("fixed_generic_pkg") != std::string_view::npos ||
+                        full.find("float_pkg") != std::string_view::npos ||
+                        full.find("float_generic_pkg") != std::string_view::npos)
+                        log_error("%s:%d: call of IEEE %s '%s' on operands the reader does not model by name; its "
+                                  "package body is not inlined\n",
+                                  [&] { std::string f(fc->VpiFile()); auto sl = f.rfind('/');
+                                        return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(),
+                                  (int)fc->VpiLineNo(), full.find("float") != std::string_view::npos ? "float_pkg" : "fixed_pkg",
+                                  std::string(fc->VpiName()).c_str());
+                }
                 // The Synopsys packages (std_logic_arith / std_logic_unsigned /
                 // std_logic_signed / std_logic_misc), which Surelog binds into
                 // library ieee (#4527).  Inlined, their bodies read 'length /
@@ -12321,6 +12395,25 @@ static bool fixed_pkg_call(const func_call* fc, std::string& name) {
     return true;
 }
 
+// The two operands and the operator of fixed-point arithmetic: a plain
+// operation, or (since Surelog #4892) a call of fixed_pkg's `*` / `+` /
+// `-`, whose package body the reader does not inline.
+static bool fixed_arith_parts(const UHDM::any* e, int& op, const UHDM::any*& a, const UHDM::any*& b) {
+    if (auto o = dynamic_cast<const operation*>(e)) {
+        if (!o->Operands() || o->Operands()->size() != 2) return false;
+        op = o->VpiOpType();
+        a = (*o->Operands())[0]; b = (*o->Operands())[1];
+    } else if (auto fc = dynamic_cast<const func_call*>(e)) {
+        std::string n;
+        if (!fixed_pkg_call(fc, n) || !fc->Tf_call_args() || fc->Tf_call_args()->size() != 2) return false;
+        op = n == "*" ? vpiMultOp : n == "+" ? vpiAddOp : n == "-" ? vpiSubOp : 0;
+        a = (*fc->Tf_call_args())[0]; b = (*fc->Tf_call_args())[1];
+    } else {
+        return false;
+    }
+    return op == vpiMultOp || op == vpiAddOp || op == vpiSubOp;
+}
+
 bool UhdmImporter::vhdl_fixed_info(const UHDM::any* e, int& left, int& right, bool& sgn, int depth) {
     if (!e || depth > 16 || !is_vhdl_source(e)) return false;
     auto cint = [&](const UHDM::any* x, int& v) {
@@ -12367,6 +12460,18 @@ bool UhdmImporter::vhdl_fixed_info(const UHDM::any* e, int& left, int& right, bo
         sgn = is_s;
         return true;
     }
+    {
+        int t; const UHDM::any *a, *b;
+        if (fixed_arith_parts(e, t, a, b)) {
+            int la, ra, lb, rb; bool sa, sb;
+            if (!vhdl_fixed_info(a, la, ra, sa, depth + 1) || !vhdl_fixed_info(b, lb, rb, sb, depth + 1) || sa != sb)
+                return false;
+            sgn = sa;
+            if (t == vpiMultOp) { left = la + lb + 1; right = ra + rb; }
+            else { left = std::max(la, lb) + 1; right = std::min(ra, rb); }
+            return true;
+        }
+    }
     if (auto fc = dynamic_cast<const func_call*>(e)) {
         std::string n;
         if (!fixed_pkg_call(fc, n) || !fc->Tf_call_args()) return false;
@@ -12384,19 +12489,6 @@ bool UhdmImporter::vhdl_fixed_info(const UHDM::any* e, int& left, int& right, bo
             return true;
         }
         return false;
-    }
-    if (auto op = dynamic_cast<const operation*>(e)) {
-        if (!op->Operands() || op->Operands()->size() != 2) return false;
-        int t = op->VpiOpType();
-        if (t != vpiMultOp && t != vpiAddOp && t != vpiSubOp) return false;
-        int la, ra, lb, rb; bool sa, sb;
-        if (!vhdl_fixed_info((*op->Operands())[0], la, ra, sa, depth + 1) ||
-            !vhdl_fixed_info((*op->Operands())[1], lb, rb, sb, depth + 1) || sa != sb)
-            return false;
-        sgn = sa;
-        if (t == vpiMultOp) { left = la + lb + 1; right = ra + rb; }
-        else { left = std::max(la, lb) + 1; right = std::min(ra, rb); }
-        return true;
     }
     return false;
 }
@@ -12484,10 +12576,9 @@ RTLIL::SigSpec UhdmImporter::vhdl_fixed_value(const UHDM::any* e, const std::map
         else if (out.size() > w) out = out.extract(0, w);
         return out;
     };
-    if (auto op = dynamic_cast<const operation*>(e)) {
-        const UHDM::any* a = (*op->Operands())[0];
-        const UHDM::any* b = (*op->Operands())[1];
-        if (op->VpiOpType() == vpiMultOp) {
+    int fop; const UHDM::any *a, *b;
+    if (fixed_arith_parts(e, fop, a, b)) {
+        if (fop == vpiMultOp) {
             int la, ra, lb, rb; bool s;
             vhdl_fixed_info(a, la, ra, s); vhdl_fixed_info(b, lb, rb, s);
             RTLIL::SigSpec va = import_fixed_operand(a, input_mapping);
@@ -12498,8 +12589,7 @@ RTLIL::SigSpec UhdmImporter::vhdl_fixed_value(const UHDM::any* e, const std::map
         }
         RTLIL::SigSpec va = aligned(a, W), vb = aligned(b, W);
         if (va.empty() || vb.empty()) return RTLIL::SigSpec();
-        return op->VpiOpType() == vpiAddOp ? module->Add(NEW_ID, va, vb, sg)
-                                            : module->Sub(NEW_ID, va, vb, sg);
+        return fop == vpiAddOp ? module->Add(NEW_ID, va, vb, sg) : module->Sub(NEW_ID, va, vb, sg);
     }
     if (auto fc = dynamic_cast<const func_call*>(e)) {
         std::string n;
@@ -12623,6 +12713,24 @@ RTLIL::SigSpec UhdmImporter::vhdl_array_aggregate_actual(const UHDM::expr* arg, 
     if (mode_debug)
         uhdm_trace("UHDM: aggregate actual for formal %s: typespec %s\n", std::string(io->VpiName()).c_str(),
                    io->Typespec()->Actual_typespec() ? UhdmName(io->Typespec()->Actual_typespec()->UhdmType()).c_str() : "none");
+    // A RECORD formal: the aggregate's fields take the record's member
+    // widths.  Imported with no type it split the formal's width evenly --
+    // `(a * 16, '1')` for (val : integer range 0 to 255; tag : bit) put
+    // the product's low bit where `val` begins (a call Surelog folded until
+    // UHDM #1318 kept it; Vhdl2019Cob lrm_private_eq_generic check_3).
+    if (auto st = dynamic_cast<const UHDM::struct_typespec*>(io->Typespec()->Actual_typespec());
+        st && !qual && !agg->Typespec()) {
+        int sw = get_width_from_typespec(st, current_instance);
+        if (sw <= 0) return RTLIL::SigSpec();
+        const UHDM::typespec* saved_ts = expression_context_typespec;
+        int saved_w = expression_context_width;
+        expression_context_typespec = st;
+        expression_context_width = sw;
+        RTLIL::SigSpec v = import_expression(arg, input_mapping);
+        expression_context_typespec = saved_ts;
+        expression_context_width = saved_w;
+        return v.size() == sw ? v : RTLIL::SigSpec();
+    }
     auto at = dynamic_cast<const UHDM::array_typespec*>(io->Typespec()->Actual_typespec());
     if (!at || !at->Elem_typespec() || !at->Elem_typespec()->Actual_typespec())
         return RTLIL::SigSpec();
@@ -12644,6 +12752,28 @@ RTLIL::SigSpec UhdmImporter::vhdl_array_aggregate_actual(const UHDM::expr* arg, 
         return RTLIL::SigSpec();
     }
     int n = std::abs(lv - rv) + 1;
+    // `(others => x)` alone: x in every element of the formal's range.  A
+    // call Surelog no longer folds (UHDM #1318) hands it over as the
+    // untyped pattern `'{default: x}`, which read as zeros
+    // (Vhdl2019Cob lrm_array_discrete_index check_4).
+    if (agg->Operands()->size() == 1 && (*agg->Operands())[0] &&
+        (*agg->Operands())[0]->UhdmType() == uhdmtagged_pattern) {
+        auto tp = any_cast<const UHDM::tagged_pattern*>((*agg->Operands())[0]);
+        std::string tn(tp->VpiName());
+        if (tn.empty() && tp->Typespec() && tp->Typespec()->Actual_typespec())
+            tn = std::string(tp->Typespec()->Actual_typespec()->VpiName());
+        auto pe = dynamic_cast<const UHDM::expr*>(tp->Pattern());
+        if ((tn == "others" || tn == "default") && pe && ew > 0) {
+            int saved = expression_context_width;
+            expression_context_width = ew;
+            RTLIL::SigSpec v = import_expression(pe, input_mapping);
+            expression_context_width = saved;
+            if (v.empty()) return RTLIL::SigSpec();
+            if (v.size() < ew) v.extend_u0(ew, vhdl_signed_elem(agg, pe, v));
+            else if (v.size() > ew) v = v.extract(0, ew);
+            return v.repeat(n);
+        }
+    }
     if ((int)agg->Operands()->size() != n) return RTLIL::SigSpec();
     std::vector<RTLIL::SigSpec> elems;
     int saved_ctx = expression_context_width;
@@ -18545,8 +18675,22 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
         const any* encl = uhdm_ref->VpiParent();
         while (encl && encl->UhdmType() != uhdmfunction && encl->UhdmType() != uhdmtask)
             encl = encl->VpiParent();
+        // Up-level only when the formal's subprogram ENCLOSES this one: a
+        // formal owned by another copy of the same subprogram (a package
+        // declaration and its body) is the subprogram's own formal.
+        bool uplevel = false;
         if (owner && encl && owner != encl &&
-            (owner->UhdmType() == uhdmfunction || owner->UhdmType() == uhdmtask)) {
+            (owner->UhdmType() == uhdmfunction || owner->UhdmType() == uhdmtask))
+        {
+            // Surelog parents a nested subprogram under the module, not under
+            // the subprogram that declares it: its FULL NAME carries the
+            // nesting (`work@nest1.add_to_x.do_it`).
+            std::string on(any_cast<const task_func*>(owner)->VpiFullName());
+            std::string en(any_cast<const task_func*>(encl)->VpiFullName());
+            uplevel = !on.empty() && en.size() > on.size() + 1 && en.compare(0, on.size(), on) == 0 &&
+                      en[on.size()] == '.';
+        }
+        if (uplevel) {
             auto it = vhdl_formal_binds_.find(uhdm_ref->Actual_group());
             if (it != vhdl_formal_binds_.end()) {
                 // Sized to the formal, as the call passes it.
