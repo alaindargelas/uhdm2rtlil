@@ -5454,8 +5454,20 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                     // A DYNAMIC index of a VHDL table (`C(i)(0)(0)`,
                                     // #2427): its slot term goes to a shift.
                                     RTLIL::SigSpec dyn_slot;
-                                    // Left-to-right positions of the constant indices.
-                                    std::vector<int> lpos;
+                                    // An index that may hold 'L' or 'H' (see
+                                    // vhdl_std_ulogic_compare): read as 0 and 1, it
+                                    // selects the row of '0' and '1'.  Refused by name.
+                                    if (is_vhdl_source(vs))
+                                        for (size_t d = 0; d < n_arr; d++)
+                                            if (!dynamic_cast<const UHDM::constant*>((*exprs)[d])) {
+                                                vhdl_lh_carriers_build();
+                                                std::string w = vhdl_lh_carrier((*exprs)[d]);
+                                                if (!w.empty())
+                                                    log_error("%s: a select of the table '%s' at an index that reads %s: "
+                                                              "read_uhdm's 1-bit encoding of std_ulogic reads L and H as 0 "
+                                                              "and 1, so it cannot select their entries; not supported\n",
+                                                              get_src_attribute(vs).c_str(), base_name.c_str(), w.c_str());
+                                            }
                                     for (size_t d = 0; d < n_arr; d++) {
                                         // A std_ulogic / bit LITERAL index (`and_table('0',
                                         // '1')` of `array (std_ulogic, std_ulogic)`, a
@@ -5471,7 +5483,6 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                                                      ? std::strchr(order, dc[1]) : nullptr;
                                                 if (!at) { ok = false; break; }
                                                 int k = int(at - order);
-                                                lpos.push_back(pasc[d] ? k : pcnt[d] - 1 - k);
                                                 slot += (long)(pasc[d] ? (pcnt[d] - 1 - k) : k) * stride[d];
                                                 continue;
                                             }
@@ -5480,10 +5491,6 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                         // a dimension of more than two entries.
                                         if (is_vhdl_source(vs) && is.size() == 1 && pcnt[d] > 2) { ok = false; break; }
                                         if (is_vhdl_source(vs) && is.is_fully_const() && !is.is_fully_def()) { ok = false; break; }
-                                        if (is.is_fully_const()) {
-                                            int k0 = is.as_const().as_int() - plow[d];
-                                            lpos.push_back(pasc[d] ? k0 : pcnt[d] - 1 - k0);
-                                        }
                                         if (!is.is_fully_const()) {
                                             if (!is_vhdl_source(vs) || !module || is.empty()) { ok = false; break; }
                                             // (idx - low) or (count - 1 - (idx - low)), times the stride.
@@ -5503,48 +5510,6 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                     long sel_elems = 1;
                                     for (size_t d = n_arr; d < pcnt.size(); d++) sel_elems *= pcnt[d];
                                     long sel_w = sel_elems * leaf_w;
-                                    // A select whose value may be a std_ulogic METAVALUE or
-                                    // 'L' / 'H': read_uhdm keeps one bit ('U', 'X', 'W', '-'
-                                    // as x, 'Z' as z, 'L' and 'H' as 0 and 1), and a later
-                                    // comparison folds to an answer VHDL does not give
-                                    // (`and_table('U', 'U') = 'X'` came out TRUE).  The same
-                                    // for a select compared with such a literal.  Refused
-                                    // by name.
-                                    if (ok && is_vhdl_source(vs)) {
-                                        const UHDM::any* src = vhdl_deferred_const_rhs(par);
-                                        if (!src && par->VpiParent() && par->VpiParent()->UhdmType() == uhdmparam_assign)
-                                            src = any_cast<const UHDM::param_assign*>(par->VpiParent())->Rhs();
-                                        const UHDM::any* leaf = dyn_slot.empty() ? src : nullptr;
-                                        for (size_t d = 0; leaf && d < lpos.size(); d++) {
-                                            auto ag = dynamic_cast<const UHDM::operation*>(leaf);
-                                            if (!ag || ag->VpiOpType() != vpiAssignmentPatternOp || !ag->Operands() ||
-                                                (int)ag->Operands()->size() != pcnt[d]) { leaf = nullptr; break; }
-                                            for (auto o : *ag->Operands())
-                                                if (o->UhdmType() == uhdmtagged_pattern) { leaf = nullptr; break; }
-                                            if (leaf) leaf = (*ag->Operands())[lpos[d]];
-                                        }
-                                        std::string meta = leaf ? vhdl_metavalue_literal(leaf, "UXWZLH-")
-                                                                : vhdl_metavalue_literal(src, "UXWZLH-");
-                                        // An x / z in the value stands for a metavalue only in a
-                                        // table of one-bit (std_ulogic) elements; in an integer
-                                        // table it is the placeholder of a fold that did not
-                                        // complete (#2305), refused by its own message.
-                                        if (meta.empty() && !leaf && leaf_w == 1)
-                                            for (auto b : pval.bits())
-                                                if (b.data != RTLIL::State::S0 && b.data != RTLIL::State::S1) { meta = "'U', 'X', 'W', '-' or 'Z'"; break; }
-                                        if (meta.empty())
-                                            if (auto pop = dynamic_cast<const UHDM::operation*>(vs->VpiParent());
-                                                pop && pop->Operands() && pop->Operands()->size() == 2 &&
-                                                (pop->VpiOpType() == vpiEqOp || pop->VpiOpType() == vpiNeqOp))
-                                                for (auto o : *pop->Operands())
-                                                    if (o != vs && meta.empty()) meta = vhdl_metavalue_literal(o, "UXWZLH-");
-                                        if (!meta.empty())
-                                            log_error("%s: a select of the table '%s' whose value may be, or is compared with, the "
-                                                      "std_ulogic metavalue %s cannot be represented in read_uhdm's 1-bit encoding "
-                                                      "of std_ulogic (U, X, W and - read as x, Z as z, L and H as 0 and 1); not "
-                                                      "supported\n",
-                                                      get_src_attribute(vs).c_str(), base_name.c_str(), meta.c_str());
-                                    }
                                     if (ok && slot * leaf_w >= 0 &&
                                         (!dyn_slot.empty() || slot * leaf_w + sel_w <= (long)pval.size())) {
                                         RTLIL::SigSpec elem;
@@ -11870,6 +11835,623 @@ bool UhdmImporter::vhdl_qualified_named_aggregate(const UHDM::operation* op,
 // => '1')`, #2416): the target's type gives the element positions, as the
 // qualified form's does.  Surelog names a single character choice by its
 // literal ('a') and the elements of a character range by their codes (99).
+// ---------------------------------------------------------------------------
+// std_ulogic metavalues.  read_uhdm keeps a std_ulogic in ONE bit: 'U', 'X',
+// 'W' and '-' read as x, 'Z' as z, 'L' and 'H' as 0 and 1.  A comparison is
+// where the lost distinctions show: `and_table('U', 'U') = 'X'` folded TRUE
+// (x against x), and `s = '0'` with s := 'L' held where VHDL says FALSE.
+// The rules:
+// - a comparison of two STATIC values (literals, constants, a constant
+//   table's element at literal indices) is folded exactly from the
+//   characters;
+// - a std_ulogic literal compared with a value that can never hold it is
+//   folded (`s = 'X'` is FALSE when s only ever holds '0' and '1': IEEE
+//   1076.6, and ghdl --synth).  A value that may hold a metavalue at any
+//   time, time 0 included, is: a signal or variable of a std_ulogic type with
+//   no initial value (it starts at 'U'), a port of the top-level entity, and
+//   whatever such a value or a metavalue literal flows into.  A literal
+//   other than '0' / '1' that may equal it is refused ('L' / 'H' / '-' kept
+//   by `?=`, which reads them as 0, 1 and don't-care);
+// - an 'L' or 'H' that reaches a comparison or a case through a signal,
+//   variable, port or subprogram formal is refused.
+// ---------------------------------------------------------------------------
+
+// The first std_ulogic METAVALUE literal of `set` in `e` (see
+// vhdl_metavalue_literal); with `dash_ok`, '-' is not counted.
+std::string UhdmImporter::vhdl_std_ulogic_metavalue_literal(const UHDM::any* e, bool dash_ok, const char* set) {
+    std::string s(set);
+    if (dash_ok) s.erase(std::remove(s.begin(), s.end(), '-'), s.end());
+    return vhdl_metavalue_literal(e, s.c_str());
+}
+
+// The value of a VHDL constant `p`: its deferred value, or its initialiser.
+static const UHDM::any* vhdl_param_source(const UHDM::parameter* p) {
+    const UHDM::any* src = vhdl_deferred_const_rhs(p);
+    if (!src && p->VpiParent() && p->VpiParent()->UhdmType() == uhdmparam_assign)
+        src = any_cast<const UHDM::param_assign*>(p->VpiParent())->Rhs();
+    return src;
+}
+
+// The std_ulogic characters of `e` when its value is STATIC and written in
+// the source: a literal ('X', "01LZ"), a constant naming one, or the element
+// of a constant table at literal indices (`and_table('U', 'X')`).
+bool UhdmImporter::vhdl_9val_static(const UHDM::any* e, std::string& out, int depth) {
+    if (!e || depth > 8) return false;
+    if (auto c = dynamic_cast<const UHDM::constant*>(e)) {
+        std::string d(c->VpiDecompile()), body;
+        if (d.size() == 3 && d[0] == '\'' && d[2] == '\'') body = d.substr(1, 1);
+        else if (d.size() >= 2 && d.front() == '"' && d.back() == '"') body = d.substr(1, d.size() - 2);
+        else return false;
+        if (body.empty() || c->VpiSize() != (int)body.size()) return false;
+        for (char ch : body)
+            if (!std::strchr("UX01ZWLH-", ch)) return false;
+        out = body;
+        return true;
+    }
+    auto r = dynamic_cast<const UHDM::ref_obj*>(e);
+    if (!r) return false;
+    auto p = dynamic_cast<const UHDM::parameter*>(r->Actual_group());
+    if (!p) return false;
+    const UHDM::any* leaf = vhdl_param_source(p);
+    if (e->UhdmType() == uhdmref_obj) return vhdl_9val_static(leaf, out, depth + 1);
+    auto vs = dynamic_cast<const UHDM::var_select*>(e);
+    if (!vs || !vs->Exprs()) return false;
+    for (auto x : *vs->Exprs()) {
+        auto ag = dynamic_cast<const UHDM::operation*>(leaf);
+        if (!ag || ag->VpiOpType() != vpiAssignmentPatternOp || !ag->Operands()) return false;
+        int n = (int)ag->Operands()->size();
+        for (auto o : *ag->Operands())
+            if (o->UhdmType() == uhdmtagged_pattern) return false;
+        auto ic = dynamic_cast<const UHDM::constant*>(x);
+        std::string dc = ic ? std::string(ic->VpiDecompile()) : std::string();
+        const char* order = n == 9 ? "UX01ZWLH-" : n == 2 ? "01" : nullptr;
+        if (!ic || ic->VpiSize() != 1 || !order || dc.size() != 3 || dc[0] != '\'' || dc[2] != '\'' || !dc[1])
+            return false;
+        const char* at = std::strchr(order, dc[1]);
+        if (!at) return false;
+        leaf = (*ag->Operands())[at - order];
+    }
+    return vhdl_9val_static(leaf, out, depth + 1);
+}
+
+// Is `t` (an object's type) one whose values are std_ulogic, which default
+// to 'U'?  A missing type counts as one.
+static bool vhdl_ulogic_ts(const UHDM::typespec* t, int depth = 0) {
+    if (!t) return true;
+    if (depth > 8) return false;
+    if (t->UhdmType() == uhdmlogic_typespec) return true;
+    if (auto a = dynamic_cast<const UHDM::array_typespec*>(t))
+        return a->Elem_typespec() && vhdl_ulogic_ts(a->Elem_typespec()->Actual_typespec(), depth + 1);
+    if (auto s = dynamic_cast<const UHDM::struct_typespec*>(t)) {
+        if (s->Members())
+            for (auto m : *s->Members())
+                if (m->Typespec() && vhdl_ulogic_ts(m->Typespec()->Actual_typespec(), depth + 1)) return true;
+        return false;
+    }
+    return false;
+}
+
+static bool vhdl_ulogic_obj(const UHDM::any* o) {
+    const UHDM::ref_typespec* rt = nullptr;
+    if (auto e = dynamic_cast<const UHDM::expr*>(o)) rt = e->Typespec();
+    else if (auto io = dynamic_cast<const UHDM::io_decl*>(o)) rt = io->Typespec();
+    else if (auto f = dynamic_cast<const UHDM::function*>(o)) {
+        auto r = f->Return();
+        rt = r ? r->Typespec() : nullptr;
+        if (!r) return false;
+    } else
+        return false;
+    return vhdl_ulogic_ts(rt ? rt->Actual_typespec() : nullptr);
+}
+
+// Does the expression `e` read the object `v`?  Conservatively true for a
+// shape it does not know.
+static bool vhdl_reads_obj(const UHDM::any* e, const UHDM::any* v, int depth = 0) {
+    if (!e) return false;
+    if (depth > 32) return true;
+    auto any_of = [&](auto* vec) {
+        if (vec)
+            for (auto x : *vec)
+                if (vhdl_reads_obj(x, v, depth + 1)) return true;
+        return false;
+    };
+    if (dynamic_cast<const UHDM::constant*>(e)) return false;
+    if (auto h = dynamic_cast<const UHDM::hier_path*>(e)) return any_of(h->Path_elems());
+    if (auto r = dynamic_cast<const UHDM::ref_obj*>(e)) {
+        if (r->Actual_group() == v) return true;
+        if (auto bs = dynamic_cast<const UHDM::bit_select*>(e)) return vhdl_reads_obj(bs->VpiIndex(), v, depth + 1);
+        if (auto vs = dynamic_cast<const UHDM::var_select*>(e)) return any_of(vs->Exprs());
+        if (auto ps = dynamic_cast<const UHDM::part_select*>(e))
+            return vhdl_reads_obj(ps->Left_range(), v, depth + 1) || vhdl_reads_obj(ps->Right_range(), v, depth + 1) ||
+                   (ps->VpiParent() && ps->VpiParent() != e && dynamic_cast<const UHDM::ref_obj*>(ps->VpiParent()) &&
+                    any_cast<const UHDM::ref_obj*>(ps->VpiParent())->Actual_group() == v);
+        if (auto ip = dynamic_cast<const UHDM::indexed_part_select*>(e))
+            return vhdl_reads_obj(ip->Base_expr(), v, depth + 1) || vhdl_reads_obj(ip->Width_expr(), v, depth + 1);
+        return false;
+    }
+    if (auto op = dynamic_cast<const UHDM::operation*>(e)) return any_of(op->Operands());
+    if (auto tc = dynamic_cast<const UHDM::tf_call*>(e)) return any_of(tc->Tf_call_args());
+    if (auto tp = dynamic_cast<const UHDM::tagged_pattern*>(e)) return vhdl_reads_obj(tp->Pattern(), v, depth + 1);
+    if (auto an = dynamic_cast<const UHDM::attribute_name*>(e))
+        return vhdl_reads_obj(an->Prefix(), v, depth + 1) || any_of(an->Arguments());
+    return true;
+}
+
+// 0: `st` does not use the variable `v`; 1: its first use writes the whole
+// of v from a value that does not read it; 2: anything else.
+static int vhdl_first_use(const UHDM::any* st, const UHDM::any* v) {
+    if (!st) return 0;
+    if (st->UhdmType() == uhdmbegin || st->UhdmType() == uhdmnamed_begin) {
+        const UHDM::VectorOfany* ss = st->UhdmType() == uhdmbegin ? any_cast<const UHDM::begin*>(st)->Stmts()
+                                                                   : any_cast<const UHDM::named_begin*>(st)->Stmts();
+        if (ss)
+            for (auto s : *ss)
+                if (int r = vhdl_first_use(s, v)) return r;
+        return 0;
+    }
+    if (auto ec = dynamic_cast<const UHDM::event_control*>(st)) return vhdl_first_use(ec->Stmt(), v);
+    if (auto a = dynamic_cast<const UHDM::assignment*>(st)) {
+        if (a->Lhs() && a->Lhs()->UhdmType() == uhdmref_obj &&
+            any_cast<const UHDM::ref_obj*>(a->Lhs())->Actual_group() == v)
+            return vhdl_reads_obj(a->Rhs(), v) ? 2 : 1;
+        return 0;
+    }
+    if (auto ie = dynamic_cast<const UHDM::if_else*>(st)) {
+        if (vhdl_reads_obj(ie->VpiCondition(), v)) return 2;
+        int a = vhdl_first_use(ie->VpiStmt(), v), b = vhdl_first_use(ie->VpiElseStmt(), v);
+        if (a == 1 && b == 1) return 1;
+        return (a || b) ? 2 : 0;
+    }
+    if (auto is = dynamic_cast<const UHDM::if_stmt*>(st)) {
+        if (vhdl_reads_obj(is->VpiCondition(), v)) return 2;
+        return vhdl_first_use(is->VpiStmt(), v) ? 2 : 0;
+    }
+    // Any other statement (a loop, a case, a call): taken as a use.
+    return 2;
+}
+
+// A variable with no initial value starts every activation of its process
+// or call of its subprogram at 'U': unless the body's first use of it writes
+// it whole, a read may see that 'U'.
+static bool vhdl_written_first(const UHDM::any* v) {
+    const UHDM::any* p = v->VpiParent();
+    if (!p) return false;
+    if (p->UhdmType() == uhdmbegin || p->UhdmType() == uhdmnamed_begin) return vhdl_first_use(p, v) == 1;
+    if (auto tf = dynamic_cast<const UHDM::task_func*>(p)) return vhdl_first_use(tf->Stmt(), v) == 1;
+    return false;
+}
+
+// The object an assignment target or a port connection names.
+static const UHDM::any* vhdl_mv_base(const UHDM::any* e) {
+    for (int k = 0; e && k < 8; k++) {
+        if (auto h = dynamic_cast<const UHDM::hier_path*>(e)) {
+            if (!h->Path_elems() || h->Path_elems()->empty()) return nullptr;
+            e = (*h->Path_elems())[0];
+            continue;
+        }
+        auto r = dynamic_cast<const UHDM::ref_obj*>(e);
+        if (!r) return e;
+        if (r->Actual_group()) return r->Actual_group();
+        e = r->VpiParent() && dynamic_cast<const UHDM::ref_obj*>(r->VpiParent()) ? r->VpiParent() : nullptr;
+    }
+    return nullptr;
+}
+
+// The values an object may hold besides '0' and '1', as a mask: 1 for 'L' /
+// 'H', 2 for 'U', 'X', 'W', 'Z' or '-' -- from what it is, before any
+// assignment (see vhdl_mv_mask).
+int UhdmImporter::vhdl_mv_seed(const UHDM::any* o, VhdlMvWhy* why) {
+    if (!o) return 0;
+    auto it = vhdl_mv_seed_memo_.find(o);
+    if (it == vhdl_mv_seed_memo_.end()) {
+        VhdlMvWhy w;
+        int m = 0;
+        std::string n(o->VpiName());
+        if (vhdl_mv_top_ports_.count(o) && vhdl_ulogic_obj(o)) {
+            // Its environment may drive any value (mask 2 | 4).  An 'L' or
+            // 'H' it drives (4) may make `a = 'H'` TRUE, so that is not
+            // folded; but it is not refused where `a = '1'` reads it as 1, as
+            // every 2-valued model of the design (and its proof) reads its
+            // inputs.
+            m = 2 | 4;
+            w.lh = w.mv = "'" + n + "', a port of the top-level entity, which its environment may drive with any value";
+        } else if ((dynamic_cast<const UHDM::nets*>(o) || dynamic_cast<const UHDM::variables*>(o)) &&
+                   is_vhdl_source(o) && vhdl_ulogic_obj(o)) {
+            const UHDM::expr* init = dynamic_cast<const UHDM::nets*>(o) ? any_cast<const UHDM::nets*>(o)->Expr()
+                                                                        : any_cast<const UHDM::variables*>(o)->Expr();
+            if (!init && !(dynamic_cast<const UHDM::variables*>(o) && vhdl_written_first(o))) {
+                m = 2;
+                w.mv = "'" + n + "', which has no initial value and so starts at 'U'";
+            }
+        }
+        it = vhdl_mv_seed_memo_.emplace(o, std::make_pair(m, w)).first;
+    }
+    if (why) {
+        if (why->lh.empty()) why->lh = it->second.second.lh;
+        if (why->mv.empty()) why->mv = it->second.second.mv;
+    }
+    return it->second.first;
+}
+
+// The values `e` may take besides '0' and '1', as a mask (1: 'L' / 'H'; 2:
+// 'U', 'X', 'W', 'Z', '-'), with a phrase naming where each comes from.
+int UhdmImporter::vhdl_mv_mask(const UHDM::any* e, VhdlMvWhy* why, int depth) {
+    if (!e || depth > 16) return 0;
+    auto note = [&](int m, const std::string& p) {
+        if (why) {
+            if ((m & 5) && why->lh.empty()) why->lh = p;
+            if ((m & 2) && why->mv.empty()) why->mv = p;
+        }
+        return m;
+    };
+    if (auto c = dynamic_cast<const UHDM::constant*>(e)) {
+        std::string d(c->VpiDecompile()), body;
+        if (d.size() == 3 && d[0] == '\'' && d[2] == '\'') body = d.substr(1, 1);
+        else if (d.size() >= 2 && d.front() == '"' && d.back() == '"') body = d.substr(1, d.size() - 2);
+        if (body.empty() || c->VpiSize() != (int)body.size()) return 0;
+        int m = 0;
+        std::string lit;
+        for (char ch : body) {
+            int b = (ch == 'L' || ch == 'H') ? 1 : std::strchr("UXWZ-", ch) ? 2 : 0;
+            if (b && lit.empty()) lit = std::string("the std_ulogic literal '") + ch + "'";
+            if (b) note(b, std::string("the std_ulogic literal '") + ch + "'");
+            m |= b;
+        }
+        return m;
+    }
+    auto obj = [&](const UHDM::any* o) {
+        int m = vhdl_mv_seed(o, why);
+        if (auto it = vhdl_mv_obj_.find(o); it != vhdl_mv_obj_.end()) {
+            m |= note(it->second.first & 5, it->second.second.lh);
+            m |= note(it->second.first & 2, it->second.second.mv);
+        }
+        return m;
+    };
+    if (auto fc = dynamic_cast<const UHDM::func_call*>(e)) return fc->Function() ? obj(fc->Function()) : 0;
+    if (auto h = dynamic_cast<const UHDM::hier_path*>(e)) {
+        if (!h->Path_elems() || h->Path_elems()->empty()) return 3;
+        return vhdl_mv_mask((*h->Path_elems())[0], why, depth + 1);
+    }
+    if (auto r = dynamic_cast<const UHDM::ref_obj*>(e)) {
+        const UHDM::any* a = r->Actual_group();
+        if (!a) return 0;
+        int m = obj(a);
+        if (auto p = dynamic_cast<const UHDM::parameter*>(a); p && is_vhdl_source(p)) {
+            VhdlMvWhy w;
+            int pm = vhdl_mv_mask(vhdl_param_source(p), &w, depth + 1);
+            if (pm & 1) note(1, "'" + std::string(p->VpiName()) + "', which holds " + w.lh.substr(w.lh.rfind(' ') + 1));
+            if (pm & 2) note(2, "'" + std::string(p->VpiName()) + "', which holds " + w.mv.substr(w.mv.rfind(' ') + 1));
+            m |= pm;
+        }
+        const UHDM::expr* init = nullptr;
+        if (auto n = dynamic_cast<const UHDM::nets*>(a)) init = n->Expr();
+        else if (auto v = dynamic_cast<const UHDM::variables*>(a)) init = v->Expr();
+        if (init) {
+            VhdlMvWhy w;
+            int im = vhdl_mv_mask(init, &w, depth + 1);
+            // A top-level port's default is one of the values its
+            // environment may drive (see vhdl_mv_seed).
+            if (vhdl_mv_top_ports_.count(a) && (im & 1)) im = (im & ~1) | 4;
+            if (im & 5) note(im & 5, "'" + std::string(a->VpiName()) + "', whose initial value is " + w.lh.substr(w.lh.rfind(' ') + 1));
+            if (im & 2) note(2, "'" + std::string(a->VpiName()) + "', whose initial value is " + w.mv.substr(w.mv.rfind(' ') + 1));
+            m |= im;
+        }
+        return m;
+    }
+    if (auto op = dynamic_cast<const UHDM::operation*>(e); op && op->Operands()) {
+        int t = op->VpiOpType();
+        // A comparison gives a boolean; std_logic_1164's operators and
+        // numeric_std's arithmetic give 'L' / 'H' as '0' / '1', but pass a
+        // metavalue on.  A concatenation, an aggregate, the arms of a
+        // conditional pass any element through.
+        const bool through = t == vpiConcatOp || t == vpiMultiConcatOp || t == vpiAssignmentPatternOp ||
+                             t == vpiConditionOp || t == vpiCastOp;
+        if (t == vpiEqOp || t == vpiNeqOp || t == vpiLtOp || t == vpiLeOp || t == vpiGtOp || t == vpiGeOp ||
+            t == vpiCaseEqOp || t == vpiCaseNeqOp || t == vpiLogAndOp || t == vpiLogOrOp || t == vpiNotOp)
+            return 0;
+        int m = 0;
+        for (size_t i = t == vpiConditionOp ? 1 : 0; i < op->Operands()->size(); i++) {
+            VhdlMvWhy w;
+            int om = vhdl_mv_mask((*op->Operands())[i], &w, depth + 1);
+            if (!through) om &= 2;
+            if (om & 4) note(4, w.lh);
+            if (om & 1) note(1, w.lh);
+            if (om & 2) note(2, w.mv);
+            m |= om;
+        }
+        return m;
+    }
+    if (auto tp = dynamic_cast<const UHDM::tagged_pattern*>(e)) return vhdl_mv_mask(tp->Pattern(), why, depth + 1);
+    if (auto an = dynamic_cast<const UHDM::attribute_name*>(e)) {
+        std::string a(an->VpiName());
+        if (a == "last_value" || a == "delayed") return vhdl_mv_mask(an->Prefix(), why, depth + 1) | note(2, "'" + std::string(an->VpiName()) + " of a signal, which starts at its initial value");
+        return 0;
+    }
+    return 0;
+}
+
+std::string UhdmImporter::vhdl_lh_carrier(const UHDM::any* e, int depth) {
+    vhdl_lh_carriers_build();
+    VhdlMvWhy w;
+    return (vhdl_mv_mask(e, &w, depth) & 1) ? w.lh : std::string();
+}
+
+namespace {
+// The value flow of a VHDL design, as (target, source) pairs: assignments,
+// port connections (both ways), subprogram actuals and formals (both ways),
+// and a function's return values.
+struct VhdlLhFlow : public UHDM::UhdmListener {
+    std::vector<std::pair<const UHDM::any*, const UHDM::any*>> edges;
+    // The drivers of each signal: per element written (a constant select's
+    // text; "" for the whole), the source places of the processes,
+    // concurrent assignments and instance outputs that drive it.  A signal
+    // with two drivers of one element is resolved, and two drivers that
+    // disagree make it 'X'.
+    std::map<const UHDM::any*, std::map<std::string, std::set<std::string>>> drivers;
+    void both(const UHDM::any* x, const UHDM::any* y) { edges.push_back({x, y}); edges.push_back({y, x}); }
+    static std::string loc(const UHDM::any* o) {
+        return std::string(o->VpiFile()) + ":" + std::to_string(o->VpiLineNo()) + "." + std::to_string(o->VpiColumnNo());
+    }
+    void drive(const UHDM::any* lhs, const UHDM::any* by) {
+        if (!lhs || !by) return;
+        const UHDM::any* b = vhdl_mv_base(lhs);
+        if (!b || !dynamic_cast<const UHDM::nets*>(b)) return;
+        std::string sel;
+        if (lhs->UhdmType() != uhdmref_obj) {
+            sel = "?";
+            if (auto bs = dynamic_cast<const UHDM::bit_select*>(lhs); bs && bs->VpiIndex())
+                if (auto c = dynamic_cast<const UHDM::constant*>(bs->VpiIndex())) sel = "[" + std::string(c->VpiValue()) + "]";
+        }
+        drivers[b][sel].insert(loc(by));
+    }
+    void enterAssignment(const UHDM::assignment* const a) override {
+        if (!is_vhdl_source(a) || !a->Lhs()) return;
+        if (a->Rhs()) edges.push_back({a->Lhs(), a->Rhs()});
+        const UHDM::any* by = nullptr;
+        for (const UHDM::any* p = a->VpiParent(); p && !by; p = p->VpiParent()) {
+            if (dynamic_cast<const UHDM::task_func*>(p)) return;
+            if (p->UhdmType() == uhdmprocess_stmt || p->UhdmType() == uhdmalways || p->UhdmType() == uhdminitial)
+                by = p;
+        }
+        drive(a->Lhs(), by);
+    }
+    void enterCont_assign(const UHDM::cont_assign* const c) override {
+        if (!is_vhdl_source(c) || !c->Lhs()) return;
+        if (c->Rhs()) edges.push_back({c->Lhs(), c->Rhs()});
+        drive(c->Lhs(), c);
+    }
+    void enterPort(const UHDM::port* const p) override {
+        if (!is_vhdl_source(p)) return;
+        if (p->High_conn() && p->Low_conn()) both(p->High_conn(), p->Low_conn());
+        if (p->High_conn() && (p->VpiDirection() == vpiOutput || p->VpiDirection() == vpiInout))
+            drive(p->High_conn(), p);
+    }
+    void call(const UHDM::tf_call* c, const UHDM::task_func* f) {
+        if (!f || !f->Io_decls() || !c->Tf_call_args() || !is_vhdl_source(c)) return;
+        size_t n = std::min(f->Io_decls()->size(), c->Tf_call_args()->size());
+        for (size_t i = 0; i < n; i++) both((*f->Io_decls())[i], (*c->Tf_call_args())[i]);
+    }
+    void enterFunc_call(const UHDM::func_call* const c) override { call(c, c->Function()); }
+    void enterTask_call(const UHDM::task_call* const c) override { call(c, c->Task()); }
+    void enterReturn_stmt(const UHDM::return_stmt* const r) override {
+        if (!r->VpiCondition() || !is_vhdl_source(r)) return;
+        for (const UHDM::any* p = r->VpiParent(); p; p = p->VpiParent())
+            if (dynamic_cast<const UHDM::task_func*>(p)) { edges.push_back({p, r->VpiCondition()}); break; }
+    }
+};
+}
+
+// What each object may hold besides '0' and '1' (vhdl_mv_obj_), computed
+// once for the design: its seed, and the values that flow into it.
+void UhdmImporter::vhdl_lh_carriers_build() {
+    if (vhdl_lh_built_) return;
+    vhdl_lh_built_ = true;
+    if (!uhdm_design) return;
+    if (auto tops = uhdm_design->TopModules())
+        for (auto t : *tops)
+            if (auto mi = dynamic_cast<const UHDM::module_inst*>(t); mi && mi->Ports())
+                for (auto p : *mi->Ports())
+                    if (auto lc = vhdl_mv_base(p->Low_conn())) vhdl_mv_top_ports_.insert(lc);
+    VhdlLhFlow flow;
+    flow.listenAny(uhdm_design);
+    for (auto& [b, bysel] : flow.drivers) {
+        if (!vhdl_ulogic_obj(b)) continue;
+        std::set<std::string> all;
+        bool multi = false;
+        for (auto& [sel, locs] : bysel) {
+            if (locs.size() > 1) multi = true;
+            all.insert(locs.begin(), locs.end());
+        }
+        // The whole signal, or an element of it at an index not known, with
+        // any other driver.
+        if ((bysel.count("") || bysel.count("?")) && all.size() > 1) multi = true;
+        if (!multi) continue;
+        auto& cur = vhdl_mv_obj_[b];
+        if (!(cur.first & 2))
+            cur.second.mv = "'" + std::string(b->VpiName()) +
+                            "', which has more than one driver, and so is resolved and may be 'X'";
+        cur.first |= 2;
+    }
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (auto& [t, src] : flow.edges) {
+            const UHDM::any* b = dynamic_cast<const UHDM::task_func*>(t) ? t : vhdl_mv_base(t);
+            if (!b || !vhdl_ulogic_obj(b)) continue;
+            VhdlMvWhy w;
+            int m = vhdl_mv_mask(src, &w);
+            auto& cur = vhdl_mv_obj_[b];
+            if ((cur.first | m) == cur.first) continue;
+            std::string n(b->VpiName());
+            // The value at the root of a phrase: its last std_ulogic literal of `set`.
+            auto root = [](const std::string& s, const char* set) {
+                for (size_t q = s.size(); q >= 3; q--)
+                    if (s[q - 1] == '\'' && s[q - 3] == '\'' && std::strchr(set, s[q - 2]))
+                        return s.substr(q - 3, 3);
+                return std::string("a metavalue");
+            };
+            if ((m & 5) && !(cur.first & 5))
+                cur.second.lh = n.empty() ? w.lh : "'" + n + "', which may hold " + root(w.lh, "LH");
+            if ((m & 2) && !(cur.first & 2))
+                cur.second.mv = n.empty() ? w.mv : "'" + n + "', which may hold " + root(w.mv, "UXWZ-");
+            cur.first |= m;
+            changed = true;
+            if (mode_debug)
+                log("  std_ulogic values: %s (%s) may hold%s%s\n", n.c_str(), get_src_attribute(b).c_str(),
+                    (cur.first & 5) ? " L/H" : "", (cur.first & 2) ? " U/X/W/Z/-" : "");
+        }
+    }
+}
+
+// Can a value whose non-0/1 values are `m` (vhdl_mv_mask) ever equal the
+// characters `k`?  0: never; 1: it can.
+static bool vhdl_mv_can_equal(const std::string& k, int m, bool dash_ok) {
+    for (char c : k) {
+        if (dash_ok && c == '-') continue;
+        if ((c == 'L' || c == 'H') && !(m & 5)) return false;
+        if (std::strchr("UXWZ-", c) && !(m & 2)) return false;
+    }
+    return true;
+}
+
+// The std_ulogic characters of a case choice: a literal only.
+static bool vhdl_choice_chars(const UHDM::any* e, std::string& out) {
+    auto c = dynamic_cast<const UHDM::constant*>(e);
+    if (!c) return false;
+    std::string d(c->VpiDecompile()), body;
+    if (d.size() == 3 && d[0] == '\'' && d[2] == '\'') body = d.substr(1, 1);
+    else if (d.size() >= 2 && d.front() == '"' && d.back() == '"') body = d.substr(1, d.size() - 2);
+    if (body.empty() || c->VpiSize() != (int)body.size()) return false;
+    for (char ch : body)
+        if (!std::strchr("UX01ZWLH-", ch)) return false;
+    out = body;
+    return true;
+}
+
+// A VHDL case choice `e` of `cs` under the std_ulogic rules (see
+// vhdl_std_ulogic_compare).  True when the choice can never match: a
+// metavalue choice of a case whose subject only ever holds '0' and '1'
+// (std_logic_1164's Is_X: `when 'U' | 'X' | 'Z' | 'W' | '-' => return
+// true`).  Refused when it cannot be decided.
+bool UhdmImporter::vhdl_std_ulogic_case_check(const UHDM::case_stmt* cs, const UHDM::any* e) {
+    if (!e || !cs || !is_vhdl_source(e)) return false;
+    const bool matching = cs->VpiCaseType() == vpiCaseMatching;
+    std::string k;
+    if (!vhdl_choice_chars(e, k)) return false;
+    vhdl_lh_carriers_build();
+    VhdlMvWhy w;
+    int m = cs->VpiCondition() ? vhdl_mv_mask(cs->VpiCondition(), &w) : 3;
+    if (!vhdl_mv_can_equal(k, m, matching)) return true;
+    char bad = 0;
+    for (char c : k)
+        if (!std::strchr("01", c) && !(matching && c == '-')) { bad = c; break; }
+    // `when '0' | 'L' =>`: 'L' read as 0 is the item's own '0'.
+    if ((bad == 'L' || bad == 'H') && k.size() == 1 && e->VpiParent() && e->VpiParent()->UhdmType() == uhdmcase_item)
+        if (auto ci = any_cast<const UHDM::case_item*>(e->VpiParent()); ci->VpiExprs()) {
+            std::string twin = bad == 'L' ? "0" : "1", t;
+            for (auto o : *ci->VpiExprs())
+                if (vhdl_choice_chars(o, t) && t == twin) bad = 0;
+        }
+    if (bad)
+        log_error("%s: a case choice with the std_ulogic metavalue '%c', on %s, cannot be represented in read_uhdm's "
+                  "1-bit encoding of std_ulogic (U, X, W and - read as x, Z as z, L and H as 0 and 1); not "
+                  "supported\n",
+                  get_src_attribute(e).c_str(), bad, (m & 2) ? w.mv.c_str() : (m & 1) ? w.lh.c_str() : "its subject");
+    // A subject that may hold 'L' or 'H': the choices '0' and '1' match them
+    // in the 1-bit encoding, unless each 'L' / 'H' sits with its '0' / '1'.
+    if ((m & 1) && !matching && cs->Case_items()) {
+        bool twins = true;
+        for (auto it : *cs->Case_items()) {
+            auto ci = any_cast<const UHDM::case_item*>(it);
+            if (!ci || !ci->VpiExprs()) continue;
+            std::set<std::string> ch;
+            for (auto o : *ci->VpiExprs()) {
+                std::string t;
+                if (!vhdl_choice_chars(o, t) || t.size() != 1) { twins = false; break; }
+                ch.insert(t);
+            }
+            if (!twins) break;
+            if (ch.count("0") != ch.count("L") || ch.count("1") != ch.count("H")) twins = false;
+        }
+        if (!twins)
+            log_error("%s: a case on %s: read_uhdm's 1-bit encoding of std_ulogic reads L and H as 0 and 1, so its "
+                      "choices cannot tell them from '0' and '1'; not supported\n",
+                      get_src_attribute(cs).c_str(), w.lh.c_str());
+    }
+    return false;
+}
+
+// A VHDL comparison under the rules above: true with `out` set when it is
+// folded; refused by name; false when the ordinary path reads it.
+bool UhdmImporter::vhdl_std_ulogic_compare(const UHDM::operation* op, RTLIL::SigSpec& out) {
+    int t = op->VpiOpType();
+    const bool ne = t == vpiNeqOp || t == vpiCaseNeqOp, wild = t == vpiWildEqOp || t == vpiWildNeqOp;
+    if (!(t == vpiEqOp || t == vpiCaseEqOp || ne || wild) || !op->Operands() || op->Operands()->size() != 2 ||
+        !is_vhdl_source(op))
+        return false;
+    const UHDM::any* x[2] = {(*op->Operands())[0], (*op->Operands())[1]};
+    std::string k[2];
+    bool known[2] = {vhdl_9val_static(x[0], k[0]), vhdl_9val_static(x[1], k[1])};
+    auto only = [](const std::string& s, const char* set) {
+        for (char c : s)
+            if (!std::strchr(set, c)) return false;
+        return true;
+    };
+    if (known[0] && known[1]) {
+        if (only(k[0], "01") && only(k[1], "01")) return false;
+        if (!wild) {
+            out = RTLIL::SigSpec((k[0] == k[1]) != ne ? RTLIL::State::S1 : RTLIL::State::S0);
+            return true;
+        }
+        // `?=` (LRM 9.2.3): '-' matches anything, L and H are 0 and 1, and a
+        // metavalue makes the element 'X'; the elements are and-ed.
+        if (k[0].size() != k[1].size()) return false;
+        bool mismatch = false, unknown = false;
+        for (size_t i = 0; i < k[0].size(); i++) {
+            char a = k[0][i] == 'L' ? '0' : k[0][i] == 'H' ? '1' : k[0][i];
+            char b = k[1][i] == 'L' ? '0' : k[1][i] == 'H' ? '1' : k[1][i];
+            if (a == '-' || b == '-') continue;
+            if (std::strchr("UXWZ", a) || std::strchr("UXWZ", b)) unknown = true;
+            else if (a != b) mismatch = true;
+        }
+        RTLIL::State r = mismatch ? RTLIL::State::S0 : unknown ? RTLIL::State::Sx : RTLIL::State::S1;
+        if (t == vpiWildNeqOp && r != RTLIL::State::Sx) r = r == RTLIL::State::S1 ? RTLIL::State::S0 : RTLIL::State::S1;
+        out = RTLIL::SigSpec(r);
+        return true;
+    }
+    vhdl_lh_carriers_build();
+    VhdlMvWhy w[2];
+    int m[2] = {known[0] ? 0 : vhdl_mv_mask(x[0], &w[0]), known[1] ? 0 : vhdl_mv_mask(x[1], &w[1])};
+    for (int i = 0; i < 2; i++) {
+        if (!known[i]) continue;
+        const int o = 1 - i;
+        // The literal can never equal the other operand: it holds a value
+        // the operand never takes ('X' against a value only ever '0' or
+        // '1').  IEEE 1076.6 and ghdl --synth read it so too.
+        if (!wild && !vhdl_mv_can_equal(k[i], m[o], false)) {
+            out = RTLIL::SigSpec(ne ? RTLIL::State::S1 : RTLIL::State::S0);
+            return true;
+        }
+        const char* fine = wild ? "01LH-" : "01";
+        if (!only(k[i], fine)) {
+            char c = 0;
+            for (char ch : k[i])
+                if (!std::strchr(fine, ch)) { c = ch; break; }
+            const std::string& src = (c == 'L' || c == 'H') ? w[o].lh : w[o].mv;
+            log_error("%s: a comparison with the std_ulogic metavalue '%c' reads %s: read_uhdm's 1-bit encoding of "
+                      "std_ulogic (U, X, W and - read as x, Z as z, L and H as 0 and 1) cannot represent it; not "
+                      "supported\n",
+                      get_src_attribute(op).c_str(), c, src.empty() ? "a value that is not static" : src.c_str());
+        }
+    }
+    if (wild) return false;
+    for (int i = 0; i < 2; i++)
+        if (m[i] & 1)
+            log_error("%s: a comparison reads %s: read_uhdm's 1-bit encoding of std_ulogic reads L and H as 0 "
+                      "and 1, so the comparison cannot tell them from '0' and '1'; not supported\n",
+                      get_src_attribute(op).c_str(), w[i].lh.c_str());
+    return false;
+}
+
 bool UhdmImporter::vhdl_char_named_aggregate(const UHDM::operation* agg,
                                              const std::map<std::string, RTLIL::SigSpec>* input_mapping,
                                              RTLIL::SigSpec& out) {
@@ -13174,6 +13756,9 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
         if (empty_rec(ops[0]) && empty_rec(ops[1]))
             return RTLIL::SigSpec(op_type == vpiEqOp ? RTLIL::State::S1 : RTLIL::State::S0);
     }
+
+    // A comparison with a std_ulogic metavalue (see vhdl_std_ulogic_compare).
+    if (RTLIL::SigSpec folded; vhdl_std_ulogic_compare(uhdm_op, folded)) return folded;
 
     // VHDL predefines no operator on a RECORD but `=` / `/=` between two
     // values of the same record type (an aggregate, a field, ... may be one).  Any other operator with a record
@@ -18155,9 +18740,17 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             }
             break;
         case vpiConditionOperatorOp:
-            // `?? x`: a std_ulogic / bit converted to boolean.
-            if (operands.size() == 1)
-                return module->ReduceBool(NEW_ID, operands[0]);
+            // `?? x`: a std_ulogic / bit converted to boolean.  It is TRUE
+            // only for '1' and 'H' (LRM 9.2.9: to_x01(x) = '1'): a metavalue
+            // ('U', 'X', 'W', '-' read as x, 'Z' as z) gives FALSE, not the
+            // x the reduction left.
+            if (operands.size() == 1) {
+                RTLIL::SigSpec v;
+                for (auto b : operands[0].bits())
+                    v.append((is_vhdl_source(uhdm_op) && !b.wire && b.data != RTLIL::State::S1)
+                                 ? RTLIL::SigBit(RTLIL::State::S0) : b);
+                return module->ReduceBool(NEW_ID, v);
+            }
             break;
         case vpiBitNandOp:
         case vpiBitNorOp:

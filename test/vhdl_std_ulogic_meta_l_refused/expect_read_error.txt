@@ -1,0 +1,1 @@
+a comparison reads 's', which may hold 'L': read_uhdm's 1-bit encoding of std_ulogic reads L and H as 0 and 1

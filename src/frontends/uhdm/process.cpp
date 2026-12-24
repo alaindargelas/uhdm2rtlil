@@ -21042,6 +21042,8 @@ void UhdmImporter::inline_func_body_comb(const any* stmt, RTLIL::Process* proc,
                                 // its literal z bits here, so the compare never
                                 // matched (function result x -> error flag undefined)
                                 // and Verilator refused the netlist's tristate `==`.
+                                // A choice that can never match (see vhdl_std_ulogic_case_check).
+                                if (vhdl_std_ulogic_case_check(case_st, le)) return;
                                 RTLIL::SigSpec cmp = case_item_wildcards(case_st, import_case_item_expr(case_st, 
                                     any_cast<const expr*>(le), &func_mapping));
                                 int w = std::max(sel.size(), cmp.size());
@@ -28495,6 +28497,7 @@ int UhdmImporter::case_context_width(const case_stmt* cs) {
 // constant or a plain reference is extended afterwards exactly as before.
 RTLIL::SigSpec UhdmImporter::import_case_item_expr(const case_stmt* cs, const expr* e,
         const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
+    vhdl_std_ulogic_case_check(cs, e);
     if (!e || e->VpiType() != vpiOperation)
         return import_expression(e, input_mapping);
     int saved = expression_context_width;
@@ -29228,6 +29231,7 @@ void UhdmImporter::import_case_stmt_sync(const case_stmt* uhdm_case, RTLIL::Sync
                         // Check if any expression matches
                         for (auto expr : *exprs) {
                             if (auto case_expr = any_cast<const UHDM::expr*>(expr)) {
+                                if (vhdl_std_ulogic_case_check(uhdm_case, case_expr)) continue;
                                 RTLIL::SigSpec expr_sig = case_item_wildcards(uhdm_case, import_case_item_expr(uhdm_case, case_expr));
                                 if (expr_sig.is_fully_const()) {
                                     RTLIL::Const expr_value = expr_sig.as_const();
@@ -29312,14 +29316,18 @@ void UhdmImporter::import_case_stmt_sync(const case_stmt* uhdm_case, RTLIL::Sync
                     // Build equality comparison for this case
                     for (auto expr : *exprs) {
                         if (auto case_expr = any_cast<const UHDM::expr*>(expr)) {
-                            RTLIL::SigSpec expr_sig = case_item_wildcards(uhdm_case, import_case_item_expr(uhdm_case, case_expr));
+                            // A choice that can never match (see vhdl_std_ulogic_case_check).
+                            const bool never = vhdl_std_ulogic_case_check(uhdm_case, case_expr);
+                            RTLIL::SigSpec expr_sig = never ? RTLIL::SigSpec()
+                                : case_item_wildcards(uhdm_case, import_case_item_expr(uhdm_case, case_expr));
                             
                             // Create equality comparison (masked for casez/casex don't-cares)
                             bool has_wild = false;
                             if (expr_sig.is_fully_const())
                                 for (int bi = 0; bi < expr_sig.size(); bi++)
                                     if (expr_sig[bi] == RTLIL::State::Sa) { has_wild = true; break; }
-                            RTLIL::SigSpec eq_sig = has_wild ? wildcard_eq(case_sig, expr_sig)
+                            RTLIL::SigSpec eq_sig = never ? RTLIL::SigSpec(RTLIL::State::S0)
+                                                  : has_wild ? wildcard_eq(case_sig, expr_sig)
                                                              : create_eq_cell(case_sig, expr_sig, case_item);
                             
                             if (case_condition.empty()) {
@@ -29625,6 +29633,7 @@ void UhdmImporter::import_case_stmt_comb(const case_stmt* uhdm_case, RTLIL::Proc
             d.rule = new RTLIL::CaseRule;
             add_src_attribute(d.rule->attributes, case_item);
             d.stmt = case_item->Stmt();
+            bool dropped_choice = false;
             if (auto exprs = case_item->VpiExprs()) {
                 for (auto expr : *exprs) {
                     // `case (x) inside`: Surelog wraps each item's match-set in a
@@ -29666,6 +29675,8 @@ void UhdmImporter::import_case_stmt_comb(const case_stmt* uhdm_case, RTLIL::Proc
                         }
                     }
                     if (auto ce = any_cast<const UHDM::expr*>(expr)) {
+                        // A choice that can never match (see vhdl_std_ulogic_case_check).
+                        if (vhdl_std_ulogic_case_check(uhdm_case, ce)) { dropped_choice = true; continue; }
                         RTLIL::SigSpec sig = case_item_wildcards(uhdm_case, import_case_item_expr(uhdm_case, ce));
                         bool sgn = is_expr_signed(ce);
                         ctx_width = std::max(ctx_width, sig.size());
@@ -29674,6 +29685,12 @@ void UhdmImporter::import_case_stmt_comb(const case_stmt* uhdm_case, RTLIL::Proc
                         d.exprs.push_back({sig, sgn});
                     }
                 }
+            }
+            // Every choice dropped: the item never matches (an item with no
+            // compare value would be the default).
+            if (dropped_choice && d.exprs.empty()) {
+                delete d.rule;
+                continue;
             }
             items.push_back(std::move(d));
         }
@@ -31219,6 +31236,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
                     d.rule = new RTLIL::CaseRule;
                     add_src_attribute(d.rule->attributes, ci);
                     d.stmt = ci->Stmt();
+                    bool dropped_choice = false;
                     if (ci->VpiExprs()) {
                         for (auto expr : *ci->VpiExprs()) {
                             // `case … inside` label: a bare vpiInsideOp whose
@@ -31264,6 +31282,8 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
                                 }
                             }
                             if (auto ce = any_cast<const UHDM::expr*>(expr)) {
+                                // A choice that can never match (see vhdl_std_ulogic_case_check).
+                                if (vhdl_std_ulogic_case_check(uhdm_case, ce)) { dropped_choice = true; continue; }
                                 RTLIL::SigSpec sig = case_item_wildcards(uhdm_case, import_case_item_expr(uhdm_case, ce));
                                 bool sgn = is_expr_signed(ce);
                                 ctx_width = std::max(ctx_width, sig.size());
@@ -31271,6 +31291,11 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
                                 d.exprs.push_back({sig, sgn});
                             }
                         }
+                    }
+                    // Every choice dropped: the item never matches.
+                    if (dropped_choice && d.exprs.empty()) {
+                        delete d.rule;
+                        continue;
                     }
                     ci_data.push_back(std::move(d));
                 }

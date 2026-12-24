@@ -1,0 +1,1 @@
+a select of the table 'and_table' at an index that reads 's', which may hold 'H'

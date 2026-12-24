@@ -1632,6 +1632,21 @@ struct UhdmImporter {
     bool vhdl_literal_unpacked_context(const UHDM::constant* c, int& ew, bool& asc);
     bool in_vhdl_literal_relayout_ = false;
     bool vhdl_array_conversion_reverse(const UHDM::operation* op, const RTLIL::SigSpec& v, RTLIL::SigSpec& out);
+    // std_ulogic metavalues and read_uhdm's 1-bit encoding (U, X, W and - as
+    // x, Z as z, L and H as 0 and 1): see vhdl_std_ulogic_compare.
+    std::string vhdl_std_ulogic_metavalue_literal(const UHDM::any* e, bool dash_ok, const char* set);
+    bool vhdl_9val_static(const UHDM::any* e, std::string& out, int depth = 0);
+    bool vhdl_std_ulogic_compare(const UHDM::operation* op, RTLIL::SigSpec& out);
+    bool vhdl_std_ulogic_case_check(const UHDM::case_stmt* cs, const UHDM::any* e);
+    std::string vhdl_lh_carrier(const UHDM::any* e, int depth = 0);
+    void vhdl_lh_carriers_build();
+    struct VhdlMvWhy { std::string lh, mv; };
+    int vhdl_mv_mask(const UHDM::any* e, VhdlMvWhy* why, int depth = 0);
+    int vhdl_mv_seed(const UHDM::any* o, VhdlMvWhy* why);
+    bool vhdl_lh_built_ = false;
+    std::set<const UHDM::any*> vhdl_mv_top_ports_;
+    std::map<const UHDM::any*, std::pair<int, VhdlMvWhy>> vhdl_mv_obj_;
+    std::map<const UHDM::any*, std::pair<int, VhdlMvWhy>> vhdl_mv_seed_memo_;
     bool vhdl_char_named_aggregate(const UHDM::operation* agg,
                                    const std::map<std::string, RTLIL::SigSpec>* input_mapping, RTLIL::SigSpec& out);
     bool vhdl_named_aggregate_at(const UHDM::operation* agg, const UHDM::array_typespec* at,
