@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20 FATAL_ERROR)
 
-project(uhdm2rtlil VERSION 0.71.2)
+project(uhdm2rtlil VERSION 0.71.6)
 
 # Set C++ standard.  Keep the TREE at C++17: third_party/Surelog (and its
 # bundled antlr4) is added below via add_subdirectory and does NOT build under
@@ -176,6 +176,7 @@ set(UHDM_FRONTEND_SOURCES
     src/frontends/uhdm/assoc_eval.cpp
     src/frontends/uhdm/sink_cone.cpp
     src/frontends/uhdm/vhdl_real.cpp
+    src/frontends/uhdm/version.cpp
 )
 
 # Build as a shared library (Yosys plugin)
@@ -183,6 +184,19 @@ add_library(uhdm2rtlil SHARED ${UHDM_FRONTEND_SOURCES})
 
 # Add dependency on both components
 add_dependencies(uhdm2rtlil surelog yosys)
+
+# The plugin's version (`uhdm2rtlil_version`, yosys_plugin_version()):
+# `git describe` at BUILD time, rewritten only when it changes (see
+# cmake/uhdm2rtlil_version.cmake).  A release bumps project(VERSION) above
+# together with its tag.
+set(UHDM2RTLIL_VERSION_DIR ${CMAKE_CURRENT_BINARY_DIR}/uhdm2rtlil_gen)
+add_custom_target(uhdm2rtlil_version_h
+    COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_CURRENT_SOURCE_DIR} -DPROJECT_VERSION=${PROJECT_VERSION}
+            -DOUT=${UHDM2RTLIL_VERSION_DIR}/uhdm2rtlil_version.h
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/uhdm2rtlil_version.cmake
+    BYPRODUCTS ${UHDM2RTLIL_VERSION_DIR}/uhdm2rtlil_version.h
+    COMMENT "Recording the uhdm2rtlil version")
+add_dependencies(uhdm2rtlil uhdm2rtlil_version_h)
 
 # Link against Surelog library only
 target_link_libraries(uhdm2rtlil surelog)
@@ -197,6 +211,7 @@ target_link_libraries(uhdm2rtlil surelog)
 # `yosys` target (an add_dependencies below) installs these before this compiles.
 target_include_directories(uhdm2rtlil PRIVATE
     src/frontends/uhdm
+    ${UHDM2RTLIL_VERSION_DIR}
     third_party/Surelog/include
     ${INSTALL_DIR}/share/yosys/include
 )

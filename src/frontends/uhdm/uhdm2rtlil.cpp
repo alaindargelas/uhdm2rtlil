@@ -544,9 +544,7 @@ extern "C" const char *yosys_plugin_name() {
     return "uhdm2rtlil";
 }
 
-extern "C" const char *yosys_plugin_version() {
-    return "1.0";
-}
+// yosys_plugin_version() is in version.cpp.
 
 YOSYS_NAMESPACE_BEGIN
 
