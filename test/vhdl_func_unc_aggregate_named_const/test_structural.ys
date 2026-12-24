@@ -1,0 +1,8 @@
+# The constants' elements by index (nvc agrees).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_unc_aggregate_named_const
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a 10 -prove p 13 -prove q -5 -prove r 110 -prove s 370
+sat -verify -set a -300 -prove p -297 -prove q 305 -prove r -200 -prove s 60
