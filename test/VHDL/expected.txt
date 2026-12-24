@@ -69,6 +69,8 @@ GhdlGna/gna/issue2185/avm_master.vhd read-fail avm_master.vhd:15: generic 'g_add
 GhdlGna/gna/issue2185/avm_master_general.vhd read-fail avm_master.vhd:15: generic 'g_address_size' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not app
 GhdlGna/gna/issue2185/avm_memory.vhd read-fail avm_memory.vhd:7: generic 'g_address_size' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not appl
 GhdlGna/gna/issue2185/avm_pause.vhd read-fail avm_pause.vhd:13: generic 'g_pause' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VH
+GhdlGna/gna/issue2337/repro2_tb.vhdl read-fail repro2_tb.vhdl:20: a select of VHDL constant 'test_values', whose unconstrained array type was not given its value's index range, is not supported (#2430)
+GhdlGna/gna/issue2337/repro_tb.vhdl read-fail repro_tb.vhdl:26: a select of VHDL constant 'test_values', whose unconstrained array type was not given its value's index range, is not supported (#2430)
 GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Signal taps[1] not found in module
 GhdlGna/gna/issue2460/test_ghdl.vhdl read-fail test_ghdl.vhdl:11.5-11.32: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clk'
 GhdlGna/gna/issue2481/test.vhdl read-fail test.vhdl:47.5-47.22: procedural continuous assignment (`force`) in an always block is not synthesizable. (correct refusal: VHDL force / release is simulation-only)
@@ -215,6 +217,7 @@ GhdlGnaCob/gna/issue2185/avm_pause.cob.vhd read-fail avm_pause.cob.vhd:16: gener
 GhdlGnaCob/gna/issue2238/port_map2.cob.vhdl read-fail port_map2.cob.vhdl:20: entity 'portmap2' instantiates 'work@fred' (fred1), which has no definition the design elaborates (an unbound component): read_uhdm makes
 GhdlGnaCob/gna/issue2299/tb_dct.cob.vhdl read-fail tb_dct.cob.vhdl:11: port 'r' connects 'r', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlGnaCob/gna/issue2299/tb_dct8.cob.vhdl read-fail tb_dct8.cob.vhdl:11: port 'y' connects 'y', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
+GhdlGnaCob/gna/issue2337/repro2_tb.cob.vhdl read-fail repro2_tb.cob.vhdl:25: a select of VHDL constant 'test_values', whose unconstrained array type was not given its value's index range, is not supported (#2430)
 GhdlGnaCob/gna/issue2437/tapped_delay_line.cob.vhdl read-fail Signal taps[1] not found in module
 GhdlGnaCob/gna/issue2572/fft.cob.vhdl read-fail fft.cob.vhdl:22: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlGnaCob/gna/issue2572/tb.cob.vhdl read-fail tb.cob.vhdl:24: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -284,6 +287,7 @@ GhdlSynth/synth/err01/err_elab03.vhdl read-fail err_elab03.vhdl:8: the value of 
 GhdlSynth/synth/err01/err_flt01.vhdl read-fail err_flt01.vhdl:2: port 'v' connects 'v', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlSynth/synth/err01/err_tostr01.vhdl read-fail err_tostr01.vhdl:8.8-8.20: to_string of a composite value (a string whose length depends on the value) is simulation-only state, but the design reads the value 
 GhdlSynth/synth/err01/err_value07.vhdl read-fail err_value07.vhdl:5: generic 'v' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL),
+GhdlSynth/synth/issue1009/array_test.vhdl read-fail array_test.vhdl:12: a select of VHDL constant 'rec_constant2', whose unconstrained array type was not given its value's index range, is not supported (#2430)
 GhdlSynth/synth/issue1069/ram41.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue1069/tb_ram41.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue1074/blinky.vhdl read-fail blinky.vhdl:21: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
@@ -727,7 +731,6 @@ NvcRegress/regress/vests32.vhd read-fail vests32.vhd:47: port 'port_5' connects 
 NvcRegress/regress/vests41.vhd read-fail vests41.vhd:88: port 's4' connects 's4', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/vhpi7.vhd read-fail vhpi7.vhd:13.13-13.20: 'm(..)(..)' writes an element of an element of a VHDL array of arrays in a function evaluated at compile time, which is not supported yet
 NvcRegress/regress/vital2.vhd read-fail vital2.vhd:24: generic 'timingcheckson' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply t
-NvcRegressCob/regress/agg3.cob.vhd read-fail agg3.cob.vhd:26.14-26.23: the compile-time evaluation of function 'get_array' meets an operation read_uhdm does not model (or runs past its step budget): its va
 NvcRegressCob/regress/array17.cob.vhd read-fail array17.cob.vhd:37.5-51.14: the for loop over 'byte_idx' in function 'convert_slv_to_byte_array' has a bound read_uhdm cannot unroll (a run-time value wider tha
 NvcRegressCob/regress/array6.cob.vhd read-fail array6.cob.vhd:35.9-35.16: 'v(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
 NvcRegressCob/regress/attr18.cob.vhd read-fail attr18.cob.vhd:25.17-25.24: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but the design reads
