@@ -11648,6 +11648,46 @@ bool UhdmImporter::vhdl_qualified_named_aggregate(const UHDM::operation* op,
     if (!agg || agg->VpiOpType() != vpiAssignmentPatternOp || !agg->Operands() || agg->Operands()->empty())
         return false;
     auto at = dynamic_cast<const UHDM::array_typespec*>(op->Typespec()->Actual_typespec());
+    return vhdl_named_aggregate_at(agg, at, input_mapping, out);
+}
+
+// An UNQUALIFIED named aggregate assigned to a whole variable or signal of a
+// CHARACTER-indexed array type (`cv2 := ('a' => x, 'b' => '0', 'c' to 'e'
+// => '1')`, #2416): the target's type gives the element positions, as the
+// qualified form's does.  Surelog names a single character choice by its
+// literal ('a') and the elements of a character range by their codes (99).
+bool UhdmImporter::vhdl_char_named_aggregate(const UHDM::operation* agg,
+                                             const std::map<std::string, RTLIL::SigSpec>* input_mapping,
+                                             RTLIL::SigSpec& out) {
+    if (!is_vhdl_source(agg) || !agg->Operands() || agg->Operands()->empty()) return false;
+    bool chr = false;
+    for (auto o : *agg->Operands()) {
+        auto tp = dynamic_cast<const UHDM::tagged_pattern*>(o);
+        if (!tp) return false;
+        std::string nm(tp->VpiName());
+        if (nm.size() == 3 && nm.front() == '\'' && nm.back() == '\'') chr = true;
+    }
+    if (!chr) return false;
+    const UHDM::any* p = agg->VpiParent();
+    const UHDM::any* lhs = nullptr;
+    if (p && p->UhdmType() == uhdmassignment && any_cast<const UHDM::assignment*>(p)->Rhs() == agg)
+        lhs = any_cast<const UHDM::assignment*>(p)->Lhs();
+    else if (p && p->UhdmType() == uhdmcont_assign && any_cast<const UHDM::cont_assign*>(p)->Rhs() == agg)
+        lhs = any_cast<const UHDM::cont_assign*>(p)->Lhs();
+    auto lr = dynamic_cast<const UHDM::ref_obj*>(lhs);
+    if (!lr || lhs->UhdmType() != uhdmref_obj || !lr->Actual_group()) return false;
+    const UHDM::ref_typespec* rt = nullptr;
+    if (auto ex = dynamic_cast<const UHDM::expr*>(lr->Actual_group())) rt = ex->Typespec();
+    else if (auto io = dynamic_cast<const UHDM::io_decl*>(lr->Actual_group())) rt = io->Typespec();
+    auto at = rt ? dynamic_cast<const UHDM::array_typespec*>(rt->Actual_typespec()) : nullptr;
+    return vhdl_named_aggregate_at(agg, at, input_mapping, out);
+}
+
+// The elements of the named aggregate `agg` at their indices in the
+// one-dimensional array type `at`, the lowest index at the LSB.
+bool UhdmImporter::vhdl_named_aggregate_at(const UHDM::operation* agg, const UHDM::array_typespec* at,
+                                           const std::map<std::string, RTLIL::SigSpec>* input_mapping,
+                                           RTLIL::SigSpec& out) {
     if (!at || !at->Ranges() || at->Ranges()->size() != 1 || !at->Elem_typespec() ||
         !at->Elem_typespec()->Actual_typespec())
         return false;
@@ -11678,12 +11718,16 @@ bool UhdmImporter::vhdl_qualified_named_aggregate(const UHDM::operation* op,
         std::string nm(tp->VpiName());
         if (nm.empty()) return false;
         int idx = 0;
-        try {
-            size_t used = 0;
-            idx = std::stoi(nm, &used);
-            if (used != nm.size()) return false;
-        } catch (...) {
-            return false;
+        if (nm.size() == 3 && nm.front() == '\'' && nm.back() == '\'') {
+            idx = (unsigned char)nm[1];   // a character choice: its position
+        } else {
+            try {
+                size_t used = 0;
+                idx = std::stoi(nm, &used);
+                if (used != nm.size()) return false;
+            } catch (...) {
+                return false;
+            }
         }
         if (idx < lo || idx > hi || by_index.count(idx)) return false;
         by_index[idx] = tp->Pattern();
@@ -12822,6 +12866,10 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
         if (!constant)
             return vhdl_real_unmodelled(uhdm_op, "the conversion to REAL at line " +
                                                  std::to_string(uhdm_op->VpiLineNo()));
+    }
+    if (op_type == vpiAssignmentPatternOp && is_vhdl_source(uhdm_op)) {
+        RTLIL::SigSpec agg;
+        if (vhdl_char_named_aggregate(uhdm_op, input_mapping, agg)) return agg;
     }
 
     // `a = b` / `a /= b` on an EMPTY VHDL record type: two values of a type
