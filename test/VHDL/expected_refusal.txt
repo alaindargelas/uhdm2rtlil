@@ -12,17 +12,26 @@
 # limits on synthesizable code are NOT here: they stay in expected.txt.
 # The message is compared without its file:line locations.
 # <case> <construct> <first error>
+# NO-TOP rows: the design has no top Surelog can elaborate (LRM 14.2) --
+# an entity with no architecture, a top generic with no default, an
+# unconstrained top port, an endless self-instantiation.  The case's
+# status is no-top, not read-fail; it is matched by the NO-TOP construct.
+# <case> NO-TOP <class>: <reason>
 GhdlGna/gna/bug0129/repro1.vhdl time-wait repro1.vhdl:38.3-51.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'tready' it writes (#2249)
 GhdlGna/gna/bug035/arith_prng_tb.vhdl shared-variable simulation.v93.vhdl:161.3-161.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm doe (#2256)
+GhdlGna/gna/bug037/arith.pkg.vhdl NO-TOP generic-without-default: arith_addw: generics N, K : positive have no default
+GhdlGna/gna/bug037/arith_addw.vhdl NO-TOP generic-without-default: arith_addw: generics N, K : positive have no default
 GhdlGna/gna/bug037/arith_addw_tb.vhdl stimulus-unroll UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
 GhdlGna/gna/bug094/entb.vhdl shared-variable entb.vhdl:13.7-13.8: shared variable 'v' declared in package 'pkgb' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 GhdlGna/gna/bug094/topb.vhdl shared-variable entb.vhdl:13.7-13.8: shared variable 'v' declared in package 'pkgb' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 GhdlGna/gna/bug17309/master_testbench3.vhdl time-wait polyamplib.vhdl:1781.3-1796.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sck' it writes (#
 GhdlGna/gna/bug17309/polyamplib.vhdl time-wait polyamplib.vhdl:1781.3-1796.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sck' it writes (#
+GhdlGna/gna/bug24065/cic_up.vhd NO-TOP unconstrained-top-port: cic_up: port data_o : out std_logic_vector is unconstrained
 GhdlGna/gna/fst01/ex1.vhdl time-wait ex1.vhdl:20.3-29.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'q' it writes (#2249)
 GhdlGna/gna/fst01/hier1.vhdl time-wait hier1.vhdl:21.3-30.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'q' it writes (#2249)
 GhdlGna/gna/fst01/hier2.vhdl time-wait hier2.vhdl:18.3-27.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's' it writes (#2249)
 GhdlGna/gna/issue1051/psi_common_i2c_master_tb.vhd shared-variable psi_tb_i2c_pkg.vhd:415.3-415.12: shared variable 'freqclk_v' declared in package 'psi_tb_i2c_pkg' is one object shared by every process that uses it, which read (#2256)
+GhdlGna/gna/issue1433/example_recursive_instantiation_entity_style.vhd NO-TOP generic-without-default: example_recursive_instantiation_entity_style: generics A_WIDTH, B_WIDTH have no default
 GhdlGna/gna/issue1833/test.vhdl protected test.vhdl:40.13-40.24: method 'inc' of protected-type variable 'tcnt': a shared variable of a protected type is supported only when ONE process uses it (#2252)
 GhdlGna/gna/issue1935/clock.vhdl time-wait clock.vhdl:17.2-29.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk' it writes (#2249)
 GhdlGna/gna/issue2038/generic_stack_pkg.vhdl time-wait modulator.vhdl:18.3-44.26: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'busy' it writes (#2249
@@ -30,14 +39,26 @@ GhdlGna/gna/issue2038/modulator.vhdl time-wait modulator.vhdl:18.3-44.26: a proc
 GhdlGna/gna/issue2038/symbol_stack_pkg.vhdl time-wait modulator.vhdl:18.3-44.26: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'busy' it writes (#2249
 GhdlGna/gna/issue2038/testbench.vhdl time-wait modulator.vhdl:18.3-44.26: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'busy' it writes (#2249
 GhdlGna/gna/issue2038/types_pkg.vhdl time-wait modulator.vhdl:18.3-44.26: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'busy' it writes (#2249
+GhdlGna/gna/issue2544/generic_fixed_delay.vhdl NO-TOP generic-without-default: generic_fixed_delay: generics NUM_DELAY_CYCLES : natural, type Data_Type_t have no default
 GhdlGna/gna/issue2566/test.vhdl time-wait test.vhdl:10.2-17.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'foo' it writes (#2249)
+GhdlGna/gna/issue2586/crashes.vhdl NO-TOP generic-without-default: crashes: generic type data_type has no default
+GhdlGna/gna/issue2631/node.vhd NO-TOP generic-without-default: Node: generics COUNTER_BITS, N_NODES have no default
 GhdlGna/gna/issue30/alu.vhdl time-wait basicblocks.vhdl:30.2-39.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writes (
 GhdlGna/gna/issue30/basicblocks.vhdl time-wait basicblocks.vhdl:30.2-39.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writes (
 GhdlGna/gna/issue30/tb-alu.vhdl time-wait basicblocks.vhdl:30.2-39.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writes (
+GhdlGna/gna/issue3088/ripple_carry_adder.vhd NO-TOP generic-without-default: ripple_carry_adder: generic bit_count has no default
 GhdlGna/gna/issue328/t6.vhdl time-wait t6.vhdl:7.3-13.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's' it writes (#2249)
+GhdlGna/gna/issue3446/continuation.vhdl NO-TOP no-architecture: entity continuation has no architecture in the case's files
+GhdlGna/gna/issue3447/gather.vhdl NO-TOP endless-self-instance: gather_ent: `for all : comp use entity work.gather_ent` binds its own `inst : comp` to itself, outside any generate
+GhdlGna/gna/issue3464/stmts.vhdl NO-TOP endless-self-instance: e: `ie : entity work.e` instantiates itself outside any generate
 GhdlGna/gna/issue38/bugreport_aliasprotected.vhdl protected bugreport_aliasprotected.vhdl:168.3-168.16: method 'clear' of protected-type variable 'myboolean': a shared variable of a protected type is supported only when ONE process uses it (#2252)
+GhdlGna/gna/issue412/test.vhdl NO-TOP no-architecture: entity test has no architecture in the case's files
+GhdlGna/gna/issue43/test_tb.vhd NO-TOP generic-without-default: test_tb: generic runner_cfg has no default
 GhdlGna/gna/issue467/axi_master.vhd time-wait axi_master.vhd:83.2-168.18: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'amr' it writes (#2249
 GhdlGna/gna/issue467/testbench2.vhdl time-wait axi_master.vhd:83.2-168.18: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'amr' it writes (#2249
+GhdlGna/gna/issue561/wb_demux.vhd NO-TOP unconstrained-top-port: wb_demux: port wbs_i : in t_wishbone_slave_in is of an unconstrained record type (wishbone_pkg-2008.vhd)
+GhdlGna/gna/issue562/ent.vhd NO-TOP generic-without-default: ent: generic max has no default
+GhdlGna/gna/issue695/mux.vhdl NO-TOP generic-without-default: multiplexer: generics MUX_DATA_SIZE, MUX_CTRL_SIZE : natural have no default
 GhdlGna/gna/issue795/ex.vhdl protected ex.vhdl:45.13-45.28: VHDL subprogram 'end_of_file' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (correct refusal: file-driven stimulus with timed waits)
 GhdlGna/gna/issue795/tb_ex.vhdl protected ex.vhdl:45.13-45.28: VHDL subprogram 'end_of_file' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (correct refusal: file-driven stimulus with timed waits)
 GhdlGna/gna/issue828/test.vhdl time-wait test.vhdl:11.3-40.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'tx' it writes (#2249)
@@ -61,10 +82,14 @@ GhdlGna/gna/ticket89/x_ieee_proposed/src/env_c.vhdl shared-variable methods_pkg.
 GhdlGna/gna/ticket89/x_ieee_proposed/src/standard_additions_c.vhdl shared-variable methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
 GhdlGna/gna/ticket89/x_ieee_proposed/src/standard_textio_additions_c.vhdl shared-variable methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
 GhdlGna/gna/ticket89/x_ieee_proposed/src/std_logic_1164_additions.vhdl shared-variable methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
+GhdlGnaCob/gna/bug037/arith_addw.cob.vhdl NO-TOP generic-without-default: arith_addw: generics N, K : positive have no default
+GhdlGnaCob/gna/bug037/arith_addw.cob.vhdl#1 NO-TOP generic-without-default: arith_addw: generics N, K : positive have no default
 GhdlGnaCob/gna/bug037/arith_addw_tb.cob.vhdl stimulus-unroll UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
 GhdlGnaCob/gna/bug094/topb.cob.vhdl shared-variable entb.vhdl:13.7-13.8: shared variable 'v' declared in package 'pkgb' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 GhdlGnaCob/gna/bug17309/master_testbench3.cob.vhdl time-wait polyamplib.vhdl:1781.3-1796.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sck' it writes (#
 GhdlGnaCob/gna/bug17309/polyamplib.cob.vhdl time-wait polyamplib.cob.vhdl:1784.3-1799.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sck' it write
+GhdlGnaCob/gna/bug24065/cic_up.cob.vhd NO-TOP unconstrained-top-port: cic_up: port data_o : out std_logic_vector is unconstrained
+GhdlGnaCob/gna/issue151/tb.cob.vhdl NO-TOP unconstrained-top-port: test: port in_vec : in std_logic_vector is unconstrained
 GhdlGnaCob/gna/issue1833/test.cob.vhdl protected test.cob.vhdl:46.13-46.24: method 'inc' of protected-type variable 'tcnt': a shared variable of a protected type is supported only when ONE process uses it (#22
 GhdlGnaCob/gna/issue2038/testbench.cob.vhdl time-wait modulator.vhdl:18.3-44.26: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'busy' it writes (#2249
 GhdlGnaCob/gna/issue2038/types_pkg.use.vhdl time-wait modulator.vhdl:18.3-44.26: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'busy' it writes (#2249
@@ -74,6 +99,7 @@ GhdlGnaCob/gna/issue2566/test.cob.vhdl time-wait test.cob.vhdl:13.2-20.14: a pro
 GhdlGnaCob/gna/issue30/alu.cob.vhdl time-wait basicblocks.vhdl:30.2-39.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writes (
 GhdlGnaCob/gna/issue30/basicblocks.cob.vhdl time-wait basicblocks.cob.vhdl:33.2-42.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writ
 GhdlGnaCob/gna/issue30/tb-alu.cob.vhdl time-wait basicblocks.vhdl:30.2-39.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writes (
+GhdlGnaCob/gna/issue3464/stmts.cob.vhdl NO-TOP endless-self-instance: e: `ie : entity work.e` instantiates itself outside any generate
 GhdlGnaCob/gna/issue467/axi_master.cob.vhd time-wait axi_master.cob.vhd:87.2-172.18: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'amr' it writes (#
 GhdlGnaCob/gna/issue467/testbench2.cob.vhdl time-wait axi_master.vhd:83.2-168.18: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'amr' it writes (#2249
 GhdlGnaCob/gna/issue795/tb_ex.cob.vhdl protected ex.vhdl:45.13-45.28: VHDL subprogram 'end_of_file' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (correct refusal: file-driven stimulus with timed waits)
@@ -82,10 +108,20 @@ GhdlGnaCob/gna/ticket71/bug.cob.vhdl time-wait bug.cob.vhdl:30.3-36.15: a proces
 GhdlGnaCob/gna/ticket89/x_ieee_proposed/src/std_logic_1164_additions.use.vhdl shared-variable methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
 GhdlSanity/vpi/vpi007/mydesign.vhdl time-wait mydesign.vhdl:12.3-17.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'out1' it writes (#2249)
 GhdlSynth/synth/err01/err_process02.vhdl time-wait err_process02.vhdl:12.3-16.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'q' it writes (#224
+GhdlSynth/synth/issue1164/comp.vhdl NO-TOP no-architecture: entity comp has no architecture in the case's files
+GhdlSynth/synth/issue2743/test.vhdl NO-TOP generic-without-default: test: generic e has no default
+GhdlSynth/synth/issue3166/gate_midff.vhdl NO-TOP no-architecture: entity gate_midff has no architecture in the case's files
+GhdlSynth/synth/issue958/c.vhdl NO-TOP no-architecture: entity c has no architecture in the case's files
+GhdlVests/vhdl-93/ashenden/compliant/ch_05_fg_05_01.vhd NO-TOP no-architecture: entity program_ROM has no architecture in the case's files
+GhdlVests/vhdl-93/ashenden/compliant/ch_08_ch_08_04.vhd NO-TOP no-architecture: entity logic_block has no architecture in the case's files
+GhdlVests/vhdl-93/ashenden/compliant/ch_11_ch_11_03.vhd NO-TOP no-architecture: entity IO_section has no architecture in the case's files
 GhdlVests/vhdl-93/ashenden/compliant/ch_11_fg_11_09.vhd time-wait ch_11_fg_11_10.vhd:30.3-47.24: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'synch' it writes (
 GhdlVests/vhdl-93/ashenden/compliant/ch_11_fg_11_10.vhd time-wait ch_11_fg_11_10.vhd:30.3-47.24: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'synch' it writes (
+GhdlVests/vhdl-93/ashenden/compliant/ch_13_fg_13_10.vhd NO-TOP generic-without-default: reg: generics t_setup, t_hold, t_pd, width have no default
 GhdlVests/vhdl-93/ashenden/compliant/ch_15_cg-b.vhd time-wait ch_15_cg-b.vhd:36.3-47.28: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'phi1' it writes (#2249
 GhdlVests/vhdl-93/ashenden/compliant/ch_15_cg.vhd time-wait ch_15_cg-b.vhd:36.3-47.28: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'phi1' it writes (#2249
+GhdlVests/vhdl-93/ashenden/compliant/ch_16_fg_16_15.vhd NO-TOP generic-without-default: circuit: generics inpad_delay, outpad_delay have no default
+GhdlVests/vhdl-93/ashenden/compliant/ch_20_fg_20_20.vhd NO-TOP no-architecture: entity clock_buffer has no architecture in the case's files
 GhdlVests/vhdl-93/ashenden/compliant/ch_21_fg_21_03.vhd time-wait ch_21_fg_21_03.vhd:42.3-51.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'number' it writes 
 GhdlVests/vhdl-93/billowitch/compliant/tc147.vhd time-wait tc147.vhd:48.3-72.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ii' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/compliant/tc3068.vhd time-wait tc3068.vhd:49.3-72.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
@@ -100,10 +136,12 @@ GhdlVests/vhdl-93/billowitch/compliant/tc3076.vhd time-wait tc3076.vhd:50.3-73.1
 GhdlVests/vhdl-93/billowitch/compliant/tc3078.vhd time-wait tc3078.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/compliant/tc3079.vhd time-wait tc3079.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/compliant/tc3080.vhd time-wait tc3080.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
+GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1674.vhd NO-TOP generic-without-default: c09s01b00x00p06n02i01674ent: generic width has no default
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc780.vhd time-wait tc780.vhd:38.3-42.20: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's' it writes (#2249)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_07_fg_07_20.cob.vhd time-wait ch_07_fg_07_20.cob.vhd:85.3-90.29: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'test_vector' i
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_11_fg_11_09.cob.vhd time-wait ch_11_fg_11_10.vhd:30.3-47.24: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'synch' it writes (
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_11_fg_11_09.cob.vhd#1 time-wait ch_11_fg_11_10.vhd:30.3-47.24: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'synch' it writes (
+GhdlVestsCob/vhdl-93/ashenden/compliant/ch_16_fg_16_15.cob.vhd NO-TOP generic-without-default: circuit: generics inpad_delay, outpad_delay have no default
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_21_fg_21_03.cob.vhd time-wait ch_21_fg_21_03.cob.vhd:45.3-54.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'number' it wri
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1332.cob.vhd now tc1332.cob.vhd:46.12-46.15: `now` (the simulation time) is simulation-only state, but the design reads the value it computes (#2249)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3068.cob.vhd time-wait tc3068.cob.vhd:52.3-75.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
@@ -128,6 +166,7 @@ NvcRegress/regress/conf2.vhd time-wait conf2.vhd:42.5-56.17: a process that wait
 NvcRegress/regress/conv4.vhd time-wait conv4.vhd:33.5-43.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegress/regress/conv5.vhd time-wait conv5.vhd:19.5-32.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegress/regress/conv6.vhd time-wait conv6.vhd:33.5-43.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
+NvcRegress/regress/cover27.vhd NO-TOP generic-without-default: cover27: generic G_PAR has no default
 NvcRegress/regress/driver11.vhd time-wait driver11.vhd:11.5-27.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegress/regress/driver4.vhd time-wait driver4.vhd:9.5-14.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegress/regress/driver8.vhd time-wait driver8.vhd:12.5-62.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
@@ -155,6 +194,7 @@ NvcRegressCob/regress/buffer1.cob.vhd time-wait buffer1.cob.vhd:11.5-19.17: a pr
 NvcRegressCob/regress/conv4.cob.vhd time-wait conv4.cob.vhd:36.5-46.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegressCob/regress/conv5.cob.vhd time-wait conv5.cob.vhd:22.5-35.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegressCob/regress/conv6.cob.vhd time-wait conv6.cob.vhd:36.5-46.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
+NvcRegressCob/regress/cover27.cob.vhd NO-TOP generic-without-default: cover27: generic G_PAR has no default
 NvcRegressCob/regress/driver11.cob.vhd time-wait driver11.cob.vhd:14.5-30.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegressCob/regress/driver4.cob.vhd time-wait driver4.cob.vhd:12.5-17.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegressCob/regress/driver8.cob.vhd time-wait driver8.cob.vhd:15.5-65.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
@@ -178,7 +218,15 @@ NvcRegressCob/regress/shared1.cob.vhd shared-variable shared1.cob.vhd:49.9-49.16
 NvcRegressCob/regress/signal19.cob.vhd time-wait signal19.cob.vhd:18.5-24.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o' it writes (#2249)
 NvcRegressCob/regress/signal21.cob.vhd time-wait signal21.cob.vhd:17.5-33.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegressCob/regress/wait21.cob.vhd time-wait wait21.cob.vhd:60.5-66.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ctl' it writes (#2249)
+NvcUnit/elab/toplevel3.vhd NO-TOP unconstrained-top-port: toplevel3: port r2 : inout rec is of an unconstrained record type
+NvcUnit/elab/toplevel5.vhd NO-TOP generic-without-default: issue926: generics g : integer, type t have no default
+NvcUnit/parse/issue416.vhd NO-TOP no-architecture: entity e has no architecture in the case's files
+NvcUnit/parse/vhdl2019.vhd NO-TOP no-architecture: entities ent, E have no architecture in the case's files
 NvcUnit/perf/bigcase.vhd stimulus-unroll UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
+NvcUnit/sem/issue1024.vhd NO-TOP generic-without-default: delayline: generic delay has no default
+NvcUnit/sem/lcs2016_16.vhd NO-TOP no-architecture: entity ent1 has no architecture in the case's files
+NvcUnit/sem/lcs2016_59.vhd NO-TOP generic-without-default: lcs2016_59: generic types t1 .. t8 have no default
+NvcUnitCob/elab/toplevel2.cob.vhd NO-TOP generic-without-default: toplevel2: generics I, S, B, V have no default
 VhdlReflectFold access dut.vhd:146.12-146.30: the query 'stm.get_type_class' of a mirror or access object is simulation-only state, but the design reads the value it computes (#2248)
 VhdlRunOnceProcess time-wait dut.vhd:39.3-45.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 't' it writes (#2249)
 VhdlSynthDrop now dut.vhd:30.10-30.13: `now` (the simulation time) is simulation-only state, but the design reads the value it computes (#2249)

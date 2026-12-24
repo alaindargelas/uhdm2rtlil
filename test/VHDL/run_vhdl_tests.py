@@ -565,10 +565,17 @@ def same_refusal(got, want):
 
 def mark_expected_refusals(rows, listed):
     """A read-fail of a listed case with the listed message becomes an
-    expected-refusal; the rest of the row is kept as it is."""
-    return [(r[0], "expected-refusal") + tuple(r[2:])
-            if r[1] == "read-fail" and r[0] in listed
-            and same_refusal(r[2], listed[r[0]][1]) else tuple(r)
+    expected-refusal, and so does a no-top case listed as NO-TOP (a design
+    with no top Surelog can elaborate: an entity with no architecture, a
+    top generic with no default, ...); the rest of the row is kept as it
+    is."""
+    def refused(r):
+        if r[0] not in listed:
+            return False
+        if r[1] == "no-top":
+            return listed[r[0]][0] == "NO-TOP"
+        return r[1] == "read-fail" and same_refusal(r[2], listed[r[0]][1])
+    return [(r[0], "expected-refusal") + tuple(r[2:]) if refused(r) else tuple(r)
             for r in rows]
 
 
