@@ -163,7 +163,6 @@ GhdlGnaCob/gna/bug035/config.use.vhdl read-fail Could not find wire 'my_dev' for
 GhdlGnaCob/gna/bug035/strings.use.vhdl read-fail config.vhdl:528.3-532.12: the for loop over 'i' in function 'str_trim' has a bound read_uhdm cannot unroll (a run-time value wider than 8 bits, or a shape it do
 GhdlGnaCob/gna/bug037/config.use.vhdl read-fail Could not find wire 'my_dev' for bit select
 GhdlGnaCob/gna/bug037/strings.use.vhdl read-fail config.vhdl:528.3-532.12: the for loop over 'i' in function 'str_trim' has a bound read_uhdm cannot unroll (a run-time value wider than 8 bits, or a shape it do
-GhdlGnaCob/gna/bug069/bug8.cob.vhdl read-fail bug8.cob.vhdl:6: port 'test' connects 'test', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlGnaCob/gna/bug071/atod.cob.vhdl read-fail atod.cob.vhdl:50.13-50.35: to_string of a composite value (a string whose length depends on the value) is simulation-only state, but the design reads the value 
 GhdlGnaCob/gna/bug084/func_test3.cob.vhdl read-fail func_test3.cob.vhdl:31.24-31.38: the compile-time evaluation of function 'mod5' meets an operation read_uhdm does not model (or runs past its step budget): its
 GhdlGnaCob/gna/bug15993/cells.cob.vhdl read-fail cells.cob.vhdl:20: generic 'n' has no default and nothing maps it (a top-level entity's generic needs a default; Surelog's -P override does not apply to VHDL),

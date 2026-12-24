@@ -72,6 +72,8 @@ GhdlGna/gna/bug031/ams1.vhdl PA0207@ams1.vhdl:5 nvc 1.23.1: unexpected identifie
 GhdlGna/gna/bug042/centerconfig.vhdl UH0701@centerconfig.vhdl:58 ghdl testsuite.sh: analyze_failure centerconfig.vhdl
 GhdlGna/gna/bug059/tb.vhdl EL0562@tb.vhdl:8 ghdl testsuite.sh: analyze_failure tb.vhdl
 GhdlGna/gna/bug063/dff.vhdl PA0207@dff.vhdl:10 ghdl testsuite.sh: analyze_failure dff.vhdl 2> dff.out
+GhdlGna/gna/bug069/bug2.vhdl EL0578@bug2.vhdl:11 ghdl testsuite.sh: analyze_failure bug2.vhdl
+GhdlGna/gna/bug069/bug8.vhdl EL0578@bug8.vhdl:11 ghdl testsuite.sh: analyze_failure bug8.vhdl
 GhdlGna/gna/bug082/repro.vhdl UH0705@repro.vhdl:6 ghdl testsuite.sh: analyze_failure repro.vhdl
 GhdlGna/gna/bug088/assemble.vhdl UH0705@assemble.vhdl:22 ghdl testsuite.sh: analyze_failure assemble.vhdl
 GhdlGna/gna/bug090/bad5.vhdl UH0705@bad5.vhdl:7 ghdl testsuite.sh: analyze_failure bad5.vhdl
@@ -340,6 +342,8 @@ GhdlGnaCob/gna/bug0110/tb5.cob.vhdl UH0701@tb5.cob.vhdl:34 derived from GhdlGna/
 GhdlGnaCob/gna/bug0139/repro4.cob.vhdl UH0701@repro4.cob.vhdl:23 nvc 1.23.1 -e repro4: unresolved signal A has multiple sources
 GhdlGnaCob/gna/bug021/tb_cosim.cob.vhd EL0567@tb_cosim.cob.vhd:36 the Cob copy of GhdlGna/gna/bug021/tb_cosim.vhd:30 (ghdl testsuite.sh: analyze_failure tb_cosim.vhd)
 GhdlGnaCob/gna/bug042/centerconfig.cob.vhdl UH0701@centerconfig.cob.vhdl:64 nvc 1.23.1: formal name must be locally static (GhdlGnaCob/gna/bug042/centerconfig.cob.vhdl:64)
+GhdlGnaCob/gna/bug069/bug2.cob.vhdl EL0578@bug2.cob.vhdl:16 ghdl testsuite.sh: analyze_failure bug2.vhdl
+GhdlGnaCob/gna/bug069/bug8.cob.vhdl EL0578@bug8.cob.vhdl:16 ghdl testsuite.sh: analyze_failure bug8.vhdl
 GhdlGnaCob/gna/bug088/assemble.cob.vhdl UH0705@assemble.cob.vhdl:34 nvc 1.23.1: dimension index 0 out of range for type STD_LOGIC_2D (GhdlGnaCob/gna/bug088/assemble.cob.vhdl:34)
 GhdlGnaCob/gna/bug090/crash1.cob.vhdl PA0207@crash1.cob.vhdl:27 derived from GhdlGna/gna/bug090/crash1.vhdl: ghdl testsuite.sh: analyze_failure crash1.vhdl (stray % at crash1.cob.vhdl:27)
 GhdlGnaCob/gna/bug090/crash11.cob.vhdl PA0207@crash11.cob.vhdl:75 nvc 1.23.1: no visible declaration for STD_LOGIC (GhdlGnaCob/gna/bug090/crash11.cob.vhdl:23)
@@ -1164,6 +1168,7 @@ NvcUnit/sem/agg2008.vhd UH0705@agg2008.vhd:73 nvc 1.23.1: type of positional ass
 NvcUnit/sem/alias.vhd PA0207@alias.vhd:68 nvc 1.23.1: nonobject alias may not have a subtype indication (NvcUnit/sem/alias.vhd:10)
 NvcUnit/sem/array.vhd EL0566@array.vhd:120 nvc 1.23.1: positional associations must appear first in aggregate (NvcUnit/sem/array.vhd:27)
 NvcUnit/sem/attr.vhd UH0705@attr.vhd:337 nvc 1.23.1: object Z has no attribute FOO (NvcUnit/sem/attr.vhd:30)
+NvcUnit/sem/conc.vhd EL0578@conc.vhd:12 nvc test/test_sem.c expects: type of value CHARACTER does not match type of target INTEGER (NvcUnit/sem/conc.vhd:12)
 NvcUnit/sem/config2.vhd EL0558@config2.vhd:56 nvc 1.23.1: generic G in component COMP has no corresponding generic in entity WORK.OTHER (NvcUnit/sem/config2.vhd:55)
 NvcUnit/sem/const.vhd CP0387@const.vhd:58 nvc 1.23.1: C already declared in this region (NvcUnit/sem/const.vhd:58)
 NvcUnit/sem/ename.vhd UH0725@ename.vhd:3 nvc 1.23.1: relative pathname has no enclosing concurrent region (NvcUnit/sem/ename.vhd:3)
@@ -1221,6 +1226,7 @@ NvcUnitCob/parse/instance.cob.vhd EL0557@instance.cob.vhd:63 nvc 1.23.1: X is no
 NvcUnitCob/parse/issue1610.cob.vhd CP0387@issue1610.cob.vhd:42 nvc 1.23.1: U already declared in this region (NvcUnitCob/parse/issue1610.cob.vhd:42)
 NvcUnitCob/parse/names6.cob.vhd UH0701@names6.cob.vhd:62 nvc 1.23.1 -e test: missing body for package WORK.PACK
 NvcUnitCob/parse/visibility13.cob.vhd EL0562@visibility13.cob.vhd:21 nvc 1.23.1: no visible declaration for G (NvcUnitCob/parse/visibility13.cob.vhd:21)
+NvcUnitCob/sem/conc.cob.vhd EL0578@conc.cob.vhd:18 nvc 1.23.1: type of value CHARACTER does not match type of target INTEGER (NvcUnitCob/sem/conc.cob.vhd:18)
 NvcUnitCob/sem/error1.cob.vhd PA0207@error1.cob.vhd:31 nvc 1.23.1: unexpected ; while parsing port map aspect, expecting one of **, when, , or ) (NvcUnitCob/sem/error1.cob.vhd:31)
 NvcUnitCob/sem/force.cob.vhd UH0701@force.cob.vhd:19 nvc 1.23.1: variable V is not a valid target of simple force assignment (NvcUnitCob/sem/force.cob.vhd:19)
 NvcUnitCob/sem/generics.cob.vhd PA0207@generics.cob.vhd:122 nvc 1.23.1: missing actual for generic N without a default expression (NvcUnitCob/sem/generics.cob.vhd:37)
