@@ -164,6 +164,12 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
         FnRetDimsScope(std::vector<VhdlDim>& r) : ref(r), saved(std::move(r)) { ref.clear(); }
         ~FnRetDimsScope() { ref = std::move(saved); }
     } fn_ret_dims_scope(fn_return_dims_);
+    struct FnRetLayoutScope {
+        bool& f; bool saved;
+        explicit FnRetLayoutScope(bool& r) : f(r), saved(r) { f = false; }
+        ~FnRetLayoutScope() { f = saved; }
+    } fn_ret_layout_scope(fn_return_eval_layout_);
+    feval_nested_result_dims_.clear();
 
     // A function over simulation-only state (an allocator or a shared
     // variable) has no value at elaboration (#2222).  Initialising a
@@ -757,6 +763,32 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                 ? evaluate_operation_const(any_cast<const operation*>(pa->Rhs()), local_vars)
                 : evaluate_single_operand(pa->Rhs(), local_vars);
             if (!v.empty()) local_vars[pn] = v;
+            // A constrained ARRAY constant given a call's value (`constant x
+            // : int_array(1 to 3) := get_array;`): the nested call hands its
+            // result over in the evaluator's array layout, and the constant
+            // keeps it as an array local.  Stored as a bare vector, x(1)
+            // selected BIT 1 of it (#2430).
+            if (!v.empty() && is_vhdl_source(func_def) && pa->Rhs()->VpiType() == vpiFuncCall)
+                if (auto prm = dynamic_cast<const parameter*>(pa->Lhs()); prm && prm->Typespec())
+                    if (auto pat = dynamic_cast<const array_typespec*>(prm->Typespec()->Actual_typespec());
+                        pat && pat->Ranges() && pat->Ranges()->size() == 1 && pat->Elem_typespec() &&
+                        pat->Elem_typespec()->Actual_typespec() &&
+                        !dynamic_cast<const array_typespec*>(pat->Elem_typespec()->Actual_typespec())) {
+                        const range* rg = (*pat->Ranges())[0];
+                        RTLIL::Const lc = rg->Left_expr() ? evaluate_single_operand(rg->Left_expr(), local_vars) : RTLIL::Const();
+                        RTLIL::Const rc = rg->Right_expr() ? evaluate_single_operand(rg->Right_expr(), local_vars) : RTLIL::Const();
+                        int ew = get_width_from_typespec(pat->Elem_typespec()->Actual_typespec(), current_instance);
+                        if (lc.size() && rc.size() && lc.is_fully_def() && rc.is_fully_def() && ew > 0) {
+                            int64_t l = const_as_int64(lc), r = const_as_int64(rc);
+                            int n = (int)(std::llabs(l - r) + 1);
+                            if (n > 1 && v.size() == n * ew) {
+                                array_local_element_widths[pn] = ew;
+                                array_local_unpacked_names.insert(pn);
+                                array_local_1d_bounds[pn] = {(int)std::min(l, r), n};
+                                vhdl_local_ranges_[pn] = {l, r};
+                            }
+                        }
+                    }
         }
     }
 
@@ -1185,6 +1217,23 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                         }
                     }
                 }
+        // An unconstrained ONE-dimensional aggregate result (`return (4 =>
+        // 4, 3 => 3, 5 => 5)`, `return (3, 4, 5)`) is laid out as the reader
+        // lays out an aggregate, the left element on top.  A call nested in
+        // another folded body hands its value to the evaluator, which keeps
+        // an array local with its LOWEST index low: turned there, `x :=
+        // get_array` read x(1) = 5 (#2430).  `return get_array` hands the
+        // turned value on, and the outermost call turns it back.
+        feval_nested_result_dims_.clear();
+        if (fn_return_dims_.size() == 1 && fn_return_dims_[0].count > 1 && fn_return_dims_[0].asc &&
+            result.size() % fn_return_dims_[0].count == 0 && is_vhdl_source(func_def)) {
+            if (nested_call) {
+                if (!fn_return_eval_layout_) result = vhdl_flip_ascending_dims(result, fn_return_dims_);
+                feval_nested_result_dims_ = fn_return_dims_;
+            } else if (fn_return_eval_layout_) {
+                result = vhdl_flip_ascending_dims(result, fn_return_dims_);
+            }
+        }
         log("  Function result = %s\n", result.as_string().c_str());
         return result;
     }
@@ -1586,7 +1635,6 @@ RTLIL::Const UhdmImporter::vhdl_eval_array_aggregate(const operation* agg, const
     std::vector<Level> levels;
     const typespec* leaf = nullptr;
     bool unconstrained_top = false;
-    bool unc_array_top = false;   // an unconstrained ARRAY type (not a vector or string)
     bool string_leaf = false;
     auto eval_bound = [&](const expr* e, int64_t& v) -> bool {
         if (!e) return false;
@@ -1649,7 +1697,6 @@ RTLIL::Const UhdmImporter::vhdl_eval_array_aggregate(const operation* agg, const
                                                                ? (*at->Index_typespecs())[0]->Actual_typespec()
                                                                : nullptr)) {
                 if (!from_choices()) return RTLIL::Const();
-                unc_array_top = true;
             } else if (at->Index_typespecs() && !at->Index_typespecs()->empty()) {
                 for (auto irt : *at->Index_typespecs()) {
                     auto et = dynamic_cast<const enum_typespec*>(irt ? irt->Actual_typespec() : nullptr);
@@ -1809,17 +1856,6 @@ RTLIL::Const UhdmImporter::vhdl_eval_array_aggregate(const operation* agg, const
     if (!eval_level(agg, 0, res) || !res.is_fully_const() || res.size() != total) return RTLIL::Const();
     if (unconstrained_top && levels.size() == 1 && levels[0].left >= INT_MIN && levels[0].left <= INT_MAX)
         last_pattern_dims_ = {{levels[0].count, true, (int)levels[0].left}};
-    // An unconstrained ARRAY aggregate (`return (4 => 4, 3 => 3, 5 => 5)` of
-    // `array (integer range <>) of integer`) of more than one element is not
-    // folded: laid out left on top, a call nested in another folded body
-    // read it reversed (x(1) = 5), and an unconstrained constant given its
-    // value read d(3) = 0; lowest index low, the outermost call's constrained
-    // target read it reversed.  Which layout the consumer wants is decided
-    // past this point (#2420).
-    if (unc_array_top && levels.size() == 1 && levels[0].count > 1) {
-        last_pattern_dims_.clear();
-        return RTLIL::Const();
-    }
     return res.as_const();
 }
 
@@ -2961,8 +2997,15 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     if (rs->VpiCondition()->VpiType() == vpiOperation)
                         v = evaluate_operation_const(
                                 any_cast<const operation*>(rs->VpiCondition()), local_vars);
-                    else
+                    else {
+                        feval_nested_result_dims_.clear();
                         v = evaluate_single_operand(rs->VpiCondition(), local_vars);
+                        if (is_vhdl_source(rs) && rs->VpiCondition()->VpiType() == vpiFuncCall &&
+                            !feval_nested_result_dims_.empty() && v.size() > 0) {
+                            fn_return_dims_ = feval_nested_result_dims_;
+                            fn_return_eval_layout_ = true;
+                        }
+                    }
                     if (is_vhdl_source(rs) && vhdl_whole_string_formal(rs->VpiCondition()))
                         v = reverse_chars8(v);
                 }

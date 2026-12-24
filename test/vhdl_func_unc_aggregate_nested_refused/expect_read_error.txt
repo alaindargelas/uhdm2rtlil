@@ -1,0 +1,1 @@
+a select of VHDL constant 'd', whose unconstrained array type was not given its value's index range, is not supported \(#2430\)

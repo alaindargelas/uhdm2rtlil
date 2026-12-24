@@ -1,0 +1,9 @@
+# The folded values, proved (nvc agrees): 305, 305, 345, 305, 35, and c(i + 1) = 3 + i.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_unc_aggregate_nested
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a 0 -set i 0 -prove y6 305 -prove y7 305 -prove y8 345 -prove y9 305 -prove ye 35 -prove yc 3
+sat -verify -set a -7 -set i 2 -prove y6 298 -prove yc -2
+sat -verify -set a 10 -set i 1 -prove yc 14 -prove y8 355

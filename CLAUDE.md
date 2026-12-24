@@ -1482,6 +1482,15 @@ process an `always`.  Two VHDL shapes need the reader's help:
   that length is its width (`vhdl_unconstrained_return_width`, used by
   both the inliner and the compile-time evaluator), so `g(n)(1 to 2)`
   selects in range (test/vhdl_string_value_select, GhdlSynth paren9).
+* **An unconstrained array AGGREGATE returned whole** (`return (4 => 4,
+  3 => 3, 5 => 5)`) is laid out left element on top, the reader's layout.
+  A call NESTED in another folded body turns it into the evaluator's (the
+  lowest index low, as an array local), `return f(...)` hands the turned
+  value on and the outermost call turns it back; a function-local
+  `constant x : t(1 to 3) := f` is an array local.  An unconstrained
+  CONSTANT takes its range from Surelog's constrained subtype, which it
+  gives a positional value only: a select of one without it is refused
+  (#2430, test/vhdl_func_unc_aggregate_nested{,_refused}).
 * **A reference bound to a declared net or variable is that object**, even
   when a package declares a constant of the same name: import_ref_obj's
   bare-name package-parameter lookup is skipped for it (a net Surelog
