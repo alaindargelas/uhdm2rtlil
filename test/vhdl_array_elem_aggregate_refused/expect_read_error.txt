@@ -1,1 +1,0 @@
-a VHDL positional aggregate whose elements are arrays \(array elements mixed with scalar ones\), assigned to an array of scalar elements, is laid out wrong by read_uhdm \(#2441\)
