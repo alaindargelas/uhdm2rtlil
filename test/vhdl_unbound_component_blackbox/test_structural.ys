@@ -1,0 +1,10 @@
+# The unbound instance is one cell of the blackbox `box`, its generic G = 3,
+# its input on a and its output driving y; it is warned about by name.
+logger -expect warning "instance 'u' of component 'box' is bound to no entity or module.*kept as a cell of the blackbox module 'box'" 1
+logger -expect-no-warnings
+read_uhdm slpp_all/surelog.uhdm
+logger -check-expected
+hierarchy -check -top vhdl_unbound_component_blackbox
+select -assert-count 1 t:box r:g=3
+select -assert-count 1 t:box %x:+[o] w:y %i
+select -assert-count 1 t:box %x:+[i] w:a %i

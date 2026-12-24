@@ -702,8 +702,8 @@ void UhdmImporter::collect_elem_select_bases(const UHDM::any* e,
 // #2426) reaches the model as a ref_module, Surelog warning "Cannot find a
 // module definition".  When no import path made a cell of it, it is dropped
 // and the outputs it drives have no driver: say so, naming it, in every log.
-// (A blackbox cell needs the component's port directions and types, which
-// the model does not carry yet: Surelog #4839.)
+// vhdl_blackbox_unbound_component keeps such an instance as a blackbox cell,
+// so this fires only where that could not run (a blackbox parent).
 void UhdmImporter::warn_dropped_vhdl_components() {
     for (auto& u : vhdl_ref_module_uses_) {
         bool found_module = false, found_cell = false;
@@ -9650,6 +9650,9 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
             import_ref_module(ref_mod);
         }
     }
+    // VHDL component instances that nothing binds (#2426): blackbox cells.
+    if (!is_blackbox && is_vhdl_source(uhdm_module) && uhdm_module->Ref_modules())
+        for (auto rm : *uhdm_module->Ref_modules()) vhdl_blackbox_unbound_component(uhdm_module, rm);
     
     // A non-ANSI port with an explicit name whose internal connection is an
     // EXPRESSION (IEEE 1800-2023 23.2.2.1): `module sub(.bus({hi, lo}),

@@ -1,6 +1,7 @@
-# Each dropped instance (two generate iterations) is warned about by name;
-# the bound instance is read: check_1 holds for every input.
-logger -expect warning "instance 'u_prim' of component 'vendor_prim' is bound to no entity or module.*DROPPED" 2
+# Each unbound instance (two generate iterations) is a blackbox cell on its
+# own bits of a and y, warned about by name; the bound instance is read:
+# check_1 holds for every input.
+logger -expect warning "instance 'gen\\[[01]\\].u_prim' of component 'vendor_prim' is bound to no entity or module.*kept as a cell of the blackbox module" 2
 logger -expect-no-warnings
 read_uhdm slpp_all/surelog.uhdm
 logger -check-expected
@@ -8,4 +9,7 @@ hierarchy -check -top vhdl_unbound_component_warned
 proc
 flatten
 opt
-sat -prove check_1 1 -verify
+select -assert-count 2 t:vendor_prim
+select -assert-count 1 t:vendor_prim %x:+[o] w:y %i
+select -assert-count 1 t:vendor_prim %x:+[i] w:a %i
+sat -ignore_unknown_cells -prove check_1 1 -verify
