@@ -6410,11 +6410,19 @@ RTLIL::SigSpec UhdmImporter::process_function_with_context(const function* func_
     ctx.func_def = func_def;
     ctx.call_depth = function_call_stack.getCallDepth(func_name);
     
+    // A function nested in this one reads its formals up-level (see
+    // vhdl_formal_binds_).
+    struct FormalBindScope {
+        std::map<const UHDM::any*, RTLIL::SigSpec>& ref; std::map<const UHDM::any*, RTLIL::SigSpec> saved;
+        explicit FormalBindScope(std::map<const UHDM::any*, RTLIL::SigSpec>& r) : ref(r), saved(r) {}
+        ~FormalBindScope() { ref = std::move(saved); }
+    } formal_bind_scope_(vhdl_formal_binds_);
     // Track constant values for parameters
     if (func_def->Io_decls()) {
         int arg_idx = 0;
         for (auto io_decl : *func_def->Io_decls()) {
             if (arg_idx < args.size()) {
+                if (is_vhdl_source(func_def)) vhdl_formal_binds_[io_decl] = args[arg_idx];
                 std::string param_name = std::string(io_decl->VpiName());
                 if (args[arg_idx].is_fully_const()) {
                     ctx.const_wire_values[param_name] = args[arg_idx].as_const();

@@ -1962,6 +1962,13 @@ struct UhdmImporter {
         FuncParamBind(UhdmImporter* i, const UHDM::task_func* f);
         ~FuncParamBind() { if (pushed) imp->func_param_binds_.pop_back(); }
     };
+    // The formals of the VHDL functions being inlined by
+    // import_func_call_comb, by io_decl: a function NESTED in one of them
+    // reads its enclosing function's formal up-level (nvc lower/nest1:
+    // `do_it` returns `x + y`, y being `add_to_x`'s formal), and a nested
+    // call is processed with its own (empty) argument mapping.  A VHDL
+    // function's formals are constants, so the bound actual is the value.
+    std::map<const UHDM::any*, RTLIL::SigSpec> vhdl_formal_binds_;
     // Tagged unions and pattern matching (LRM 7.3.2, 12.6) -- tagged.cpp.
     struct TaggedLayout {
         int tag_bits = 0;

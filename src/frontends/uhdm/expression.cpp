@@ -18534,6 +18534,41 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
         auto it = func_param_binds_.back().find(n);
         if (it != func_param_binds_.back().end()) return it->second;
     }
+    // A FORMAL of an enclosing VHDL function, read up-level by a function
+    // nested in it (nvc lower/nest1).  Bound while import_func_call_comb
+    // inlines the enclosing call; otherwise nothing maps it -- the nested
+    // call's own mapping is empty -- and the name resolved to whatever else
+    // the scope calls `y` (a process variable), a wrong value.
+    if (uhdm_ref && uhdm_ref->Actual_group() && uhdm_ref->Actual_group()->UhdmType() == uhdmio_decl &&
+        is_vhdl_source(uhdm_ref)) {
+        const any* owner = uhdm_ref->Actual_group()->VpiParent();
+        const any* encl = uhdm_ref->VpiParent();
+        while (encl && encl->UhdmType() != uhdmfunction && encl->UhdmType() != uhdmtask)
+            encl = encl->VpiParent();
+        if (owner && encl && owner != encl &&
+            (owner->UhdmType() == uhdmfunction || owner->UhdmType() == uhdmtask)) {
+            auto it = vhdl_formal_binds_.find(uhdm_ref->Actual_group());
+            if (it != vhdl_formal_binds_.end()) {
+                // Sized to the formal, as the call passes it.
+                auto io = any_cast<const io_decl*>(uhdm_ref->Actual_group());
+                RTLIL::SigSpec v = it->second;
+                int w = get_width(io, current_instance);
+                if (w > 0 && v.size() != w) {
+                    const typespec* ts = io->Typespec() ? io->Typespec()->Actual_typespec() : nullptr;
+                    if (v.size() < w) v.extend_u0(w, ts && is_typespec_signed(ts));
+                    else v = v.extract(0, w);
+                }
+                return v;
+            }
+            log_error("%s:%d: VHDL subprogram '%s' reads '%s', a formal of its enclosing subprogram '%s', "
+                      "which the reader does not bind on this path\n",
+                      [&] { std::string f(uhdm_ref->VpiFile()); auto sl = f.rfind('/');
+                            return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(),
+                      (int)uhdm_ref->VpiLineNo(), std::string(any_cast<const task_func*>(encl)->VpiName()).c_str(),
+                      std::string(uhdm_ref->VpiName()).c_str(),
+                      std::string(any_cast<const task_func*>(owner)->VpiName()).c_str());
+        }
+    }
     // A VHDL REAL constant / generic read as a bit vector (#2321): its
     // integer / boolean uses fold exactly before they get here.
     if (uhdm_ref && vhdl_real_param_is_computed(uhdm_ref->Actual_group()))

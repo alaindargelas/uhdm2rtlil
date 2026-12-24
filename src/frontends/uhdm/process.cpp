@@ -19758,6 +19758,11 @@ RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::P
                       ow.empty() ? "a protected type's state" : ow.begin()->c_str());
     }
     FuncParamBind fpb_bind_(this, func_def);
+    struct FormalBindScope {
+        std::map<const UHDM::any*, RTLIL::SigSpec>& ref; std::map<const UHDM::any*, RTLIL::SigSpec> saved;
+        explicit FormalBindScope(std::map<const UHDM::any*, RTLIL::SigSpec>& r) : ref(r), saved(r) {}
+        ~FormalBindScope() { ref = std::move(saved); }
+    } formal_bind_scope_(vhdl_formal_binds_);
 
     std::string call_name = std::string(fc->VpiName());
     // The implicit return variable is named after the function DEFINITION, not
@@ -19919,6 +19924,8 @@ RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::P
                         av = av.extract(0, width);
                 }
                 func_mapping[param_name] = av;
+                if (is_vhdl_source(func_def) && func_def->UhdmType() == uhdmfunction)
+                    vhdl_formal_binds_[io] = av;
                 // Process action: temp_wire = arg_value (for sync rule)
                 proc->root_case.actions.push_back(RTLIL::SigSig(RTLIL::SigSpec(temp_wire), av));
             }
