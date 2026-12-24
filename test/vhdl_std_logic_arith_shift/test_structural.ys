@@ -1,0 +1,22 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_std_logic_arith_shift
+proc
+flatten
+opt
+# Expected values from nvc 1.23.1 (SHR of a SIGNED value fills with the
+# sign bit).  Before, every output read x: the inlined body's
+# `control(0) = 'X'` test compared with the x literal.
+sat -set x 4'h5 -set n 4'h0 -prove u_shl 4'h5 -prove u_shr 4'h5 -prove s_shl 4'h5 -prove s_shr 4'h5 -prove v_shl 4'h5 -prove v_shr 4'h5 -verify
+sat -set x 4'h5 -set n 4'h1 -prove u_shl 4'hA -prove u_shr 4'h2 -prove s_shl 4'hA -prove s_shr 4'h2 -prove v_shl 4'hA -prove v_shr 4'h2 -verify
+sat -set x 4'h5 -set n 4'h2 -prove u_shl 4'h4 -prove u_shr 4'h1 -prove s_shl 4'h4 -prove s_shr 4'h1 -prove v_shl 4'h4 -prove v_shr 4'h1 -verify
+sat -set x 4'h5 -set n 4'h3 -prove u_shl 4'h8 -prove u_shr 4'h0 -prove s_shl 4'h8 -prove s_shr 4'h0 -prove v_shl 4'h8 -prove v_shr 4'h0 -verify
+sat -set x 4'h5 -set n 4'h4 -prove u_shl 4'h0 -prove u_shr 4'h0 -prove s_shl 4'h0 -prove s_shr 4'h0 -prove v_shl 4'h0 -prove v_shr 4'h0 -verify
+sat -set x 4'h5 -set n 4'h5 -prove u_shl 4'h0 -prove u_shr 4'h0 -prove s_shl 4'h0 -prove s_shr 4'h0 -prove v_shl 4'h0 -prove v_shr 4'h0 -verify
+sat -set x 4'h9 -set n 4'h1 -prove u_shl 4'h2 -prove u_shr 4'h4 -prove s_shl 4'h2 -prove s_shr 4'hC -prove v_shl 4'h2 -prove v_shr 4'h4 -verify
+sat -set x 4'h9 -set n 4'h2 -prove u_shl 4'h4 -prove u_shr 4'h2 -prove s_shl 4'h4 -prove s_shr 4'hE -prove v_shl 4'h4 -prove v_shr 4'h2 -verify
+sat -set x 4'h9 -set n 4'h3 -prove u_shl 4'h8 -prove u_shr 4'h1 -prove s_shl 4'h8 -prove s_shr 4'hF -prove v_shl 4'h8 -prove v_shr 4'h1 -verify
+sat -set x 4'h9 -set n 4'h5 -prove u_shl 4'h0 -prove u_shr 4'h0 -prove s_shl 4'h0 -prove s_shr 4'hF -prove v_shl 4'h0 -prove v_shr 4'h0 -verify
+sat -set x 4'hC -set n 4'h1 -prove u_shl 4'h8 -prove u_shr 4'h6 -prove s_shl 4'h8 -prove s_shr 4'hE -prove v_shl 4'h8 -prove v_shr 4'h6 -verify
+sat -set x 4'hC -set n 4'h2 -prove u_shl 4'h0 -prove u_shr 4'h3 -prove s_shl 4'h0 -prove s_shr 4'hF -prove v_shl 4'h0 -prove v_shr 4'h3 -verify
+sat -set x 4'hC -set n 4'h3 -prove u_shl 4'h0 -prove u_shr 4'h1 -prove s_shl 4'h0 -prove s_shr 4'hF -prove v_shl 4'h0 -prove v_shr 4'h1 -verify
+sat -set x 4'hC -set n 4'h5 -prove u_shl 4'h0 -prove u_shr 4'h0 -prove s_shl 4'h0 -prove s_shr 4'hF -prove v_shl 4'h0 -prove v_shr 4'h0 -verify
