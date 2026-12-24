@@ -9,14 +9,12 @@ GhdlGnaCob/gna/bug018/repro1.cob.vhdl fails check_1
 GhdlGnaCob/gna/bug02/repro.cob.vhdl vacuous combinational loop
 GhdlGnaCob/gna/bug02/repro2.cob.vhdl vacuous combinational loop
 GhdlGnaCob/gna/bug02/repro3.cob.vhdl vacuous combinational loop
-GhdlGnaCob/gna/bug075/dff.cob.vhdl error Cannot flatten a design containing recursive instantiations.
 GhdlGnaCob/gna/bug15966/fail.cob.vhd error Cell $flatten\key_dut.\key_matrix[1].key_row[0].key_col.$procmux$7 Y port signal $flatten\key_dut.\key_matrix[1].key_row
 GhdlGnaCob/gna/bug20255/test.cob.vhd fails check_1
 GhdlGnaCob/gna/extname01/repro.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue1051/psi_common_i2c_master_tb.cob.vhd error Cell port psi_common_i2c_master_tb.i_dut.i2csda is driving constant bits: 1'1 <= \i_dut.i2csda
 GhdlGnaCob/gna/issue1120/repro2.cob.vhdl fails check_1 check_2
 GhdlGnaCob/gna/issue1138/repro.cob.vhdl fails check_1
-GhdlGnaCob/gna/issue123/adder.cob.vhdl error Module `adder' is used with parameters but is not parametric!
 GhdlGnaCob/gna/issue1268/ent.cob.vhdl fails check_1 check_2 check_3 check_4
 GhdlGnaCob/gna/issue1381/repro.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue1381/repro2.cob.vhdl fails check_1
