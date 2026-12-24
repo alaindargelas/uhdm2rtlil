@@ -90,7 +90,7 @@ GhdlSynthCob/synth/sns02/neg01.cob.vhdl fails check_1
 GhdlSynthCob/synth/sns02/shift01.cob.vhdl fails check_1 check_2 check_3 check_4
 GhdlSynthCob/synth/sns02/sub01.cob.vhdl fails check_1 check_6 check_8 check_10
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_04.cob.vhd fails check_3 check_4 check_6 check_8
-GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_07.cob.vhd fails check_1 check_2 check_4 check_9 check_10
+GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_07.cob.vhd fails check_9 check_10
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_07_fg_07_13.cob.vhd fails check_4 check_5
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_11_fg_11_04.cob.vhd error Cell $flatten\src1_buffer.$mux$ch_11_fg_11_03.vhd:38$15 Y port signal $flatten\src1_buffer.$auto$rtlil.cc:3333:Mux$16 al
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_14_fg_14_04.cob.vhd error Cell port memory_board.bank_array[0].nibble_array[0].a_dram.d is driving constant bits: 4'0000 <= \bank_array[0].nibble_
@@ -282,7 +282,7 @@ NvcRegressCob/regress/vests9.cob.vhd fails check_1
 NvcUnitCob/eopt/source1.cob.vhd error Cell port source1.sub1_i.o is driving constant bits: 1'0 <= \sub1_i.o
 NvcUnitCob/parse/conc.cob.vhd error Cell $mux$conc.cob.vhd:25$5 Y port signal $auto$rtlil.cc:3333:Mux$6 already driven by $procmux$25
 NvcUnitCob/simp/issue345.cob.vhd fails check_1 check_2 check_3 check_4
-NvcUnitCob/simp/shift2.cob.vhd fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_8 check_18 check_19 check_20 check_21 check_22 check_23 check_24 check_25 check_35 check_39 check_40 check_41 check_42
+NvcUnitCob/simp/shift2.cob.vhd fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_8 check_18 check_19 check_20 check_21 check_22 check_23 check_24 check_25 check_41 check_42
 Vhdl2019Cob/nvc/cond2.cob.vhd fails check_3
 Vhdl2019Cob/nvc/issue856.cob.vhd fails check_1 check_2
 Vhdl2019Cob/nvc/lcs2016_72b.cob.vhd fails check_4

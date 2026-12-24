@@ -1,0 +1,8 @@
+# Proved by value against nvc (y0=22 y1=33 y2=44 y3=A5 old0=11).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_bitvec_array_slice_concat
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a 32'h11223344 -set e 8'ha5 -prove y0 8'h22 -prove y1 8'h33 -prove y2 8'h44 -prove y3 8'ha5 -prove old0 8'h11
+sat -verify -set a 32'hdeadbeef -set e 8'h3c -prove y0 8'had -prove y1 8'hbe -prove y2 8'hef -prove y3 8'h3c -prove old0 8'hde
