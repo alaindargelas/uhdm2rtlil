@@ -1,0 +1,8 @@
+# Each output at two points (nvc agrees).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_fixed_resize_widen
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a 8'h9C -set b 4'b1011 -set c 12'h000 -prove y1 12'hE70 -prove y2 12'hF38 -prove y3 6'h16
+sat -verify -set a 8'h35 -set b 4'b0110 -set c 12'hFFF -prove y1 12'hF2B -prove y2 12'hF95 -prove y3 6'h33
