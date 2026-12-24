@@ -9114,14 +9114,39 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     if (args.empty() || args[0].size() == 0)
                         return RTLIL::SigSpec(RTLIL::Const(0, 1));
                     const RTLIL::SigSpec& a = args[0];
+                    // Does bit `b` hold one of the values `ctrl` (0, 1, x, z)?  A
+                    // constant bit folds exactly; a constant x bit beside signal
+                    // bits made $isunknown 0, and $countbits ignored x / z.
+                    auto bit_is = [&](RTLIL::SigBit b, const std::vector<RTLIL::State>& ctrl) -> RTLIL::SigSpec {
+                        if (b.wire == nullptr) {
+                            bool hit = false;
+                            for (auto c : ctrl) if (b.data == c) hit = true;
+                            return RTLIL::SigSpec(RTLIL::Const(hit ? 1 : 0, 1));
+                        }
+                        // A signal bit against 0 / 1 is a plain compare.  A
+                        // signal bit of the netlist is two-state, as every
+                        // signal read_uhdm builds is (and as Verilator runs the
+                        // source): it is never x or z.
+                        RTLIL::SigSpec acc;
+                        for (auto c : ctrl) {
+                            if (c != RTLIL::State::S0 && c != RTLIL::State::S1) continue;
+                            RTLIL::SigSpec e = c == RTLIL::State::S1 ? RTLIL::SigSpec(b)
+                                                                     : module->Not(NEW_ID, RTLIL::SigSpec(b));
+                            acc = acc.empty() ? e : module->Or(NEW_ID, acc, e);
+                        }
+                        if (acc.empty()) return RTLIL::SigSpec(RTLIL::Const(0, 1));
+                        return acc;
+                    };
                     if (func_name == "$isunknown") {
-                        // A synthesized netlist is two-state: only a constant
-                        // argument can be unknown.
-                        bool unk = false;
-                        if (a.is_fully_const())
-                            for (int i = 0; i < a.size(); i++)
-                                if (a[i] == RTLIL::State::Sx || a[i] == RTLIL::State::Sz) unk = true;
-                        return RTLIL::SigSpec(RTLIL::Const(unk ? 1 : 0, 1));
+                        RTLIL::SigSpec any;
+                        for (int i = 0; i < a.size(); i++) {
+                            RTLIL::SigSpec u = bit_is(a[i], {RTLIL::State::Sx, RTLIL::State::Sz});
+                            if (u.is_fully_const() && u.as_bool()) return RTLIL::SigSpec(RTLIL::Const(1, 1));
+                            if (u.is_fully_const()) continue;
+                            any.append(u);
+                        }
+                        if (any.empty()) return RTLIL::SigSpec(RTLIL::Const(0, 1));
+                        return any.size() == 1 ? any : module->ReduceOr(NEW_ID, any);
                     }
                     if (func_name == "$countones")
                         return to_width(popcount(a));
@@ -9136,10 +9161,12 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                         RTLIL::SigSpec nz = module->Ne(NEW_ID, a, zero, false);
                         return module->And(NEW_ID, le1, nz, false);
                     }
-                    // $countbits(v, ctrl...): the control literals pick which
-                    // bit values are counted; x and z count 0 in a two-state
-                    // netlist, 0s are the complement of the 1s.
-                    bool want1 = false, want0 = false;
+                    // $countbits(v, ctrl...): the number of bits of v that hold
+                    // one of the control values -- 0, 1, x or z, counted as
+                    // `===` counts them (read_verilog's lowering).  x and z were
+                    // ignored, and 0s were the complement of the 1s, so a
+                    // constant x bit counted as a 0.
+                    std::vector<RTLIL::State> ctrl;
                     if (func_call->Tf_call_args())
                         for (size_t i = 1; i < func_call->Tf_call_args()->size(); i++) {
                             const UHDM::any* ca = (*func_call->Tf_call_args())[i];
@@ -9147,17 +9174,27 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                             if (ca->UhdmType() == uhdmconstant)
                                 cv = std::string(any_cast<const UHDM::constant*>(ca)->VpiValue());
                             for (char& ch : cv) ch = std::tolower((unsigned char)ch);
-                            if (cv == "bin:1" || cv == "uint:1" || cv == "int:1") want1 = true;
-                            else if (cv == "bin:0" || cv == "uint:0" || cv == "int:0") want0 = true;
+                            if (cv == "bin:1" || cv == "uint:1" || cv == "int:1") ctrl.push_back(RTLIL::State::S1);
+                            else if (cv == "bin:0" || cv == "uint:0" || cv == "int:0") ctrl.push_back(RTLIL::State::S0);
+                            else if (cv == "bin:x") ctrl.push_back(RTLIL::State::Sx);
+                            else if (cv == "bin:z") ctrl.push_back(RTLIL::State::Sz);
+                            else
+                                log_error("%s:%d: a $countbits control argument read_uhdm does not "
+                                          "recognise (%s)\n", std::string(func_call->VpiFile()).c_str(),
+                                          (int)func_call->VpiLineNo(), cv.c_str());
                         }
-                    RTLIL::SigSpec ones = popcount(a);
-                    RTLIL::SigSpec res(RTLIL::Const(0, rw));
-                    if (want1) res = to_width(ones);
-                    if (want0) {
-                        RTLIL::SigSpec total(RTLIL::Const(a.size(), rw));
-                        RTLIL::SigSpec zeros = module->Sub(NEW_ID, total, to_width(ones), false);
-                        res = want1 ? module->Add(NEW_ID, res, zeros, false) : zeros;
+                    int cw = 1; while ((1 << cw) <= a.size()) cw++;
+                    int kconst = 0;
+                    RTLIL::SigSpec acc;
+                    for (int i = 0; i < a.size(); i++) {
+                        RTLIL::SigSpec h = bit_is(a[i], ctrl);
+                        if (h.is_fully_const()) { kconst += h.as_bool() ? 1 : 0; continue; }
+                        h.extend_u0(cw, false);
+                        acc = acc.empty() ? h : module->Add(NEW_ID, acc, h, false);
                     }
+                    RTLIL::SigSpec res(RTLIL::Const(kconst, cw));
+                    if (!acc.empty()) res = kconst ? module->Add(NEW_ID, acc, res, false) : acc;
+                    res = to_width(res);
                     return res;
                 } else {
                     // `$test$plusargs` / `$value$plusargs`: synthesis gives no

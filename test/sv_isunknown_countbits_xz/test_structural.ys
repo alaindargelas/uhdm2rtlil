@@ -1,0 +1,12 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top sv_isunknown_countbits_xz
+proc
+opt
+# IEEE 1800-2017 20.9: u = 1 (the x bit), n0 = 3 (the x bit is not a 0),
+# nx = 2, n1 = the ones of s, k = 0 (a netlist signal is two-state).
+# Main read u = 0, n0 = 4, nx = 0 and n1 = 0.
+sat -prove u 1 -verify
+sat -prove n0 4'd3 -verify
+sat -prove nx 4'd2 -verify
+sat -set s 3'b101 -prove n1 4'd2 -verify
+sat -prove k 0 -verify
