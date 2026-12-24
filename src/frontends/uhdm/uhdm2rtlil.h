@@ -1253,6 +1253,7 @@ struct UhdmImporter {
     std::set<const UHDM::any*> vhdl_dropped_z_assigns_;
     void collect_vhdl_bit_drivers(const UHDM::module_inst* uhdm_module);
     void refuse_vhdl_resolved_drivers();
+    void refuse_vhdl_func_select_write(const UHDM::any* assign, const std::string& func, const std::string& base);
     bool inout_formal_z_only(const UHDM::module_inst* k, const UHDM::port* pt);
     bool vhdl_z_writeback_drop(const UHDM::task_func* task_def, RTLIL::CaseRule* target_case,
                                RTLIL::Process* proc, RTLIL::Wire* w, RTLIL::SigSpec& val);

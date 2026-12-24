@@ -2364,11 +2364,17 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                             log("  process_stmt_to_case: var-select LHS %s → "
                                 "[%d +: %d]\n", base_name.c_str(), off, w);
                     } else {
+                        if (is_vhdl_source(assign)) refuse_vhdl_func_select_write(assign, func_name, base_name);
                         log_warning("var-select LHS %s [%d +: %d] out of bounds "
                                     "(base_size=%d)\n", base_name.c_str(), off, w,
                                     base_spec.size());
                     }
                 } else {
+                    // The write is dropped: in VHDL (`r(i)(j) := ...` into a
+                    // local `r : x'subtype` of an array of vectors, nvc
+                    // conv14 / array9) the function then returned x / 0 for
+                    // what it wrote.
+                    if (is_vhdl_source(assign)) refuse_vhdl_func_select_write(assign, func_name, base_name);
                     log_warning("var-select LHS %s: could not resolve constant "
                                 "slice\n", base_name.c_str());
                 }
@@ -37233,6 +37239,18 @@ RTLIL::SigSpec UhdmImporter::reorder_vhdl_call_to_descending(const UHDM::any* lh
     uhdm_trace("    VHDL array call '%s' into descending '%s': %d elements reversed\n",
                std::string(fc->VpiName()).c_str(), std::string(r->VpiName()).c_str(), n);
     return out;
+}
+
+// A VHDL function's select write (`r(i)(j) := x`) whose bits read_uhdm cannot
+// place: dropped, the function returned what it never wrote.  Refused.
+void UhdmImporter::refuse_vhdl_func_select_write(const UHDM::any* assign, const std::string& func,
+                                                 const std::string& base) {
+    std::string f(assign->VpiFile());
+    if (auto sl = f.rfind('/'); sl != std::string::npos) f = f.substr(sl + 1);
+    log_error("%s:%d: function '%s' writes an element of '%s' through a select read_uhdm cannot place "
+              "(an element of an element of an array local, `r(i)(j) := ...`), and the write would "
+              "be dropped\n",
+              f.c_str(), (int)assign->VpiLineNo(), func.c_str(), base.c_str());
 }
 
 YOSYS_NAMESPACE_END
