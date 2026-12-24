@@ -594,16 +594,26 @@ bool UhdmImporter::resolve_struct_array_elem_member_lhs(
     auto bit = mapping.find(base_name);
     if (bit == mapping.end() || !bs->VpiIndex()) return false;
     const UHDM::packed_array_var* pav = nullptr;
+    // A VHDL array variable of records (`variable r : rarr`, `type rarr is
+    // array (0 to 2) of rec`): an array_var whose own array_typespec names
+    // the element record.  `r(1).a := v + 1` in an inlined function was
+    // dropped, and r(1).a read the initial value (#2429).
+    const UHDM::array_var* vav = nullptr;
     auto scan_vars = [&](const VectorOfvariables* vars) {
-        if (!vars || pav) return;
-        for (auto v : *vars)
-            if (v->UhdmType() == uhdmpacked_array_var &&
-                std::string(v->VpiName()) == base_name) {
+        if (!vars || pav || vav) return;
+        for (auto v : *vars) {
+            if (std::string(v->VpiName()) != base_name) continue;
+            if (v->UhdmType() == uhdmpacked_array_var) {
                 pav = any_cast<const UHDM::packed_array_var*>(v);
                 return;
             }
+            if (v->UhdmType() == uhdmarray_var && is_vhdl_source(v)) {
+                vav = any_cast<const UHDM::array_var*>(v);
+                return;
+            }
+        }
     };
-    for (const any* p = assign->VpiParent(); p && !pav; p = p->VpiParent()) {
+    for (const any* p = assign->VpiParent(); p && !pav && !vav; p = p->VpiParent()) {
         if (p->UhdmType() == uhdmbegin)
             scan_vars(any_cast<const UHDM::begin*>(p)->Variables());
         else if (p->UhdmType() == uhdmnamed_begin)
@@ -613,21 +623,37 @@ bool UhdmImporter::resolve_struct_array_elem_member_lhs(
             break;
         }
     }
-    if (!pav)
+    if (!pav && !vav)
         if (FunctionCallContext* fc = getCurrentFunctionContext())
             if (fc->func_def)
                 scan_vars(fc->func_def->Variables());
-    if (!pav || !pav->Elements() || pav->Elements()->empty() ||
-        !pav->Ranges() || pav->Ranges()->size() != 1)
-        return false;
     const UHDM::struct_typespec* est = nullptr;
-    if (auto ev = dynamic_cast<const UHDM::expr*>((*pav->Elements())[0]))
-        if (auto ets = ev->Typespec())
-            if (auto a = ets->Actual_typespec())
-                if (a->UhdmType() == uhdmstruct_typespec)
-                    est = any_cast<const UHDM::struct_typespec*>(a);
+    const UHDM::range* rg = nullptr;
+    if (vav) {
+        // Its range is on the variable or on its type; the element record
+        // on the type.  The array keeps its LOWEST index at the LSB (the
+        // object layout), whatever its direction.
+        auto at = vav->Typespec() ? dynamic_cast<const UHDM::array_typespec*>(vav->Typespec()->Actual_typespec())
+                                  : nullptr;
+        if (!at || !at->Elem_typespec() || !at->Elem_typespec()->Actual_typespec() ||
+            at->Elem_typespec()->Actual_typespec()->UhdmType() != uhdmstruct_typespec)
+            return false;
+        est = any_cast<const UHDM::struct_typespec*>(at->Elem_typespec()->Actual_typespec());
+        if (vav->Ranges() && vav->Ranges()->size() == 1) rg = (*vav->Ranges())[0];
+        else if (at->Ranges() && at->Ranges()->size() == 1) rg = (*at->Ranges())[0];
+        if (!rg) return false;
+    } else {
+        if (!pav || !pav->Elements() || pav->Elements()->empty() ||
+            !pav->Ranges() || pav->Ranges()->size() != 1)
+            return false;
+        if (auto ev = dynamic_cast<const UHDM::expr*>((*pav->Elements())[0]))
+            if (auto ets = ev->Typespec())
+                if (auto a = ets->Actual_typespec())
+                    if (a->UhdmType() == uhdmstruct_typespec)
+                        est = any_cast<const UHDM::struct_typespec*>(a);
+        rg = (*pav->Ranges())[0];
+    }
     if (!est || !est->Members()) return false;
-    auto rg = (*pav->Ranges())[0];
     RTLIL::SigSpec ls = import_expression(rg->Left_expr(), &mapping);
     RTLIL::SigSpec rs = import_expression(rg->Right_expr(), &mapping);
     RTLIL::SigSpec is = import_expression(bs->VpiIndex(), &mapping);
@@ -655,7 +681,7 @@ bool UhdmImporter::resolve_struct_array_elem_member_lhs(
     int idx = is.as_const().as_int();
     int lo = std::min(l, r), hi = std::max(l, r);
     if (idx < lo || idx > hi) return false;
-    int k = (l >= r) ? (idx - lo) : (hi - idx);
+    int k = (vav || l >= r) ? (idx - lo) : (hi - idx);
     off = k * elem_w + field_off;
     width = field_w;
     if (off + width > bit->second.size()) return false;
@@ -11098,6 +11124,17 @@ static const UHDM::typespec* assignment_lhs_typespec(const UHDM::operation* uhdm
                     (*av->Variables())[0]))
                 if (v0->Typespec())
                     return v0->Typespec()->Actual_typespec();
+        // A VHDL array variable has no inner var: its own array_typespec
+        // names the element type.  `r(1) := (a => x + 1, b => x + 2)` on an
+        // array of records found no record, and the aggregate read as its
+        // FIRST value alone, sized to the element (#2429).
+        if (elem_sel && av->Typespec())
+            if (auto at = dynamic_cast<const UHDM::array_typespec*>(av->Typespec()->Actual_typespec()))
+                if (at->Elem_typespec() && at->Elem_typespec()->Actual_typespec()) {
+                    const UHDM::typespec* et = at->Elem_typespec()->Actual_typespec();
+                    if (et->UhdmType() == uhdmstruct_typespec || et->UhdmType() == uhdmunion_typespec)
+                        return et;
+                }
     }
     // The same element write into an unpacked array of ALL-LOGIC structs,
     // which Surelog represents as an array_net (the element struct_net is

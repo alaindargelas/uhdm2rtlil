@@ -1,0 +1,11 @@
+# Proved by value (nvc agrees): x = 10 gives p1a..p2b = 11 12 13 14,
+# d0a = 15, d2b = 18, and fn = r(1).b * 2 + r(2).a.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_record_array_elem_aggregate_write
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set x 10 -prove p1a 11 -prove p1b 12 -prove p2a 13 -prove p2b 14 -prove d0a 15 -prove d2b 18
+sat -verify -set x 10 -prove f_named 37 -prove f_pos 49 -prove f_field 61
+sat -verify -set x 100 -prove p1b 102 -prove d2b 108 -prove f_field 331
+sat -verify -set x -20 -prove p1a -19 -prove d2b -12 -prove f_field -29
