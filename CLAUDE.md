@@ -1488,9 +1488,18 @@ process an `always`.  Two VHDL shapes need the reader's help:
   lowest index low, as an array local), `return f(...)` hands the turned
   value on and the outermost call turns it back; a function-local
   `constant x : t(1 to 3) := f` is an array local.  An unconstrained
-  CONSTANT takes its range from Surelog's constrained subtype, which it
-  gives a positional value only: a select of one without it is refused
-  (#2430, test/vhdl_func_unc_aggregate_nested{,_refused}).
+  CONSTANT takes its range from Surelog's constrained subtype (since
+  Surelog #4889 also for a named aggregate or a call); a select of one
+  left without it is refused (#2430, test/vhdl_func_unc_aggregate_nested,
+  test/vhdl_func_unc_aggregate_named_const).
+* **A nested function reads its enclosing function's FORMALS up-level**
+  (`do_it` inside `add_to_x(y)` returns `x + y`; nvc lower/nest1).  The
+  nested call is inlined with its own, empty, argument mapping, so `y`
+  resolved to whatever else the scope calls `y` -- a process variable.
+  Both function inliners (import_func_call_comb and
+  process_function_with_context) bind each VHDL formal's actual by
+  io_decl in `vhdl_formal_binds_`; a read of an up-level formal no
+  inliner bound is refused by name (test/vhdl_nested_fn_uplevel_formal).
 * **A reference bound to a declared net or variable is that object**, even
   when a package declares a constant of the same name: import_ref_obj's
   bare-name package-parameter lookup is skipped for it (a net Surelog
