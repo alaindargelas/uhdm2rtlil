@@ -9689,6 +9689,57 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     if (invert) r = module->Not(NEW_ID, r);
                     return r;
                 }
+                // The Synopsys SHL / SHR (std_logic_arith, and the
+                // std_logic_unsigned / std_logic_signed wrappers) shift ARG by
+                // the UNSIGNED COUNT; SHR of a SIGNED value fills with the sign
+                // bit.  Inlined, the body's `if control(0) = 'X'` (its
+                // synthesis_off pragma is commented out) compared with the x
+                // literal: an x condition, and every result read x.
+                if (ieee_native && func_def && fc->Tf_call_args() && fc->Tf_call_args()->size() == 2 &&
+                    (func_name == "shl" || func_name == "shr")) {
+                    const std::string fn(func_def->VpiFullName());
+                    const bool slu = fn.find("std_logic_unsigned") != std::string::npos;
+                    const bool sls = fn.find("std_logic_signed") != std::string::npos;
+                    if (fn.find("std_logic_arith") != std::string::npos || slu || sls) {
+                        bool arg_signed = sls;
+                        if (!slu && !sls && func_def->Io_decls() && !func_def->Io_decls()->empty()) {
+                            auto iod = (*func_def->Io_decls())[0];
+                            if (iod->Typespec() && iod->Typespec()->Actual_typespec()) {
+                                const typespec* ts = iod->Typespec()->Actual_typespec();
+                                if (auto lt = dynamic_cast<const logic_typespec*>(ts)) arg_signed = lt->VpiSigned();
+                                if (std::string(ts->VpiName()) == "signed") arg_signed = true;
+                            }
+                        }
+                        // SELF-DETERMINED: the result is ARG'length bits.  In
+                        // `shl(v, n) = x"4"` the comparison's context widened
+                        // ARG, and 0101 shifted by 2 kept its carried-out 1.
+                        int saved_shctx = expression_context_width;
+                        expression_context_width = 0;
+                        RTLIL::SigSpec a = import_expression(any_cast<const expr*>((*fc->Tf_call_args())[0]), input_mapping);
+                        RTLIL::SigSpec c = import_expression(any_cast<const expr*>((*fc->Tf_call_args())[1]), input_mapping);
+                        expression_context_width = saved_shctx;
+                        if (!a.empty() && !c.empty() && a.is_fully_const() && c.is_fully_const()) {
+                            // Constant operands fold here: a run-once process's
+                            // interpreter needs the value, not a cell (#2383).
+                            RTLIL::Const ca = a.as_const(), cc = c.as_const();
+                            if (func_name == "shl")
+                                return RTLIL::const_shl(ca, cc, arg_signed, false, a.size());
+                            if (arg_signed)
+                                return RTLIL::const_sshr(ca, cc, true, false, a.size());
+                            return RTLIL::const_shr(ca, cc, false, false, a.size());
+                        }
+                        if (!a.empty() && !c.empty()) {
+                            RTLIL::SigSpec y = module->addWire(NEW_ID, a.size());
+                            if (func_name == "shl")
+                                module->addShl(NEW_ID, a, c, y, arg_signed);
+                            else if (arg_signed)
+                                module->addSshr(NEW_ID, a, c, y, true);
+                            else
+                                module->addShr(NEW_ID, a, c, y, false);
+                            return y;
+                        }
+                    }
+                }
                 if (ieee_native && fc->Tf_call_args() && !fc->Tf_call_args()->empty() &&
                     (func_name == "to_integer" || func_name == "to_unsigned" ||
                      func_name == "to_signed" || func_name == "resize")) {
