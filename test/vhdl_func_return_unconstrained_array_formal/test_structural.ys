@@ -1,0 +1,8 @@
+# id(p) is p, whole: proved by value (nvc agrees).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_return_unconstrained_array_formal
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a 7 -set b -200 -prove y4 7 -prove y5 -200 -prove eq 0
+sat -verify -set a 9 -set b 9 -prove eq 1 -prove y4 9
