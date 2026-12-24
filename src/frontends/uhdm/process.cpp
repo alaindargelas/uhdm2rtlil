@@ -11540,6 +11540,7 @@ void UhdmImporter::import_initial(const process_stmt* uhdm_process, RTLIL::Proce
     interp_fallback_.clear();
     interp_undef_vars_.clear();
     interp_wide_vars_.clear();
+    interp_vec_widths_.clear();
     interp_taint_ = false;
     interp_taint_reason_.clear();
     interp_tainted_.clear();

@@ -159,6 +159,31 @@ static inline const char* ieee_generic_pkg_instance_subprogram(const UHDM::any* 
     return nullptr;
 }
 
+// The Synopsys SHL / SHR (std_logic_arith, and the std_logic_unsigned /
+// std_logic_signed wrappers): -1 when `tf` is not one of them, else 1 when
+// ARG is SIGNED (SHR then fills with the sign bit), 0 when it is not.
+static inline int synopsys_shift_arg_signed(const UHDM::task_func* tf) {
+    if (!tf) return -1;
+    std::string name(tf->VpiName());
+    if (name != "shl" && name != "shr") return -1;
+    const std::string fn(tf->VpiFullName());
+    const bool slu = fn.find("std_logic_unsigned") != std::string::npos;
+    const bool sls = fn.find("std_logic_signed") != std::string::npos;
+    if (fn.substr(0, 5) != "ieee@" ||
+        (fn.find("std_logic_arith") == std::string::npos && !slu && !sls))
+        return -1;
+    if (slu || sls) return sls ? 1 : 0;
+    if (tf->Io_decls() && !tf->Io_decls()->empty()) {
+        auto iod = (*tf->Io_decls())[0];
+        if (iod->Typespec() && iod->Typespec()->Actual_typespec()) {
+            const UHDM::typespec* ts = iod->Typespec()->Actual_typespec();
+            if (std::string_view(ts->VpiName()) == "signed") return 1;
+            if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(ts)) return lt->VpiSigned() ? 1 : 0;
+        }
+    }
+    return 0;
+}
+
 // Whether a typespec is REAL, or a record / array with a real element
 // (math_complex's `complex`, `real_vector`).  For the #2300 refusal.
 static inline bool vhdl_typespec_has_real(const UHDM::typespec* ts, int depth = 0) {
@@ -1303,6 +1328,7 @@ struct UhdmImporter {
     std::string interp_fallback_;
     pool<std::string> interp_undef_vars_;   // VHDL locals with no known T'left, unwritten
     dict<std::string, int> interp_wide_vars_;  // VHDL locals over 64 bits: no value here
+    dict<std::string, int> interp_vec_widths_;  // VHDL bit-vector locals: their width
     bool interp_names_variable(const UHDM::any* e, const std::map<std::string, int64_t>& variables,
                                const std::map<std::string, std::vector<int64_t>>& arrays, int depth = 0);
     bool interp_fold_constant(const UHDM::any* e, int64_t& out);

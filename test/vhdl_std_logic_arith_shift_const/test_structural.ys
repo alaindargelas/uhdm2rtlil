@@ -1,0 +1,9 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_std_logic_arith_shift_const
+proc
+flatten
+opt
+# Expected values from nvc 1.23.1.  Before, `shl(v, n) = x"4"` in the
+# run-once process folded false (v read as a 32-bit value: 0101 << 2 kept
+# its carried-out 1), and K1 (a function calling SHL) was refused.
+sat -prove c_shl 1'1 -prove c_shr 1'1 -prove c_sshr 1'1 -prove k_eq 1'1 -prove p_shl 4'h4 -prove k_fn 4'h4 -prove k_shl 4'hE -prove k_sshr 4'hE -verify

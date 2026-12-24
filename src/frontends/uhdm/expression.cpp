@@ -9695,21 +9695,11 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 // bit.  Inlined, the body's `if control(0) = 'X'` (its
                 // synthesis_off pragma is commented out) compared with the x
                 // literal: an x condition, and every result read x.
-                if (ieee_native && func_def && fc->Tf_call_args() && fc->Tf_call_args()->size() == 2 &&
-                    (func_name == "shl" || func_name == "shr")) {
-                    const std::string fn(func_def->VpiFullName());
-                    const bool slu = fn.find("std_logic_unsigned") != std::string::npos;
-                    const bool sls = fn.find("std_logic_signed") != std::string::npos;
-                    if (fn.find("std_logic_arith") != std::string::npos || slu || sls) {
-                        bool arg_signed = sls;
-                        if (!slu && !sls && func_def->Io_decls() && !func_def->Io_decls()->empty()) {
-                            auto iod = (*func_def->Io_decls())[0];
-                            if (iod->Typespec() && iod->Typespec()->Actual_typespec()) {
-                                const typespec* ts = iod->Typespec()->Actual_typespec();
-                                if (auto lt = dynamic_cast<const logic_typespec*>(ts)) arg_signed = lt->VpiSigned();
-                                if (std::string(ts->VpiName()) == "signed") arg_signed = true;
-                            }
-                        }
+                const int shift_sgn = ieee_native && fc->Tf_call_args() && fc->Tf_call_args()->size() == 2
+                                          ? synopsys_shift_arg_signed(func_def) : -1;
+                if (shift_sgn >= 0) {
+                    {
+                        const bool arg_signed = shift_sgn == 1;
                         // SELF-DETERMINED: the result is ARG'length bits.  In
                         // `shl(v, n) = x"4"` the comparison's context widened
                         // ARG, and 0101 shifted by 2 kept its carried-out 1.
