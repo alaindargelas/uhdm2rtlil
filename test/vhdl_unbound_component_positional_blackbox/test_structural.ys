@@ -1,0 +1,11 @@
+# u is one cell of the blackbox and_gate: a and b on its inputs, c driven by
+# its output, and a warning names it.
+logger -expect warning "instance 'u' of component 'and_gate' is bound to no entity or module.*kept as a cell of the blackbox module 'and_gate' .#2426." 1
+logger -expect-no-warnings
+read_uhdm slpp_all/surelog.uhdm
+logger -check-expected
+hierarchy -check -top vhdl_unbound_component_positional_blackbox
+select -assert-count 1 t:and_gate
+select -assert-count 1 t:and_gate %x:+[a] w:a %i
+select -assert-count 1 t:and_gate %x:+[b] w:b %i
+select -assert-count 1 t:and_gate %x:+[c] w:c %i
