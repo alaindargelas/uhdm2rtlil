@@ -1,0 +1,1 @@
+a select of the table 'and_table' whose value may be, or is compared with, the std_ulogic metavalue 'H' cannot be represented in read_uhdm's 1-bit encoding of std_ulogic
