@@ -1,0 +1,6 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_proc_record_open_field_formal
+proc
+flatten
+opt
+sat -prove check_1 1 -prove check_2 1 -prove check_3 1 -prove check_4 1 -prove check_5 1 -set-def-inputs -verify

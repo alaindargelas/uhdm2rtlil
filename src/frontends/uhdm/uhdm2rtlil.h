@@ -2640,6 +2640,11 @@ struct UhdmImporter {
     // downto): a NULL slice actual (`k(3 downto 4)` of a descending k) has
     // bounds that read as an ascending range of two (#2196, cond2).
     std::map<const UHDM::any*, int> unconstrained_formal_dir_;
+    // A RECORD type with unconstrained fields, measured inside a procedure
+    // call as the constrained record its array actual's element is
+    // (issue1549: `data : data_array_t` bound to `data_array_t(0 to
+    // 1)(tuser(0 downto 0))`).  Scoped per call.
+    std::map<const UHDM::typespec*, const UHDM::typespec*> vhdl_struct_subtype_;
     // The ELEMENT width of an array formal whose element type is itself
     // unconstrained (`type t is array (natural range <>) of
     // std_logic_vector`): the actual's width over its length (#2167).  Keyed

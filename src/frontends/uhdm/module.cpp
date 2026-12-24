@@ -6963,6 +6963,9 @@ bool vhdl_null_range_trace(const UHDM::range* rg, long long l, long long r) {
 }
 
 int UhdmImporter::get_width_from_typespec(const UHDM::any* typespec, const UHDM::scope* inst) {
+    if (typespec && typespec->UhdmType() == uhdmstruct_typespec && !vhdl_struct_subtype_.empty())
+        if (auto it = vhdl_struct_subtype_.find(any_cast<const UHDM::typespec*>(typespec)); it != vhdl_struct_subtype_.end())
+            typespec = it->second;
     if (typespec && typespec->UhdmType() == uhdmlogic_typespec)
         typespec = resolve_iface_port_typedef(any_cast<const UHDM::typespec*>(typespec));
     if (!typespec) return 1;
