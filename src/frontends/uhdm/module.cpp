@@ -2611,7 +2611,28 @@ void UhdmImporter::import_continuous_assign(const cont_assign* uhdm_assign) {
                 if (mode_debug)
                     log("  VHDL: dropping the 'Z' driver of resolved %s (no contribution)\n",
                         std::string(lref->VpiName()).c_str());
+                vhdl_resolved_dropped_z_[std::string(lref->VpiName())]++;
                 return;
+            }
+        }
+    }
+    // A concurrent assignment writing a WHOLE resolved std_logic signal that
+    // has another driver: noted, and refused at the end of the module
+    // (refuse_vhdl_resolved_drivers).  Not inside a generate scope: there
+    // the driver count adds up the iterations' own signals of the same name.
+    auto in_gen = [](const UHDM::any* o) {
+        return o && o->VpiParent() && o->VpiParent()->UhdmType() == uhdmgen_scope;
+    };
+    if (module && is_vhdl_source(uhdm_assign) && current_gen_scope.empty() && !in_gen(uhdm_assign) &&
+        lhs_expr && lhs_expr->UhdmType() == uhdmref_obj) {
+        auto lref = any_cast<const ref_obj*>(lhs_expr);
+        if (auto ln = dynamic_cast<const logic_net*>(lref->Actual_group()); ln && ln->Typespec() && !in_gen(ln)) {
+            std::string tn(ln->Typespec()->VpiName());
+            if (tn.empty() && ln->Typespec()->Actual_typespec())
+                tn = std::string(ln->Typespec()->Actual_typespec()->VpiName());
+            if (tn == "std_logic" || tn == "std_logic_vector") {
+                std::string nm(lref->VpiName());
+                if (!vhdl_resolved_whole_write_.count(nm)) vhdl_resolved_whole_write_[nm] = uhdm_assign;
             }
         }
     }
@@ -5280,6 +5301,30 @@ void UhdmImporter::import_instance(const module_inst* uhdm_inst) {
     //for (const auto& [pname, pval] : params) {
     //    cell->setParam(RTLIL::escape_id(pname), pval);
     //}
+}
+
+// A resolved std_logic signal one concurrent assignment writes whole, with
+// another driver in the architecture (another assignment, a process, a
+// child's out / inout port) that is not a dropped all-'Z' one: the reader
+// keeps ONE of the drivers, and std_logic resolution -- '0' over 'H', 'L'
+// with 'H' giving 'W', '0' with '1' giving 'X' -- is not modelled.  `s <=
+// 'L'; s <= 'H';` read 0 where nvc gives 'W', and `s <= d when en = '1'
+// else 'Z'; s <= 'H';` read 1 for d = '0' where nvc gives '0'.  Refused.
+void UhdmImporter::refuse_vhdl_resolved_drivers() {
+    for (auto& [nm, ca] : vhdl_resolved_whole_write_) {
+        auto it = driver_source_count.find(nm);
+        int n = it == driver_source_count.end() ? 0 : it->second;
+        if (auto d = vhdl_resolved_dropped_z_.find(nm); d != vhdl_resolved_dropped_z_.end()) n -= d->second;
+        if (auto d = vhdl_inout_z_only_.find(nm); d != vhdl_inout_z_only_.end()) n -= d->second;
+        if (n < 2) continue;
+        std::string f(ca->VpiFile());
+        if (auto sl = f.rfind('/'); sl != std::string::npos) f = f.substr(sl + 1);
+        log_error("%s:%d: the resolved signal '%s' has %d drivers: read_uhdm does not model the "
+                  "std_logic resolution of several drivers, and would keep one of them (#2211)\n",
+                  f.c_str(), (int)ca->VpiLineNo(), nm.c_str(), n);
+    }
+    vhdl_resolved_whole_write_.clear();
+    vhdl_resolved_dropped_z_.clear();
 }
 
 void UhdmImporter::refuse_huge_object(const UHDM::any* obj, const std::string& name, long long width) {

@@ -1143,6 +1143,16 @@ struct UhdmImporter {
     // instance output / inout connection that writes the name counts once.
     // A VHDL all-'Z' driver is dropped only when another one exists (#2211).
     std::map<std::string, int> driver_source_count;
+    // Resolved std_logic signals a concurrent assignment writes whole, and
+    // the all-'Z' drivers dropped per name (refuse_vhdl_resolved_drivers).
+    std::map<std::string, const UHDM::any*> vhdl_resolved_whole_write_;
+    std::map<std::string, int> vhdl_resolved_dropped_z_;
+    // A child's inout port actual whose formal the child drives with nothing
+    // but all-'Z' constants (or not at all): counted in driver_source_count,
+    // but no contribution to the resolved value (refuse_vhdl_resolved_drivers).
+    std::map<std::string, int> vhdl_inout_z_only_;
+    void refuse_vhdl_resolved_drivers();
+    bool inout_formal_z_only(const UHDM::module_inst* k, const UHDM::port* pt);
     bool vhdl_z_writeback_drop(const UHDM::task_func* task_def, RTLIL::CaseRule* target_case,
                                RTLIL::Process* proc, RTLIL::Wire* w, RTLIL::SigSpec& val);
     // Largest CONSTANT size each dynamic array is allocated with in the

@@ -50,7 +50,6 @@ GhdlSynthCob/synth/bit01/not01.cob.vhdl fails check_1 check_2
 GhdlSynthCob/synth/func03/func03.cob.vhdl fails check_1
 GhdlSynthCob/synth/img01/img03.cob.vhdl fails check_1
 GhdlSynthCob/synth/issue1146/ent.cob.vhdl fails check_5 check_7 check_8 check_10
-GhdlSynthCob/synth/issue1238/tb_multiplexers_3.cob.vhdl error Cell $flatten\dut.$mux$multiplexers_3.vhdl:14$7 Y port signal $flatten\dut.$auto$rtlil.cc:3333:Mux$8 already driven by $
 GhdlSynthCob/synth/issue2088/bug2.cob.vhdl fails check_2
 GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
 GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#1 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
@@ -87,7 +86,6 @@ GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_04.cob.vhd fails check_3 che
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_07.cob.vhd fails check_9 check_10
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_07_fg_07_13.cob.vhd fails check_4 check_5
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_11_fg_11_04.cob.vhd error Cell $flatten\src1_buffer.$mux$ch_11_fg_11_03.vhd:38$15 Y port signal $flatten\src1_buffer.$auto$rtlil.cc:3333:Mux$16 al
-GhdlVestsCob/vhdl-93/ashenden/compliant/ch_14_fg_14_04.cob.vhd error Cell port memory_board.bank_array[0].nibble_array[0].a_dram.d is driving constant bits: 4'0000 <= \bank_array[0].nibble_
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_16_fg_16_05.cob.vhd error Cell $flatten\dut1.$procmux$8 Y port signal $flatten\dut1.$procmux$8_Y already driven by $flatten\dut2.$procmux$8
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1027.cob.vhd fails check_5 check_6 check_10 check_13
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1033.cob.vhd fails check_1

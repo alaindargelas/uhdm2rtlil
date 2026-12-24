@@ -24,12 +24,15 @@ GhdlGna/gna/bug019/PoC/tb/io/uart/uart_rx_tb.vhdl read-fail uart_bclk.vhdl:68: t
 GhdlGna/gna/bug075/dff.vhdl read-fail dff.vhdl:25.1-26.16: module 'dff' instantiates itself (cell 'd_ff'): the generics of a recursive instantiation are not derived per level, which read_uhdm does n
 GhdlGna/gna/bug084/func_test3.vhdl read-fail func_test3.vhdl:26.10-26.24: the compile-time evaluation of function 'mod5' meets an operation read_uhdm does not model (or runs past its step budget): its valu
 GhdlGna/gna/bug15993/cells.vhdl read-fail cells.vhdl:17: generic 'n' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), an
+GhdlGna/gna/bug15993/testbench.vhdl read-fail cells.vhdl:27: the resolved signal 'carry' has 5 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#221
+GhdlGna/gna/bug15993/testbench_15993.vhdl read-fail cells.vhdl:27: the resolved signal 'carry' has 5 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#221
 GhdlGna/gna/bug24064/pp_fir_filter.vhd read-fail pp_fir_filter.vhd:152: the value of 'taps_rom' comes from a compile-time evaluation of function 'load_sinc_rom' that read_uhdm cannot complete (an operation it 
 GhdlGna/gna/bug7751/7751_tests.vhd read-fail 7751_tests.vhd:36: the value of 'fpimg0' needs real arithmetic (the REAL constant 'fp0'), which read_uhdm does not model: it would read the reals as integers (#
 GhdlGna/gna/issue1063/matching.vhdl read-fail matching.vhdl:8: the value of 'ceq11' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlGna/gna/issue123/adder.vhdl read-fail adder.vhdl:5.1-12.18: module 'adder' instantiates itself (cell 'add1'): the generics of a recursive instantiation are not derived per level, which read_uhdm doe
 GhdlGna/gna/issue1262/ent.vhdl read-fail ent.vhdl:6: generic 'width' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), a
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
+GhdlGna/gna/issue1431/config_example.vhdl read-fail config_example.vhdl:86: the resolved signal 'sdat' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of th
 GhdlGna/gna/issue1549/ent.vhdl read-fail ent.vhdl:42: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
 GhdlGna/gna/issue1549/ent2.vhdl read-fail ent2.vhdl:30: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
 GhdlGna/gna/issue1549/ent3.vhdl read-fail ent3.vhdl:27: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
@@ -39,6 +42,7 @@ GhdlGna/gna/issue1625/level2.vhdl read-fail level2.vhdl:7: generic 'g_addr_size'
 GhdlGna/gna/issue1655/absenc_master.vhdl read-fail absenc_master_endat.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's 
 GhdlGna/gna/issue1655/absenc_master_endat.vhdl read-fail absenc_master.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<nam
 GhdlGna/gna/issue1655/absenc_pkg.vhdl read-fail absenc_master.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<nam
+GhdlGna/gna/issue1664/ppm.vhdl read-fail ppm.vhdl:30: the resolved signal 'o_write' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#221
 GhdlGna/gna/issue1672/dut.vhdl read-fail dut.vhdl:6: generic 'num_ports' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>
 GhdlGna/gna/issue1704/repro1.vhdl read-fail repro1.vhdl:13.10-13.11: the compile-time evaluation of function 'f' meets an operation read_uhdm does not model (or runs past its step budget): its value is no
 GhdlGna/gna/issue1704/repro2.vhdl read-fail repro2.vhdl:14.10-14.11: the compile-time evaluation of function 'f' meets an operation read_uhdm does not model (or runs past its step budget): its value is no
@@ -68,6 +72,7 @@ GhdlGna/gna/issue2185/avm_memory.vhd read-fail avm_memory.vhd:7: generic 'g_addr
 GhdlGna/gna/issue2185/avm_pause.vhd read-fail avm_pause.vhd:13: generic 'g_pause' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<va
 GhdlGna/gna/issue2337/repro2_tb.vhdl read-fail repro2_tb.vhdl:20: a select of VHDL constant 'test_values', whose unconstrained array type was not given its value's index range, is not supported (#2430)
 GhdlGna/gna/issue2337/repro_tb.vhdl read-fail repro_tb.vhdl:26: a select of VHDL constant 'test_values', whose unconstrained array type was not given its value's index range, is not supported (#2430)
+GhdlGna/gna/issue2357/repro1.vhdl read-fail repro1.vhdl:11: the resolved signal 'o' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Signal taps[1] not found in module
 GhdlGna/gna/issue2460/test_ghdl.vhdl read-fail test_ghdl.vhdl:11.5-11.32: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clk'
 GhdlGna/gna/issue2481/test.vhdl read-fail test.vhdl:47.5-47.22: procedural continuous assignment (`force`) in an always block is not synthesizable.
@@ -80,6 +85,8 @@ GhdlGna/gna/issue2610/repro1.vhdl read-fail repro1.vhdl:77.5-77.26: procedural c
 GhdlGna/gna/issue2610/repro5.vhdl read-fail repro5.vhdl:51.7-51.24: procedural continuous assignment (`force`) in an always block is not synthesizable.
 GhdlGna/gna/issue2614/recursive_xor.vhdl read-fail recursive_xor.vhdl:6.1-14.19: module 'recursive_xor' instantiates itself (cell 'g_recursion.g_split[1].u_split'): the generics of a recursive instantiation are 
 GhdlGna/gna/issue2624/bug.vhdl read-fail bug.vhdl:7: generic 'gc_reset_value' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<v
+GhdlGna/gna/issue2626/sim/sdcard_sim.vhd read-fail sdcard_sim.vhd:80: the resolved signal 'sd_cmd_io' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of th
+GhdlGna/gna/issue2626/sim/tb_sdcard.vhd read-fail sdcard_sim.vhd:80: the resolved signal 'sd_cmd_io' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of th
 GhdlGna/gna/issue263/mac.vhdl read-fail mac.vhdl:24: call of 'to_real' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGna/gna/issue263/mac_test.vhdl read-fail mac.vhdl:24: call of 'to_real' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGna/gna/issue2654/orig.vhdl read-fail orig.vhdl:8: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<valu
@@ -139,6 +146,7 @@ GhdlGna/gna/issue666/tb2.vhdl read-fail tb2.vhdl:15: the object 's' is 402653184
 GhdlGna/gna/issue690/source.vhdl read-fail source.vhdl:8: generic 'stm_file' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<valu
 GhdlGna/gna/issue816/test.vhdl read-fail test.vhdl:8: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<valu
 GhdlGna/gna/issue984/generic_check.vhd read-fail generic_check.vhd:7: generic 'i' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value
+GhdlGna/gna/ticket29/iomapper.vhdl read-fail iomapper.vhdl:440: the resolved signal 'data_o' has 7 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them 
 GhdlGna/gna/ticket31/tb2.vhdl read-fail tb2.vhdl:9: the value of 'int_2' needs real arithmetic (a call of 'get_m15'), which read_uhdm does not model: it would read the reals as integers (#2313)
 GhdlGna/gna/ticket40/generic_when.vhdl read-fail generic_when.vhdl:7: generic 'foo' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<val
 GhdlGna/gna/ticket90/test.vhdl read-fail test.vhdl:3: generic 'a' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), and 
@@ -165,14 +173,18 @@ GhdlGnaCob/gna/bug071/atod.cob.vhdl read-fail atod.cob.vhdl:50.13-50.35: to_stri
 GhdlGnaCob/gna/bug075/dff.cob.vhdl read-fail dff.cob.vhdl:28.1-33.16: module 'dff' instantiates itself (cell 'd_ff'): the generics of a recursive instantiation are not derived per level, which read_uhdm do
 GhdlGnaCob/gna/bug084/func_test3.cob.vhdl read-fail func_test3.cob.vhdl:31.24-31.38: the compile-time evaluation of function 'mod5' meets an operation read_uhdm does not model (or runs past its step budget): its 
 GhdlGnaCob/gna/bug15993/cells.cob.vhdl read-fail cells.cob.vhdl:20: generic 'n' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>)
+GhdlGnaCob/gna/bug15993/testbench.cob.vhdl read-fail cells.vhdl:27: the resolved signal 'carry' has 5 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#221
+GhdlGnaCob/gna/bug15993/testbench_15993.cob.vhdl read-fail cells.vhdl:27: the resolved signal 'carry' has 5 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#221
 GhdlGnaCob/gna/bug18659/crash.cob.vhd read-fail crash.cob.vhd:33: the initial value of variable 'var_array': run-once VHDL process: the interpreter cannot compute it (#2383), at crash.cob.vhd:29.5-34.17
 GhdlGnaCob/gna/issue1063/matching.cob.vhdl read-fail matching.cob.vhdl:15: the value of 'ceq11' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlGnaCob/gna/issue123/adder.cob.vhdl read-fail adder.cob.vhdl:8.1-17.18: module 'adder' instantiates itself (cell 'add1'): the generics of a recursive instantiation are not derived per level, which read_uhdm
 GhdlGnaCob/gna/issue14/repro.cob.vhdl read-fail repro.cob.vhdl:19: operation 6209: run-once VHDL process: the interpreter cannot compute it (#2383), at repro.cob.vhdl:14.3-25.15
+GhdlGnaCob/gna/issue1431/config_example.cob.vhdl read-fail config_example.cob.vhdl:108: the resolved signal 'sdat' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one 
 GhdlGnaCob/gna/issue1602/repro1.cob.vhdl read-fail repro1.cob.vhdl:5: generic 'c' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>)
 GhdlGnaCob/gna/issue1655/absenc_master.cob.vhdl read-fail absenc_master_endat.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's 
 GhdlGnaCob/gna/issue1655/absenc_master_endat.cob.vhdl read-fail absenc_master.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<nam
 GhdlGnaCob/gna/issue1655/absenc_master_endat.cob.vhdl#1 read-fail absenc_master.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<nam
+GhdlGnaCob/gna/issue1664/ppm.cob.vhdl read-fail ppm.cob.vhdl:49: the resolved signal 'o_write' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (
 GhdlGnaCob/gna/issue1689/test.cob.vhdl read-fail test.cob.vhdl:26: an assignment target of kind 2281: run-once VHDL process: the interpreter cannot compute it (#2383), at test.cob.vhdl:18.3-32.15
 GhdlGnaCob/gna/issue1704/repro1.cob.vhdl read-fail repro1.cob.vhdl:18.24-18.25: the compile-time evaluation of function 'f' meets an operation read_uhdm does not model (or runs past its step budget): its value i
 GhdlGnaCob/gna/issue1704/repro2.cob.vhdl read-fail repro2.cob.vhdl:19.24-19.25: the compile-time evaluation of function 'f' meets an operation read_uhdm does not model (or runs past its step budget): its value i
@@ -195,11 +207,14 @@ GhdlGnaCob/gna/issue2185/avm_pause.cob.vhd read-fail avm_pause.cob.vhd:16: gener
 GhdlGnaCob/gna/issue2299/tb_dct.cob.vhdl read-fail tb_dct.cob.vhdl:11: port 'r' connects 'r', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlGnaCob/gna/issue2299/tb_dct8.cob.vhdl read-fail tb_dct8.cob.vhdl:11: port 'y' connects 'y', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlGnaCob/gna/issue2337/repro2_tb.cob.vhdl read-fail repro2_tb.cob.vhdl:25: a select of VHDL constant 'test_values', whose unconstrained array type was not given its value's index range, is not supported (#2430)
+GhdlGnaCob/gna/issue2357/repro1.cob.vhdl read-fail repro1.cob.vhdl:14: the resolved signal 'o' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#22
 GhdlGnaCob/gna/issue2437/tapped_delay_line.cob.vhdl read-fail Signal taps[1] not found in module
 GhdlGnaCob/gna/issue2572/fft.cob.vhdl read-fail fft.cob.vhdl:22: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlGnaCob/gna/issue2572/tb.cob.vhdl read-fail tb.cob.vhdl:24: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlGnaCob/gna/issue2572/tb2.cob.vhdl read-fail tb2.cob.vhdl:24: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlGnaCob/gna/issue262/repro.cob.vhdl read-fail repro.cob.vhdl:18: operation 6210: run-once VHDL process: the interpreter cannot compute it (#2383), at repro.cob.vhdl:15.3-21.15
+GhdlGnaCob/gna/issue2626/sim/sdcard_sim.cob.vhd read-fail sdcard_sim.cob.vhd:89: the resolved signal 'sd_cmd_io' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one o
+GhdlGnaCob/gna/issue2626/sim/tb_sdcard.cob.vhd read-fail sdcard_sim.vhd:80: the resolved signal 'sd_cmd_io' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of th
 GhdlGnaCob/gna/issue263/mac.cob.vhdl read-fail mac.cob.vhdl:17: port 'x_complex' connects 'x_complex', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlGnaCob/gna/issue263/mac_test.cob.vhdl read-fail mac.vhdl:24: call of 'to_real' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGnaCob/gna/issue2666/ent2.cob.vhdl read-fail ent2.cob.vhdl:16: the value of 'cst' is not a constant read_uhdm can compute, and the design reads it (#2313)
@@ -245,6 +260,7 @@ GhdlGnaCob/gna/ticket89/x_ieee_proposed/src/standard_additions_c.use.vhdl read-f
 GhdlSanity/sanity/004all08/all08.vhdl read-fail all08.vhdl:337.14-337.27: the compile-time evaluation of function 'get_vector' meets an operation read_uhdm does not model (or runs past its step budget): its v
 GhdlSanity/vpi/issue3149/mydesign.vhdl read-fail mydesign.vhdl:8: port 'in3' connects 'in3', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlSanity/vpi/vpi012/mydesign.vhdl read-fail mydesign.vhdl:8: port 'inr' connects 'inr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
+GhdlSynth/synth/bug05/bug.vhdl read-fail bug.vhdl:14: the resolved signal 'led_o' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 GhdlSynth/synth/comp02/cmask.vhdl read-fail cmask.vhdl:6: generic 'mask' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), 
 GhdlSynth/synth/comp02/pkg.vhdl read-fail cmask.vhdl:6: generic 'mask' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), 
 GhdlSynth/synth/err01/err_elab01.vhdl read-fail Could not find wire 'mem' for bit select
@@ -258,12 +274,21 @@ GhdlSynth/synth/issue1069/ram41.vhdl read-fail ram41.vhdl:34: unsupported VHDL c
 GhdlSynth/synth/issue1069/tb_ram41.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue1074/blinky.vhdl read-fail blinky.vhdl:21: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue1114/ent.vhdl read-fail ent.vhdl:21: a select (3 downto 0) of a value whose index range is (1 to 8) is out of range (#2376)
+GhdlSynth/synth/issue1238/multiplexers_3.vhdl read-fail multiplexers_3.vhdl:13: the resolved signal 'do' has 8 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them
+GhdlSynth/synth/issue1238/tb_multiplexers_3.vhdl read-fail multiplexers_3.vhdl:13: the resolved signal 'do' has 8 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them
 GhdlSynth/synth/issue1244/ram_protected_sharedvar.vhd read-fail ram_protected_sharedvar.vhd:99.24-99.39: method 'read' of protected-type variable 'ram': a shared variable of a protected type is supported only when ONE proces
 GhdlSynth/synth/issue1271/issue.vhdl read-fail issue.vhdl:11: the value of 'k_foo' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlSynth/synth/issue1324/st.vhdl read-fail st.vhdl:13.40-13.41: VHDL subprogram 'f' assigns state outside itself (cnt) in a combinational process, which the reader does not thread through yet (#2044)
 GhdlSynth/synth/issue1408/fixed_point_example.vhdl read-fail fixed_point_example.vhdl:14: call of IEEE fixed_pkg 'reciprocal' on operands the reader does not model by name; its package body is not inlined
 GhdlSynth/synth/issue1413/fixed_point_example.vhdl read-fail fixed_point_example.vhdl:11: call of IEEE fixed_pkg 'reciprocal' on operands the reader does not model by name; its package body is not inlined
 GhdlSynth/synth/issue1417/fixed_point_example.vhdl read-fail fixed_point_example.vhdl:15: call of IEEE fixed_pkg 'resize' on operands the reader does not model by name; its package body is not inlined
+GhdlSynth/synth/issue1428/bit01.vhdl read-fail bit01.vhdl:12: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
+GhdlSynth/synth/issue1428/repro2.vhdl read-fail repro2.vhdl:12: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
+GhdlSynth/synth/issue1428/repro3.vhdl read-fail repro3.vhdl:12: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
+GhdlSynth/synth/issue1428/repro4.vhdl read-fail repro4.vhdl:12: the resolved signal 's' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
+GhdlSynth/synth/issue1428/repro4b.vhdl read-fail repro4b.vhdl:12: the resolved signal 's' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
+GhdlSynth/synth/issue1428/repro5.vhdl read-fail repro5.vhdl:12: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
+GhdlSynth/synth/issue1428/repro5b.vhdl read-fail repro5b.vhdl:12: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 GhdlSynth/synth/issue1442/fixed_round_crash_correct.vhdl read-fail fixed_round_crash_correct.vhdl:17: call of '*' with the REAL formal 'l': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlSynth/synth/issue1442/fixed_round_crash_incorrect.vhdl read-fail fixed_round_crash_incorrect.vhdl:17: call of '*' with the REAL formal 'l': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlSynth/synth/issue1460/division_float.vhdl read-fail division_float.vhdl:14: call of IEEE float_pkg '/' on operands the reader does not model by name; its package body is not inlined
@@ -287,8 +312,10 @@ GhdlSynth/synth/issue2461/knn.vhdl read-fail argmin.vhdl:9: generic 'gen_n_eleme
 GhdlSynth/synth/issue2461/moda.vhdl read-fail moda.vhdl:6: generic 'gen_n_elementos' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=
 GhdlSynth/synth/issue2461/norm.vhdl read-fail norm.vhdl:9: generic 'gen_n_caracteristicas' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<
 GhdlSynth/synth/issue2461/top.vhdl read-fail norm.vhdl:50: call of IEEE fixed_pkg 'to_sfixed' on operands the reader does not model by name; its package body is not inlined
+GhdlSynth/synth/issue2474/repro4.vhdl read-fail repro4.vhdl:13: the resolved signal 'o' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 GhdlSynth/synth/issue2616/mre.vhdl read-fail mre.vhdl:5: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlSynth/synth/issue2692/spi_slave.vhdl read-fail spi_slave.vhdl:27: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlSynth/synth/issue2742/top.vhdl read-fail top.vhdl:14: the resolved signal 'reg_dst' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#221
 GhdlSynth/synth/issue2992/divider.vhdl read-fail divider.vhdl:78: call of IEEE fixed_pkg 'to_sfixed' on operands the reader does not model by name; its package body is not inlined
 GhdlSynth/synth/issue3029/sequencer.vhd read-fail sequencer.vhd:26: generic 'seq' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>
 GhdlSynth/synth/issue3166/board.vhdl read-fail board.vhdl:18: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
@@ -303,7 +330,15 @@ GhdlSynthCob/synth/err01/err_elab03.cob.vhdl read-fail err_elab03.cob.vhdl:12: t
 GhdlSynthCob/synth/external01/externalerr07.cob.vhdl read-fail externalerr07.cob.vhdl:52: port 'r2' connects 'r2', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlSynthCob/synth/issue1069/tb_ram41.cob.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/issue1074/blinky.cob.vhdl read-fail blinky.cob.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlSynthCob/synth/issue1238/tb_multiplexers_3.cob.vhdl read-fail multiplexers_3.vhdl:13: the resolved signal 'do' has 8 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them
 GhdlSynthCob/synth/issue1417/fixed_point_example.cob.vhdl read-fail fixed_point_example.cob.vhdl:19: call of IEEE fixed_pkg 'resize' on operands the reader does not model by name; its package body is not inlined
+GhdlSynthCob/synth/issue1428/bit01.cob.vhdl read-fail bit01.cob.vhdl:16: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#221
+GhdlSynthCob/synth/issue1428/repro2.cob.vhdl read-fail repro2.cob.vhdl:16: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#22
+GhdlSynthCob/synth/issue1428/repro3.cob.vhdl read-fail repro3.cob.vhdl:16: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#22
+GhdlSynthCob/synth/issue1428/repro4.cob.vhdl read-fail repro4.cob.vhdl:16: the resolved signal 's' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#22
+GhdlSynthCob/synth/issue1428/repro4b.cob.vhdl read-fail repro4b.cob.vhdl:16: the resolved signal 's' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2
+GhdlSynthCob/synth/issue1428/repro5.cob.vhdl read-fail repro5.cob.vhdl:16: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#22
+GhdlSynthCob/synth/issue1428/repro5b.cob.vhdl read-fail repro5b.cob.vhdl:16: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2
 GhdlSynthCob/synth/issue1442/fixed_round_crash_correct.cob.vhdl read-fail fixed_round_crash_correct.cob.vhdl:21: call of '*' with the REAL formal 'l': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlSynthCob/synth/issue1442/fixed_round_crash_incorrect.cob.vhdl read-fail fixed_round_crash_incorrect.cob.vhdl:21: call of '*' with the REAL formal 'l': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlSynthCob/synth/issue1460/tb_division_float.cob.vhdl read-fail division_float.vhdl:14: call of IEEE float_pkg '/' on operands the reader does not model by name; its package body is not inlined
@@ -317,6 +352,7 @@ GhdlSynthCob/synth/issue2461/knn.cob.vhdl read-fail argmin.vhdl:9: generic 'gen_
 GhdlSynthCob/synth/issue2461/moda.cob.vhdl read-fail moda.cob.vhdl:9: generic 'gen_n_elementos' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<na
 GhdlSynthCob/synth/issue2461/norm.cob.vhdl read-fail norm.cob.vhdl:12: generic 'gen_n_caracteristicas' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog'
 GhdlSynthCob/synth/issue2692/spi_slave.cob.vhdl read-fail spi_slave.cob.vhdl:33: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlSynthCob/synth/issue2742/top.cob.vhdl read-fail top.cob.vhdl:20: the resolved signal 'reg_dst' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (
 GhdlSynthCob/synth/issue2992/divider.cob.vhdl read-fail divider.cob.vhdl:115: call of IEEE fixed_pkg 'to_sfixed' on operands the reader does not model by name; its package body is not inlined
 GhdlSynthCob/synth/issue3166/board.cob.vhdl read-fail board.cob.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/issue3194/tb.cob.vhdl read-fail float_generic_pkg-body.vhdl:466: slice 'exp(rexp'range)': the range of 'rexp' is not known here
@@ -348,9 +384,13 @@ GhdlVests/vhdl-93/ashenden/compliant/ch_06_tovec.vhd read-fail ch_06_tovec.vhd:3
 GhdlVests/vhdl-93/ashenden/compliant/ch_06_tovect-b.vhd read-fail ch_06_tovec.vhd:30: port 'r' connects 'r', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/ashenden/compliant/ch_06_tovect.vhd read-fail ch_06_tovec.vhd:30: port 'r' connects 'r', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/ashenden/compliant/ch_08_fg_08_04.vhd read-fail VHDL signal 'clock_phase1' declared in package 'clock_pkg' is used by bus_sequencer, io_controller: a package signal is ONE signal shared by every user, which r
+GhdlVests/vhdl-93/ashenden/compliant/ch_11_fg_11_09.vhd read-fail ch_11_fg_11_09.vhd:55: the resolved signal 'synch_control' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep o
+GhdlVests/vhdl-93/ashenden/compliant/ch_11_fg_11_10.vhd read-fail ch_11_fg_11_09.vhd:55: the resolved signal 'synch_control' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep o
 GhdlVests/vhdl-93/ashenden/compliant/ch_14_fg_14_02.vhd read-fail ch_14_fg_14_02.vhd:40: 'p' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#
+GhdlVests/vhdl-93/ashenden/compliant/ch_14_fg_14_04.vhd read-fail ch_14_fg_14_04.vhd:97: the resolved signal 'dram_data' has 33 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one 
 GhdlVests/vhdl-93/ashenden/compliant/ch_14_fg_14_06.vhd read-fail ch_14_fg_14_09.vhd:47: port 'bus_stats' connects 'bus_stats', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (
 GhdlVests/vhdl-93/ashenden/compliant/ch_14_fg_14_09.vhd read-fail ch_14_fg_14_09.vhd:47: port 'bus_stats' connects 'bus_stats', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (
+GhdlVests/vhdl-93/ashenden/compliant/ch_14_fg_14_12.vhd read-fail ch_14_fg_14_04.vhd:97: the resolved signal 'dram_data' has 33 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one 
 GhdlVests/vhdl-93/ashenden/compliant/ch_15_dlx-b.vhd timeout yosys
 GhdlVests/vhdl-93/ashenden/compliant/ch_17_fg_17_08.vhd read-fail ch_17_fg_17_11.vhd:93.44-93.65: the initial value of 'buf' comes from a compile-time evaluation of function 'new_bounded_buffer' that read_uhdm cannot complete 
 GhdlVests/vhdl-93/ashenden/compliant/ch_17_fg_17_09.vhd read-fail ch_17_fg_17_11.vhd:93.44-93.65: the initial value of 'buf' comes from a compile-time evaluation of function 'new_bounded_buffer' that read_uhdm cannot complete 
@@ -465,6 +505,7 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc253.vhd read-fail 
 GhdlVests/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_and_table.vhdl read-fail test_and_table.vhdl:35.12-35.33: a select of the table 'and_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' cannot be represented i
 GhdlVests/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_or_table.vhdl read-fail test_or_table.vhdl:36.12-36.32: a select of the table 'or_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' cannot be represented in 
 GhdlVests/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_resolution_table.vhdl read-fail test_resolution_table.vhdl:35.12-35.40: a select of the table 'resolution_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' cannot be
+GhdlVests/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_std_logic_resolution_function.vhdl read-fail test_std_logic_resolution_function.vhdl:10: the resolved signal 'result' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, an
 GhdlVests/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_xor_table.vhdl read-fail test_xor_table.vhdl:36.12-36.33: a select of the table 'xor_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' cannot be represented i
 GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_09.cob.vhd read-fail ap_a_fg_a_09.cob.vhd:56: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_03_tb_03_10.cob.vhd read-fail ch_03_fg_03_09.vhd:29: port 'd_in' connects 'd_in', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -474,7 +515,10 @@ GhdlVestsCob/vhdl-93/ashenden/compliant/ch_06_tofpt.cob.vhd#1 read-fail ch_06_to
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_06_tovect.cob.vhd read-fail ch_06_tovec.vhd:30: port 'r' connects 'r', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_06_tovect.cob.vhd#1 read-fail ch_06_tovec.vhd:30: port 'r' connects 'r', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_08_fg_08_04.cob.vhd read-fail VHDL signal 'clock_phase1' declared in package 'clock_pkg' is used by bus_sequencer, io_controller: a package signal is ONE signal shared by every user, which r
+GhdlVestsCob/vhdl-93/ashenden/compliant/ch_11_fg_11_09.cob.vhd read-fail ch_11_fg_11_09.cob.vhd:60: the resolved signal 'synch_control' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would ke
+GhdlVestsCob/vhdl-93/ashenden/compliant/ch_11_fg_11_09.cob.vhd#1 read-fail ch_11_fg_11_09.cob.vhd:60: the resolved signal 'synch_control' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would ke
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_14_fg_14_02.cob.vhd read-fail ch_14_fg_14_02.cob.vhd:40: port 'p' connects 'p', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
+GhdlVestsCob/vhdl-93/ashenden/compliant/ch_14_fg_14_04.cob.vhd read-fail ch_14_fg_14_04.cob.vhd:107: the resolved signal 'dram_data' has 33 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_19_ds.cob.vhd read-fail ch_19_queue-b.vhd:38.70-38.78: the initial value of 'waiting_token_fifo' comes from a compile-time evaluation of function 'new_fifo' that read_uhdm cannot compl
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_19_ds.cob.vhd#1 read-fail ch_19_queue-b.vhd:38.70-38.78: the initial value of 'waiting_token_fifo' comes from a compile-time evaluation of function 'new_fifo' that read_uhdm cannot compl
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1.cob.vhd read-fail tc1.cob.vhd:43: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
@@ -639,6 +683,7 @@ GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1899.cob.vhd re
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_and_table.cob.vhdl read-fail test_and_table.cob.vhdl:51.13-51.34: a select of the table 'and_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' cannot be represent
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_or_table.cob.vhdl read-fail test_or_table.cob.vhdl:52.13-52.33: a select of the table 'or_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' cannot be represented
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_resolution_table.cob.vhdl read-fail test_resolution_table.cob.vhdl:50.13-50.41: a select of the table 'resolution_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' canno
+GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_std_logic_resolution_function.cob.vhdl read-fail test_std_logic_resolution_function.cob.vhdl:20: the resolved signal 'result' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_std_logic_type.cob.vhdl read-fail test_std_logic_type.cob.vhdl:57.13-57.28: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but th
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_xor_table.cob.vhdl read-fail test_xor_table.cob.vhdl:52.13-52.34: a select of the table 'xor_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' cannot be represent
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/types/simple-subtypes.cob.vhdl read-fail simple-subtypes.cob.vhdl:38: 'k6' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as inte
