@@ -1369,3 +1369,9 @@ Test: vhdl_unbound_component_warned
     unbound component are blackbox cells (#2426), which write_vhdl cannot
     write and nvc cannot elaborate.  test_structural.ys asserts the cells on
     their own bits and proves check_1, which reads only the bound instance.
+
+Test: vhdl_unbound_component_positional_blackbox
+    Same as vhdl_unbound_component_blackbox: the instance of an unbound
+    component (#2426) is a blackbox cell, which write_vhdl cannot write and
+    nvc cannot elaborate.  test_structural.ys asserts the cell, its ports and
+    the warning.
