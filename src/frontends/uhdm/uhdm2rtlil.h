@@ -1622,6 +1622,10 @@ struct UhdmImporter {
     bool vhdl_literal_unpacked_context(const UHDM::constant* c, int& ew, bool& asc);
     bool in_vhdl_literal_relayout_ = false;
     bool vhdl_array_conversion_reverse(const UHDM::operation* op, const RTLIL::SigSpec& v, RTLIL::SigSpec& out);
+    bool vhdl_char_named_aggregate(const UHDM::operation* agg,
+                                   const std::map<std::string, RTLIL::SigSpec>* input_mapping, RTLIL::SigSpec& out);
+    bool vhdl_named_aggregate_at(const UHDM::operation* agg, const UHDM::array_typespec* at,
+                                 const std::map<std::string, RTLIL::SigSpec>* input_mapping, RTLIL::SigSpec& out);
     bool vhdl_qualified_named_aggregate(const UHDM::operation* op,
                                         const std::map<std::string, RTLIL::SigSpec>* input_mapping,
                                         RTLIL::SigSpec& out);
