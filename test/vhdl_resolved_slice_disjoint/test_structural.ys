@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_resolved_slice_disjoint
+proc
+flatten
+opt
+# Expected values from nvc 1.23.1, one per input vector.
+sat -set b 8'h00 -prove y 10'b1011000001 -verify
+sat -set b 8'hFF -prove y 10'b1000111110 -verify
+sat -set b 8'hA5 -prove y 10'b1001100100 -verify
+sat -set b 8'h3C -prove y 10'b1011110001 -verify

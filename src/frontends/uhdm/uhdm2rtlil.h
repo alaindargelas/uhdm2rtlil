@@ -1174,6 +1174,45 @@ struct UhdmImporter {
     // but all-'Z' constants (or not at all): counted in driver_source_count,
     // but no contribution to the resolved value (refuse_vhdl_resolved_drivers).
     std::map<std::string, int> vhdl_inout_z_only_;
+    // Every concurrent driver of each signal of a VHDL module, with
+    // the bits it writes (collect_vhdl_bit_drivers): a continuous assignment,
+    // a process or a child's out / inout connection.  Keyed by the signal's
+    // declaration, so a generate copy's own signal is not its neighbour's.
+    // One level of a target's select path: a record element, or an index
+    // range [lo, hi] (the full int64 range when it is not static).
+    struct VhdlSelLevel {
+        std::string field;
+        int64_t lo = 0, hi = 0;
+        // A bound the scan could not fold (a package constant, an
+        // attribute, a record constant's element): folded at the end of the
+        // module (vhdl_fold_index), the full range until then.
+        const UHDM::any* lx = nullptr;
+        const UHDM::any* rx = nullptr;
+    };
+    struct VhdlBitDriver {
+        const UHDM::any* src = nullptr;   // the cont_assign, process or port
+        std::vector<VhdlSelLevel> path;   // empty: the whole signal
+        bool in_gen = false;              // inside a generate scope
+    };
+    bool vhdl_fold_index(const UHDM::any* e, int64_t& v);
+    // Select bounds of VHDL targets folded where the target is imported.
+    std::map<const UHDM::any*, int64_t> vhdl_folded_bounds_;
+    void vhdl_fold_target_bounds(const UHDM::any* lhs);
+    struct VhdlBitDrivers {
+        std::string name;
+        std::vector<VhdlBitDriver> drv;
+    };
+    std::map<const UHDM::any*, VhdlBitDrivers> vhdl_bit_drivers_;
+    // The module collected is a DEFINITION (AllModules), not an elaborated
+    // instance: its unconstrained ports have no range yet.
+    bool vhdl_bit_drivers_def_ = false;
+    // Definitions whose check was left to their instances (see
+    // refuse_vhdl_resolved_drivers): an instance that reaches one re-imports
+    // it, and a cell left on one at the end of the read is refused.
+    std::set<RTLIL::IdString> vhdl_deferred_def_modules_;
+    // The all-'Z' assignments dropped as no contribution (see above).
+    std::set<const UHDM::any*> vhdl_dropped_z_assigns_;
+    void collect_vhdl_bit_drivers(const UHDM::module_inst* uhdm_module);
     void refuse_vhdl_resolved_drivers();
     bool inout_formal_z_only(const UHDM::module_inst* k, const UHDM::port* pt);
     bool vhdl_z_writeback_drop(const UHDM::task_func* task_def, RTLIL::CaseRule* target_case,

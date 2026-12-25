@@ -21,7 +21,6 @@ GhdlGna/gna/bug0129/repro1.vhdl time-wait repro1.vhdl:38.3-51.15: a process that
 GhdlGna/gna/bug035/arith_prng_tb.vhdl shared-variable simulation.v93.vhdl:161.3-161.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm doe (#2256)
 GhdlGna/gna/bug037/arith.pkg.vhdl NO-TOP generic-without-default: arith_addw: generics N, K : positive have no default
 GhdlGna/gna/bug037/arith_addw.vhdl NO-TOP generic-without-default: arith_addw: generics N, K : positive have no default
-GhdlGna/gna/bug037/arith_addw_tb.vhdl stimulus-unroll UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
 GhdlGna/gna/bug094/entb.vhdl shared-variable entb.vhdl:13.7-13.8: shared variable 'v' declared in package 'pkgb' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 GhdlGna/gna/bug094/topb.vhdl shared-variable entb.vhdl:13.7-13.8: shared variable 'v' declared in package 'pkgb' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 GhdlGna/gna/bug17309/master_testbench3.vhdl time-wait polyamplib.vhdl:1781.3-1796.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sck' it writes (#
@@ -75,7 +74,6 @@ GhdlGna/gna/ticket89/x_ieee_proposed/src/standard_textio_additions_c.vhdl shared
 GhdlGna/gna/ticket89/x_ieee_proposed/src/std_logic_1164_additions.vhdl shared-variable methods_pkg.vhd:1148.12-1148.41: shared variable 'shared_alert_file_name_is_set' declared in package 'methods_pkg' is one object shared by every process that us (#2256)
 GhdlGnaCob/gna/bug037/arith_addw.cob.vhdl NO-TOP generic-without-default: arith_addw: generics N, K : positive have no default
 GhdlGnaCob/gna/bug037/arith_addw.cob.vhdl#1 NO-TOP generic-without-default: arith_addw: generics N, K : positive have no default
-GhdlGnaCob/gna/bug037/arith_addw_tb.cob.vhdl stimulus-unroll UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
 GhdlGnaCob/gna/bug094/topb.cob.vhdl shared-variable entb.vhdl:13.7-13.8: shared variable 'v' declared in package 'pkgb' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 GhdlGnaCob/gna/bug17309/master_testbench3.cob.vhdl time-wait polyamplib.vhdl:1781.3-1796.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sck' it writes (#
 GhdlGnaCob/gna/bug17309/polyamplib.cob.vhdl time-wait polyamplib.cob.vhdl:1784.3-1799.23: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sck' it write
@@ -116,7 +114,6 @@ GhdlVests/vhdl-93/billowitch/compliant/tc3078.vhd time-wait tc3078.vhd:50.3-73.1
 GhdlVests/vhdl-93/billowitch/compliant/tc3079.vhd time-wait tc3079.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/compliant/tc3080.vhd time-wait tc3080.vhd:50.3-73.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'f1' it writes (#2249)
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1674.vhd NO-TOP generic-without-default: c09s01b00x00p06n02i01674ent: generic width has no default
-GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc780.vhd time-wait tc780.vhd:38.3-42.20: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's' it writes (#2249)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_07_fg_07_20.cob.vhd time-wait ch_07_fg_07_20.cob.vhd:85.3-90.29: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'test_vector' i
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_16_fg_16_15.cob.vhd NO-TOP generic-without-default: circuit: generics inpad_delay, outpad_delay have no default
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_21_fg_21_03.cob.vhd time-wait ch_21_fg_21_03.cob.vhd:45.3-54.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'number' it wri
@@ -144,21 +141,16 @@ NvcRegress/regress/conv4.vhd time-wait conv4.vhd:33.5-43.17: a process that wait
 NvcRegress/regress/conv5.vhd time-wait conv5.vhd:19.5-32.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegress/regress/conv6.vhd time-wait conv6.vhd:33.5-43.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegress/regress/cover27.vhd NO-TOP generic-without-default: cover27: generic G_PAR has no default
-NvcRegress/regress/driver11.vhd time-wait driver11.vhd:11.5-27.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegress/regress/driver4.vhd time-wait driver4.vhd:9.5-14.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
-NvcRegress/regress/driver8.vhd time-wait driver8.vhd:12.5-62.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegress/regress/elab31.vhd protected elab31.vhd:33.22-33.31: method 'next_id' of protected-type variable 'p': a shared variable of a protected type is supported only when ONE process uses it (#2252
 NvcRegress/regress/elab8.vhd time-wait elab8.vhd:9.5-17.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'foo' it writes (#2249)
 NvcRegress/regress/issue414.vhd stimulus-unroll UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)
-NvcRegress/regress/issue432.vhd time-wait issue432.vhd:10.5-22.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sync' it writes (#2249)
 NvcRegress/regress/issue469.vhd shared-variable issue469.vhd:28.9-28.19: shared variable 'shared_var' declared in package 'test_pkg' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 NvcRegress/regress/issue726.vhd protected issue726.vhd:79.25-79.65: method 'get_val' of protected-type variable 'shared_config': a shared variable of a protected type is supported only when ONE process
 NvcRegress/regress/issue820.vhd time-wait issue820.vhd:61.3-76.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 's_clk' it writes (#2249)
-NvcRegress/regress/open1.vhd time-wait open1.vhd:12.5-20.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o0' it writes (#2249)
 NvcRegress/regress/protected6.vhd protected protected6.vhd:33.20-33.25: method 'sum' of protected-type variable 'x': a shared variable of a protected type is supported only when ONE process uses it (#2252
 NvcRegress/regress/protected8.vhd protected protected8.vhd:35.5-35.29: method 'increment' of protected-type variable 'v': a shared variable of a protected type is supported only when ONE process uses it (
 NvcRegress/regress/record22.vhd time-wait record22.vhd:32.5-40.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'y' it writes (#2249)
-NvcRegress/regress/record31.vhd time-wait record31.vhd:27.5-36.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'r' it writes (#2249)
 NvcRegress/regress/shared1.vhd shared-variable shared1.vhd:39.9-39.16: shared variable 'pglobal' declared in package 'p' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 NvcRegress/regress/signal19.vhd time-wait signal19.vhd:15.5-21.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o' it writes (#2249)
 NvcRegress/regress/signal21.vhd time-wait signal21.vhd:14.5-30.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
@@ -172,16 +164,12 @@ NvcRegressCob/regress/conv4.cob.vhd time-wait conv4.cob.vhd:36.5-46.17: a proces
 NvcRegressCob/regress/conv5.cob.vhd time-wait conv5.cob.vhd:22.5-35.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegressCob/regress/conv6.cob.vhd time-wait conv6.cob.vhd:36.5-46.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o1' it writes (#2249)
 NvcRegressCob/regress/cover27.cob.vhd NO-TOP generic-without-default: cover27: generic G_PAR has no default
-NvcRegressCob/regress/driver11.cob.vhd time-wait driver11.cob.vhd:14.5-30.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegressCob/regress/driver4.cob.vhd time-wait driver4.cob.vhd:12.5-17.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
-NvcRegressCob/regress/driver8.cob.vhd time-wait driver8.cob.vhd:15.5-65.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
 NvcRegressCob/regress/elab31.cob.vhd protected elab31.cob.vhd:36.22-36.31: method 'next_id' of protected-type variable 'p': a shared variable of a protected type is supported only when ONE process uses it (#
 NvcRegressCob/regress/elab8.cob.vhd time-wait elab8.cob.vhd:12.5-20.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'foo' it writes (#2249)
 NvcRegressCob/regress/genpack8.cob.vhd protected genpack8.cob.vhd:85.17-85.38: method 'value' of protected-type variable 'var': a shared variable of a protected type is supported only when ONE process uses it
 NvcRegressCob/regress/issue141.cob.vhd protected issue141.cob.vhd:56.17-56.31: method 'get_value' of protected-type variable 'prot': a shared variable of a protected type is supported only when ONE process use
-NvcRegressCob/regress/issue432.cob.vhd time-wait issue432.cob.vhd:13.5-25.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'sync' it writes (#22
 NvcRegressCob/regress/issue750.cob.vhd protected issue750.cob.vhd:71.17-71.26: VHDL subprogram 'get' assigns state outside itself (a protected type's state) in a combinational process, which the reader does no (#2252)
-NvcRegressCob/regress/open1.cob.vhd time-wait open1.cob.vhd:15.5-23.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o0' it writes (#2249)
 NvcRegressCob/regress/protected1.cob.vhd protected protected1.cob.vhd:49.17-49.24: method 'value' of protected-type variable 'x': a shared variable of a protected type is supported only when ONE process uses it
 NvcRegressCob/regress/protected12.cob.vhd protected protected12.cob.vhd:61.17-61.23: VHDL subprogram 'sum' assigns state outside itself (a protected type's state) in a combinational process, which the reader does (#2252)
 NvcRegressCob/regress/protected2.cob.vhd protected protected2.cob.vhd:60.17-60.24: method 'value' of protected-type variable 'x': a shared variable of a protected type is supported only when ONE process uses it
