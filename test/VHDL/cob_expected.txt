@@ -9,7 +9,6 @@ GhdlGnaCob/gna/bug018/repro1.cob.vhdl fails check_1
 GhdlGnaCob/gna/bug02/repro.cob.vhdl vacuous combinational loop
 GhdlGnaCob/gna/bug02/repro2.cob.vhdl vacuous combinational loop
 GhdlGnaCob/gna/bug02/repro3.cob.vhdl vacuous combinational loop
-GhdlGnaCob/gna/bug15966/fail.cob.vhd error Cell $flatten\key_dut.\key_matrix[1].key_row[0].key_col.$procmux$7 Y port signal $flatten\key_dut.\key_matrix[1].key_row
 GhdlGnaCob/gna/bug20255/test.cob.vhd fails check_1
 GhdlGnaCob/gna/extname01/repro.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue1051/psi_common_i2c_master_tb.cob.vhd error Cell port psi_common_i2c_master_tb.i_dut.i2csda is driving constant bits: 1'1 <= \i_dut.i2csda
@@ -22,7 +21,6 @@ GhdlGnaCob/gna/issue2175/tb2.cob.vhdl fails check_1 check_2
 GhdlGnaCob/gna/issue2175/tb3.cob.vhdl fails check_1 check_2
 GhdlGnaCob/gna/issue2175/tb4.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue2264/repro2.cob.vhdl fails check_1
-GhdlGnaCob/gna/issue233/repro.cob.vhdl error Cell port repro.t.o is driving constant bits: 64'0000000000000000000000000000000000000000000000000000000000000101 <= \t.
 GhdlGnaCob/gna/issue2477/repro2.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue2477/repro3.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue2477/repro4.cob.vhdl fails check_1
@@ -48,45 +46,17 @@ GhdlSynthCob/synth/arr01/arr10.cob.vhdl fails check_2
 GhdlSynthCob/synth/arr01/arr11.cob.vhdl fails check_2
 GhdlSynthCob/synth/bit01/not01.cob.vhdl fails check_1 check_2
 GhdlSynthCob/synth/func03/func03.cob.vhdl fails check_1
-GhdlSynthCob/synth/img01/img03.cob.vhdl fails check_1
 GhdlSynthCob/synth/issue1146/ent.cob.vhdl fails check_5 check_7 check_8 check_10
 GhdlSynthCob/synth/issue2088/bug2.cob.vhdl fails check_2
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#1 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#10 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#11 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#12 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#13 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#14 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#15 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#16 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#17 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#18 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#19 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#2 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#20 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#21 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#22 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#23 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#3 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#4 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#5 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#6 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#7 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#8 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
-GhdlSynthCob/synth/issue2273/mc8051_core_.cob.vhd#9 error Cell $flatten\i_mc8051_alu.\i_addsub_core.\gen_greater_four.gen_addsub[4].gen_nibble_addsub.i_addsub_cy.$auto$process.cp
 GhdlSynthCob/synth/oper03/tox01.cob.vhdl fails check_4
 GhdlSynthCob/synth/sns02/abs01.cob.vhdl fails check_2
 GhdlSynthCob/synth/sns02/conv03.cob.vhdl fails check_1
 GhdlSynthCob/synth/sns02/ext01.cob.vhdl fails check_2
 GhdlSynthCob/synth/sns02/neg01.cob.vhdl fails check_1
-GhdlSynthCob/synth/sns02/shift01.cob.vhdl fails check_1 check_2 check_3 check_4
 GhdlSynthCob/synth/sns02/sub01.cob.vhdl fails check_1 check_6 check_8 check_10
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_04.cob.vhd fails check_3 check_4 check_6 check_8
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_07.cob.vhd fails check_9 check_10
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_07_fg_07_13.cob.vhd fails check_4 check_5
-GhdlVestsCob/vhdl-93/ashenden/compliant/ch_11_fg_11_04.cob.vhd error Cell $flatten\src1_buffer.$mux$ch_11_fg_11_03.vhd:38$15 Y port signal $flatten\src1_buffer.$auto$rtlil.cc:3333:Mux$16 al
-GhdlVestsCob/vhdl-93/ashenden/compliant/ch_16_fg_16_05.cob.vhd error Cell $flatten\dut1.$procmux$8 Y port signal $flatten\dut1.$procmux$8_Y already driven by $flatten\dut2.$procmux$8
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1027.cob.vhd fails check_5 check_6 check_10 check_13
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1033.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1034.cob.vhd fails check_1
@@ -192,13 +162,10 @@ NvcRegressCob/regress/array19.cob.vhd fails check_2 check_3
 NvcRegressCob/regress/array20.cob.vhd fails check_1 check_2 check_3
 NvcRegressCob/regress/array5.cob.vhd fails check_1
 NvcRegressCob/regress/attr2.cob.vhd fails check_3 check_5
-NvcRegressCob/regress/bitstr1.cob.vhd fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_8 check_9 check_10 check_11 check_12 check_13 check_14 check_15 check_16 check_17 check_20
 NvcRegressCob/regress/case14.cob.vhd fails check_1
 NvcRegressCob/regress/concat2.cob.vhd fails check_3
 NvcRegressCob/regress/concat6.cob.vhd fails check_3 check_4 check_8 check_9 check_13 check_14 check_16 check_17 check_18 check_19 check_21 check_22 check_23 check_24 check_26 check_27 check_28 check_29
 NvcRegressCob/regress/const4.cob.vhd fails check_1 check_2
-NvcRegressCob/regress/driver18.cob.vhd error Cell port driver18.u2.o is driving constant bits: 64'0000000000000000000000000000000000000000000000000000001100001001 <=
-NvcRegressCob/regress/driver19.cob.vhd error Cell port driver19.u2.o is driving constant bits: 64'0000000000000000000000000000000000000000000000000000001100001001 <=
 NvcRegressCob/regress/ename18.cob.vhd fails check_1 check_2
 NvcRegressCob/regress/file1.cob.vhd fails check_1 check_2 check_3 check_5 check_6 check_8 check_9 check_10
 NvcRegressCob/regress/file12.cob.vhd fails check_1 check_3 check_6 check_7 check_9 check_10 check_11 check_13 check_14 check_15 check_16 check_18 check_19 check_21 check_22
@@ -224,7 +191,6 @@ NvcRegressCob/regress/issue323.cob.vhd fails check_1
 NvcRegressCob/regress/issue338b.cob.vhd fails check_3 check_4
 NvcRegressCob/regress/issue367.cob.vhd fails check_1
 NvcRegressCob/regress/issue420.cob.vhd fails check_2
-NvcRegressCob/regress/issue428.cob.vhd error Cell port issue428.plug[1].driver.sync is driving constant bits: { 1'1 \plug[1].driver.sync [2:0] } <= { \plug[1].driver
 NvcRegressCob/regress/issue508.cob.vhd fails check_3
 NvcRegressCob/regress/issue539.cob.vhd fails check_1 check_2 check_4 check_6 check_7
 NvcRegressCob/regress/issue56.cob.vhd fails check_3
@@ -263,8 +229,6 @@ NvcRegressCob/regress/vests48.cob.vhd fails check_1 check_2 check_3
 NvcRegressCob/regress/vests5.cob.vhd fails check_1
 NvcRegressCob/regress/vests6.cob.vhd fails check_4 check_7
 NvcRegressCob/regress/vests9.cob.vhd fails check_1
-NvcUnitCob/eopt/source1.cob.vhd error Cell port source1.sub1_i.o is driving constant bits: 1'0 <= \sub1_i.o
-NvcUnitCob/parse/conc.cob.vhd error Cell $mux$conc.cob.vhd:25$5 Y port signal $auto$rtlil.cc:3333:Mux$6 already driven by $procmux$25
 NvcUnitCob/simp/issue345.cob.vhd fails check_1 check_2
 NvcUnitCob/simp/shift2.cob.vhd fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_8 check_18 check_19 check_20 check_21 check_22 check_23 check_24 check_25 check_41 check_42
 Vhdl2019Cob/nvc/lcs2016_72b.cob.vhd fails check_4

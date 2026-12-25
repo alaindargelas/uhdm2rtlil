@@ -1039,6 +1039,15 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
     } else {
         uhdm_trace("UHDM: No top modules found in design\n");
     }
+    // A definition that left its resolved-driver check to its instances must
+    // not reach the netlist unchecked: each instance re-imports it, so a cell
+    // still on one is a module no check ran on.
+    for (auto mod : design->modules())
+        for (auto cell : mod->cells())
+            if (vhdl_deferred_def_modules_.count(cell->type))
+                log_error("the resolved-driver check of '%s' waits for the port ranges of an "
+                          "instance, and no instance gave them: read_uhdm cannot tell whether two "
+                          "of its drivers overlap (#2211)\n", log_id(cell->type));
 
     // Resolve undefined-module stubs.  Surelog names a module that has no
     // definition (e.g. a vendor primitive like Xilinx RAMB36E1 instantiated
@@ -4897,6 +4906,7 @@ void UhdmImporter::collect_proc_elem_written(const module_inst* uhdm_module) {
                     for (auto gs : *gsa->Gen_scopes()) scan_scope(gs);
     };
     scan_scope(uhdm_module);
+    collect_vhdl_bit_drivers(uhdm_module);
     for (const auto& n : proc_elem_written)
         uhdm_trace("UHDM: array '%s' has per-element writes — flat alias assembled "
             "from elements\n", n.c_str());
@@ -5727,22 +5737,35 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
         std::set<std::string> comb_only, inst_elem, whole, async_filled, proc_elem, clocked_acc, src_lhs;
         std::map<std::string, int> dyn_new, drv_count, res_dropped_z, inout_z_only;
         std::map<std::string, const UHDM::any*> res_whole;
+        std::map<const UHDM::any*, VhdlBitDrivers> bit_drv;
+        std::set<const UHDM::any*> dropped_z;
+        std::map<const UHDM::any*, int64_t> folded;
+        bool bit_def;
         ClassificationGuard(UhdmImporter* s) : self(s),
             comb_only(s->comb_only_arrays), inst_elem(s->inst_elem_written_arrays),
             whole(s->whole_array_accessed_names), async_filled(s->async_reset_filled_arrays),
             proc_elem(s->proc_elem_written), clocked_acc(s->clocked_access_arrays),
             src_lhs(s->src_lhs_names), dyn_new(s->dyn_array_new_size),
             drv_count(s->driver_source_count), res_dropped_z(s->vhdl_resolved_dropped_z_),
-            inout_z_only(s->vhdl_inout_z_only_), res_whole(s->vhdl_resolved_whole_write_) {
+            inout_z_only(s->vhdl_inout_z_only_), res_whole(s->vhdl_resolved_whole_write_),
+            bit_drv(s->vhdl_bit_drivers_), dropped_z(s->vhdl_dropped_z_assigns_),
+            folded(s->vhdl_folded_bounds_), bit_def(s->vhdl_bit_drivers_def_) {
             // A child imported from inside the parent starts its own
             // resolved-driver bookkeeping (refuse_vhdl_resolved_drivers).
             s->vhdl_resolved_dropped_z_.clear();
             s->vhdl_resolved_whole_write_.clear();
+            s->vhdl_bit_drivers_.clear();
+            s->vhdl_dropped_z_assigns_.clear();
+            s->vhdl_folded_bounds_.clear();
         }
         ~ClassificationGuard() {
             self->vhdl_resolved_dropped_z_ = std::move(res_dropped_z);
             self->vhdl_inout_z_only_ = std::move(inout_z_only);
             self->vhdl_resolved_whole_write_ = std::move(res_whole);
+            self->vhdl_bit_drivers_ = std::move(bit_drv);
+            self->vhdl_dropped_z_assigns_ = std::move(dropped_z);
+            self->vhdl_folded_bounds_ = std::move(folded);
+            self->vhdl_bit_drivers_def_ = bit_def;
             self->src_lhs_names = std::move(src_lhs);
             self->driver_source_count = std::move(drv_count);
             self->dyn_array_new_size = std::move(dyn_new);
@@ -6075,6 +6098,16 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
             // NOT design->remove(): the body's wires are still referenced by
             // caches the end-of-read post-passes walk (pending_func_local_inits
             // crashed drive_undriven_func_locals on OpenTitan Earlgrey, #1870).
+            discard_eval_module(stale);
+        } else if (!is_definition && vhdl_deferred_def_modules_.count(stale->name)) {
+            // Imported from a DEFINITION whose resolved-driver check waited
+            // for an instance's port ranges (refuse_vhdl_resolved_drivers):
+            // this instance shares the module, so it is imported again from
+            // the instance and checked with its bounds.
+            uhdm_trace("UHDM: %s left its resolved-driver check to its instances; re-importing it "
+                       "from %s\n", modname.c_str(), std::string(uhdm_module->VpiFullName()).c_str());
+            vhdl_deferred_def_modules_.erase(stale->name);
+            modules_from_definition_.erase(modname);
             discard_eval_module(stale);
         }
     }

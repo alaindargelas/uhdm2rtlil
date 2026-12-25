@@ -2517,6 +2517,12 @@ void UhdmImporter::import_continuous_assign(const cont_assign* uhdm_assign) {
     const expr* lhs_expr = uhdm_assign->Lhs();
     const expr* rhs_expr = uhdm_assign->Rhs();
 
+    // The select bounds of a VHDL target the driver scan could not fold
+    // (a generate constant from a constant array, a record constant's
+    // element): folded here, in the assignment's own scope
+    // (refuse_vhdl_resolved_drivers).
+    if (module && is_vhdl_source(uhdm_assign) && lhs_expr) vhdl_fold_target_bounds(lhs_expr);
+
     // A DELAYED assignment that reads its own target (`ck2 <= not ck2 after
     // 5 ns`) is an oscillator: time is all it computes.  Imported without
     // its delay it is a combinational loop, and opt folded it away (`ck2`
@@ -2612,6 +2618,7 @@ void UhdmImporter::import_continuous_assign(const cont_assign* uhdm_assign) {
                     log("  VHDL: dropping the 'Z' driver of resolved %s (no contribution)\n",
                         std::string(lref->VpiName()).c_str());
                 vhdl_resolved_dropped_z_[std::string(lref->VpiName())]++;
+                vhdl_dropped_z_assigns_.insert(uhdm_assign);
                 return;
             }
         }
@@ -5303,28 +5310,669 @@ void UhdmImporter::import_instance(const module_inst* uhdm_inst) {
     //}
 }
 
-// A resolved std_logic signal one concurrent assignment writes whole, with
-// another driver in the architecture (another assignment, a process, a
-// child's out / inout port) that is not a dropped all-'Z' one: the reader
-// keeps ONE of the drivers, and std_logic resolution -- '0' over 'H', 'L'
+// The value of a static index expression of a VHDL target: a literal, a
+// generic or generate parameter bound to one in an enclosing scope, and the
+// + - * of those.  False when it is not static (a process loop variable, a
+// signal): the driver then covers the whole signal, as the LRM's longest
+// static prefix makes it.
+static bool vhdl_static_index(const UHDM::any* e, int64_t& v, int depth = 0) {
+    using namespace UHDM;
+    if (!e || depth > 32) return false;
+    std::string_view val;
+    if (auto c = dynamic_cast<const constant*>(e)) val = c->VpiValue();
+    else if (auto ro = dynamic_cast<const ref_obj*>(e); ro && e->UhdmType() == uhdmref_obj && ro->Actual_group())
+        if (auto ec = dynamic_cast<const enum_const*>(ro->Actual_group())) val = ec->VpiValue();   // its position
+    if (!val.empty()) {
+        std::string s(val);
+        auto colon = s.find(':');
+        if (colon == std::string::npos) return false;
+        std::string k = s.substr(0, colon), d = s.substr(colon + 1);
+        if (d.empty()) return false;
+        int base = (k == "UINT" || k == "INT" || k == "DEC") ? 10 : k == "HEX" ? 16 : k == "BIN" ? 2 : k == "OCT" ? 8 : 0;
+        if (!base) return false;
+        char* endp = nullptr;
+        errno = 0;
+        long long r = strtoll(d.c_str(), &endp, base);
+        if (errno || !endp || *endp) return false;
+        v = r;
+        return true;
+    }
+    if (auto ro = dynamic_cast<const ref_obj*>(e); ro && e->UhdmType() == uhdmref_obj) {
+        const any* p = ro->Actual_group();
+        if (!p || p->UhdmType() != uhdmparameter) return false;
+        // The param_assign of the scope that declares it.
+        for (const any* sc = p->VpiParent(); sc; sc = sc->VpiParent()) {
+            const VectorOfparam_assign* pas = nullptr;
+            if (auto sco = dynamic_cast<const scope*>(sc)) pas = sco->Param_assigns();
+            if (pas)
+                for (auto pa : *pas)
+                    if (pa && pa->Lhs() == p) return vhdl_static_index(pa->Rhs(), v, depth + 1);
+            if (sc->UhdmType() == uhdmmodule_inst || sc->UhdmType() == uhdmpackage) break;
+        }
+        return false;
+    }
+    if (auto op = dynamic_cast<const operation*>(e)) {
+        auto ops = op->Operands();
+        if (!ops) return false;
+        int t = op->VpiOpType();
+        if (t == vpiMinusOp && ops->size() == 1) {
+            int64_t a;
+            if (!vhdl_static_index((*ops)[0], a, depth + 1)) return false;
+            v = -a;
+            return true;
+        }
+        if (ops->size() != 2 || (t != vpiAddOp && t != vpiSubOp && t != vpiMultOp && t != vpiDivOp &&
+                                 t != vpiModOp))
+            return false;
+        int64_t a, b;
+        if (!vhdl_static_index((*ops)[0], a, depth + 1) || !vhdl_static_index((*ops)[1], b, depth + 1)) return false;
+        if ((t == vpiDivOp || t == vpiModOp) && b == 0) return false;
+        // VHDL `/` truncates toward zero.  `mod` and `rem` differ on a
+        // negative operand only: not folded there.
+        if (t == vpiModOp && (a < 0 || b < 0)) return false;
+        v = t == vpiAddOp ? a + b : t == vpiSubOp ? a - b : t == vpiMultOp ? a * b : t == vpiDivOp ? a / b : a % b;
+        return true;
+    }
+    return false;
+}
+
+// Whether a target names a SIGNAL (a net; a variable is not driven).  Any
+// type: two concurrent drivers of an unresolved one (bit, integer,
+// std_ulogic) are an elaboration error, so the refusal only meets them in
+// an illegal design, and a subtype of std_logic_vector is not told from its
+// base in the UHDM tree.
+static bool vhdl_signal_decl(const UHDM::any* decl) {
+    return dynamic_cast<const UHDM::nets*>(decl) != nullptr;
+}
+
+// The select levels of one target element (`s(3)`, `s(5 downto 0)`,
+// `m(1)(3 downto 1)`); a level that is not static spans every index.
+static void vhdl_sel_levels(const UHDM::any* e, std::vector<UhdmImporter::VhdlSelLevel>& out) {
+    using namespace UHDM;
+    using L = UhdmImporter::VhdlSelLevel;
+    auto idx = [&](const any* x) {
+        int64_t v;
+        if (auto ps = dynamic_cast<const part_select*>(x)) {
+            int64_t l, r;
+            if (vhdl_static_index(ps->Left_range(), l) && vhdl_static_index(ps->Right_range(), r))
+                out.push_back(L{"", std::min(l, r), std::max(l, r)});
+            else
+                out.push_back(L{"", INT64_MIN, INT64_MAX, ps->Left_range(), ps->Right_range()});
+        } else if (vhdl_static_index(x, v)) {
+            out.push_back(L{"", v, v});
+        } else {
+            out.push_back(L{"", INT64_MIN, INT64_MAX, x, nullptr});
+        }
+    };
+    switch (e->UhdmType()) {
+        case uhdmref_obj: return;
+        case uhdmbit_select: idx(any_cast<const bit_select*>(e)->VpiIndex()); return;
+        case uhdmpart_select: idx(e); return;
+        case uhdmvar_select:
+            if (auto vs = any_cast<const var_select*>(e); vs->Exprs())
+                for (auto x : *vs->Exprs()) idx(x);
+            return;
+        default:
+            out.push_back(L{"", INT64_MIN, INT64_MAX}); return;
+    }
+}
+
+// The signal and select path of each element of a target (an aggregate
+// target gives one per element).  `record`: the path goes through a record
+// element.
+struct VhdlTarget {
+    const UHDM::any* decl;
+    std::vector<UhdmImporter::VhdlSelLevel> path;
+    bool record;
+};
+static void vhdl_targets(const UHDM::any* lhs, std::vector<VhdlTarget>& out) {
+    using namespace UHDM;
+    if (!lhs) return;
+    if (auto op = dynamic_cast<const operation*>(lhs)) {
+        if (op->Operands())
+            for (auto o : *op->Operands()) vhdl_targets(o, out);
+        return;
+    }
+    if (auto hp = dynamic_cast<const hier_path*>(lhs)) {
+        if (!hp->Path_elems() || hp->Path_elems()->empty()) return;
+        auto r0 = dynamic_cast<const ref_obj*>((*hp->Path_elems())[0]);
+        if (!r0 || !vhdl_signal_decl(r0->Actual_group())) return;
+        VhdlTarget t{r0->Actual_group(), {}, true};
+        vhdl_sel_levels(r0, t.path);
+        for (size_t i = 1; i < hp->Path_elems()->size(); i++) {
+            const any* el = (*hp->Path_elems())[i];
+            t.path.push_back(UhdmImporter::VhdlSelLevel{std::string(el->VpiName()), 0, 0});
+            vhdl_sel_levels(el, t.path);
+        }
+        out.push_back(std::move(t));
+        return;
+    }
+    auto ro = dynamic_cast<const ref_obj*>(lhs);
+    if (!ro || !vhdl_signal_decl(ro->Actual_group())) return;
+    // A NULL slice (`x(4 to 2)` of an ascending x, `x(2 downto 4)` of a
+    // descending one) writes nothing.
+    if (lhs->UhdmType() == uhdmpart_select) {
+        auto ps = any_cast<const part_select*>(lhs);
+        int64_t l, r, dl, dr;
+        auto ex = dynamic_cast<const expr*>(ro->Actual_group());
+        const typespec* ts = ex && ex->Typespec() ? ex->Typespec()->Actual_typespec() : nullptr;
+        const VectorOfrange* rg = nullptr;
+        if (auto lt = dynamic_cast<const logic_typespec*>(ts)) rg = lt->Ranges();
+        else if (auto bt = dynamic_cast<const bit_typespec*>(ts)) rg = bt->Ranges();
+        else if (auto at = dynamic_cast<const array_typespec*>(ts)) rg = at->Ranges();
+        if (rg && !rg->empty() && vhdl_static_index((*rg)[0]->Left_expr(), dl) &&
+            vhdl_static_index((*rg)[0]->Right_expr(), dr) && dl != dr &&
+            vhdl_static_index(ps->Left_range(), l) && vhdl_static_index(ps->Right_range(), r) &&
+            ((dl < dr && l > r) || (dl > dr && l < r)))
+            return;
+    }
+    VhdlTarget t{ro->Actual_group(), {}, false};
+    vhdl_sel_levels(lhs, t.path);
+    out.push_back(std::move(t));
+}
+
+// Whether two select paths of one signal can write a common bit: a level
+// of each that names different record elements, or disjoint index ranges,
+// keeps them apart.
+static bool vhdl_paths_overlap(const std::vector<UhdmImporter::VhdlSelLevel>& a,
+                               const std::vector<UhdmImporter::VhdlSelLevel>& b) {
+    for (size_t i = 0; i < a.size() && i < b.size(); i++) {
+        bool fa = !a[i].field.empty(), fb = !b[i].field.empty();
+        if (fa && fb) {
+            if (a[i].field != b[i].field) return false;
+        } else if (!fa && !fb) {
+            if (a[i].hi < b[i].lo || b[i].hi < a[i].lo) return false;
+        }
+    }
+    return true;
+}
+
+// Whether a select bound reads an attribute ('left, 'right, 'low, 'high,
+// 'length, 'range) of a port of an UNCONSTRAINED array type: its value is
+// the actual's, which a module DEFINITION does not have.
+static bool vhdl_unconstrained_port_attr(const UHDM::any* x, int depth = 0) {
+    using namespace UHDM;
+    if (!x || depth > 16) return false;
+    if (auto op = dynamic_cast<const operation*>(x)) {
+        if (op->Operands())
+            for (auto o : *op->Operands())
+                if (vhdl_unconstrained_port_attr(o, depth + 1)) return true;
+        return false;
+    }
+    auto an = dynamic_cast<const attribute_name*>(x);
+    if (!an || !an->Prefix()) return false;
+    const any* p = an->Prefix();
+    if (auto r = dynamic_cast<const ref_obj*>(p)) p = r->Actual_group();
+    if (!p) return false;
+    const ref_typespec* rt = nullptr;
+    if (auto pt = dynamic_cast<const port*>(p)) rt = pt->Typespec();
+    else if (auto io = dynamic_cast<const io_decl*>(p)) rt = io->Typespec();
+    else if (auto ex = dynamic_cast<const expr*>(p)) rt = ex->Typespec();
+    const typespec* ts = rt ? rt->Actual_typespec() : nullptr;
+    if (!ts) return false;
+    if (auto at = dynamic_cast<const array_typespec*>(ts))
+        return at->VhpiIsUnconstrainedP() || !at->Ranges() || at->Ranges()->empty();
+    if (auto lt = dynamic_cast<const logic_typespec*>(ts)) return !lt->Ranges() || lt->Ranges()->empty();
+    if (auto bt = dynamic_cast<const bit_typespec*>(ts)) return bt->VpiVector() && (!bt->Ranges() || bt->Ranges()->empty());
+    if (auto st = dynamic_cast<const string_typespec*>(ts)) return !st->Ranges() || st->Ranges()->empty();
+    return false;
+}
+
+// Whether a signal is a record, or an array of records.
+static bool vhdl_record_decl(const UHDM::any* decl) {
+    using namespace UHDM;
+    if (decl->UhdmType() == uhdmstruct_net) return true;
+    auto ex = dynamic_cast<const expr*>(decl);
+    const typespec* ts = ex && ex->Typespec() ? ex->Typespec()->Actual_typespec() : nullptr;
+    for (int i = 0; ts && i < 8; i++) {
+        if (ts->UhdmType() == uhdmstruct_typespec) return true;
+        auto at = dynamic_cast<const array_typespec*>(ts);
+        if (!at || !at->Elem_typespec()) break;
+        ts = at->Elem_typespec()->Actual_typespec();
+    }
+    return false;
+}
+
+// Collect every concurrent driver of each resolved signal of a VHDL module
+// (see vhdl_bit_drivers_).  A process is ONE driver of all it writes.
+void UhdmImporter::collect_vhdl_bit_drivers(const module_inst* uhdm_module) {
+    vhdl_bit_drivers_.clear();
+    vhdl_dropped_z_assigns_.clear();
+    vhdl_bit_drivers_def_ = false;
+    if (!uhdm_module || !is_vhdl_source(uhdm_module)) return;
+    if (uhdm_design && uhdm_design->AllModules())
+        for (auto m : *uhdm_design->AllModules())
+            if (m == uhdm_module) { vhdl_bit_drivers_def_ = true; break; }
+    // Only VHDL statements: a Verilog child instantiated from VHDL carries the
+    // VHDL instance's file on its module_inst, not on its own processes.
+    auto add_source = [&](const any* src, const std::vector<VhdlTarget>& ts, const any* where = nullptr) {
+        if (!is_vhdl_source(where ? where : src)) return;
+        bool in_gen = false;
+        for (const any* p = src ? src->VpiParent() : nullptr; p && !in_gen; p = p->VpiParent())
+            in_gen = p->UhdmType() == uhdmgen_scope;
+        for (auto& t : ts) {
+            // A Verilog module instantiated from VHDL carries the VHDL file on
+            // its module_inst; its own nets keep the Verilog file.  Verilog
+            // has no resolution: its nets are not counted.
+            if (!is_vhdl_source(t.decl)) continue;
+            auto& e = vhdl_bit_drivers_[t.decl];
+            if (e.name.empty()) e.name = std::string(t.decl->VpiName());
+            e.drv.push_back(VhdlBitDriver{src, t.path, in_gen});
+        }
+    };
+    std::function<void(const any*, std::vector<VhdlTarget>&)> stmt_targets;
+    stmt_targets = [&](const any* st, std::vector<VhdlTarget>& bits) {
+        if (!st) return;
+        if (auto a = dynamic_cast<const assignment*>(st)) {
+            vhdl_targets(a->Lhs(), bits);
+            return;
+        }
+        if (st->VpiType() == vpiBegin || st->VpiType() == vpiNamedBegin || st->VpiType() == vpiFork ||
+            st->VpiType() == vpiNamedFork) {
+            if (auto v = begin_block_stmts(st))
+                for (auto s : *v) stmt_targets(s, bits);
+            return;
+        }
+        if (auto x = dynamic_cast<const if_else*>(st)) { stmt_targets(x->VpiStmt(), bits); stmt_targets(x->VpiElseStmt(), bits); return; }
+        if (auto x = dynamic_cast<const if_stmt*>(st)) { stmt_targets(x->VpiStmt(), bits); return; }
+        if (auto x = dynamic_cast<const case_stmt*>(st)) {
+            if (x->Case_items())
+                for (auto it : *x->Case_items()) stmt_targets(it->Stmt(), bits);
+            return;
+        }
+        if (auto x = dynamic_cast<const for_stmt*>(st)) { stmt_targets(x->VpiStmt(), bits); return; }
+        if (auto x = dynamic_cast<const while_stmt*>(st)) { stmt_targets(x->VpiStmt(), bits); return; }
+        if (auto x = dynamic_cast<const do_while*>(st)) { stmt_targets(x->VpiStmt(), bits); return; }
+        if (auto x = dynamic_cast<const repeat*>(st)) { stmt_targets(x->VpiStmt(), bits); return; }
+        if (auto x = dynamic_cast<const forever_stmt*>(st)) { stmt_targets(x->VpiStmt(), bits); return; }
+        if (auto x = dynamic_cast<const foreach_stmt*>(st)) { stmt_targets(x->VpiStmt(), bits); return; }
+        if (auto x = dynamic_cast<const event_control*>(st)) { stmt_targets(x->Stmt(), bits); return; }
+        if (auto x = dynamic_cast<const delay_control*>(st)) { stmt_targets(x->Stmt(), bits); return; }
+        if (auto x = dynamic_cast<const wait_stmt*>(st)) { stmt_targets(x->VpiStmt(), bits); return; }
+    };
+    // Whether child `k` (or one of its own children, through an inout or
+    // out formal) has a source for its formal `f`.
+    std::function<bool(const scope*, const any*, int)> drives;
+    drives = [&](const scope* sc, const any* f, int depth) -> bool {
+        if (!sc || depth > 16) return true;
+        const VectorOfprocess_stmt* procs = nullptr;
+        const VectorOfcont_assign* cas = nullptr;
+        const VectorOfgen_scope_array* gsas = nullptr;
+        const VectorOfmodule_inst* kids = nullptr;
+        if (auto md = dynamic_cast<const module_inst*>(sc)) {
+            procs = md->Process(); cas = md->Cont_assigns(); gsas = md->Gen_scope_arrays(); kids = md->Modules();
+        } else if (auto gs = dynamic_cast<const gen_scope*>(sc)) {
+            procs = gs->Process(); cas = gs->Cont_assigns(); gsas = gs->Gen_scope_arrays(); kids = gs->Modules();
+        }
+        auto hits = [&](const std::vector<VhdlTarget>& ts) {
+            for (auto& t : ts)
+                if (t.decl == f) return true;
+            return false;
+        };
+        if (procs)
+            for (auto p : *procs) {
+                std::vector<VhdlTarget> ts;
+                if (auto al = dynamic_cast<const always*>(p)) stmt_targets(al->Stmt(), ts);
+                else if (auto ini = dynamic_cast<const initial*>(p)) stmt_targets(ini->Stmt(), ts);
+                if (hits(ts)) return true;
+            }
+        if (cas)
+            for (auto ca : *cas) {
+                std::vector<VhdlTarget> ts;
+                vhdl_targets(ca->Lhs(), ts);
+                if (hits(ts)) return true;
+            }
+        if (kids)
+            for (auto k : *kids)
+                if (k && k->Ports())
+                    for (auto pt : *k->Ports()) {
+                        if (!pt || (pt->VpiDirection() != vpiOutput && pt->VpiDirection() != vpiInout)) continue;
+                        std::vector<VhdlTarget> ts;
+                        vhdl_targets(pt->High_conn(), ts);
+                        if (!hits(ts)) continue;
+                        auto lc = dynamic_cast<const ref_obj*>(pt->Low_conn());
+                        if (!lc || !lc->Actual_group() || drives(k, lc->Actual_group(), depth + 1)) return true;
+                    }
+        if (gsas)
+            for (auto gsa : *gsas)
+                if (gsa && gsa->Gen_scopes())
+                    for (auto gs : *gsa->Gen_scopes())
+                        if (drives(gs, f, depth + 1)) return true;
+        return false;
+    };
+    // A formal whose default is all 'Z' and that nothing in the child drives
+    // contributes 'Z': no source of the resolved value.
+    auto z_default_undriven = [&](const module_inst* k, const port* pt) {
+        auto lc = dynamic_cast<const ref_obj*>(pt->Low_conn());
+        auto n = lc ? dynamic_cast<const nets*>(lc->Actual_group()) : nullptr;
+        auto c = n ? dynamic_cast<const constant*>(n->Expr()) : nullptr;
+        if (!c) return false;
+        std::string_view v = c->VpiValue();
+        if (v.substr(0, 4) != "BIN:" || v.size() == 4) return false;
+        for (char ch : v.substr(4))
+            if (ch != 'z' && ch != 'Z') return false;
+        return !drives(k, n, 0);
+    };
+    std::function<void(const scope*)> scan;
+    scan = [&](const scope* sc) {
+        const VectorOfprocess_stmt* procs = nullptr;
+        const VectorOfcont_assign* cas = nullptr;
+        const VectorOfgen_scope_array* gsas = nullptr;
+        const VectorOfmodule_inst* kids = nullptr;
+        VectorOfprocess_stmt extra_procs;
+        VectorOfcont_assign extra_cas;
+        if (auto md = dynamic_cast<const module_inst*>(sc)) {
+            procs = md->Process(); cas = md->Cont_assigns(); gsas = md->Gen_scope_arrays(); kids = md->Modules();
+            gen_region_extras(md, &extra_procs, &extra_cas);
+        } else if (auto gs = dynamic_cast<const gen_scope*>(sc)) {
+            procs = gs->Process(); cas = gs->Cont_assigns(); gsas = gs->Gen_scope_arrays(); kids = gs->Modules();
+        } else {
+            return;
+        }
+        auto do_procs = [&](const VectorOfprocess_stmt* pv) {
+            if (!pv) return;
+            for (auto p : *pv) {
+                std::vector<VhdlTarget> bits;
+                if (auto al = dynamic_cast<const always*>(p)) stmt_targets(al->Stmt(), bits);
+                else if (auto ini = dynamic_cast<const initial*>(p)) stmt_targets(ini->Stmt(), bits);
+                add_source(p, bits);
+            }
+        };
+        do_procs(procs);
+        do_procs(&extra_procs);
+        auto do_cas = [&](const VectorOfcont_assign* cv) {
+            if (!cv) return;
+            for (auto ca : *cv) {
+                std::vector<VhdlTarget> bits;
+                vhdl_targets(ca->Lhs(), bits);
+                // `x <= x` (a block's port map of a formal named like its
+                // actual, both bound to one net): a connection, no driver.
+                if (bits.size() == 1 && ca->Rhs() && dynamic_cast<const ref_obj*>(ca->Rhs())) {
+                    std::vector<VhdlTarget> rb;
+                    vhdl_targets(ca->Rhs(), rb);
+                    auto same = [](const std::vector<VhdlSelLevel>& a, const std::vector<VhdlSelLevel>& b) {
+                        if (a.size() != b.size()) return false;
+                        for (size_t i = 0; i < a.size(); i++)
+                            if (a[i].field != b[i].field || a[i].lo != b[i].lo || a[i].hi != b[i].hi ||
+                                a[i].lo == INT64_MIN)
+                                return false;
+                        return true;
+                    };
+                    if (rb.size() == 1 && rb[0].decl == bits[0].decl && same(rb[0].path, bits[0].path)) continue;
+                }
+                add_source(ca, bits);
+            }
+        };
+        do_cas(cas);
+        do_cas(&extra_cas);
+        if (kids)
+            for (auto k : *kids)
+                if (k && k->Ports())
+                    for (auto pt : *k->Ports()) {
+                        if (!pt || (pt->VpiDirection() != vpiOutput && pt->VpiDirection() != vpiInout)) continue;
+                        if (pt->VpiDirection() == vpiInout && inout_formal_z_only(k, pt)) continue;
+                        if (z_default_undriven(k, pt)) continue;
+                        std::vector<VhdlTarget> bits;
+                        vhdl_targets(pt->High_conn(), bits);
+                        // A record actual (or a record element): the child
+                        // drives only the elements its mode view or formal
+                        // makes out, which this count does not see.  Not
+                        // counted.
+                        bits.erase(std::remove_if(bits.begin(), bits.end(),
+                                                  [](const VhdlTarget& t) { return t.record || vhdl_record_decl(t.decl); }),
+                                   bits.end());
+                        add_source(pt, bits, uhdm_module);   // the parent's port map
+                    }
+        if (gsas)
+            for (auto gsa : *gsas)
+                if (gsa && gsa->Gen_scopes())
+                    for (auto gs : *gsa->Gen_scopes()) scan(gs);
+    };
+    scan(uhdm_module);
+}
+
+// Whether an index expression is STATIC in shape: literals, generics and
+// constants, attributes, function calls and operators of those -- nothing
+// that reads a signal or a variable (an attribute's prefix may be one).
+static bool vhdl_static_shape(const UHDM::any* e, int depth = 0) {
+    using namespace UHDM;
+    if (!e || depth > 64) return false;
+    switch (e->UhdmType()) {
+        case uhdmconstant: return true;
+        case uhdmattribute_name: {
+            auto an = any_cast<const attribute_name*>(e);
+            if (an->Arguments())
+                for (auto a : *an->Arguments())
+                    if (!vhdl_static_shape(a, depth + 1)) return false;
+            return true;
+        }
+        case uhdmoperation: {
+            auto op = any_cast<const operation*>(e);
+            if (op->Operands())
+                for (auto o : *op->Operands())
+                    if (!vhdl_static_shape(o, depth + 1)) return false;
+            return true;
+        }
+        case uhdmfunc_call: case uhdmsys_func_call: {
+            auto tf = any_cast<const tf_call*>(e);
+            if (tf->Tf_call_args())
+                for (auto a : *tf->Tf_call_args())
+                    if (!vhdl_static_shape(a, depth + 1)) return false;
+            return true;
+        }
+        case uhdmhier_path: {
+            auto hp = any_cast<const hier_path*>(e);
+            if (!hp->Path_elems() || hp->Path_elems()->empty()) return false;
+            auto r0 = dynamic_cast<const ref_obj*>((*hp->Path_elems())[0]);
+            return r0 && r0->Actual_group() && r0->Actual_group()->UhdmType() == uhdmparameter;
+        }
+        case uhdmref_obj: case uhdmbit_select: {
+            auto ro = any_cast<const ref_obj*>(e);
+            const any* a = ro->Actual_group();
+            if (!a || (a->UhdmType() != uhdmparameter && a->UhdmType() != uhdmenum_const)) return false;
+            if (e->UhdmType() == uhdmbit_select)
+                return vhdl_static_shape(any_cast<const bit_select*>(e)->VpiIndex(), depth + 1);
+            return true;
+        }
+        default: return false;
+    }
+}
+
+// The value of a static index expression the scan could not fold, by the
+// reader's own constant fold.  False when it is not static.
+bool UhdmImporter::vhdl_fold_index(const UHDM::any* e, int64_t& v) {
+    if (vhdl_static_index(e, v)) return true;
+    if (auto it = vhdl_folded_bounds_.find(e); it != vhdl_folded_bounds_.end()) {
+        v = it->second;
+        return true;
+    }
+    auto ex = dynamic_cast<const UHDM::expr*>(e);
+    if (!ex || !module || !vhdl_static_shape(e)) return false;
+    const bool sf = force_const_fold;
+    force_const_fold = true;
+    RTLIL::SigSpec s = import_expression(ex);
+    force_const_fold = sf;
+    if (!s.size() || s.size() > 64 || !s.is_fully_const() || !s.is_fully_def()) return false;
+    v = const_as_int64(s.as_const());
+    return true;
+}
+
+// Fold, in the current scope, the bounds of the selects of a target that
+// vhdl_static_index cannot (see vhdl_folded_bounds_).
+void UhdmImporter::vhdl_fold_target_bounds(const UHDM::any* lhs) {
+    using namespace UHDM;
+    if (!lhs) return;
+    auto one = [&](const any* x) {
+        if (!x || vhdl_folded_bounds_.count(x)) return;
+        int64_t v;
+        if (vhdl_static_index(x, v)) return;
+        auto ex = dynamic_cast<const expr*>(x);
+        if (!ex || !vhdl_static_shape(x)) return;
+        const bool sf = force_const_fold;
+        force_const_fold = true;
+        RTLIL::SigSpec sg = import_expression(ex);
+        force_const_fold = sf;
+        if (sg.size() && sg.size() <= 64 && sg.is_fully_const() && sg.is_fully_def())
+            vhdl_folded_bounds_[x] = const_as_int64(sg.as_const());
+    };
+    auto sel = [&](const any* e) {
+        switch (e->UhdmType()) {
+            case uhdmbit_select: one(any_cast<const bit_select*>(e)->VpiIndex()); break;
+            case uhdmpart_select: one(any_cast<const part_select*>(e)->Left_range()); one(any_cast<const part_select*>(e)->Right_range()); break;
+            case uhdmvar_select:
+                if (auto vs = any_cast<const var_select*>(e); vs->Exprs())
+                    for (auto x : *vs->Exprs()) {
+                        if (auto ps = dynamic_cast<const part_select*>(x)) { one(ps->Left_range()); one(ps->Right_range()); }
+                        else one(x);
+                    }
+                break;
+            default: break;
+        }
+    };
+    if (auto op = dynamic_cast<const operation*>(lhs)) {
+        if (op->Operands())
+            for (auto o : *op->Operands()) vhdl_fold_target_bounds(o);
+        return;
+    }
+    if (auto hp = dynamic_cast<const hier_path*>(lhs)) {
+        if (hp->Path_elems())
+            for (auto el : *hp->Path_elems()) sel(el);
+        return;
+    }
+    sel(lhs);
+}
+
+// A resolved std_logic signal with two concurrent drivers of one bit: the
+// reader keeps ONE of them, and std_logic resolution -- '0' over 'H', 'L'
 // with 'H' giving 'W', '0' with '1' giving 'X' -- is not modelled.  `s <=
 // 'L'; s <= 'H';` read 0 where nvc gives 'W', and `s <= d when en = '1'
-// else 'Z'; s <= 'H';` read 1 for d = '0' where nvc gives '0'.  Refused.
+// else 'Z'; s <= 'H';` read 1 for d = '0' where nvc gives '0'.  Two slices
+// that overlap are the same: `s(5 downto 0) <= b(5 downto 0); s(7 downto
+// 4) <= "0000";` kept b(5:4) for s(5:4) where nvc gives 'X' for a '1' of b.
+// Refused.
 void UhdmImporter::refuse_vhdl_resolved_drivers() {
+    auto file_of = [](const any* o) {
+        std::string f(o->VpiFile());
+        if (auto sl = f.rfind('/'); sl != std::string::npos) f = f.substr(sl + 1);
+        return f;
+    };
     for (auto& [nm, ca] : vhdl_resolved_whole_write_) {
         auto it = driver_source_count.find(nm);
         int n = it == driver_source_count.end() ? 0 : it->second;
         if (auto d = vhdl_resolved_dropped_z_.find(nm); d != vhdl_resolved_dropped_z_.end()) n -= d->second;
         if (auto d = vhdl_inout_z_only_.find(nm); d != vhdl_inout_z_only_.end()) n -= d->second;
         if (n < 2) continue;
-        std::string f(ca->VpiFile());
-        if (auto sl = f.rfind('/'); sl != std::string::npos) f = f.substr(sl + 1);
         log_error("%s:%d: the resolved signal '%s' has %d drivers: read_uhdm does not model the "
                   "std_logic resolution of several drivers, and would keep one of them (#2211)\n",
-                  f.c_str(), (int)ca->VpiLineNo(), nm.c_str(), n);
+                  file_of(ca).c_str(), (int)ca->VpiLineNo(), nm.c_str(), n);
+    }
+    // Per bit: any bit two drivers write, through a whole write, a slice,
+    // an element or a record element, in the architecture or in a
+    // generate copy.
+    for (auto& [decl, e] : vhdl_bit_drivers_) {
+        std::vector<const VhdlBitDriver*> live;
+        std::set<const any*> srcs;
+        for (auto& d : e.drv)
+            if (!vhdl_dropped_z_assigns_.count(d.src)) {
+                live.push_back(&d);
+                srcs.insert(d.src);
+            }
+        if (srcs.size() < 2) continue;
+        // The bounds the scan left open, folded now that the module's
+        // constants are known (not in a generate copy, whose parameters the
+        // module-level fold does not see).
+        for (auto d : live) {
+            auto& path = const_cast<std::vector<VhdlSelLevel>&>(d->path);
+            for (auto& l : path) {
+                if (!l.lx) continue;
+                int64_t a, b;
+                // In a generate copy only the in-scope fold counts: the
+                // module-level one does not see the copy's constants.
+                auto fold = [&](const any* x, int64_t& v) {
+                    if (!d->in_gen) return vhdl_fold_index(x, v);
+                    auto it = vhdl_folded_bounds_.find(x);
+                    if (it == vhdl_folded_bounds_.end()) return false;
+                    v = it->second;
+                    return true;
+                };
+                if (l.rx) {
+                    if (fold(l.lx, a) && fold(l.rx, b)) {
+                        l.lo = std::min(a, b);
+                        l.hi = std::max(a, b);
+                        l.lx = l.rx = nullptr;
+                    }
+                } else if (fold(l.lx, a)) {
+                    l.lo = l.hi = a;
+                    l.lx = nullptr;
+                }
+            }
+        }
+        // A DEFINITION of an entity with unconstrained ports: a bound left
+        // open that reads such a port's attribute (`po(po'left)`, `po(po'left
+        // + 1 to po'right)`) has no value until an instance gives the port
+        // its actual's range.  Each elaborated instance is checked with its
+        // own bounds; the definition is not refused on a value it lacks.
+        // Only with an elaborated hierarchy: a read with none takes a
+        // definition as it is, and so refuses it.
+        if (vhdl_bit_drivers_def_ && module && !hierarchy_reachable_modules.empty()) {
+            bool open_attr = false;
+            for (auto d : live)
+                for (auto& l : d->path)
+                    if ((l.lx && vhdl_unconstrained_port_attr(l.lx)) || (l.rx && vhdl_unconstrained_port_attr(l.rx))) open_attr = true;
+            if (open_attr) {
+                uhdm_trace("UHDM: resolved-signal check of '%s' left to the instances: a bound reads "
+                           "an unconstrained port's attribute in the definition\n", e.name.c_str());
+                vhdl_deferred_def_modules_.insert(module->name);
+                continue;
+            }
+        }
+        const VhdlBitDriver* hit = nullptr;
+        for (size_t i = 0; i < live.size() && !hit; i++)
+            for (size_t j = i + 1; j < live.size() && !hit; j++)
+                if (live[i]->src != live[j]->src && vhdl_paths_overlap(live[i]->path, live[j]->path)) hit = live[j];
+        if (!hit) continue;
+        if (uhdm_trace_enabled) {   // the overlapping pair
+            const VhdlBitDriver* other = nullptr;
+            for (auto d : live)
+                if (d != hit && d->src != hit->src && vhdl_paths_overlap(d->path, hit->path)) { other = d; break; }
+            auto ps = [](const VhdlBitDriver* d) {
+                std::string r;
+                if (!d) return r;
+                for (auto& l : d->path)
+                    r += l.field.empty() ? "(" + (l.lo == INT64_MIN ? std::string("*") + (l.lx ? ":" + UhdmName(l.lx->UhdmType()) : std::string()) + (l.rx ? "/" + UhdmName(l.rx->UhdmType()) : std::string()) : std::to_string(l.lo) + ".." + std::to_string(l.hi)) + ")"
+                                         : "." + l.field;
+                return r;
+            };
+            auto where = [](const VhdlBitDriver* d) {
+                if (!d || !d->src) return std::string();
+                auto fn = [](const any* o) {
+                    if (auto sc = dynamic_cast<const scope*>(o)) return std::string(sc->VpiFullName());
+                    if (auto ex = dynamic_cast<const ref_obj*>(o)) return std::string(ex->VpiFullName());
+                    return o ? std::string(o->VpiName()) : std::string();
+                };
+                std::string r = fn(d->src->VpiParent());
+                if (auto pt = dynamic_cast<const port*>(d->src); pt && pt->High_conn())
+                    r += " hc=" + fn(pt->High_conn()) + "/" + UhdmName(pt->High_conn()->UhdmType());
+                return r;
+            };
+            for (auto d : live) uhdm_trace("UHDM:   driver %s %s\n", where(d).c_str(), ps(d).c_str());
+            uhdm_trace("UHDM: resolved-signal overlap: %s line %d (%s) %s and line %d (%s) %s\n", e.name.c_str(), (int)hit->src->VpiLineNo(),
+                UhdmName(hit->src->UhdmType()).c_str(), ps(hit).c_str(), other ? (int)other->src->VpiLineNo() : -1,
+                other ? UhdmName(other->src->UhdmType()).c_str() : "-", ps(other).c_str());
+        }
+        // Report at a concurrent assignment when one takes part.
+        const any* at = hit->src;
+        for (auto d : live)
+            if (d->src && d->src->UhdmType() == uhdmcont_assign && (!at || at->UhdmType() != uhdmcont_assign)) at = d->src;
+        log_error("%s:%d: the resolved signal '%s' has %d drivers: read_uhdm does not model the "
+                  "std_logic resolution of several drivers, and would keep one of them (#2211)\n",
+                  file_of(at).c_str(), (int)at->VpiLineNo(), e.name.c_str(), (int)srcs.size());
     }
     vhdl_resolved_whole_write_.clear();
     vhdl_resolved_dropped_z_.clear();
+    vhdl_bit_drivers_.clear();
+    vhdl_dropped_z_assigns_.clear();
+    vhdl_folded_bounds_.clear();
 }
 
 void UhdmImporter::refuse_huge_object(const UHDM::any* obj, const std::string& name, long long width) {

@@ -1,1 +1,1 @@
-a comparison with the std_ulogic metavalue 'X' reads 's', which has more than one driver, and so is resolved and may be 'X'
+the resolved signal .s. has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers.*#2211
