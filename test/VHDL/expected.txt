@@ -2,6 +2,7 @@
 # pass.  A ratchet: run_vhdl_tests.py fails on a case missing here
 # that fails, and on a case listed here that passes.
 # <case> <status> [first error]
+GhdlGna/gna/bug0131/to_str1.vhdl read-fail std_logic_1164-body.vhdl:1084.14-1084.20: a case choice with the std_ulogic metavalue 'Z', on 'quad', which has no initial value and so starts at 'U', cannot be
 GhdlGna/gna/bug019/PoC/src/common/components.vhdl read-fail uart_bclk.vhdl:68: the value of 'baudrate_counter_max' comes from a compile-time evaluation of function 'timingtocycles' that read_uhdm cannot complete (an oper
 GhdlGna/gna/bug019/PoC/src/common/config.vhdl read-fail uart_bclk.vhdl:68: the value of 'baudrate_counter_max' comes from a compile-time evaluation of function 'timingtocycles' that read_uhdm cannot complete (an oper
 GhdlGna/gna/bug019/PoC/src/common/debug.vhdl read-fail uart_bclk.vhdl:68: the value of 'baudrate_counter_max' comes from a compile-time evaluation of function 'timingtocycles' that read_uhdm cannot complete (an oper
@@ -31,6 +32,7 @@ GhdlGna/gna/bug7751/7751_tests.vhd read-fail 7751_tests.vhd:36: the value of 'fp
 GhdlGna/gna/issue1063/matching.vhdl read-fail matching.vhdl:8: the value of 'ceq11' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlGna/gna/issue123/adder.vhdl read-fail adder.vhdl:5.1-12.18: module 'adder' instantiates itself (cell 'add1'): the generics of a recursive instantiation are not derived per level, which read_uhdm doe
 GhdlGna/gna/issue1262/ent.vhdl read-fail ent.vhdl:6: generic 'width' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), a
+GhdlGna/gna/issue1360/onehot_aggregate.vhdl read-fail onehot_aggregate.vhdl:72.12-72.34: a comparison with the std_ulogic metavalue 'Z' reads 'output_selected', which has no initial value and so starts at 'U': read
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1431/config_example.vhdl read-fail config_example.vhdl:86: the resolved signal 'sdat' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of th
 GhdlGna/gna/issue1549/ent.vhdl read-fail ent.vhdl:42: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
@@ -87,6 +89,7 @@ GhdlGna/gna/issue2614/recursive_xor.vhdl read-fail recursive_xor.vhdl:6.1-14.19:
 GhdlGna/gna/issue2624/bug.vhdl read-fail bug.vhdl:7: generic 'gc_reset_value' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<v
 GhdlGna/gna/issue2626/sim/sdcard_sim.vhd read-fail sdcard_sim.vhd:80: the resolved signal 'sd_cmd_io' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of th
 GhdlGna/gna/issue2626/sim/tb_sdcard.vhd read-fail sdcard_sim.vhd:80: the resolved signal 'sd_cmd_io' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of th
+GhdlGna/gna/issue2626/src/SDCard/sdcard_cmd.vhd read-fail sdcard_cmd.vhd:90.41-90.58: a comparison with the std_ulogic metavalue 'H' reads 'sd_cmd_in_i', a port of the top-level entity, which its environment may drive 
 GhdlGna/gna/issue263/mac.vhdl read-fail mac.vhdl:24: call of 'to_real' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGna/gna/issue263/mac_test.vhdl read-fail mac.vhdl:24: call of 'to_real' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGna/gna/issue2654/orig.vhdl read-fail orig.vhdl:8: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<valu
@@ -98,6 +101,7 @@ GhdlGna/gna/issue2727/tb_bug_orig.vhdl read-fail tb_bug_orig.vhdl:8: generic 'ru
 GhdlGna/gna/issue2828/a.vhdl read-fail a.vhdl:8.3-8.30: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'cnt' it writes
 GhdlGna/gna/issue2875/ent.vhdl read-fail ent.vhdl:4.1-13.36: module 'multiply_karatsuba_step' instantiates itself (cell 'karatsuba_g.multiply_karatsuba_step_high_inst'): the generics of a recursive ins
 GhdlGna/gna/issue293/repro.vhdl read-fail repro.vhdl:15: call of IEEE float_pkg '=' on operands the reader does not model by name; its package body is not inlined
+GhdlGna/gna/issue300/test_bench.vhdl read-fail test_bench.vhdl:12.24-12.48: a comparison with the std_ulogic metavalue 'U' reads 'inner_counter', which has no initial value and so starts at 'U': read_uhdm's 
 GhdlGna/gna/issue3123/t18_Timer.vhdl read-fail t18_Timer.vhdl:6: generic 'clockfrequency' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<na
 GhdlGna/gna/issue317/OSVVM/AlertLogPkg.vhd read-fail sortnet_BitonicSort_tb.vhdl:140.23-140.50: VHDL subprogram 'randslv' assigns state outside itself (a protected type's state) in a combinational process, which t
 GhdlGna/gna/issue317/OSVVM/NamePkg.vhd read-fail sortnet_BitonicSort_tb.vhdl:140.23-140.50: VHDL subprogram 'randslv' assigns state outside itself (a protected type's state) in a combinational process, which t
@@ -139,11 +143,13 @@ GhdlGna/gna/issue44/dffregister.vhdl read-fail dffregister.vhdl:7: generic 'word
 GhdlGna/gna/issue44/q_one_dot_fp_multiplier.vhdl read-fail q_one_dot_fp_multiplier.vhdl:8: generic 'a_word_size' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Sure
 GhdlGna/gna/issue451/e.vhdl read-fail e.vhdl:6: the value of 'c' comes from a compile-time evaluation of function 'f' that read_uhdm cannot complete (an operation it does not model, or past its step
 GhdlGna/gna/issue563/counter.vhdl read-fail counter.vhdl:18: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlGna/gna/issue632/bug.vhdl read-fail std_logic_1164-body.vhdl:1011.12-1011.15: a case choice with the std_ulogic metavalue 'U', on 's', which may hold 'X', cannot be represented in read_uhdm's 1-bi
 GhdlGna/gna/issue635/ram.vhdl read-fail ram.vhdl:24: the value of 'ramsize' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlGna/gna/issue648/repro.vhdl read-fail repro.vhdl:5: the value of 'l' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlGna/gna/issue666/tb.vhdl read-fail tb.vhdl:5: the object 's' is 402653184 bits wide, more than the 16777216 bits read_uhdm builds a netlist object of (#2432)
 GhdlGna/gna/issue666/tb2.vhdl read-fail tb2.vhdl:15: the object 's' is 402653184 bits wide, more than the 16777216 bits read_uhdm builds a netlist object of (#2432)
 GhdlGna/gna/issue690/source.vhdl read-fail source.vhdl:8: generic 'stm_file' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<valu
+GhdlGna/gna/issue717/matching_case.vhdl read-fail matching_case.vhdl:47.9-47.14: a case choice with the std_ulogic metavalue '-', on 'ctrl', which has no initial value and so starts at 'U', cannot be represente
 GhdlGna/gna/issue816/test.vhdl read-fail test.vhdl:8: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<valu
 GhdlGna/gna/issue984/generic_check.vhd read-fail generic_check.vhd:7: generic 'i' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value
 GhdlGna/gna/ticket29/iomapper.vhdl read-fail iomapper.vhdl:440: the resolved signal 'data_o' has 7 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them 
@@ -151,6 +157,7 @@ GhdlGna/gna/ticket31/tb2.vhdl read-fail tb2.vhdl:9: the value of 'int_2' needs r
 GhdlGna/gna/ticket40/generic_when.vhdl read-fail generic_when.vhdl:7: generic 'foo' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<val
 GhdlGna/gna/ticket90/test.vhdl read-fail test.vhdl:3: generic 'a' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), and 
 GhdlGna/gna/ticket90/test2.vhdl read-fail test2.vhdl:3: generic 'a' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), and
+GhdlGnaCob/gna/bug0131/to_str1.cob.vhdl read-fail std_logic_1164-body.vhdl:1084.14-1084.20: a case choice with the std_ulogic metavalue 'Z', on 'quad', which has no initial value and so starts at 'U', cannot be
 GhdlGnaCob/gna/bug0141/LFSR_segfault.cob.vhdl read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 GhdlGnaCob/gna/bug019/PoC/src/common/components.use.vhdl read-fail uart_bclk.vhdl:68: the value of 'baudrate_counter_max' comes from a compile-time evaluation of function 'timingtocycles' that read_uhdm cannot complete (an oper
 GhdlGnaCob/gna/bug019/PoC/src/common/config.use.vhdl read-fail uart_bclk.vhdl:68: the value of 'baudrate_counter_max' comes from a compile-time evaluation of function 'timingtocycles' that read_uhdm cannot complete (an oper
@@ -215,6 +222,7 @@ GhdlGnaCob/gna/issue2572/tb2.cob.vhdl read-fail tb2.cob.vhdl:24: port 'x' connec
 GhdlGnaCob/gna/issue262/repro.cob.vhdl read-fail repro.cob.vhdl:18: operation 6210: run-once VHDL process: the interpreter cannot compute it (#2383), at repro.cob.vhdl:15.3-21.15
 GhdlGnaCob/gna/issue2626/sim/sdcard_sim.cob.vhd read-fail sdcard_sim.cob.vhd:89: the resolved signal 'sd_cmd_io' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one o
 GhdlGnaCob/gna/issue2626/sim/tb_sdcard.cob.vhd read-fail sdcard_sim.vhd:80: the resolved signal 'sd_cmd_io' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of th
+GhdlGnaCob/gna/issue2626/src/SDCard/sdcard_cmd.cob.vhd read-fail sdcard_cmd.cob.vhd:117.41-117.58: a comparison with the std_ulogic metavalue 'H' reads 'sd_cmd_in_i', a port of the top-level entity, which its environment may 
 GhdlGnaCob/gna/issue263/mac.cob.vhdl read-fail mac.cob.vhdl:17: port 'x_complex' connects 'x_complex', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlGnaCob/gna/issue263/mac_test.cob.vhdl read-fail mac.vhdl:24: call of 'to_real' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGnaCob/gna/issue2666/ent2.cob.vhdl read-fail ent2.cob.vhdl:16: the value of 'cst' is not a constant read_uhdm can compute, and the design reads it (#2313)
@@ -241,6 +249,7 @@ GhdlGnaCob/gna/issue317/my_config.use.vhdl read-fail sortnet_BitonicSort_tb.vhdl
 GhdlGnaCob/gna/issue317/my_project.use.vhdl read-fail sortnet_BitonicSort_tb.vhdl:140.23-140.50: VHDL subprogram 'randslv' assigns state outside itself (a protected type's state) in a combinational process, which t
 GhdlGnaCob/gna/issue3181/sim.cob.vhdl read-fail sim.cob.vhdl:41: call of 'ceil' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGnaCob/gna/issue3476/repro.cob.vhdl read-fail repro.cob.vhdl:19: the value of 'a1' needs real arithmetic (a call of 'arctan'), which read_uhdm does not model: it would read the reals as integers (#2313)
+GhdlGnaCob/gna/issue349/ResolutionPkg.use.vhd read-fail ResolutionPkg.vhd:293.17-293.52: a select of the table 'weak_resolution_table' at an index that reads 'result', which may hold 'L': read_uhdm's 1-bit encoding o
 GhdlGnaCob/gna/issue3493/repro.cob.vhdl read-fail repro.cob.vhdl:17: call of 'arctan' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGnaCob/gna/issue3520/repro.cob.vhdl read-fail repro.cob.vhdl:15: call of 'arcsinh' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlGnaCob/gna/issue3537/t.cob.vhdl read-fail t.cob.vhdl:14: the value of 'c1' needs real arithmetic (a call of 'mod'), which read_uhdm does not model: it would read the reals as integers (#2313)
@@ -251,7 +260,9 @@ GhdlGnaCob/gna/issue451/e.cob.vhdl read-fail e.cob.vhdl:12: the value of 'c' com
 GhdlGnaCob/gna/issue50/idct.d/tb.cob.vhd read-fail tb.cob.vhd:40.2-40.34: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clock' i
 GhdlGnaCob/gna/issue50/vector.d/tb.cob.vhd read-fail tb.cob.vhd:40.2-40.34: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clock' i
 GhdlGnaCob/gna/issue563/counter.cob.vhdl read-fail counter.cob.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlGnaCob/gna/issue578/generics.use.vhdl read-fail generics.vhdl:316.7-316.17: a comparison with the std_ulogic metavalue 'X' reads 'v', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogic (U, X, W and 
 GhdlGnaCob/gna/issue598/tb.cob.vhd read-fail tb.cob.vhd:25.10-25.22: to_string of a composite value (a string whose length depends on the value) is simulation-only state, but the design reads the value it 
+GhdlGnaCob/gna/issue632/bug.cob.vhdl read-fail std_logic_1164-body.vhdl:1011.12-1011.15: a case choice with the std_ulogic metavalue 'U', on 's', which may hold 'X', cannot be represented in read_uhdm's 1-bi
 GhdlGnaCob/gna/issue666/tb.cob.vhdl read-fail the object 's' is 402653184 bits wide, more than the 16777216 bits read_uhdm builds a netlist object of (#2432)
 GhdlGnaCob/gna/issue690/source.cob.vhdl read-fail source.cob.vhdl:11: generic 'stm_file' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=
 GhdlGnaCob/gna/issue807/reproct.cob.vhdl read-fail reproct.cob.vhdl:31: port 'i_t_rec1_1' connects 'i_t_rec1_1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (
@@ -261,8 +272,10 @@ GhdlSanity/sanity/004all08/all08.vhdl read-fail all08.vhdl:337.14-337.27: the co
 GhdlSanity/vpi/issue3149/mydesign.vhdl read-fail mydesign.vhdl:8: port 'in3' connects 'in3', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlSanity/vpi/vpi012/mydesign.vhdl read-fail mydesign.vhdl:8: port 'inr' connects 'inr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlSynth/synth/bug05/bug.vhdl read-fail bug.vhdl:14: the resolved signal 'led_o' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
+GhdlSynth/synth/case01/case06.vhdl read-fail case06.vhdl:18.9-18.12: a case choice with the std_ulogic metavalue 'L', on 'a', a port of the top-level entity, which its environment may drive with any value,
 GhdlSynth/synth/comp02/cmask.vhdl read-fail cmask.vhdl:6: generic 'mask' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), 
 GhdlSynth/synth/comp02/pkg.vhdl read-fail cmask.vhdl:6: generic 'mask' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), 
+GhdlSynth/synth/err01/case01.vhdl read-fail case01.vhdl:18.12-18.16: a case choice with the std_ulogic metavalue 'X', on 'a', a port of the top-level entity, which its environment may drive with any value
 GhdlSynth/synth/err01/err_elab01.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynth/synth/err01/err_elab02.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynth/synth/err01/err_elab03.vhdl read-fail err_elab03.vhdl:8: the value of 'dft' is not a constant read_uhdm can compute, and the design reads it (#2313)
@@ -270,12 +283,16 @@ GhdlSynth/synth/err01/err_flt01.vhdl read-fail err_flt01.vhdl:2: port 'v' connec
 GhdlSynth/synth/err01/err_tostr01.vhdl read-fail err_tostr01.vhdl:8.8-8.20: to_string of a composite value (a string whose length depends on the value) is simulation-only state, but the design reads the value 
 GhdlSynth/synth/err01/err_value07.vhdl read-fail err_value07.vhdl:5: generic 'v' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>
 GhdlSynth/synth/issue1009/array_test.vhdl read-fail array_test.vhdl:12: a select of VHDL constant 'rec_constant2', whose unconstrained array type was not given its value's index range, is not supported (#2430)
+GhdlSynth/synth/issue1054/simple01.vhdl read-fail std_logic_1164-body.vhdl:1011.12-1011.15: a case choice with the std_ulogic metavalue 'U', on 's', which may hold 'U', cannot be represented in read_uhdm's 1-bi
+GhdlSynth/synth/issue1054/tb_simple01.vhdl read-fail std_logic_1164-body.vhdl:1011.12-1011.15: a case choice with the std_ulogic metavalue 'U', on 's', which may hold 'U', cannot be represented in read_uhdm's 1-bi
 GhdlSynth/synth/issue1069/ram41.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue1069/tb_ram41.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue1074/blinky.vhdl read-fail blinky.vhdl:21: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlSynth/synth/issue1090/tb_ram4.vhdl read-fail tb_ram4.vhdl:43.12-43.25: a comparison with the std_ulogic metavalue 'X' reads 'rdat', which has no initial value and so starts at 'U': read_uhdm's 1-bit encodi
 GhdlSynth/synth/issue1114/ent.vhdl read-fail ent.vhdl:21: a select (3 downto 0) of a value whose index range is (1 to 8) is out of range (#2376)
 GhdlSynth/synth/issue1238/multiplexers_3.vhdl read-fail multiplexers_3.vhdl:13: the resolved signal 'do' has 8 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them
 GhdlSynth/synth/issue1238/tb_multiplexers_3.vhdl read-fail multiplexers_3.vhdl:13: the resolved signal 'do' has 8 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them
+GhdlSynth/synth/issue1238/tb_tri.vhdl read-fail tb_tri.vhdl:30.12-30.19: a comparison with the std_ulogic metavalue 'Z' reads 'o', which has no initial value and so starts at 'U': read_uhdm's 1-bit encoding o
 GhdlSynth/synth/issue1244/ram_protected_sharedvar.vhd read-fail ram_protected_sharedvar.vhd:99.24-99.39: method 'read' of protected-type variable 'ram': a shared variable of a protected type is supported only when ONE proces
 GhdlSynth/synth/issue1271/issue.vhdl read-fail issue.vhdl:11: the value of 'k_foo' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlSynth/synth/issue1324/st.vhdl read-fail st.vhdl:13.40-13.41: VHDL subprogram 'f' assigns state outside itself (cnt) in a combinational process, which the reader does not thread through yet (#2044)
@@ -293,13 +310,13 @@ GhdlSynth/synth/issue1442/fixed_round_crash_correct.vhdl read-fail fixed_round_c
 GhdlSynth/synth/issue1442/fixed_round_crash_incorrect.vhdl read-fail fixed_round_crash_incorrect.vhdl:17: call of '*' with the REAL formal 'l': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlSynth/synth/issue1460/division_float.vhdl read-fail division_float.vhdl:14: call of IEEE float_pkg '/' on operands the reader does not model by name; its package body is not inlined
 GhdlSynth/synth/issue1460/tb_division_float.vhdl read-fail division_float.vhdl:14: call of IEEE float_pkg '/' on operands the reader does not model by name; its package body is not inlined
+GhdlSynth/synth/issue1563/tb_bug.vhdl read-fail tb_bug.vhdl:18.12-18.19: a comparison with the std_ulogic metavalue 'U' reads 'o', which has no initial value and so starts at 'U': read_uhdm's 1-bit encoding o
+GhdlSynth/synth/issue1563/tb_bug2.vhdl read-fail tb_bug2.vhdl:18.12-18.22: a comparison with the std_ulogic metavalue 'U' reads 'o', which has no initial value and so starts at 'U': read_uhdm's 1-bit encoding 
 GhdlSynth/synth/issue1912/popcount.vhdl read-fail popcount.vhdl:8.1-18.12: module 'popcount' instantiates itself (cell 'more.inst2'): the generics of a recursive instantiation are not derived per level, which r
 GhdlSynth/synth/issue1920/ent1.vhdl read-fail ent1.vhdl:24: the value of 'c' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlSynth/synth/issue1920/ent2.vhdl read-fail ent2.vhdl:20: the value of 'c' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlSynth/synth/issue2037/crc_entity_draft.vhd read-fail crc_entity_draft.vhd:36.17-36.27: VHDL subprogram 'initcrc4' assigns state outside itself (crcreg) in a process the reader cannot thread it through yet (an asyn
 GhdlSynth/synth/issue2079/ent.vhdl timeout yosys
-GhdlSynth/synth/issue2143/bug.vhdl read-fail bug.vhdl:24.30-24.41: a select of the table 'table' whose value may be, or is compared with, the std_ulogic metavalue 'U', 'X', 'W', '-' or 'Z' cannot be repres
-GhdlSynth/synth/issue2143/bug2.vhdl read-fail bug2.vhdl:20.33-20.44: a select of the table 'table' whose value may be, or is compared with, the std_ulogic metavalue 'U', 'X', 'W', '-' or 'Z' cannot be repre
 GhdlSynth/synth/issue2146/rom_test.vhdl read-fail rom_test.vhdl:7: generic 'config' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<valu
 GhdlSynth/synth/issue2149/rom_test.vhdl read-fail rom_test.vhdl:7: generic 'config' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<valu
 GhdlSynth/synth/issue2187/rom16.vhd read-fail rom16.vhd:20.45-20.78: the initial value of 'rom' comes from a compile-time evaluation of function 'fread_elf' that read_uhdm cannot complete (an operation it d
@@ -319,15 +336,30 @@ GhdlSynth/synth/issue2742/top.vhdl read-fail top.vhdl:14: the resolved signal 'r
 GhdlSynth/synth/issue2992/divider.vhdl read-fail divider.vhdl:78: call of IEEE fixed_pkg 'to_sfixed' on operands the reader does not model by name; its package body is not inlined
 GhdlSynth/synth/issue3029/sequencer.vhd read-fail sequencer.vhd:26: generic 'seq' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>
 GhdlSynth/synth/issue3166/board.vhdl read-fail board.vhdl:18: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlSynth/synth/issue3185/tb_test.vhdl read-fail tb_test.vhdl:37.16-37.28: a comparison with the std_ulogic metavalue 'U' reads 's_out1', which has no initial value and so starts at 'U': read_uhdm's 1-bit enco
+GhdlSynth/synth/issue3188/tb_test.vhdl read-fail tb_test.vhdl:27.16-27.27: a comparison with the std_ulogic metavalue 'U' reads 's_out', which has no initial value and so starts at 'U': read_uhdm's 1-bit encod
 GhdlSynth/synth/issue3194/fadd.vhdl read-fail float_generic_pkg-body.vhdl:466: slice 'exp(rexp'range)': the range of 'rexp' is not known here
+GhdlSynth/synth/issue3194/my_is_x.vhdl read-fail my_is_x.vhdl:12.9-12.16: a comparison with the std_ulogic metavalue 'X' reads 'a', a port of the top-level entity, which its environment may drive with any valu
 GhdlSynth/synth/issue3194/tb.vhdl read-fail float_generic_pkg-body.vhdl:466: slice 'exp(rexp'range)': the range of 'rexp' is not known here
+GhdlSynth/synth/issue3194/tb_my_is_x.vhdl read-fail my_is_x.vhdl:12.9-12.16: a comparison with the std_ulogic metavalue 'X' reads 'a', which has no initial value and so starts at 'U': read_uhdm's 1-bit encoding o
+GhdlSynth/synth/issue3412/tb_repro1.vhdl read-fail tb_repro1.vhdl:20.12-20.24: a comparison with the std_ulogic metavalue 'Z' reads 'pins', which has no initial value and so starts at 'U': read_uhdm's 1-bit enco
+GhdlSynth/synth/issue3412/tb_repro2.vhdl read-fail tb_repro2.vhdl:20.12-20.24: a comparison with the std_ulogic metavalue 'Z' reads 'pins', which has no initial value and so starts at 'U': read_uhdm's 1-bit enco
+GhdlSynth/synth/issue3412/tb_repro3.vhdl read-fail tb_repro3.vhdl:18.12-18.23: a comparison with the std_ulogic metavalue 'Z' reads 'pin_a', which has no initial value and so starts at 'U': read_uhdm's 1-bit enc
+GhdlSynth/synth/match01/tb_match08.vhdl read-fail tb_match08.vhdl:18.12-18.19: a comparison with the std_ulogic metavalue 'X' reads 'z', which has no initial value and so starts at 'U': read_uhdm's 1-bit encodi
 GhdlSynth/synth/mem02/dpram8.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/mem02/tb_dpram8.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
+GhdlSynth/synth/sns01/shrs.vhdl read-fail std_logic_arith.vhdl:1889.6-1889.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
+GhdlSynth/synth/sns01/tb_shrs.vhdl read-fail std_logic_arith.vhdl:1889.6-1889.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
+GhdlSynth/synth/snsuns01/sshrs.vhdl read-fail std_logic_arith.vhdl:1918.6-1918.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
+GhdlSynth/synth/snsuns01/tb_shrs.vhdl read-fail std_logic_arith.vhdl:1918.6-1918.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
+GhdlSynth/synth/snsuns01/ushrs.vhdl read-fail std_logic_arith.vhdl:1889.6-1889.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
 GhdlSynth/synth/synth179/repro2.vhdl read-fail repro2.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/err01/err_elab01.cob.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynthCob/synth/err01/err_elab02.cob.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynthCob/synth/err01/err_elab03.cob.vhdl read-fail err_elab03.cob.vhdl:12: the value of 'dft' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlSynthCob/synth/external01/externalerr07.cob.vhdl read-fail externalerr07.cob.vhdl:52: port 'r2' connects 'r2', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
+GhdlSynthCob/synth/img01/img03.cob.vhdl read-fail std_logic_1164-body.vhdl:1084.14-1084.20: a case choice with the std_ulogic metavalue 'Z', on 'quad', which has no initial value and so starts at 'U', cannot be
+GhdlSynthCob/synth/issue1054/tb_simple01.cob.vhdl read-fail std_logic_1164-body.vhdl:1011.12-1011.15: a case choice with the std_ulogic metavalue 'U', on 's', which may hold 'U', cannot be represented in read_uhdm's 1-bi
 GhdlSynthCob/synth/issue1069/tb_ram41.cob.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/issue1074/blinky.cob.vhdl read-fail blinky.cob.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/issue1238/tb_multiplexers_3.cob.vhdl read-fail multiplexers_3.vhdl:13: the resolved signal 'do' has 8 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them
@@ -356,10 +388,15 @@ GhdlSynthCob/synth/issue2742/top.cob.vhdl read-fail top.cob.vhdl:20: the resolve
 GhdlSynthCob/synth/issue2992/divider.cob.vhdl read-fail divider.cob.vhdl:115: call of IEEE fixed_pkg 'to_sfixed' on operands the reader does not model by name; its package body is not inlined
 GhdlSynthCob/synth/issue3166/board.cob.vhdl read-fail board.cob.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/issue3194/tb.cob.vhdl read-fail float_generic_pkg-body.vhdl:466: slice 'exp(rexp'range)': the range of 'rexp' is not known here
+GhdlSynthCob/synth/issue3194/tb_my_is_x.cob.vhdl read-fail my_is_x.vhdl:12.9-12.16: a comparison with the std_ulogic metavalue 'X' reads 'a', which has no initial value and so starts at 'U': read_uhdm's 1-bit encoding o
 GhdlSynthCob/synth/mem02/tb_dpram8.cob.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/oper03/div01.cob.vhdl read-fail div01.cob.vhdl:18: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlSynthCob/synth/oper03/mul01.cob.vhdl read-fail mul01.cob.vhdl:16: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlSynthCob/synth/oper03/mul02.cob.vhdl read-fail mul02.cob.vhdl:16: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
+GhdlSynthCob/synth/sns01/tb_shrs.cob.vhdl read-fail std_logic_arith.vhdl:1889.6-1889.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
+GhdlSynthCob/synth/sns02/shift01.cob.vhdl read-fail std_logic_arith.vhdl:1889.6-1889.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
+GhdlSynthCob/synth/snsuns01/tb_shrs.cob.vhdl read-fail std_logic_arith.vhdl:1918.6-1918.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
+GhdlSynthCob/synth/synth121/fpadd_normalize_struct.cob.vhdl read-fail fpadd_normalize_struct.cob.vhdl:205.35-205.49: a comparison with the std_ulogic metavalue 'H' reads 'stemp', which may hold a metavalue: read_uhdm's 1-bit encod
 GhdlSynthCob/synth/synth179/repro2.cob.vhdl read-fail repro2.cob.vhdl:26: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVests/vhdl-93/ashenden/compliant/ap_a_fg_a_09.vhd read-fail ap_a_fg_a_09.vhd:46: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVests/vhdl-93/ashenden/compliant/ch_03_fg_03_05.vhd read-fail ch_03_fg_03_05.vhd:28: port 'theta' connects 'theta', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -391,7 +428,7 @@ GhdlVests/vhdl-93/ashenden/compliant/ch_14_fg_14_04.vhd read-fail ch_14_fg_14_04
 GhdlVests/vhdl-93/ashenden/compliant/ch_14_fg_14_06.vhd read-fail ch_14_fg_14_09.vhd:47: port 'bus_stats' connects 'bus_stats', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (
 GhdlVests/vhdl-93/ashenden/compliant/ch_14_fg_14_09.vhd read-fail ch_14_fg_14_09.vhd:47: port 'bus_stats' connects 'bus_stats', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (
 GhdlVests/vhdl-93/ashenden/compliant/ch_14_fg_14_12.vhd read-fail ch_14_fg_14_04.vhd:97: the resolved signal 'dram_data' has 33 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one 
-GhdlVests/vhdl-93/ashenden/compliant/ch_15_dlx-b.vhd timeout yosys
+GhdlVests/vhdl-93/ashenden/compliant/ch_15_dlx-b.vhd read-fail std_logic_1164-body.vhdl:1001.14-1001.17: a case choice with the std_ulogic metavalue 'U', on 's', which may hold 'U', cannot be represented in read_uhdm's 1-bi
 GhdlVests/vhdl-93/ashenden/compliant/ch_17_fg_17_08.vhd read-fail ch_17_fg_17_11.vhd:93.44-93.65: the initial value of 'buf' comes from a compile-time evaluation of function 'new_bounded_buffer' that read_uhdm cannot complete 
 GhdlVests/vhdl-93/ashenden/compliant/ch_17_fg_17_09.vhd read-fail ch_17_fg_17_11.vhd:93.44-93.65: the initial value of 'buf' comes from a compile-time evaluation of function 'new_bounded_buffer' that read_uhdm cannot complete 
 GhdlVests/vhdl-93/ashenden/compliant/ch_17_fg_17_11.vhd read-fail ch_17_fg_17_11.vhd:93.44-93.65: the initial value of 'buf' comes from a compile-time evaluation of function 'new_bounded_buffer' that read_uhdm cannot complete 
@@ -502,11 +539,7 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1898.vhd read-fail
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1899.vhd read-fail tc1899.vhd:40: generic 'bus_width' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<val
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc2358.vhd timeout yosys
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc253.vhd read-fail tc253.vhd:32: generic 'gencons' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>
-GhdlVests/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_and_table.vhdl read-fail test_and_table.vhdl:35.12-35.33: a select of the table 'and_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' cannot be represented i
-GhdlVests/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_or_table.vhdl read-fail test_or_table.vhdl:36.12-36.32: a select of the table 'or_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' cannot be represented in 
-GhdlVests/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_resolution_table.vhdl read-fail test_resolution_table.vhdl:35.12-35.40: a select of the table 'resolution_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' cannot be
 GhdlVests/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_std_logic_resolution_function.vhdl read-fail test_std_logic_resolution_function.vhdl:10: the resolved signal 'result' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, an
-GhdlVests/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_xor_table.vhdl read-fail test_xor_table.vhdl:36.12-36.33: a select of the table 'xor_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' cannot be represented i
 GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_09.cob.vhd read-fail ap_a_fg_a_09.cob.vhd:56: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_03_tb_03_10.cob.vhd read-fail ch_03_fg_03_09.vhd:29: port 'd_in' connects 'd_in', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_tb_04_01.cob.vhd read-fail ch_04_fg_04_01.vhd:35: port 'd_in' connects 'd_in', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -680,12 +713,8 @@ GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1428.cob.vhd re
 GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1838.cob.vhd read-fail tc1838.cob.vhd:42: generic 'bus_width' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=
 GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1898.cob.vhd read-fail tc1898.cob.vhd:43: generic 'bus_width' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=
 GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1899.cob.vhd read-fail tc1899.cob.vhd:43: generic 'bus_width' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=
-GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_and_table.cob.vhdl read-fail test_and_table.cob.vhdl:51.13-51.34: a select of the table 'and_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' cannot be represent
-GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_or_table.cob.vhdl read-fail test_or_table.cob.vhdl:52.13-52.33: a select of the table 'or_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' cannot be represented
-GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_resolution_table.cob.vhdl read-fail test_resolution_table.cob.vhdl:50.13-50.41: a select of the table 'resolution_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' canno
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_std_logic_resolution_function.cob.vhdl read-fail test_std_logic_resolution_function.cob.vhdl:20: the resolved signal 'result' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_std_logic_type.cob.vhdl read-fail test_std_logic_type.cob.vhdl:57.13-57.28: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but th
-GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_xor_table.cob.vhdl read-fail test_xor_table.cob.vhdl:52.13-52.34: a select of the table 'xor_table' whose value may be, or is compared with, the std_ulogic metavalue 'U' cannot be represent
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/types/simple-subtypes.cob.vhdl read-fail simple-subtypes.cob.vhdl:38: 'k6' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as inte
 IeeeVhdlPackages/testbench/complex_tests.vhdl read-fail complex_tests.vhdl:83: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<n
 IeeeVhdlPackages/testbench/real_tests.vhdl read-fail real_tests.vhdl:83: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name
@@ -697,6 +726,7 @@ IeeeVhdlPackages/testbench/test_fphdlbase.vhdl read-fail test_fphdlbase.vhdl:16:
 IeeeVhdlPackages/testbench/test_new1164.vhdl read-fail test_new1164.vhdl:19: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<na
 NvcRegress/regress/array8.vhd read-fail array8.vhd:55.16-55.81: the compile-time evaluation of function 'convert_byte_array_to_slv' meets an operation read_uhdm does not model (or runs past its step b
 NvcRegress/regress/assign8.vhd read-fail assign8.vhd:16: procedure local 'x' is sized by its formals and its range does not fold to a non-null constant range under this call; not supported
+NvcRegress/regress/bitstr1.vhd read-fail bitstr1.vhd:14.16-14.50: a comparison reads the std_ulogic literal 'L': read_uhdm's 1-bit encoding of std_ulogic reads L and H as 0 and 1, so the comparison can
 NvcRegress/regress/conf5.vhd read-fail conf5.vhd:37: port 'x' connects 'xr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/const10.vhd read-fail const10.vhd:15.41-15.47: VHDL subprogram 'get_id' assigns state outside itself (count) in a combinational process, which the reader does not thread through yet 
 NvcRegress/regress/conv11.vhd read-fail conv11.vhd:20: 'sr' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
@@ -707,6 +737,7 @@ NvcRegress/regress/conv21.vhd read-fail conv21.vhd:39.16-39.18: the block signal
 NvcRegress/regress/conv3.vhd read-fail conv3.vhd:3: port 'i1' connects 'i1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/cover20.vhd read-fail cover20.vhd:6: generic 'g_val' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>)
 NvcRegress/regress/cover5.vhd read-fail cover5.vhd:8: generic 'g_val' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>),
+NvcRegress/regress/debug1.vhd read-fail std_logic_arith.vhdl:1889.6-1889.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
 NvcRegress/regress/driver20.vhd read-fail driver20.vhd:32: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 NvcRegress/regress/elab35.vhd read-fail Could not find wire 'ram_init' for bit select
 NvcRegress/regress/genpack17.vhd read-fail genpack17.vhd:22: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -723,14 +754,19 @@ NvcRegress/regress/ieee9.vhd read-fail ieee9.vhd:30: call of 'to_sfixed' with th
 NvcRegress/regress/issue1185.vhd read-fail issue1185.vhd:77.24-77.25: procedural continuous assignment (`force`) in an always block is not synthesizable.
 NvcRegress/regress/issue1272.vhd read-fail issue1272.vhd:17: 'my_sig' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#
 NvcRegress/regress/issue397.vhd read-fail issue397.vhd:25: call of 'floor' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
+NvcRegress/regress/issue428.vhd read-fail issue428.vhd:131.16-131.29: a comparison with the std_ulogic metavalue 'U' reads 'sync', which has no initial value and so starts at 'U': read_uhdm's 1-bit enco
 NvcRegress/regress/issue429.vhd read-fail issue429.vhd:12: VHDL subprogram 'read_val' reads 'x', a formal of its enclosing subprogram 'function_that_dies_with_this', which the reader does not bind on th
+NvcRegress/regress/issue620.vhd read-fail issue620.vhd:84.16-84.24: a comparison with the std_ulogic metavalue 'U' reads 'q', which has no initial value and so starts at 'U': read_uhdm's 1-bit encoding 
 NvcRegress/regress/issue810.vhd read-fail issue810.vhd:753: call of 'to_complex' with the REAL formal 'x': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
+NvcRegress/regress/issue829.vhd read-fail issue829.vhd:23.16-23.23: a comparison with the std_ulogic metavalue 'U' reads 'a', which has no initial value and so starts at 'U': read_uhdm's 1-bit encoding 
 NvcRegress/regress/issue831.vhd read-fail issue831.vhd:95: 'x' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegress/regress/issue843.vhd read-fail issue843.vhd:122: call of 'to_float' with the REAL formal 'arg': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
+NvcRegress/regress/issue844.vhd read-fail issue844.vhd:19.16-19.23: a comparison with the std_ulogic metavalue 'U' reads 'o', which has no initial value and so starts at 'U': read_uhdm's 1-bit encoding 
 NvcRegress/regress/issue877.vhd read-fail issue877.vhd:27.13-27.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
 NvcRegress/regress/issue881.vhd read-fail issue881.vhd:75: 'ar' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegress/regress/issue94.vhd read-fail issue94.vhd:29.16-29.26: the compile-time evaluation of function 'func' meets an operation read_uhdm does not model (or runs past its step budget): its value is
 NvcRegress/regress/issue983.vhd read-fail issue983.vhd:3: generic 'a' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), a
+NvcRegress/regress/mixed2.vhd read-fail mixed2.vhd:22.16-22.25: a comparison with the std_ulogic metavalue 'U' reads 'mux', which has no initial value and so starts at 'U': read_uhdm's 1-bit encoding 
 NvcRegress/regress/predef6.vhd read-fail predef6.vhd:20: call of 'to_string' with a REAL argument #1: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegress/regress/range1.vhd read-fail range1.vhd:53: slice 'big_range(+'range)': the range of '+' is not known here
 NvcRegress/regress/record17.vhd read-fail record17.vhd:13: 's' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
@@ -756,6 +792,8 @@ NvcRegress/regress/vital2.vhd read-fail vital2.vhd:24: generic 'timingcheckson' 
 NvcRegressCob/regress/array17.cob.vhd read-fail array17.cob.vhd:37.5-51.14: the for loop over 'byte_idx' in function 'convert_slv_to_byte_array' has a bound read_uhdm cannot unroll (a run-time value wider tha
 NvcRegressCob/regress/array6.cob.vhd read-fail array6.cob.vhd:35.9-35.16: 'v(..)(..)' selects an element of an element of a VHDL array of arrays, which is not supported yet (#2320)
 NvcRegressCob/regress/attr18.cob.vhd read-fail attr18.cob.vhd:25.17-25.24: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but the design reads
+NvcRegressCob/regress/bitstr1.cob.vhd read-fail bitstr1.cob.vhd:39.17-39.51: a comparison reads the std_ulogic literal 'L': read_uhdm's 1-bit encoding of std_ulogic reads L and H as 0 and 1, so the comparison
+NvcRegressCob/regress/case8.cob.vhd read-fail case8.cob.vhd:45.18-45.52: a case choice with the std_ulogic metavalue 'L', on 'b', which may hold 'U', cannot be represented in read_uhdm's 1-bit encoding of s
 NvcRegressCob/regress/const10.cob.vhd read-fail const10.cob.vhd:24.41-24.47: VHDL subprogram 'get_id' assigns state outside itself (count) in a combinational process, which the reader does not thread through 
 NvcRegressCob/regress/conv11.cob.vhd read-fail conv11.cob.vhd:17: port 'sr' connects 'sr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/conv17.cob.vhd read-fail conv17.cob.vhd:32: call of 'to_logic' with the REAL formal 'x': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
@@ -764,7 +802,9 @@ NvcRegressCob/regress/conv20.cob.vhd read-fail conv20.cob.vhd:45.16-45.18: the b
 NvcRegressCob/regress/conv21.cob.vhd read-fail conv21.cob.vhd:45.16-45.18: the block signal 'po' has an unconstrained array type whose range comes from its port map, which is not supported yet (#2373)
 NvcRegressCob/regress/conv3.cob.vhd read-fail conv3.cob.vhd:6: port 'i1' connects 'i1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/conv9.cob.vhd read-fail conv9.cob.vhd:44: 'r4' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
+NvcRegressCob/regress/cover3.cob.vhd read-fail cover3.cob.vhd:100.14-100.20: a case choice with the std_ulogic metavalue 'Z', on 'cnt3', a port of the top-level entity, which its environment may drive with a
 NvcRegressCob/regress/cover5.cob.vhd read-fail cover5.cob.vhd:11: generic 'g_val' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<val
+NvcRegressCob/regress/debug1.cob.vhd read-fail std_logic_arith.vhdl:1889.6-1889.22: a comparison with the std_ulogic metavalue 'X' reads 'control', which may hold 'U': read_uhdm's 1-bit encoding of std_ulogi
 NvcRegressCob/regress/gensub6.cob.vhd read-fail gensub6.cob.vhd:42: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#231
 NvcRegressCob/regress/guard4.cob.vhd read-fail guard4.cob.vhd:15.9-19.18: the for loop over 'i' in function 'resolved' has a bound read_uhdm cannot unroll (a run-time value wider than 8 bits, or a shape it d
 NvcRegressCob/regress/ieee1.cob.vhd read-fail ieee1.cob.vhd:26: the element select 'a(...)': run-once VHDL process: the interpreter cannot compute it (#2383), at ieee1.cob.vhd:19.5-34.17
@@ -857,6 +897,7 @@ Vhdl2019Cob/nvc/gensub5.cob.vhd read-fail gensub5.cob.vhd:42.14-42.26: 'length o
 Vhdl2019Cob/nvc/image2.cob.vhd read-fail image2.cob.vhd:61.20-61.32: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but the design reads
 Vhdl2019Cob/nvc/issue1274.cob.vhd read-fail issue1274.cob.vhd:31.17-31.24: 'r(..)(..)' writes an element of an element of a VHDL array of arrays in a function evaluated at compile time, which is not suppo
 Vhdl2019Cob/nvc/issue924.cob.vhd read-fail issue924.cob.vhd:27.31-27.43: to_string of a composite value (a string whose length depends on the value) is simulation-only state, but the design reads the val
+Vhdl2019Cob/nvc/open1.cob.vhd read-fail open1.cob.vhd:53.16-53.27: a comparison with the std_ulogic metavalue 'L' reads 'cp', which may hold 'L': read_uhdm's 1-bit encoding of std_ulogic (U, X, W and 
 VhdlCompliance/vhdl_2008/tb_entity_generic_type.vhd read-fail tb_entity_generic_type.vhd:22: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelo
 VhdlCompliance/vhdl_2008/tb_expression_port_maps.vhd read-fail tb_expression_port_maps.vhd:21: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surel
 VhdlCompliance/vhdl_2008/tb_external_names.vhd read-fail tb_external_names.vhd:20: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -
