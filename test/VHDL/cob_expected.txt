@@ -206,7 +206,6 @@ NvcRegressCob/regress/null1.cob.vhd fails check_4
 NvcRegressCob/regress/operator4.cob.vhd fails check_1
 NvcRegressCob/regress/predef2.cob.vhd fails check_2 check_3
 NvcRegressCob/regress/predef4.cob.vhd fails check_3
-NvcRegressCob/regress/proc2.cob.vhd fails check_1 check_2
 NvcRegressCob/regress/protected13.cob.vhd fails check_1
 NvcRegressCob/regress/real6.cob.vhd fails check_1
 NvcRegressCob/regress/record1.cob.vhd fails check_1 check_4
