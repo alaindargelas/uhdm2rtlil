@@ -36,7 +36,10 @@ jobs:
     with:
       core: sv-yosys-issues
       cycles: ${{ github.event.inputs.cycles || '300' }}
-      timeout: 120
+      # Shard 2 holds six rows whose FULL_SWEEP SAT runs to its budget
+      # ("SAT timeout") and took 108-112 minutes from 12-19 to 12-23; on
+      # 12-25 it crossed 120 and was cancelled.  core-sweep's default 180.
+      timeout: 180
       # ~200 small single-file tests: two shards, four concurrent rows each.
       shards: 2
       jobs: "4"
