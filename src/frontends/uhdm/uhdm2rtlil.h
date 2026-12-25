@@ -2072,12 +2072,19 @@ struct UhdmImporter {
     // resolved against its three-state gates by resolve_pulls().
     std::vector<std::pair<RTLIL::SigSpec, RTLIL::State>> pending_pulls_;
     void resolve_pulls();
-    void import_udp(const UHDM::udp* inst);
+    void import_udp(const UHDM::udp* inst, const std::string& inst_name = "",
+                    const std::vector<RTLIL::SigSpec>* terms_override = nullptr);
+    void import_udp_array(const UHDM::udp_array* arr);
+    void refuse_switch(const UHDM::any* sw, const std::string& inst_name = "");
+    bool primitive_array_bounds(const UHDM::primitive_array* arr, int& left, int& right);
+    std::vector<RTLIL::SigSpec> primitive_array_element_terms(
+        const UHDM::primitive* prim, const std::vector<RTLIL::SigSpec>& whole,
+        int left, int right, int index, const std::string& inst_name);
     void import_primitives(const UHDM::module_inst* uhdm_module);
     void import_primitive_arrays(const UHDM::module_inst* uhdm_module);
-    void import_gate(const UHDM::gate* uhdm_gate, const std::string& instance_name = "");
+    void import_gate(const UHDM::gate* uhdm_gate, const std::string& instance_name = "",
+                     const std::vector<RTLIL::SigSpec>* terms_override = nullptr);
     void import_gate_array(const UHDM::gate_array* uhdm_gate_array);
-    void import_gate_array_element(const UHDM::gate* gate_template, const std::string& instance_name, int bit_index);
     
     // Signal and wire management
     RTLIL::SigBit get_sig_bit(const UHDM::any* uhdm_obj);

@@ -10,10 +10,29 @@
 #include <uhdm/gate.h>
 #include <uhdm/gate_array.h>
 #include <uhdm/prim_term.h>
+#include <uhdm/primitive_array.h>
+#include <uhdm/udp_array.h>
+#include <uhdm/switch_array.h>
+#include <uhdm/switch_tran.h>
+#include <uhdm/udp.h>
 
 YOSYS_NAMESPACE_BEGIN
 
 using namespace UHDM;
+
+static std::string prim_file_base(const UHDM::any* p) {
+    std::string f = std::string(p->VpiFile());
+    size_t sl = f.rfind('/');
+    return sl == std::string::npos ? f : f.substr(sl + 1);
+}
+
+// `work@nmos` -> `nmos`: the primitive's definition name as written.
+static std::string prim_array_def_name(const UHDM::any* p) {
+    std::string n;
+    if (auto g = dynamic_cast<const UHDM::primitive*>(p)) n = std::string(g->VpiDefName());
+    if (n.rfind("work@", 0) == 0) n = n.substr(5);
+    return n;
+}
 
 // Import primitive gates from a module
 // Surelog builds a module DEFINITION's primitives from the parse tree with
@@ -74,6 +93,11 @@ void UhdmImporter::import_primitives(const module_inst* uhdm_module) {
                 import_gate(gate, instance_name);
             } else if (auto u = dynamic_cast<const UHDM::udp*>(prim)) {
                 import_udp(u);
+            } else if (dynamic_cast<const UHDM::switch_tran*>(prim)) {
+                refuse_switch(prim);
+            } else {
+                log_error("%s:%d: primitive '%s' is not supported\n", std::string(prim->VpiFile()).c_str(),
+                          prim->VpiLineNo(), prim_array_def_name(prim).c_str());
             }
         }
         resolve_pulls();
@@ -129,14 +153,33 @@ void UhdmImporter::import_primitive_arrays(const module_inst* uhdm_module) {
         for (auto prim_array : *uhdm_module->Primitive_arrays()) {
             if (auto gate_array = dynamic_cast<const UHDM::gate_array*>(prim_array)) {
                 import_gate_array(gate_array);
+            } else if (auto ua = dynamic_cast<const UHDM::udp_array*>(prim_array)) {
+                import_udp_array(ua);
+            } else if (auto sa = dynamic_cast<const UHDM::switch_array*>(prim_array)) {
+                const UHDM::any* first = sa->Primitives() && !sa->Primitives()->empty()
+                                             ? (const UHDM::any*)(*sa->Primitives())[0] : (const UHDM::any*)sa;
+                refuse_switch(first, std::string(sa->VpiName()));
+            } else {
+                log_error("%s:%d: primitive array is not supported\n",
+                          std::string(prim_array->VpiFile()).c_str(), prim_array->VpiLineNo());
             }
         }
     }
 }
 
 // Import a single gate
-void UhdmImporter::import_gate(const gate* uhdm_gate, const std::string& instance_name) {
+void UhdmImporter::import_gate(const gate* uhdm_gate, const std::string& instance_name,
+                               const std::vector<RTLIL::SigSpec>* terms_override) {
     if (!uhdm_gate) return;
+    // An array element's terminals arrive already sliced (import_gate_array).
+    auto term_sig = [&](const UHDM::prim_term* term) -> RTLIL::SigSpec {
+        if (terms_override) {
+            size_t k = 0;
+            for (auto t : *uhdm_gate->Prim_terms()) { if (t == term) break; k++; }
+            return k < terms_override->size() ? (*terms_override)[k] : RTLIL::SigSpec();
+        }
+        return import_expression(term->Expr());
+    };
     
     // Get gate type
     int prim_type = uhdm_gate->VpiPrimType();
@@ -156,7 +199,7 @@ void UhdmImporter::import_gate(const gate* uhdm_gate, const std::string& instanc
         if (!uhdm_gate->Prim_terms() || uhdm_gate->Prim_terms()->empty()) return;
         std::vector<RTLIL::SigSpec> t;
         for (auto term : *uhdm_gate->Prim_terms())
-            t.push_back(term->Expr() ? import_expression(term->Expr()) : RTLIL::SigSpec());
+            t.push_back(term->Expr() ? term_sig(term) : RTLIL::SigSpec());
         std::string base = instance_name.empty() ? std::string(uhdm_gate->VpiName()) : instance_name;
         if (prim_type == vpiPullupPrim || prim_type == vpiPulldownPrim) {
             // A pull is WEAK: it decides the net only while no three-state
@@ -168,7 +211,7 @@ void UhdmImporter::import_gate(const gate* uhdm_gate, const std::string& instanc
             return;
         }
         if (t.size() != 3 || t[0].empty() || t[1].empty() || t[2].empty()) {
-            log_warning("UHDM: three-state gate '%s' needs (out, in, enable)\n", base.c_str());
+            log_error("UHDM: three-state gate '%s' needs (out, in, enable)\n", base.c_str());
             return;
         }
         RTLIL::SigSpec out = t[0], in = t[1], en = t[2];
@@ -221,7 +264,7 @@ void UhdmImporter::import_gate(const gate* uhdm_gate, const std::string& instanc
             cell_type = ID($_BUF_);
             break;
         default:
-            log_warning("UHDM: Unsupported primitive type %d\n", prim_type);
+            log_error("UHDM: Unsupported primitive type %d\n", prim_type);
             return;
     }
     
@@ -265,13 +308,13 @@ void UhdmImporter::import_gate(const gate* uhdm_gate, const std::string& instanc
         int direction = term->VpiDirection();
         if (direction == vpiOutput) {
             // Explicitly marked as output
-            if (auto expr = term->Expr()) {
-                outputs.push_back(import_expression(expr));
+            if (term->Expr()) {
+                outputs.push_back(term_sig(term));
             }
         } else if (direction == vpiInput) {
             // Explicitly marked as input
-            if (auto expr = term->Expr()) {
-                inputs.push_back(import_expression(expr));
+            if (term->Expr()) {
+                inputs.push_back(term_sig(term));
             }
         } else {
             // No explicit direction - use position
@@ -283,23 +326,23 @@ void UhdmImporter::import_gate(const gate* uhdm_gate, const std::string& instanc
                 // Last terminal is input for buf/not
                 if ((prim_type == vpiBufPrim || prim_type == vpiNotPrim) && 
                     term_index == (int)terms.size() - 1) {
-                    if (auto expr = term->Expr()) {
-                        inputs.push_back(import_expression(expr));
+                    if (term->Expr()) {
+                        inputs.push_back(term_sig(term));
                     }
                 } else if (prim_type == vpiBufPrim || prim_type == vpiNotPrim) {
                     // Earlier terminals are outputs for buf/not
-                    if (auto expr = term->Expr()) {
-                        outputs.push_back(import_expression(expr));
+                    if (term->Expr()) {
+                        outputs.push_back(term_sig(term));
                     }
                 } else {
                     // For other gates, first is output, rest are inputs
                     if (outputs.empty()) {
-                        if (auto expr = term->Expr()) {
-                            outputs.push_back(import_expression(expr));
+                        if (term->Expr()) {
+                            outputs.push_back(term_sig(term));
                         }
                     } else {
-                        if (auto expr = term->Expr()) {
-                            inputs.push_back(import_expression(expr));
+                        if (term->Expr()) {
+                            inputs.push_back(term_sig(term));
                         }
                     }
                 }
@@ -308,23 +351,23 @@ void UhdmImporter::import_gate(const gate* uhdm_gate, const std::string& instanc
                 if ((prim_type == vpiBufPrim || prim_type == vpiNotPrim)) {
                     // For buf/not: all but last are outputs
                     if (term == terms.back()) {
-                        if (auto expr = term->Expr()) {
-                            inputs.push_back(import_expression(expr));
+                        if (term->Expr()) {
+                            inputs.push_back(term_sig(term));
                         }
                     } else {
-                        if (auto expr = term->Expr()) {
-                            outputs.push_back(import_expression(expr));
+                        if (term->Expr()) {
+                            outputs.push_back(term_sig(term));
                         }
                     }
                 } else {
                     // For other gates, first is output
                     if (outputs.empty()) {
-                        if (auto expr = term->Expr()) {
-                            outputs.push_back(import_expression(expr));
+                        if (term->Expr()) {
+                            outputs.push_back(term_sig(term));
                         }
                     } else {
-                        if (auto expr = term->Expr()) {
-                            inputs.push_back(import_expression(expr));
+                        if (term->Expr()) {
+                            inputs.push_back(term_sig(term));
                         }
                     }
                 }
@@ -482,246 +525,131 @@ void UhdmImporter::import_gate(const gate* uhdm_gate, const std::string& instanc
     uhdm_trace("UHDM: Successfully imported %s gate\n", gate_type_str.c_str());
 }
 
-// Import a gate array
+// A primitive array (IEEE 1800-2023 28.3.6): `and g[3:0] (y, a, b);` is one
+// instance per index.  A terminal expression of ONE bit goes to every
+// instance; one of N bits (N instances) is split bit by bit, the RIGHTMOST
+// index of the range taking the least-significant bit; any other width is
+// illegal.  The old per-element builder took bit `index` (out of range for
+// `g[4:1]`, which then connected the whole vector), wired only the first
+// two inputs (`and g[3:0] (y, a, b, c)` dropped c) and knew no three-state
+// gate or pull.  Each element now goes through import_gate / import_udp
+// with its own bits, so an array element is exactly the single instance.
+bool UhdmImporter::primitive_array_bounds(const UHDM::primitive_array* arr, int& left, int& right) {
+    left = right = 0;
+    if (arr->Ranges() && !arr->Ranges()->empty()) {
+        auto range = (*arr->Ranges())[0];
+        auto bound = [&](const UHDM::expr* e, int& out) {
+            if (!e) return false;
+            RTLIL::SigSpec v = import_expression(e);
+            if (!v.is_fully_const()) return false;
+            out = v.as_const().as_int(true);
+            return true;
+        };
+        return bound(range->Left_expr(), left) && bound(range->Right_expr(), right);
+    }
+    if (arr->VpiSize() > 0) { left = arr->VpiSize() - 1; right = 0; return true; }
+    return false;
+}
+
+
+std::vector<RTLIL::SigSpec> UhdmImporter::primitive_array_element_terms(
+        const UHDM::primitive* prim, const std::vector<RTLIL::SigSpec>& whole,
+        int left, int right, int index, const std::string& inst_name) {
+    const int n = std::abs(left - right) + 1;
+    const int bit = std::abs(index - right);
+    std::vector<RTLIL::SigSpec> out;
+    for (size_t k = 0; k < whole.size(); k++) {
+        const RTLIL::SigSpec& s = whole[k];
+        if (s.size() == 1 || s.empty()) out.push_back(s);
+        else if (s.size() == n) out.push_back(s.extract(bit, 1));
+        else
+            log_error("%s:%d: terminal %d of '%s' (an array of %d '%s' instances) is %d bits "
+                      "wide; an instance array terminal takes 1 bit or one bit per instance\n",
+                      prim_file_base(prim).c_str(), prim->VpiLineNo(), (int)k + 1,
+                      inst_name.c_str(), n, prim_array_def_name(prim).c_str(), s.size());
+    }
+    return out;
+}
+
 void UhdmImporter::import_gate_array(const gate_array* uhdm_gate_array) {
     if (!uhdm_gate_array) return;
-    
     std::string array_name = std::string(uhdm_gate_array->VpiName());
-    uhdm_trace("UHDM: Importing gate array '%s'\n", array_name.c_str());
-    
-    // Get array bounds from Ranges()
-    int array_left = 0;
-    int array_right = 0;
-    int array_size = 0;
-    
-    if (uhdm_gate_array->Ranges() && !uhdm_gate_array->Ranges()->empty()) {
-        auto range = (*uhdm_gate_array->Ranges())[0];
-        if (range->Left_expr() && range->Right_expr()) {
-            // Get the left and right bounds
-            if (auto left_const = dynamic_cast<const constant*>(range->Left_expr())) {
-                // Import the constant to get its value
-                RTLIL::SigSpec left_spec = import_constant(left_const);
-                if (left_spec.is_fully_const()) {
-                    array_left = left_spec.as_const().as_int();
-                }
-            }
-            if (auto right_const = dynamic_cast<const constant*>(range->Right_expr())) {
-                // Import the constant to get its value
-                RTLIL::SigSpec right_spec = import_constant(right_const);
-                if (right_spec.is_fully_const()) {
-                    array_right = right_spec.as_const().as_int();
-                }
-            }
-            // Calculate size
-            array_size = std::abs(array_left - array_right) + 1;
+    if (!uhdm_gate_array->Primitives() || uhdm_gate_array->Primitives()->empty())
+        log_error("UHDM: gate array '%s' has no primitive\n", array_name.c_str());
+    int left, right;
+    if (!primitive_array_bounds(uhdm_gate_array, left, right))
+        log_error("UHDM: gate array '%s' has no constant range\n", array_name.c_str());
+    for (auto p : *uhdm_gate_array->Primitives()) {
+        auto g = dynamic_cast<const gate*>(p);
+        if (!g) log_error("UHDM: gate array '%s' holds a primitive that is not a gate\n", array_name.c_str());
+        std::string base = array_name.empty() ? std::string(g->VpiName()) : array_name;
+        std::vector<RTLIL::SigSpec> whole;
+        if (g->Prim_terms())
+            for (auto t : *g->Prim_terms())
+                whole.push_back(t->Expr() ? import_expression(t->Expr()) : RTLIL::SigSpec());
+        const int step = left >= right ? -1 : 1;
+        for (int idx = left;; idx += step) {
+            std::string name = base + "[" + std::to_string(idx) + "]";
+            auto terms = primitive_array_element_terms(g, whole, left, right, idx, name);
+            uhdm_trace("UHDM: gate array element '%s'\n", name.c_str());
+            import_gate(g, name, &terms);
+            if (idx == right) break;
         }
-    } else {
-        // Use VpiSize if available
-        array_size = uhdm_gate_array->VpiSize();
-        if (array_size == 0) {
-            log_error("UHDM: Gate array has no size information\n");
-            return;
-        }
-    }
-    
-    uhdm_trace("UHDM: Gate array has %d elements (range [%d:%d])\n", array_size, array_left, array_right);
-    
-    // Get the primitive template
-    if (!uhdm_gate_array->Primitives() || uhdm_gate_array->Primitives()->empty()) {
-        log_error("UHDM: Gate array has no primitive template\n");
-        return;
-    }
-    
-    // The first primitive is the template for the array
-    auto prim_template = (*uhdm_gate_array->Primitives())[0];
-    auto gate_template = dynamic_cast<const gate*>(prim_template);
-    if (!gate_template) {
-        log_error("UHDM: Primitive is not a gate\n");
-        return;
-    }
-    
-    // Import each gate in the array
-    // Determine if array is ascending or descending
-    bool descending = (array_left > array_right);
-    
-    for (int i = 0; i < array_size; i++) {
-        int array_index;
-        int bit_index;
-        
-        if (descending) {
-            // For [3:0], array_index goes 3,2,1,0 and bit_index matches
-            array_index = array_left - i;
-            bit_index = array_index;
-        } else {
-            // For [0:3], array_index goes 0,1,2,3 and bit_index matches
-            array_index = array_left + i;
-            bit_index = array_index;
-        }
-        
-        // Generate instance name with array index
-        std::string inst_name = array_name + "[" + std::to_string(array_index) + "]";
-        
-        // For each array element, we need to create a gate with bit-selected connections
-        import_gate_array_element(gate_template, inst_name, bit_index);
     }
 }
 
-// Import a single element of a gate array
-void UhdmImporter::import_gate_array_element(const gate* gate_template, const std::string& instance_name, int bit_index) {
-    if (!gate_template) return;
-    
-    // Get gate type
-    int prim_type = gate_template->VpiPrimType();
-    std::string gate_type_str;
-    RTLIL::IdString cell_type;
-    
-    // Map UHDM primitive types to Yosys cell types
-    switch (prim_type) {
-        case vpiAndPrim:
-            gate_type_str = "AND";
-            cell_type = ID($_AND_);
-            break;
-        case vpiNandPrim:
-            gate_type_str = "NAND";
-            cell_type = ID($_NAND_);
-            break;
-        case vpiOrPrim:
-            gate_type_str = "OR";
-            cell_type = ID($_OR_);
-            break;
-        case vpiNorPrim:
-            gate_type_str = "NOR";
-            cell_type = ID($_NOR_);
-            break;
-        case vpiXorPrim:
-            gate_type_str = "XOR";
-            cell_type = ID($_XOR_);
-            break;
-        case vpiXnorPrim:
-            gate_type_str = "XNOR";
-            cell_type = ID($_XNOR_);
-            break;
-        case vpiNotPrim:
-            gate_type_str = "NOT";
-            cell_type = ID($_NOT_);
-            break;
-        case vpiBufPrim:
-            gate_type_str = "BUF";
-            cell_type = ID($_BUF_);
-            break;
-        default:
-            log_warning("UHDM: Unsupported primitive type %d\n", prim_type);
-            return;
-    }
-    
-    uhdm_trace("UHDM: Creating %s gate '%s' (bit %d)\n", gate_type_str.c_str(), instance_name.c_str(), bit_index);
-    
-    // Get terminals (ports)
-    if (!gate_template->Prim_terms()) {
-        log_error("UHDM: Gate has no terminals\n");
-        return;
-    }
-    
-    // Create the cell
-    RTLIL::Cell* cell = module->addCell(get_unique_cell_name(instance_name), cell_type);
-    add_src_attribute(cell->attributes, gate_template);
-    
-    // Import user attributes
-    if (gate_template->Attributes()) {
-        for (auto attr : *gate_template->Attributes()) {
-            std::string attr_name = std::string(attr->VpiName());
-            if (attr_name.empty()) continue;
-            cell->attributes[uid(RTLIL::escape_id(attr_name))] = import_attribute_value(attr);
-        }
-    }
-    
-    // Process terminals - first is output, rest are inputs
-    auto terms = *gate_template->Prim_terms();
-    if (terms.size() < 2) {
-        log_error("UHDM: Gate has insufficient terminals (%d)\n", (int)terms.size());
-        return;
-    }
-    
-    // Get output signal (first terminal) with bit selection
-    RTLIL::SigSpec output_sig;
-    if (auto out_expr = terms[0]->Expr()) {
-        RTLIL::SigSpec full_sig = import_expression(out_expr);
-        // Select the specific bit for this array element
-        if (full_sig.size() > 1 && bit_index < full_sig.size()) {
-            output_sig = full_sig[bit_index];
+// A UDP array: the elaborated model holds ONE udp_array per element, whose
+// udp is named `u[<index>]` and carries the WHOLE terminal expressions; a
+// udp without an index stands for every element.  Each element is imported
+// with its own bits (it was skipped entirely: `inv u[1:0] (y, a)` left y
+// undriven).
+void UhdmImporter::import_udp_array(const UHDM::udp_array* arr) {
+    int left, right;
+    if (!arr->Primitives()) return;
+    if (!primitive_array_bounds(arr, left, right))
+        log_error("UHDM: UDP array has no constant range\n");
+    for (auto p : *arr->Primitives()) {
+        auto u = dynamic_cast<const UHDM::udp*>(p);
+        if (!u) log_error("UHDM: UDP array holds a primitive that is not a UDP\n");
+        std::string nm = std::string(u->VpiName());
+        std::string base = nm;
+        std::vector<int> indices;
+        size_t lb = nm.rfind('[');
+        if (!nm.empty() && nm.back() == ']' && lb != std::string::npos) {
+            base = nm.substr(0, lb);
+            indices.push_back(std::stoi(nm.substr(lb + 1, nm.size() - lb - 2)));
         } else {
-            output_sig = full_sig;
+            const int step = left >= right ? -1 : 1;
+            for (int idx = left;; idx += step) { indices.push_back(idx); if (idx == right) break; }
         }
-    } else {
-        log_error("UHDM: Gate output terminal has no expression\n");
-        return;
+        std::vector<RTLIL::SigSpec> whole;
+        if (u->Prim_terms())
+            for (auto t : *u->Prim_terms())
+                whole.push_back(t->Expr() ? import_expression(t->Expr()) : RTLIL::SigSpec());
+        for (int idx : indices) {
+            if (idx < std::min(left, right) || idx > std::max(left, right))
+                log_error("UHDM: UDP array element '%s' is outside its range [%d:%d]\n", nm.c_str(), left, right);
+            std::string name = base + "[" + std::to_string(idx) + "]";
+            auto terms = primitive_array_element_terms(u, whole, left, right, idx, name);
+            import_udp(u, name, &terms);
+        }
     }
-    
-    // Connect output
-    cell->setPort(ID::Y, output_sig);
-    
-    // Handle different gate types
-    if (prim_type == vpiNotPrim || prim_type == vpiBufPrim) {
-        // Single input gates
-        if (terms.size() < 2) {
-            log_error("UHDM: Single-input gate has no input terminal\n");
-            return;
-        }
-        
-        RTLIL::SigSpec input_sig;
-        if (auto in_expr = terms[1]->Expr()) {
-            RTLIL::SigSpec full_sig = import_expression(in_expr);
-            // Select the specific bit for this array element
-            if (full_sig.size() > 1 && bit_index < full_sig.size()) {
-                input_sig = full_sig[bit_index];
-            } else {
-                input_sig = full_sig;
-            }
-        } else {
-            log_error("UHDM: Gate input terminal has no expression\n");
-            return;
-        }
-        
-        cell->setPort(ID::A, input_sig);
-    } else {
-        // Two input gates
-        if (terms.size() < 3) {
-            log_error("UHDM: Two-input gate has insufficient inputs\n");
-            return;
-        }
-        
-        RTLIL::SigSpec input_a, input_b;
-        if (auto in_expr = terms[1]->Expr()) {
-            RTLIL::SigSpec full_sig = import_expression(in_expr);
-            // Select the specific bit for this array element
-            if (full_sig.size() > 1 && bit_index < full_sig.size()) {
-                input_a = full_sig[bit_index];
-            } else {
-                input_a = full_sig;
-            }
-        } else {
-            log_error("UHDM: Gate input A terminal has no expression\n");
-            return;
-        }
-        
-        if (auto in_expr = terms[2]->Expr()) {
-            RTLIL::SigSpec full_sig = import_expression(in_expr);
-            // Select the specific bit for this array element
-            if (full_sig.size() > 1 && bit_index < full_sig.size()) {
-                input_b = full_sig[bit_index];
-            } else {
-                input_b = full_sig;
-            }
-        } else {
-            log_error("UHDM: Gate input B terminal has no expression\n");
-            return;
-        }
-        
-        cell->setPort(ID::A, input_a);
-        cell->setPort(ID::B, input_b);
-    }
-    
-    uhdm_trace("UHDM: Successfully created %s gate element\n", gate_type_str.c_str());
+}
+
+// Switches (IEEE 1800-2023 28.8, 28.9): `tran` / `rtran` / `tranif0/1` /
+// `rtranif0/1` connect two nets BOTH ways, `nmos` / `pmos` / `cmos` and
+// their resistive forms pass a value with a strength.  Neither has an RTLIL
+// cell, and both used to be dropped without a word -- the nets they join
+// read as unconnected.  The read is refused by name instead.
+void UhdmImporter::refuse_switch(const UHDM::any* sw, const std::string& inst_name) {
+    std::string def = prim_array_def_name(sw);
+    std::string name = inst_name;
+    if (name.empty()) if (auto p = dynamic_cast<const UHDM::primitive*>(sw)) name = std::string(p->VpiName());
+    log_error("%s:%d: switch primitive '%s'%s is not modelled: a bidirectional or "
+              "transistor-level switch has no RTLIL cell, and dropping it would leave the "
+              "nets it connects apart\n",
+              prim_file_base(sw).c_str(), sw->VpiLineNo(), def.c_str(),
+              name.empty() ? "" : (" (instance '" + name + "')").c_str());
 }
 
 
@@ -739,10 +667,11 @@ void UhdmImporter::import_gate_array_element(const gate* gate_template, const st
 //    an edge on ONE column, the clock; q is a $dff on that edge whose D is
 //    the same sum of products over the other inputs and the current state.
 //    Rows with output `-` (hold) need nothing.  A LEVEL-sensitive row with a
-//    0/1 output (a latch, or an asynchronous set / reset) is not lowered: a
-//    warning is printed and the instance is skipped rather than synthesised
+//    0/1 output (a latch, or an asynchronous set / reset) is not lowered:
+//    the read is refused by name rather than synthesised
 //    wrongly.
-void UhdmImporter::import_udp(const UHDM::udp* inst) {
+void UhdmImporter::import_udp(const UHDM::udp* inst, const std::string& inst_name,
+                              const std::vector<RTLIL::SigSpec>* terms_override) {
     const UHDM::udp_defn* def = inst->Udp_defn();
     std::string dname = std::string(inst->VpiDefName());
     if (!def && uhdm_design && uhdm_design->AllUdps())
@@ -751,14 +680,17 @@ void UhdmImporter::import_udp(const UHDM::udp* inst) {
             if (n == dname || n == "work@" + dname) { def = d; break; }
         }
     if (!def || !def->Table_entrys() || !inst->Prim_terms()) {
-        log_warning("UHDM: UDP instance '%s' of '%s' has no table; skipped\n",
+        log_error("UHDM: UDP instance '%s' of '%s' has no table\n",
                     std::string(inst->VpiName()).c_str(), dname.c_str());
         return;
     }
     std::vector<RTLIL::SigBit> terms;
+    size_t tk = 0;
     for (auto t : *inst->Prim_terms()) {
-        RTLIL::SigSpec v = t->Expr() ? import_expression(t->Expr()) : RTLIL::SigSpec();
-        if (v.size() < 1) { log_warning("UHDM: UDP '%s' terminal unresolved\n", dname.c_str()); return; }
+        RTLIL::SigSpec v = terms_override ? (tk < terms_override->size() ? (*terms_override)[tk] : RTLIL::SigSpec())
+                         : t->Expr() ? import_expression(t->Expr()) : RTLIL::SigSpec();
+        tk++;
+        if (v.size() < 1) { log_error("UHDM: UDP '%s' terminal unresolved\n", dname.c_str()); return; }
         terms.push_back(v[0]);
     }
     if (terms.size() < 2) return;
@@ -798,7 +730,7 @@ void UhdmImporter::import_udp(const UHDM::udp* inst) {
         auto o = toks(fields.back());
         r.out = o.empty() ? "" : o[0];
         if (r.in.size() != nin || r.out.empty()) {
-            log_warning("UHDM: UDP '%s': cannot read table row '%s'; instance skipped\n", dname.c_str(), v.c_str());
+            log_error("UHDM: UDP '%s': cannot read table row '%s'\n", dname.c_str(), v.c_str());
             return;
         }
         rows.push_back(r);
@@ -850,7 +782,7 @@ void UhdmImporter::import_udp(const UHDM::udp* inst) {
         return acc;
     };
 
-    std::string iname = std::string(inst->VpiName());
+    std::string iname = inst_name.empty() ? std::string(inst->VpiName()) : inst_name;
     if (!sequential) {
         std::vector<const Row*> all;
         for (auto& r : rows) all.push_back(&r);
@@ -867,21 +799,21 @@ void UhdmImporter::import_udp(const UHDM::udp* inst) {
         for (size_t k = 0; k < nin; k++) if (is_edge(r.in[k])) { ec = (int)k; break; }
         if (r.out == "-") continue;
         if (ec < 0) {
-            log_warning("UHDM: UDP '%s' has a level-sensitive row with output %s (a latch or an "
-                        "asynchronous set/reset), which is not supported; instance '%s' skipped\n",
+            log_error("UHDM: UDP '%s' has a level-sensitive row with output %s (a latch or an "
+                        "asynchronous set/reset), which is not supported; instance '%s' is not modelled\n",
                         dname.c_str(), r.out.c_str(), iname.c_str());
             return;
         }
         bool rp = rising(r.in[ec]), fp = falling(r.in[ec]);
         if (clk_col < 0) { clk_col = ec; pos = rp; }
         if (ec != clk_col || (!rp && !fp) || rp != pos) {
-            log_warning("UHDM: UDP '%s' changes state on more than one edge; instance '%s' skipped\n",
+            log_error("UHDM: UDP '%s' changes state on more than one edge; instance '%s' is not modelled\n",
                         dname.c_str(), iname.c_str());
             return;
         }
         edge_rows.push_back(&r);
     }
-    if (clk_col < 0) { log_warning("UHDM: UDP '%s' never changes state\n", dname.c_str()); return; }
+    if (clk_col < 0) { log_error("UHDM: UDP '%s' never changes state\n", dname.c_str()); return; }
     RTLIL::Wire* q = module->addWire(NEW_ID);
     RTLIL::SigBit d = sop(edge_rows, clk_col, RTLIL::SigBit(q));
     module->addDff(NEW_ID, ins[clk_col], d, RTLIL::SigBit(q), pos);

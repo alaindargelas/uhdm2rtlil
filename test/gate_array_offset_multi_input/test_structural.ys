@@ -1,0 +1,10 @@
+# Each element sees ALL its inputs (c was dropped from a 3-input array) and
+# the bits of an offset range ([4:1], [7:4]) map rightmost index -> bit 0.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc; flatten; opt; tribuf -formal
+sat -verify -prove z 4'h0 -set a 4'hf -set b 4'hf -set c 4'h0
+sat -verify -prove z 4'h5 -set a 4'hf -set b 4'h7 -set c 4'hd
+sat -verify -prove w 4'h2 -set a 4'h8 -set s 0 -set c 4'h5
+sat -verify -prove x 4'h9 -set a 4'h0 -set b 4'h6 -set c 4'h0
+sat -verify -prove t 4'ha -set a 4'ha -set en 4'hf

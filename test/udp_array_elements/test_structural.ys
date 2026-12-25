@@ -1,0 +1,11 @@
+# No other frontend reads a UDP, so prove the arrays directly: every mux
+# element is y = s ? b : a on its own bit, and both flops exist.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc; flatten; opt
+# one flop per dff_udp element (the Verilator co-sim checks their behaviour)
+select -assert-count 2 t:$dff
+sat -verify -seq 1 -prove y 4'hc -set s 0 -set a 4'hc -set b 4'h3
+sat -verify -seq 1 -prove y 4'h3 -set s 1 -set a 4'hc -set b 4'h3
+sat -verify -seq 1 -prove y 4'h6 -set s 1 -set a 4'h9 -set b 4'h6
+sat -verify -seq 1 -prove y 4'h9 -set s 0 -set a 4'h9 -set b 4'h6

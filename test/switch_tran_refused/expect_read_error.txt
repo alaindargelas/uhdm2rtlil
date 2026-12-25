@@ -1,0 +1,1 @@
+switch primitive 'tran' \(instance 't1'\) is not modelled
