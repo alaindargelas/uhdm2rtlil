@@ -1,6 +1,8 @@
 -- mcp_serve test fixture, VHDL: the design of cnt.sv -- `hole` is read and
--- never assigned (undriven), `spare` is never read (unused), `md` has two
--- drivers (multidriven) -- a small RAM and an asynchronous reset.
+-- never assigned (undriven), `spare` is never read (unused) -- a small RAM
+-- and an asynchronous reset.  No multidriven signal: read_uhdm refuses two
+-- drivers of a std_logic signal by name (#2211; t_load_errors checks it),
+-- and cnt.sv covers the multidriven tool.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -50,17 +52,13 @@ entity vh_top is
         wd                        : in  std_logic_vector(7 downto 0);
         q, cnt                    : out std_logic_vector(3 downto 0);
         rd                        : out std_logic_vector(7 downto 0);
-        ovf, mdo                  : out std_logic);
+        ovf                       : out std_logic);
 end entity;
 
 architecture rtl of vh_top is
   type mem_t is array (0 to 15) of std_logic_vector(7 downto 0);
   signal mem : mem_t;
-  signal md  : std_logic;
 begin
-  md <= d(0);
-  md <= d(1);
-  mdo <= md;
   process (clk)
   begin
     if rising_edge(clk) then
