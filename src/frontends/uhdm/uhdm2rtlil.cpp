@@ -350,6 +350,7 @@ struct ReadUHDMPass : public Frontend {
         importer.simonly_poison = simonly_poison;
         importer.require_outputs = require_outputs;
         importer.import_design(uhdm_design);
+        importer.raise_vhdl_mv_refusal();   // never lost, whatever import_design returned on
         drop_unexposed_iface_member_conns(design, debug);
 
         log("Successfully imported %zu modules from UHDM.\n", 
@@ -525,6 +526,7 @@ struct ReadSVPass : public Pass {
         importer.mode_formal = formal;
         importer.allow_undefined_modules = allow_undefined_modules;
         importer.import_design(uhdm_design);
+        importer.raise_vhdl_mv_refusal();   // never lost, whatever import_design returned on
 
         SURELOG::shutdown_compiler(compiler);
         delete clp; delete errors; delete symbolTable;
@@ -1419,6 +1421,7 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
     tie_undriven_vhdl_inits();
     check_xfold_package_consts();
     check_sim_only_writes();
+    raise_vhdl_mv_refusal();
     uhdm_trace("UHDM: Finished import_design\n");
     log_flush();
 
