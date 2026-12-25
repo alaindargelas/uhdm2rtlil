@@ -5463,10 +5463,10 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                                 vhdl_lh_carriers_build();
                                                 std::string w = vhdl_lh_carrier((*exprs)[d]);
                                                 if (!w.empty())
-                                                    log_error("%s: a select of the table '%s' at an index that reads %s: "
+                                                    vhdl_mv_refuse(stringf("%s: a select of the table '%s' at an index that reads %s: "
                                                               "read_uhdm's 1-bit encoding of std_ulogic reads L and H as 0 "
                                                               "and 1, so it cannot select their entries; not supported\n",
-                                                              get_src_attribute(vs).c_str(), base_name.c_str(), w.c_str());
+                                                              get_src_attribute(vs).c_str(), base_name.c_str(), w.c_str()));
                                             }
                                     for (size_t d = 0; d < n_arr; d++) {
                                         // A std_ulogic / bit LITERAL index (`and_table('0',
@@ -12352,10 +12352,10 @@ bool UhdmImporter::vhdl_std_ulogic_case_check(const UHDM::case_stmt* cs, const U
                 if (vhdl_choice_chars(o, t) && t == twin) bad = 0;
         }
     if (bad)
-        log_error("%s: a case choice with the std_ulogic metavalue '%c', on %s, cannot be represented in read_uhdm's "
+        vhdl_mv_refuse(stringf("%s: a case choice with the std_ulogic metavalue '%c', on %s, cannot be represented in read_uhdm's "
                   "1-bit encoding of std_ulogic (U, X, W and - read as x, Z as z, L and H as 0 and 1); not "
                   "supported\n",
-                  get_src_attribute(e).c_str(), bad, (m & 2) ? w.mv.c_str() : (m & 1) ? w.lh.c_str() : "its subject");
+                  get_src_attribute(e).c_str(), bad, (m & 2) ? w.mv.c_str() : (m & 1) ? w.lh.c_str() : "its subject"));
     // A subject that may hold 'L' or 'H': the choices '0' and '1' match them
     // in the 1-bit encoding, unless each 'L' / 'H' sits with its '0' / '1'.
     if ((m & 1) && !matching && cs->Case_items()) {
@@ -12373,9 +12373,9 @@ bool UhdmImporter::vhdl_std_ulogic_case_check(const UHDM::case_stmt* cs, const U
             if (ch.count("0") != ch.count("L") || ch.count("1") != ch.count("H")) twins = false;
         }
         if (!twins)
-            log_error("%s: a case on %s: read_uhdm's 1-bit encoding of std_ulogic reads L and H as 0 and 1, so its "
+            vhdl_mv_refuse(stringf("%s: a case on %s: read_uhdm's 1-bit encoding of std_ulogic reads L and H as 0 and 1, so its "
                       "choices cannot tell them from '0' and '1'; not supported\n",
-                      get_src_attribute(cs).c_str(), w.lh.c_str());
+                      get_src_attribute(cs).c_str(), w.lh.c_str()));
     }
     return false;
 }
@@ -12437,18 +12437,18 @@ bool UhdmImporter::vhdl_std_ulogic_compare(const UHDM::operation* op, RTLIL::Sig
             for (char ch : k[i])
                 if (!std::strchr(fine, ch)) { c = ch; break; }
             const std::string& src = (c == 'L' || c == 'H') ? w[o].lh : w[o].mv;
-            log_error("%s: a comparison with the std_ulogic metavalue '%c' reads %s: read_uhdm's 1-bit encoding of "
+            vhdl_mv_refuse(stringf("%s: a comparison with the std_ulogic metavalue '%c' reads %s: read_uhdm's 1-bit encoding of "
                       "std_ulogic (U, X, W and - read as x, Z as z, L and H as 0 and 1) cannot represent it; not "
                       "supported\n",
-                      get_src_attribute(op).c_str(), c, src.empty() ? "a value that is not static" : src.c_str());
+                      get_src_attribute(op).c_str(), c, src.empty() ? "a value that is not static" : src.c_str()));
         }
     }
     if (wild) return false;
     for (int i = 0; i < 2; i++)
         if (m[i] & 1)
-            log_error("%s: a comparison reads %s: read_uhdm's 1-bit encoding of std_ulogic reads L and H as 0 "
+            vhdl_mv_refuse(stringf("%s: a comparison reads %s: read_uhdm's 1-bit encoding of std_ulogic reads L and H as 0 "
                       "and 1, so the comparison cannot tell them from '0' and '1'; not supported\n",
-                      get_src_attribute(op).c_str(), w[i].lh.c_str());
+                      get_src_attribute(op).c_str(), w[i].lh.c_str()));
     return false;
 }
 

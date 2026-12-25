@@ -1640,6 +1640,16 @@ struct UhdmImporter {
     bool vhdl_std_ulogic_case_check(const UHDM::case_stmt* cs, const UHDM::any* e);
     std::string vhdl_lh_carrier(const UHDM::any* e, int depth = 0);
     void vhdl_lh_carriers_build();
+    // The first std_ulogic metavalue refusal of the read, raised once the
+    // design is built (raise_vhdl_mv_refusal), so that a time-wait or other
+    // simulation-only refusal of the same design is the one reported: a
+    // test bench that compares x = 'U' before its `wait for` is refused for
+    // the wait, which is what no hardware can run.
+    std::string vhdl_mv_refusal_;
+    void vhdl_mv_refuse(const std::string& msg) { if (vhdl_mv_refusal_.empty()) vhdl_mv_refusal_ = msg; }
+    void raise_vhdl_mv_refusal() {
+        if (!vhdl_mv_refusal_.empty()) log_error("%s", vhdl_mv_refusal_.c_str());
+    }
     struct VhdlMvWhy { std::string lh, mv; };
     int vhdl_mv_mask(const UHDM::any* e, VhdlMvWhy* why, int depth = 0);
     int vhdl_mv_seed(const UHDM::any* o, VhdlMvWhy* why);
