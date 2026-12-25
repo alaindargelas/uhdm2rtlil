@@ -1,14 +1,15 @@
 # The unbound instance is one cell of the blackbox `box`, its generic G = 3,
 # its input on a and its output driving y; it is warned about by name.
-# u2, whose generic the model gives no value, is a box cell with no
-# parameter, and the warning names g as left out.
+# u2's generic is the folded call f(3) = 4 (UHDM #1318); no generic is
+# left out of either cell (the r:g=4 select below asserts it).
 logger -expect warning "instance 'u' of component 'box' is bound to no entity or module.*kept as a cell of the blackbox module 'box' .#2426." 1
-logger -expect warning "instance 'u2' of component 'box' .*generics with no static value are left out: g" 1
+logger -expect warning "instance 'u2' of component 'box' is bound to no entity or module.*kept as a cell of the blackbox module 'box' .#2426." 1
 logger -expect-no-warnings
 read_uhdm slpp_all/surelog.uhdm
 logger -check-expected
 hierarchy -check -top vhdl_unbound_component_blackbox
 select -assert-count 1 t:box r:g=3 %i
+select -assert-count 1 t:box r:g=4 %i
 select -assert-count 2 t:box
 select -assert-count 1 t:box %x:+[o] w:y %i
 select -assert-count 1 t:box %x:+[i] w:a %i
