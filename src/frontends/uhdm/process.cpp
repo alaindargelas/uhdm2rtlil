@@ -17721,7 +17721,11 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                     if (aw > 0 && attribute_prefix_range(act, al, ar) && aw % (std::abs(al - ar) + 1) == 0) {
                         unconstrained_formal_range_[io] = {al, ar};
                         int ew = aw / (std::abs(al - ar) + 1);
-                        if (ew > 1) unconstrained_formal_elem_w_[io] = ew;
+                        // ... a 1-bit ELEMENT too (`std_logic_array_t(open)(0
+                        // downto 0)`, issue1549's TUSER_WIDTH = 1): read as a
+                        // vector's bits, t(k) took the mirror element.
+                        const typespec* fets = fat->Elem_typespec() ? fat->Elem_typespec()->Actual_typespec() : nullptr;
+                        if (ew > 1 || (ew == 1 && is_vector_elem_ts(fets))) unconstrained_formal_elem_w_[io] = ew;
                         int el = 0, er = 0;
                         if (vhdl_actual_elem_range(act, el, er)) unconstrained_formal_elem_range_[io] = {el, er};
                     }
@@ -18016,7 +18020,7 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                             if (lv <= rv) {
                                 width = (rv - lv + 1) * ew;
                                 unconstrained_formal_range_[var] = {lv, rv};
-                                if (ew > 1) unconstrained_formal_elem_w_[var] = ew;
+                                if (ew > 1 || is_vector_elem_ts(ets)) unconstrained_formal_elem_w_[var] = ew;
                                 sized = true;
                             }
                         }
@@ -19773,23 +19777,24 @@ bool UhdmImporter::tf_local_lhs(const UHDM::any* lhs_expr, RTLIL::SigSpec& lhs_o
     // descending actual and bit right - k of an ASCENDING one, as its reads
     // are (#2023).  `fl(i) := x(i)` over a `(0 to 1)` actual wrote the mirror
     // bits.
-    if (auto fr = unconstrained_formal_range_.find(bs->Actual_group());
-        fr != unconstrained_formal_range_.end() &&
+    auto fr = unconstrained_formal_range_.find(bs->Actual_group());
+    auto fe = unconstrained_formal_elem_w_.find(bs->Actual_group());
+    const bool by_elem = fr != unconstrained_formal_range_.end() && fe != unconstrained_formal_elem_w_.end() &&
+                         fe->second > 0 &&
+                         (std::abs(fr->second.first - fr->second.second) + 1) * fe->second == cur.size();
+    if (fr != unconstrained_formal_range_.end() && !by_elem &&
         std::abs(fr->second.first - fr->second.second) + 1 == cur.size()) {
         const int l = fr->second.first, r = fr->second.second, k = idx.as_const().as_int();
         off = l >= r ? k - r : r - k;
         elem_w = 1;
-    } else if (fr != unconstrained_formal_range_.end()) {
+    } else if (by_elem) {
         // An ARRAY of unconstrained elements (`variable tu : out
         // slv_array_t`, issue1549): k writes a whole element, the LOWEST
         // index at the low end, as its reads take it (#2167, #2414).
-        // Measured as the element type's bits, `tu(i) := v` wrote one bit.
-        const int n = std::abs(fr->second.first - fr->second.second) + 1;
-        auto fe = unconstrained_formal_elem_w_.find(bs->Actual_group());
-        if (fe != unconstrained_formal_elem_w_.end() && fe->second > 0 && n * fe->second == cur.size()) {
-            elem_w = fe->second;
-            off = (idx.as_const().as_int() - std::min(fr->second.first, fr->second.second)) * elem_w;
-        }
+        // Measured as the element type's bits, `tu(i) := v` wrote one bit;
+        // with 1-bit elements, taken as a vector's bits, the mirror one.
+        elem_w = fe->second;
+        off = (idx.as_const().as_int() - std::min(fr->second.first, fr->second.second)) * elem_w;
     }
     if (off < 0 || off + elem_w > cur.size()) return false;
     lhs_out = cur.extract(off, elem_w);

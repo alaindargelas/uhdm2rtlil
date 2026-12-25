@@ -335,6 +335,18 @@ static inline bool is_unconstrained_vector_ts(const UHDM::typespec* ts) {
     return false;
 }
 
+// An array type's ELEMENT that is itself a vector or an array
+// (`array (natural range <>) of std_logic_vector`), not a scalar: a 1-bit
+// element is still an element, laid out as wider ones are, the lowest index
+// at the low end, and not as the bits of a vector.
+static inline bool is_vector_elem_ts(const UHDM::typespec* ts) {
+    if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(ts))
+        return lt->VpiVector() || (lt->Ranges() && !lt->Ranges()->empty()) || lt->Elem_typespec();
+    if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(ts))
+        return bt->VpiVector() || (bt->Ranges() && !bt->Ranges()->empty());
+    return dynamic_cast<const UHDM::array_typespec*>(ts) != nullptr;
+}
+
 // VHDL-2019 INTEGER is 64 bits (LRM 5.2.3.2: at least -2**63 to 2**63-1);
 // SystemVerilog's `int` stays 32 (#2111).
 static constexpr int kVhdlIntegerWidth = 64;
