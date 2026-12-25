@@ -1512,7 +1512,14 @@ process an `always`.  Two VHDL shapes need the reader's help:
   (test/vhdl_fixed_pkg_compare).  `resize` is modelled under its default
   saturate / round styles only when the result range holds the operand's
   (neither style can act), also in the size_res overload
-  (test/vhdl_fixed_resize_widen).
+  (test/vhdl_fixed_resize_widen).  The same refusal covers a package INSTANCE of IEEE's generic packages
+  (`float16_pkg is new ieee.float_generic_pkg`): its subprograms are
+  `work@float16_pkg.+`, not `ieee@...`, so they are recognised by their body's
+  source, Surelog's `pkg/ieee/{float,fixed}_generic_pkg[-body].vhdl`
+  (`ieee_generic_pkg_instance_subprogram`).  Inlined, `+` stopped on a local
+  sized from 'high / 'low of an unconstrained formal (#2284,
+  test/vhdl_float_generic_instance_refused; a USER generic package's instance
+  still reads, test/vhdl_generic_pkg_instance_user).
 * **An aggregate ACTUAL takes the formal's type** (vhdl_array_aggregate_
   actual): `(others => x)` fills a constrained array formal, and a
   positional record aggregate takes the record's member widths.  Both

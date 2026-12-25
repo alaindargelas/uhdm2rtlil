@@ -136,6 +136,29 @@ static inline bool is_ieee_subprogram(const UHDM::any* tf) {
     return full.substr(0, 5) == "ieee@";
 }
 
+// A subprogram of a package INSTANTIATED from IEEE's float_generic_pkg or
+// fixed_generic_pkg (`package float16_pkg is new ieee.float_generic_pkg
+// generic map (...)`).  The instance is compiled into the user's library, so
+// its subprograms are `work@float16_pkg.+`, not `ieee@...`, but their bodies
+// are the IEEE package bodies, from Surelog's own IEEE sources
+// (`<surelog>/pkg/ieee/float_generic_pkg-body.vhdl`).  Returns "float_pkg" /
+// "fixed_pkg" for one, nullptr otherwise.  An IEEE-named file outside an
+// `ieee` directory (a design shipping its own copy) is not one.
+static inline const char* ieee_generic_pkg_instance_subprogram(const UHDM::any* tf) {
+    auto f = dynamic_cast<const UHDM::task_func*>(tf);
+    if (!f || is_ieee_subprogram(f)) return nullptr;
+    std::string_view file = f->VpiFile();
+    const size_t sl = file.rfind('/');
+    if (sl == std::string_view::npos) return nullptr;
+    const std::string_view base = file.substr(sl + 1);
+    const std::string_view dir = file.substr(0, sl);
+    const size_t dsl = dir.rfind('/');
+    if (dir.substr(dsl == std::string_view::npos ? 0 : dsl + 1) != "ieee") return nullptr;
+    if (base == "float_generic_pkg.vhdl" || base == "float_generic_pkg-body.vhdl") return "float_pkg";
+    if (base == "fixed_generic_pkg.vhdl" || base == "fixed_generic_pkg-body.vhdl") return "fixed_pkg";
+    return nullptr;
+}
+
 // Whether a typespec is REAL, or a record / array with a real element
 // (math_complex's `complex`, `real_vector`).  For the #2300 refusal.
 static inline bool vhdl_typespec_has_real(const UHDM::typespec* ts, int depth = 0) {

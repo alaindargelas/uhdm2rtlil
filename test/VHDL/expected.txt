@@ -52,6 +52,7 @@ GhdlGna/gna/issue1704/repro3.vhdl read-fail repro3.vhdl:17.10-17.11: the compile
 GhdlGna/gna/issue1876/ent.vhdl read-fail ent.vhdl:2: generic 'mygeneric' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>
 GhdlGna/gna/issue1876/pkgent.vhdl read-fail pkgent.vhdl:8: generic 'mygeneric' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<val
 GhdlGna/gna/issue1914/tb_delayline-orig.vhdl read-fail tb_delayline-orig.vhdl:10: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's 
+GhdlGna/gna/issue1924/test_float_to_sfixed.vhdl read-fail test_float_to_sfixed.vhdl:21: call of 'to_float' from 'package_float32', an instance of IEEE float_pkg's generic package; its package body is not inlined
 GhdlGna/gna/issue2/repro.vhdl read-fail sortnet_BitonicSort.vhdl:93.1-107.12: module 'test@sortnet_bitonicsort_merge' instantiates itself (cell 'merge2'): the generics of a recursive instantiation are
 GhdlGna/gna/issue2/repro2.vhdl read-fail sortnet_BitonicSort.vhdl:93.1-107.12: module 'test@sortnet_bitonicsort_merge' instantiates itself (cell 'merge2'): the generics of a recursive instantiation are
 GhdlGna/gna/issue2/sortnet_BitonicSort.vhdl read-fail sortnet_BitonicSort.vhdl:93.1-107.12: module 'test@sortnet_bitonicsort_merge' instantiates itself (cell 'merge2'): the generics of a recursive instantiation are
@@ -338,9 +339,9 @@ GhdlSynth/synth/issue3029/sequencer.vhd read-fail sequencer.vhd:26: generic 'seq
 GhdlSynth/synth/issue3166/board.vhdl read-fail board.vhdl:18: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/issue3185/tb_test.vhdl read-fail tb_test.vhdl:37.16-37.28: a comparison with the std_ulogic metavalue 'U' reads 's_out1', which has no initial value and so starts at 'U': read_uhdm's 1-bit enco
 GhdlSynth/synth/issue3188/tb_test.vhdl read-fail tb_test.vhdl:27.16-27.27: a comparison with the std_ulogic metavalue 'U' reads 's_out', which has no initial value and so starts at 'U': read_uhdm's 1-bit encod
-GhdlSynth/synth/issue3194/fadd.vhdl read-fail float_generic_pkg-body.vhdl:466: slice 'exp(rexp'range)': the range of 'rexp' is not known here
+GhdlSynth/synth/issue3194/fadd.vhdl read-fail fadd.vhdl:15: call of 'to_slv' from 'float16_pkg', an instance of IEEE float_pkg's generic package; its package body is not inlined
 GhdlSynth/synth/issue3194/my_is_x.vhdl read-fail my_is_x.vhdl:12.9-12.16: a comparison with the std_ulogic metavalue 'X' reads 'a', a port of the top-level entity, which its environment may drive with any valu
-GhdlSynth/synth/issue3194/tb.vhdl read-fail float_generic_pkg-body.vhdl:466: slice 'exp(rexp'range)': the range of 'rexp' is not known here
+GhdlSynth/synth/issue3194/tb.vhdl read-fail fadd.vhdl:15: call of 'to_slv' from 'float16_pkg', an instance of IEEE float_pkg's generic package; its package body is not inlined
 GhdlSynth/synth/issue3194/tb_my_is_x.vhdl read-fail my_is_x.vhdl:12.9-12.16: a comparison with the std_ulogic metavalue 'X' reads 'a', which has no initial value and so starts at 'U': read_uhdm's 1-bit encoding o
 GhdlSynth/synth/issue3412/tb_repro1.vhdl read-fail tb_repro1.vhdl:20.12-20.24: a comparison with the std_ulogic metavalue 'Z' reads 'pins', which has no initial value and so starts at 'U': read_uhdm's 1-bit enco
 GhdlSynth/synth/issue3412/tb_repro2.vhdl read-fail tb_repro2.vhdl:20.12-20.24: a comparison with the std_ulogic metavalue 'Z' reads 'pins', which has no initial value and so starts at 'U': read_uhdm's 1-bit enco
@@ -387,7 +388,7 @@ GhdlSynthCob/synth/issue2692/spi_slave.cob.vhdl read-fail spi_slave.cob.vhdl:33:
 GhdlSynthCob/synth/issue2742/top.cob.vhdl read-fail top.cob.vhdl:20: the resolved signal 'reg_dst' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (
 GhdlSynthCob/synth/issue2992/divider.cob.vhdl read-fail divider.cob.vhdl:115: call of IEEE fixed_pkg 'to_sfixed' on operands the reader does not model by name; its package body is not inlined
 GhdlSynthCob/synth/issue3166/board.cob.vhdl read-fail board.cob.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
-GhdlSynthCob/synth/issue3194/tb.cob.vhdl read-fail float_generic_pkg-body.vhdl:466: slice 'exp(rexp'range)': the range of 'rexp' is not known here
+GhdlSynthCob/synth/issue3194/tb.cob.vhdl read-fail fadd.vhdl:15: call of 'to_slv' from 'float16_pkg', an instance of IEEE float_pkg's generic package; its package body is not inlined
 GhdlSynthCob/synth/issue3194/tb_my_is_x.cob.vhdl read-fail my_is_x.vhdl:12.9-12.16: a comparison with the std_ulogic metavalue 'X' reads 'a', which has no initial value and so starts at 'U': read_uhdm's 1-bit encoding o
 GhdlSynthCob/synth/mem02/tb_dpram8.cob.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/oper03/div01.cob.vhdl read-fail div01.cob.vhdl:18: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
@@ -721,6 +722,7 @@ IeeeVhdlPackages/testbench/real_tests.vhdl read-fail real_tests.vhdl:83: generic
 IeeeVhdlPackages/testbench/test_fixed2.vhdl read-fail test_fixed2.vhdl:13: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<nam
 IeeeVhdlPackages/testbench/test_fixed_nr.vhdl read-fail test_fixed_nr.vhdl:11: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<n
 IeeeVhdlPackages/testbench/test_fp32.vhdl read-fail test_fp32.vhdl:14: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>
+IeeeVhdlPackages/testbench/test_fphdl.vhdl read-fail test_fphdl.vhdl:46: call of 'zerofp' from 'float_roundneg_pkg', an instance of IEEE float_pkg's generic package; its package body is not inlined
 IeeeVhdlPackages/testbench/test_fphdl64.vhdl read-fail test_fphdl64.vhdl:14: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<na
 IeeeVhdlPackages/testbench/test_fphdlbase.vhdl read-fail test_fphdlbase.vhdl:16: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<
 IeeeVhdlPackages/testbench/test_new1164.vhdl read-fail test_new1164.vhdl:19: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<na
