@@ -215,17 +215,18 @@ def t_load_errors(c):
     check(any("bad.sv" in e for e in sc.get("errors", [])), "the Surelog error is returned: %s" % sc)
     sc, is_err = c.tool("modules")
     check(is_err and "last load failed" in sc["error"], "tools refuse after a failed load")
-    # Two drivers of a std_logic signal: read_uhdm refuses the design by
-    # name (#2211), and the load returns that error.
+    # Two drivers of a std_logic signal that can disagree ('X'), and the
+    # signal is compared: read_uhdm refuses the design by name (#2211), and
+    # the load returns that error.
     md = os.path.join(c.workdir, "md.vhd")
     with open(md, "w") as f:
         f.write("library ieee;\nuse ieee.std_logic_1164.all;\n"
                 "entity md_top is\n  port (d : in std_logic_vector(1 downto 0); mdo : out std_logic);\nend entity;\n"
                 "architecture rtl of md_top is\n  signal md : std_logic;\nbegin\n"
-                "  md <= d(0);\n  md <= d(1);\n  mdo <= md;\nend architecture;\n")
+                "  md <= d(0);\n  md <= d(1);\n  mdo <= '1' when md = '1' else '0';\nend architecture;\n")
     sc, is_err = c.tool("load", files=[md], top="md_top")
     check(is_err, "a multi-driven std_logic signal fails the load")
-    check("the resolved signal 'md' has 2 drivers" in json.dumps(sc), "the named refusal is returned: %s" % sc)
+    check("the resolved signal 'md' has several drivers" in json.dumps(sc), "the named refusal is returned: %s" % sc)
     check(c.request("ping")["result"] == {}, "server alive after the refusal")
     # A fatal yosys error (hierarchy -check on a missing top) does not kill the server.
     sc, is_err = c.tool("load", files=[os.path.join(FIX, "cnt.sv")], top="no_such_top")

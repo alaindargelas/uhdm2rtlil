@@ -1,8 +1,8 @@
 -- mcp_serve test fixture, VHDL: the design of cnt.sv -- `hole` is read and
 -- never assigned (undriven), `spare` is never read (unused) -- a small RAM
--- and an asynchronous reset.  No multidriven signal: read_uhdm refuses two
--- drivers of a std_logic signal by name (#2211; t_load_errors checks it),
--- and cnt.sv covers the multidriven tool.
+-- and an asynchronous reset.  No multidriven signal: read_uhdm resolves or
+-- refuses several drivers of a std_logic signal (#2211; t_load_errors
+-- checks a refusal), and cnt.sv covers the multidriven tool.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;

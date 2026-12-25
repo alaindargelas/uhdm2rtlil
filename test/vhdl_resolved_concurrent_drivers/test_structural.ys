@@ -1,0 +1,17 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_resolved_concurrent_drivers
+proc
+flatten
+opt
+# Values from nvc 1.23.1, one line per input vector ('X' is x; an output
+# that reads 'Z' is not proved: sat has no z, the nvc co-sim checks it).
+# Before, read_uhdm kept one of the drivers (on main), or refused the
+# design (#2211).
+sat -verify -enable_undef -set di 4'b0000 -set en 4'b0000 -set b 8'b10100101 -set c 1'b0 -set d 1'b0 -prove two_o 1'b0 -prove part_o 8'b10x00101 -prove nest_o 1'b0
+sat -verify -enable_undef -set di 4'b0101 -set en 4'b0001 -set b 8'b00100000 -set c 1'b0 -set d 1'b1 -prove bus_o 1'b1 -prove inv_o 1'b0 -prove two_o 1'bx -prove part_o 8'b00x00000 -prove nest_o 1'b1
+sat -verify -enable_undef -set di 4'b0101 -set en 4'b0011 -set b 8'b11111111 -set c 1'b1 -set d 1'b0 -prove bus_o 1'bx -prove inv_o 1'bx -prove two_o 1'bx -prove part_o 8'b11x11111 -prove vec_o 4'b0101 -prove nest_o 1'b1
+sat -verify -enable_undef -set di 4'b0101 -set en 4'b0101 -set b 8'b11011111 -set c 1'b1 -set d 1'b1 -prove bus_o 1'b1 -prove inv_o 1'b0 -prove two_o 1'b1 -prove part_o 8'b11011111 -prove vec_o 4'bx101 -prove nest_o 1'b1
+sat -verify -enable_undef -set di 4'b1111 -set en 4'b1111 -set b 8'b00000000 -set c 1'b1 -set d 1'b1 -prove bus_o 1'b1 -prove inv_o 1'b0 -prove two_o 1'b1 -prove part_o 8'b00000000 -prove vec_o 4'b1111 -prove nest_o 1'b1
+sat -verify -enable_undef -set di 4'b1010 -set en 4'b0010 -set b 8'b00000000 -set c 1'b1 -set d 1'b0 -prove bus_o 1'b1 -prove inv_o 1'b0 -prove two_o 1'bx -prove part_o 8'b00000000 -prove vec_o 4'b1010 -prove nest_o 1'b0
+sat -verify -enable_undef -set di 4'b0110 -set en 4'b1000 -set b 8'b00000001 -set c 1'b0 -set d 1'b0 -prove bus_o 1'b0 -prove inv_o 1'b1 -prove two_o 1'b0 -prove part_o 8'b00000001 -prove nest_o 1'b1
+sat -verify -enable_undef -set di 4'b0011 -set en 4'b0011 -set b 8'b00000000 -set c 1'b0 -set d 1'b1 -prove bus_o 1'b1 -prove inv_o 1'b0 -prove two_o 1'bx -prove part_o 8'b00000000 -prove nest_o 1'bx
