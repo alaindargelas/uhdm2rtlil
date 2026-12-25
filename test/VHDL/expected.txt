@@ -43,9 +43,6 @@ GhdlGna/gna/issue1360/onehot_aggregate.vhdl read-fail onehot_aggregate.vhdl:72.1
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1420/ent.vhdl read-fail ent.vhdl:38: the resolved signal 'avst_current_sink' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of 
 GhdlGna/gna/issue1431/config_example.vhdl read-fail config_example.vhdl:86: the resolved signal 'sdat' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of th
-GhdlGna/gna/issue1549/ent.vhdl read-fail ent.vhdl:42: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
-GhdlGna/gna/issue1549/ent2.vhdl read-fail ent2.vhdl:30: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
-GhdlGna/gna/issue1549/ent3.vhdl read-fail ent3.vhdl:27: procedure 'handle_data_array': formal 'data' is of an unconstrained array type over records with an unconstrained field; not supported
 GhdlGna/gna/issue1602/repro1.vhdl read-fail repro1.vhdl:2: generic 'c' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), an
 GhdlGna/gna/issue1612/exposep.vhdl read-fail exposep.vhdl:14: generic 'arg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>)
 GhdlGna/gna/issue1625/level2.vhdl read-fail level2.vhdl:7: generic 'g_addr_size' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<v
