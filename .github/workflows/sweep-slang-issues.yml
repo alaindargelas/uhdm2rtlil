@@ -33,3 +33,14 @@ jobs:
       timeout: 120
       shards: 2
       jobs: "4"
+      # The ulimit -v cap is per process, and four rows run at once.  Two
+      # rows run away to it: read_verilog on #1889's never-ending constant
+      # function (bad_alloc at ~11.4 GB resident) and the Verilator RTL sim
+      # of #1460's `a <= #1ns b` in always_comb (~1 GB/s, ~10.5 GB).  Since
+      # 12-17, when new issues moved #1460 into #1889's round-robin shard,
+      # that shard's 16 GB runner was shut down (exit 143) on every nightly.
+      # No other row needs more than ~1.1 GB resident (#1526's yosys, whose
+      # SAT miter fails its setup under a 3 GB cap and not under 3.5 GB):
+      # 4 x 3.5 GB fits the runner, and the two runaways still fail their
+      # own rows, as they did at 12 GB.
+      mem_limit_kb: "3500000"
