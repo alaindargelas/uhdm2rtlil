@@ -24,6 +24,14 @@
 #       <explanation, multi-line ok, indented under the Test: line>
 #   <blank line separator>
 
+Test: err_enum_inout_rules
+    A Surelog error-reporting test: its read MUST fail (test_structural.ys
+    pins Surelog's eighteen errors).  The co-sim builds its netlist with the
+    reader anyway, and dut.sv holds `tranif1 (w1, w2, ctl)` and
+    `tran (r1, w2)` (the UH0751 case): read_uhdm refuses a switch primitive
+    by name (no RTLIL cell; it used to be dropped without a word), so no
+    netlist is built and the co-sim cannot run.  Nothing to compare.
+
 Test: sv_isunknown_countbits_xz
     The subject is $isunknown / $countbits over CONSTANT x and z bits
     (IEEE 1800-2017 20.9): `$isunknown({s, 1'bx})` is 1, `$countbits(
