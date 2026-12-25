@@ -1277,6 +1277,26 @@ struct UhdmImporter {
     // The all-'Z' assignments dropped as no contribution (see above).
     std::set<const UHDM::any*> vhdl_dropped_z_assigns_;
     void collect_vhdl_bit_drivers(const UHDM::module_inst* uhdm_module);
+    // Concurrent assignments of a resolved std_logic signal whose every
+    // driver is a module-level concurrent assignment: not connected, but
+    // resolved bit by bit at the end of the module (resolve_vhdl_drivers).
+    struct VhdlResDriver {
+        RTLIL::SigSpec lhs, rhs;
+        bool weak;                  // a 'L' / 'H' / 'W' literal in the value
+        const UHDM::any* src;
+    };
+    std::map<std::string, std::vector<VhdlResDriver>> vhdl_res_drivers_;
+    std::map<std::string, int> vhdl_cont_driver_count_;   // module-level concurrent assignments per name
+    std::set<std::string> vhdl_resolved_net_names_;       // std_logic / std_logic_vector nets
+    std::set<std::string> vhdl_inst_driven_names_;        // actuals of child out / inout ports
+    std::set<std::string> vhdl_inst_conn_names_;          // actuals of any child port
+    bool defer_vhdl_resolved_assign(const UHDM::cont_assign* ca, const RTLIL::SigSpec& lhs,
+                                    const RTLIL::SigSpec& rhs);
+    void resolve_vhdl_drivers();
+    // The concurrent assignments resolve_vhdl_drivers resolved: a signal
+    // whose every overlapping driver is one is not refused
+    // (refuse_vhdl_resolved_drivers).
+    std::set<const UHDM::any*> vhdl_resolved_srcs_;
     void refuse_vhdl_resolved_drivers();
     void refuse_vhdl_func_select_write(const UHDM::any* assign, const std::string& func, const std::string& base);
     bool inout_formal_z_only(const UHDM::module_inst* k, const UHDM::port* pt);

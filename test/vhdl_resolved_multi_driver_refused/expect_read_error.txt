@@ -1,1 +1,1 @@
-the resolved signal .s. has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers.*#2211
+the resolved signal .s. has several drivers, one with a weak .'L', 'H' or 'W'. value: read_uhdm does not model that std_logic resolution .#2211

@@ -4689,6 +4689,10 @@ void UhdmImporter::collect_proc_elem_written(const module_inst* uhdm_module) {
     proc_elem_written.clear();
     src_lhs_names.clear();
     driver_source_count.clear();
+    vhdl_cont_driver_count_.clear();
+    vhdl_resolved_net_names_.clear();
+    vhdl_inst_driven_names_.clear();
+    vhdl_inst_conn_names_.clear();
     vhdl_inout_z_only_.clear();
     dyn_array_new_size.clear();
     unpopulated_dyn_cache_.clear();
@@ -4898,7 +4902,19 @@ void UhdmImporter::collect_proc_elem_written(const module_inst* uhdm_module) {
         if (procs) scan_procs(procs);
         scan_procs(&extra_procs);
         if (casgns)
-            for (auto ca : *casgns) as_source([&] { cont_elem_write(ca->Lhs()); });
+            for (auto ca : *casgns) {
+                as_source([&] { cont_elem_write(ca->Lhs()); });
+                // Module-level concurrent assignments, per name written
+                // (resolve_vhdl_drivers).
+                if (sc == uhdm_module) {
+                    std::set<std::string> one;
+                    one.swap(src_lhs_names);
+                    note_lhs(ca->Lhs());
+                    for (const auto& n : src_lhs_names) vhdl_cont_driver_count_[n]++;
+                    one.insert(src_lhs_names.begin(), src_lhs_names.end());
+                    one.swap(src_lhs_names);
+                }
+            }
         for (auto ca : extra_cas) as_source([&] { cont_elem_write(ca->Lhs()); });
         // A child instance's output / inout actual is a driver of that net.
         const UHDM::VectorOfmodule_inst* kids = nullptr;
@@ -4907,19 +4923,65 @@ void UhdmImporter::collect_proc_elem_written(const module_inst* uhdm_module) {
         if (kids)
             for (auto k : *kids)
                 if (k && k->Ports())
-                    for (auto pt : *k->Ports())
+                    for (auto pt : *k->Ports()) {
+                        if (pt && pt->High_conn()) {
+                            std::set<std::string> one;
+                            one.swap(src_lhs_names);
+                            note_lhs(pt->High_conn());
+                            vhdl_inst_conn_names_.insert(src_lhs_names.begin(), src_lhs_names.end());
+                            one.swap(src_lhs_names);
+                        }
                         if (pt && (pt->VpiDirection() == vpiOutput || pt->VpiDirection() == vpiInout)) {
-                            as_source([&] { note_lhs(pt->High_conn()); });
+                            as_source([&] {
+                                note_lhs(pt->High_conn());
+                                vhdl_inst_driven_names_.insert(src_lhs_names.begin(), src_lhs_names.end());
+                            });
                             if (pt->VpiDirection() == vpiInout && pt->High_conn() &&
                                 pt->High_conn()->UhdmType() == uhdmref_obj && inout_formal_z_only(k, pt))
                                 vhdl_inout_z_only_[std::string(pt->High_conn()->VpiName())]++;
                         }
+                    }
         if (gsas)
             for (auto gsa : *gsas)
                 if (gsa->Gen_scopes())
                     for (auto gs : *gsa->Gen_scopes()) scan_scope(gs);
     };
     scan_scope(uhdm_module);
+    // An instance the elaborated model does not expand (an entity bound to
+    // no body here) keeps its port map on the definition's Ref_modules():
+    // its out / inout actuals are instance-driven too.
+    {
+        auto note_refs = [&](const UHDM::module_inst* m) {
+            if (!m || !m->Ref_modules()) return;
+            for (auto rm : *m->Ref_modules())
+                if (rm && rm->Ports())
+                    for (auto pt : *rm->Ports())
+                        if (pt && pt->High_conn()) {
+                            std::set<std::string> one;
+                            one.swap(src_lhs_names);
+                            note_lhs(pt->High_conn());
+                            vhdl_inst_conn_names_.insert(src_lhs_names.begin(), src_lhs_names.end());
+                            if (pt->VpiDirection() != vpiInput)
+                                vhdl_inst_driven_names_.insert(src_lhs_names.begin(), src_lhs_names.end());
+                            one.swap(src_lhs_names);
+                        }
+        };
+        note_refs(uhdm_module);
+        const any* root = uhdm_module;
+        while (root && root->UhdmType() != UHDM::uhdmdesign) root = root->VpiParent();
+        if (auto d = root ? any_cast<const UHDM::design*>(root) : nullptr; d && d->AllModules())
+            for (auto am : *d->AllModules())
+                if (am && am != uhdm_module && am->VpiDefName() == uhdm_module->VpiDefName()) note_refs(am);
+    }
+    if (uhdm_module->Nets())
+        for (auto n : *uhdm_module->Nets())
+            if (auto ln = dynamic_cast<const logic_net*>(n); ln && ln->Typespec()) {
+                std::string tn(ln->Typespec()->VpiName());
+                if (tn.empty() && ln->Typespec()->Actual_typespec())
+                    tn = std::string(ln->Typespec()->Actual_typespec()->VpiName());
+                if (tn == "std_logic" || tn == "std_logic_vector")
+                    vhdl_resolved_net_names_.insert(std::string(ln->VpiName()));
+            }
     collect_vhdl_bit_drivers(uhdm_module);
     for (const auto& n : proc_elem_written)
         uhdm_trace("UHDM: array '%s' has per-element writes — flat alias assembled "
@@ -5773,21 +5835,28 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
     struct ClassificationGuard {
         UhdmImporter* self;
         std::set<std::string> comb_only, inst_elem, whole, async_filled, proc_elem, clocked_acc, src_lhs;
-        std::map<std::string, int> dyn_new, drv_count, res_dropped_z, inout_z_only;
+        std::map<std::string, int> dyn_new, drv_count, res_dropped_z, inout_z_only, cont_count;
         std::map<std::string, const UHDM::any*> res_whole;
         std::map<const UHDM::any*, VhdlBitDrivers> bit_drv;
         std::set<const UHDM::any*> dropped_z;
         std::map<const UHDM::any*, int64_t> folded;
         bool bit_def;
+        std::map<std::string, std::vector<VhdlResDriver>> res_drivers;
+        std::set<std::string> res_nets, inst_driven, inst_conn;
+        std::set<const UHDM::any*> res_srcs;
         ClassificationGuard(UhdmImporter* s) : self(s),
             comb_only(s->comb_only_arrays), inst_elem(s->inst_elem_written_arrays),
             whole(s->whole_array_accessed_names), async_filled(s->async_reset_filled_arrays),
             proc_elem(s->proc_elem_written), clocked_acc(s->clocked_access_arrays),
             src_lhs(s->src_lhs_names), dyn_new(s->dyn_array_new_size),
             drv_count(s->driver_source_count), res_dropped_z(s->vhdl_resolved_dropped_z_),
-            inout_z_only(s->vhdl_inout_z_only_), res_whole(s->vhdl_resolved_whole_write_),
+            inout_z_only(s->vhdl_inout_z_only_), cont_count(s->vhdl_cont_driver_count_),
+            res_whole(s->vhdl_resolved_whole_write_),
             bit_drv(s->vhdl_bit_drivers_), dropped_z(s->vhdl_dropped_z_assigns_),
-            folded(s->vhdl_folded_bounds_), bit_def(s->vhdl_bit_drivers_def_) {
+            folded(s->vhdl_folded_bounds_), bit_def(s->vhdl_bit_drivers_def_),
+            res_drivers(s->vhdl_res_drivers_),
+            res_nets(s->vhdl_resolved_net_names_), inst_driven(s->vhdl_inst_driven_names_),
+            inst_conn(s->vhdl_inst_conn_names_), res_srcs(s->vhdl_resolved_srcs_) {
             // A child imported from inside the parent starts its own
             // resolved-driver bookkeeping (refuse_vhdl_resolved_drivers).
             s->vhdl_resolved_dropped_z_.clear();
@@ -5795,6 +5864,8 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
             s->vhdl_bit_drivers_.clear();
             s->vhdl_dropped_z_assigns_.clear();
             s->vhdl_folded_bounds_.clear();
+            s->vhdl_res_drivers_.clear();
+            s->vhdl_resolved_srcs_.clear();
         }
         ~ClassificationGuard() {
             self->vhdl_resolved_dropped_z_ = std::move(res_dropped_z);
@@ -5804,6 +5875,12 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
             self->vhdl_dropped_z_assigns_ = std::move(dropped_z);
             self->vhdl_folded_bounds_ = std::move(folded);
             self->vhdl_bit_drivers_def_ = bit_def;
+            self->vhdl_res_drivers_ = std::move(res_drivers);
+            self->vhdl_cont_driver_count_ = std::move(cont_count);
+            self->vhdl_resolved_net_names_ = std::move(res_nets);
+            self->vhdl_inst_driven_names_ = std::move(inst_driven);
+            self->vhdl_inst_conn_names_ = std::move(inst_conn);
+            self->vhdl_resolved_srcs_ = std::move(res_srcs);
             self->src_lhs_names = std::move(src_lhs);
             self->driver_source_count = std::move(drv_count);
             self->dyn_array_new_size = std::move(dyn_new);
@@ -9869,6 +9946,7 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
 
     // A REAL signal / variable the netlist reads (#2313).
     refuse_vhdl_real_wires(uhdm_module);
+    resolve_vhdl_drivers();
     refuse_vhdl_resolved_drivers();
 
     // Finalize module

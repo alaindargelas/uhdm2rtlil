@@ -3054,6 +3054,7 @@ void UhdmImporter::import_continuous_assign(const cont_assign* uhdm_assign) {
         // cross-module SigChunk that aborts write_rtlil ("chunk_.wire->module ==
         // mod") and leaves the parent's bits undriven.  Route the connect to the
         // module that actually owns the LHS wire.
+        if (defer_vhdl_resolved_assign(uhdm_assign, lhs, rhs)) return;
         RTLIL::Module* tgt = connect_target_module(module, lhs);
         tgt->connect(lhs, rhs);
     }
@@ -5883,6 +5884,330 @@ void UhdmImporter::vhdl_fold_target_bounds(const UHDM::any* lhs) {
     sel(lhs);
 }
 
+// Whether a VHDL value expression holds a weak std_logic literal ('L',
+// 'H', 'W'), directly or through a named constant: read as 0 / 1 / x, it
+// would not resolve as the std_logic table does ('H' with '0' is '0').
+static bool vhdl_expr_has_weak_literal(const UHDM::any* e, int depth = 0) {
+    if (!e || depth > 32) return depth > 32;
+    switch (e->UhdmType()) {
+    case UHDM::uhdmconstant: {
+        std::string d(static_cast<const UHDM::constant*>(e)->VpiDecompile());
+        size_t q = d.find_first_of("'\"");
+        if (q == std::string::npos) return false;
+        for (size_t i = q + 1; i < d.size(); i++) {
+            const char c = (char)std::tolower((unsigned char)d[i]);
+            if (c == 'l' || c == 'h' || c == 'w') return true;
+        }
+        return false;
+    }
+    case UHDM::uhdmoperation: {
+        auto op = static_cast<const UHDM::operation*>(e);
+        if (op->Operands())
+            for (auto o : *op->Operands())
+                if (vhdl_expr_has_weak_literal(o, depth + 1)) return true;
+        return false;
+    }
+    case UHDM::uhdmref_obj: {
+        const UHDM::any* a = static_cast<const UHDM::ref_obj*>(e)->Actual_group();
+        if (auto p = dynamic_cast<const UHDM::parameter*>(a))
+            return vhdl_expr_has_weak_literal(p->Expr(), depth + 1);
+        return false;
+    }
+    case UHDM::uhdmfunc_call: {
+        // A call's own literals (a user function returning 'H'): looked at
+        // through its arguments only; its body is not walked, so it counts
+        // as weak unless it is an IEEE subprogram.
+        auto fc = static_cast<const UHDM::func_call*>(e);
+        if (fc->Function() && !is_ieee_subprogram(fc->Function())) return true;
+        if (fc->Tf_call_args())
+            for (auto a : *fc->Tf_call_args())
+                if (vhdl_expr_has_weak_literal(a, depth + 1)) return true;
+        return false;
+    }
+    default:
+        return false;
+    }
+}
+
+// A module-level VHDL concurrent assignment to a resolved std_logic signal
+// whose every driver is one: kept (not connected) for resolve_vhdl_drivers.
+bool UhdmImporter::defer_vhdl_resolved_assign(const UHDM::cont_assign* ca, const RTLIL::SigSpec& lhs,
+                                              const RTLIL::SigSpec& rhs) {
+    if (!module || !ca || !is_vhdl_source(ca) || !current_gen_scope.empty() || !gen_scope_stack.empty())
+        return false;
+    if (ca->VpiParent() && ca->VpiParent()->UhdmType() == UHDM::uhdmgen_scope) return false;
+    if (lhs.empty() || lhs.size() != rhs.size()) return false;
+    RTLIL::Wire* w = nullptr;
+    for (auto& c : lhs.chunks()) {
+        if (!c.wire || (w && c.wire != w)) return false;
+        w = c.wire;
+    }
+    if (!w || w->module != module || w->port_input) return false;
+    const std::string nm = RTLIL::unescape_id(w->name);
+    if (!vhdl_resolved_net_names_.count(nm)) return false;
+    auto dc = driver_source_count.find(nm);
+    auto cc = vhdl_cont_driver_count_.find(nm);
+    if (dc == driver_source_count.end() || dc->second < 2 || cc == vhdl_cont_driver_count_.end() ||
+        cc->second != dc->second)
+        return false;
+    // A target whose select is not static (`res7(31 downto
+    // 32-to_integer(unsigned(shift_val)))`, GHDL issue522 shifter): its
+    // driver is the WHOLE signal, the LRM's longest static prefix, and the
+    // bits the assignment does not reach keep the signal's initial value
+    // in it -- which the other drivers' values resolve with (nvc: 'X'
+    // where they differ).  The split below takes only the assigned bits:
+    // it read din where nvc gives X1X111...  Not deferred, it is refused
+    // as before (#2211).  Only a whole signal or static selects of it.
+    {
+        const UHDM::any* t = ca->Lhs();
+        if (!t) return false;
+        const auto ty = t->UhdmType();
+        if (ty != UHDM::uhdmref_obj && ty != UHDM::uhdmbit_select && ty != UHDM::uhdmpart_select &&
+            ty != UHDM::uhdmvar_select)
+            return false;
+        std::vector<VhdlSelLevel> lv;
+        vhdl_sel_levels(t, lv);
+        for (auto& l : lv) {
+            if (l.lo != INT64_MIN) continue;
+            int64_t v;
+            if (!l.lx || !vhdl_fold_index(l.lx, v)) return false;
+            if (l.rx && !vhdl_fold_index(l.rx, v)) return false;
+        }
+    }
+    vhdl_res_drivers_[nm].push_back({lhs, rhs, vhdl_expr_has_weak_literal(ca->Rhs()), ca});
+    return true;
+}
+
+// The std_logic resolution of the drivers defer_vhdl_resolved_assign kept,
+// bit by bit.  A driver is a value and an enable: `d when c else 'Z'` is
+// d enabled by c, a 'Z' bit is not enabled.  With none enabled the bit is
+// 'Z'; with the enabled ones agreeing, their value; else 'X' (nvc agrees).
+// A bit with one driver is connected as before.  Refused by name: a weak
+// literal ('L' / 'H' / 'W') among several drivers, and a 'Z' the split
+// cannot reach (inside an expression other than a when / else choice, or
+// an instance's output port, whose body may drive 'Z').  A value from an
+// input port is taken as driven (0 or 1), as everywhere in the netlist.
+void UhdmImporter::resolve_vhdl_drivers() {
+    if (vhdl_res_drivers_.empty()) return;
+    auto refuse = [&](const VhdlResDriver& d, const std::string& nm, const std::string& why) {
+        std::string f(d.src->VpiFile());
+        if (auto sl = f.rfind('/'); sl != std::string::npos) f = f.substr(sl + 1);
+        log_error("%s:%d: the resolved signal '%s' has several drivers, %s: read_uhdm does not "
+                  "model that std_logic resolution (#2211)\n",
+                  f.c_str(), (int)d.src->VpiLineNo(), nm.c_str(), why.c_str());
+    };
+    SigMap sigmap(module);
+    dict<RTLIL::SigBit, RTLIL::Cell*> drv;   // every cell output bit
+    for (auto cell : module->cells())
+        for (auto& [port, sig] : cell->connections())
+            if (cell->output(port))
+                for (auto b : sigmap(sig)) drv[b] = cell;
+    // The values processes assign each bit (every action, every branch).
+    dict<RTLIL::SigBit, std::vector<RTLIL::SigBit>> proc_drv;
+    std::function<void(const RTLIL::CaseRule*)> note_case = [&](const RTLIL::CaseRule* cr) {
+        for (auto& [l, r] : cr->actions)
+            for (int i = 0; i < l.size() && i < r.size(); i++) proc_drv[sigmap(l[i])].push_back(r[i]);
+        for (auto sw : cr->switches)
+            for (auto c : sw->cases) note_case(c);
+    };
+    for (auto& [pn, pr] : module->processes) {
+        note_case(&pr->root_case);
+        for (auto sy : pr->syncs)
+            for (auto& [l, r] : sy->actions)
+                for (int i = 0; i < l.size() && i < r.size(); i++) proc_drv[sigmap(l[i])].push_back(r[i]);
+    }
+    dict<RTLIL::SigBit, bool> z_memo;
+    // Whether a 'Z' can reach the bit: a 'Z' constant through any cell or
+    // process, or an instance's output port (its body may drive 'Z'; the
+    // instances are not built yet, so by the name of the actual).
+    std::function<bool(RTLIL::SigBit, int)> cone_has_z = [&](RTLIL::SigBit b, int depth) -> bool {
+        b = sigmap(b);
+        if (!b.wire) return b.data == RTLIL::State::Sz;
+        if (auto m = z_memo.find(b); m != z_memo.end()) return m->second;
+        if (depth > 2000) return true;
+        z_memo[b] = false;
+        bool z = false;
+        auto it = drv.find(b);
+        auto pit = proc_drv.find(b);
+        if (it != drv.end() && !it->second->type.begins_with("$")) {
+            z = true;
+        } else if (it != drv.end()) {
+            for (auto& [port, sig] : it->second->connections()) {
+                if (!it->second->input(port)) continue;
+                for (auto ib : sig)
+                    if (cone_has_z(ib, depth + 1)) { z = true; break; }
+                if (z) break;
+            }
+        } else if (pit != proc_drv.end()) {
+            for (auto rb : pit->second)
+                if (cone_has_z(rb, depth + 1)) { z = true; break; }
+        } else if (!b.wire->port_input) {
+            std::string wn = RTLIL::unescape_id(b.wire->name);
+            z = vhdl_inst_driven_names_.count(wn) > 0;
+            uhdm_trace("UHDM: resolution leaf %s: %s\n", log_signal(b), z ? "an instance's port" : "undriven");
+        }
+        z_memo[b] = z;
+        return z;
+    };
+    // (value, enable) of one driver bit, or false when a 'Z' is out of reach.
+    std::function<bool(RTLIL::SigBit, RTLIL::SigBit&, RTLIL::SigBit&, int)> split =
+        [&](RTLIL::SigBit b, RTLIL::SigBit& v, RTLIL::SigBit& en, int depth) -> bool {
+        b = sigmap(b);
+        if (depth > 256) return false;
+        if (!b.wire) {
+            if (b.data == RTLIL::State::Sz) { v = RTLIL::State::Sx; en = RTLIL::State::S0; }
+            else { v = b; en = RTLIL::State::S1; }
+            return true;
+        }
+        auto it = drv.find(b);
+        if (it != drv.end() && it->second->type == ID($mux)) {
+            RTLIL::Cell* m = it->second;
+            RTLIL::SigSpec y = sigmap(m->getPort(ID::Y));
+            int i = 0;
+            while (i < y.size() && y[i] != b) i++;
+            if (i == y.size()) return false;
+            RTLIL::SigBit va, ea, vb, eb;
+            if (!split(m->getPort(ID::A)[i], va, ea, depth + 1)) return false;
+            if (!split(m->getPort(ID::B)[i], vb, eb, depth + 1)) return false;
+            RTLIL::SigBit s = m->getPort(ID::S)[0];
+            if (ea == RTLIL::State::S1 && eb == RTLIL::State::S1) { v = b; en = RTLIL::State::S1; return true; }
+            v = module->Mux(NEW_ID, va, vb, s)[0];
+            en = ea == eb ? ea : module->Mux(NEW_ID, ea, eb, s)[0];
+            return true;
+        }
+        if (cone_has_z(b, 0)) return false;
+        v = b; en = RTLIL::State::S1;
+        return true;
+    };
+    // Forward reach: whether a bit flows (through any cell, process action
+    // or still-deferred driver) into a comparison, a select / condition, or
+    // a signal an instance port connects.
+    dict<RTLIL::SigBit, std::vector<std::pair<RTLIL::Cell*, RTLIL::IdString>>> fan;
+    for (auto cell : module->cells())
+        for (auto& [port, sig] : cell->connections())
+            if (cell->input(port))
+                for (auto b : sigmap(sig)) fan[b].push_back({cell, port});
+    dict<RTLIL::SigBit, std::vector<RTLIL::SigBit>> fwd;   // rhs bit -> lhs bits
+    pool<RTLIL::SigBit> cond_bits;
+    std::function<void(const RTLIL::CaseRule*)> note_fwd = [&](const RTLIL::CaseRule* cr) {
+        for (auto& [l, r] : cr->actions)
+            for (int i = 0; i < l.size() && i < r.size(); i++) fwd[sigmap(r[i])].push_back(l[i]);
+        for (auto c : cr->compare)
+            for (auto b : sigmap(c)) cond_bits.insert(b);
+        for (auto sw : cr->switches) {
+            for (auto b : sigmap(sw->signal)) cond_bits.insert(b);
+            for (auto c : sw->cases) note_fwd(c);
+        }
+    };
+    for (auto& [pn, pr] : module->processes) {
+        note_fwd(&pr->root_case);
+        for (auto sy : pr->syncs) {
+            for (auto b : sigmap(sy->signal)) cond_bits.insert(b);
+            for (auto& [l, r] : sy->actions)
+                for (int i = 0; i < l.size() && i < r.size(); i++) fwd[sigmap(r[i])].push_back(l[i]);
+        }
+    }
+    for (auto& [n2, ds] : vhdl_res_drivers_)
+        for (auto& d : ds)
+            for (int i = 0; i < d.lhs.size(); i++) fwd[sigmap(d.rhs[i])].push_back(d.lhs[i]);
+    auto x_reaches_compare = [&](const RTLIL::SigSpec& start) -> bool {
+        pool<RTLIL::SigBit> seen;
+        std::vector<RTLIL::SigBit> work;
+        for (auto b : start) work.push_back(b);
+        while (!work.empty()) {
+            RTLIL::SigBit b = sigmap(work.back());
+            work.pop_back();
+            if (!b.wire || !seen.insert(b).second) continue;
+            if (seen.size() > 200000) return true;
+            if (cond_bits.count(b)) return true;
+            if (vhdl_inst_conn_names_.count(RTLIL::unescape_id(b.wire->name))) return true;
+            if (auto it = fwd.find(b); it != fwd.end())
+                for (auto nb : it->second) work.push_back(nb);
+            if (auto it = fan.find(b); it != fan.end())
+                for (auto& [cell, port] : it->second) {
+                    if (!cell->type.begins_with("$")) return true;
+                    if (cell->type.in(ID($eq), ID($ne), ID($lt), ID($le), ID($gt), ID($ge), ID($eqx),
+                                      ID($nex), ID($bweqx), ID($logic_not), ID($logic_and), ID($logic_or),
+                                      ID($reduce_bool)))
+                        return true;
+                    if (port == ID::S || port == ID::EN || port == ID::CLK || port == ID::ARST ||
+                        port == ID::SRST || port == ID::CE)
+                        return true;
+                    for (auto& [op, osig] : cell->connections())
+                        if (cell->output(op))
+                            for (auto ob : osig) work.push_back(ob);
+                }
+        }
+        return false;
+    };
+    for (auto& [nm, drvs] : vhdl_res_drivers_) {
+        int expected = driver_source_count.count(nm) ? driver_source_count[nm] : 0;
+        if (auto d = vhdl_resolved_dropped_z_.find(nm); d != vhdl_resolved_dropped_z_.end()) expected -= d->second;
+        if ((int)drvs.size() != expected) {
+            // A driver went another import path: connected as before (a
+            // whole write is refused by refuse_vhdl_resolved_drivers).
+            for (auto& d : drvs) module->connect(d.lhs, d.rhs);
+            continue;
+        }
+        // Bit -> its drivers (value bit, the driver).
+        dict<RTLIL::SigBit, std::vector<std::pair<RTLIL::SigBit, const VhdlResDriver*>>> per_bit;
+        std::vector<RTLIL::SigBit> order;
+        for (auto& d : drvs)
+            for (int i = 0; i < d.lhs.size(); i++) {
+                auto& l = per_bit[d.lhs[i]];
+                if (l.empty()) order.push_back(d.lhs[i]);
+                l.push_back({d.rhs[i], &d});
+            }
+        RTLIL::SigSpec to, from, x_bits;
+        for (auto& lb : order) {
+            auto& l = per_bit[lb];
+            if (l.size() == 1) { to.append(lb); from.append(l[0].first); continue; }
+            for (auto& [rb, d] : l)
+                if (d->weak) refuse(*d, nm, "one with a weak ('L', 'H' or 'W') value");
+            RTLIL::SigSpec any, hi, lo;
+            // Whether the bit can resolve to 'X': two drivers that may be
+            // enabled together and are not the same constant, or an 'X'.
+            int live = 0;
+            bool same_const = true, has_x = false;
+            RTLIL::SigBit first_v;
+            for (auto& [rb, d] : l) {
+                RTLIL::SigBit v, en;
+                if (!split(rb, v, en, 0)) refuse(*d, nm, "one with a 'Z' inside an expression, or from an instance's port");
+                if (en == RTLIL::State::S0) continue;
+                if (!v.wire && v.data != RTLIL::State::S0 && v.data != RTLIL::State::S1) has_x = true;
+                if (live++ == 0) first_v = v;
+                else if (v.wire || first_v.wire || v != first_v) same_const = false;
+                any.append(en);
+                hi.append(module->And(NEW_ID, en, v));
+                lo.append(module->And(NEW_ID, en, module->Not(NEW_ID, v)));
+            }
+            RTLIL::SigBit out = RTLIL::State::Sz;
+            if (!any.empty()) {
+                RTLIL::SigSpec a = any.size() == 1 ? any : module->ReduceOr(NEW_ID, any);
+                RTLIL::SigSpec h = hi.size() == 1 ? hi : module->ReduceOr(NEW_ID, hi);
+                RTLIL::SigSpec o = lo.size() == 1 ? lo : module->ReduceOr(NEW_ID, lo);
+                RTLIL::SigSpec conflict = module->And(NEW_ID, h, o);
+                RTLIL::SigSpec val = module->Mux(NEW_ID, h, RTLIL::SigSpec(RTLIL::State::Sx), conflict);
+                out = module->Mux(NEW_ID, RTLIL::SigSpec(RTLIL::State::Sz), val, a)[0];
+            }
+            to.append(lb); from.append(out);
+            if (has_x || (live >= 2 && !same_const)) x_bits.append(lb);
+        }
+        // An 'X' compares as an ordinary value in VHDL (`s /= x"00"` is
+        // TRUE for "0000000X"), and an `if s = '1'` takes the else branch;
+        // here x is unknown.  A bit that can be 'X' and reaches a
+        // comparison, a condition or an instance is refused.
+        if (!x_bits.empty() && x_reaches_compare(x_bits))
+            refuse(drvs[0], nm, "one bit of which can resolve to 'X' and is compared or tested, "
+                   "which reads 'X' as an ordinary value");
+        if (!to.empty()) module->connect(to, from);
+        vhdl_resolved_whole_write_.erase(nm);
+        for (auto& d : drvs) vhdl_resolved_srcs_.insert(d.src);
+        uhdm_trace("UHDM: resolved signal %s: %d drivers resolved bit by bit\n", nm.c_str(), (int)drvs.size());
+    }
+    vhdl_res_drivers_.clear();
+}
+
 // A resolved std_logic signal with two concurrent drivers of one bit: the
 // reader keeps ONE of them, and std_logic resolution -- '0' over 'H', 'L'
 // with 'H' giving 'W', '0' with '1' giving 'X' -- is not modelled.  `s <=
@@ -5890,7 +6215,8 @@ void UhdmImporter::vhdl_fold_target_bounds(const UHDM::any* lhs) {
 // else 'Z'; s <= 'H';` read 1 for d = '0' where nvc gives '0'.  Two slices
 // that overlap are the same: `s(5 downto 0) <= b(5 downto 0); s(7 downto
 // 4) <= "0000";` kept b(5:4) for s(5:4) where nvc gives 'X' for a '1' of b.
-// Refused.
+// Refused, unless every driver is a concurrent assignment
+// resolve_vhdl_drivers resolved.
 void UhdmImporter::refuse_vhdl_resolved_drivers() {
     auto file_of = [](const any* o) {
         std::string f(o->VpiFile());
@@ -5919,6 +6245,10 @@ void UhdmImporter::refuse_vhdl_resolved_drivers() {
                 srcs.insert(d.src);
             }
         if (srcs.size() < 2) continue;
+        // Every driver a concurrent assignment resolve_vhdl_drivers built
+        // the std_logic resolution of: nothing is kept in place of another.
+        if (std::all_of(srcs.begin(), srcs.end(), [&](const any* x) { return vhdl_resolved_srcs_.count(x) > 0; }))
+            continue;
         // The bounds the scan left open, folded now that the module's
         // constants are known (not in a generate copy, whose parameters the
         // module-level fold does not see).
@@ -6014,6 +6344,7 @@ void UhdmImporter::refuse_vhdl_resolved_drivers() {
     vhdl_bit_drivers_.clear();
     vhdl_dropped_z_assigns_.clear();
     vhdl_folded_bounds_.clear();
+    vhdl_resolved_srcs_.clear();
 }
 
 void UhdmImporter::refuse_huge_object(const UHDM::any* obj, const std::string& name, long long width) {

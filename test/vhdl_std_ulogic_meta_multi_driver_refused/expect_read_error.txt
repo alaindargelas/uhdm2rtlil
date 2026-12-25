@@ -1,1 +1,1 @@
-the resolved signal 's' has 2 drivers
+the resolved signal 's' has several drivers, one bit of which can resolve to 'X' and is compared or tested.*#2211
