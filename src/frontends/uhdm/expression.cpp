@@ -9393,6 +9393,23 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                   (int)fc->VpiLineNo(), full.find("float") != std::string_view::npos ? "float_pkg" : "fixed_pkg",
                                   std::string(fc->VpiName()).c_str());
                 }
+                // The same bodies reached through a package INSTANCE of
+                // float_generic_pkg / fixed_generic_pkg (`float16_pkg is new
+                // ieee.float_generic_pkg`, GhdlSynth issue3194, #2284).  Inlined,
+                // `+` stopped on a local whose range is derived from 'high /
+                // 'low of an unconstrained formal; a body that did read gave
+                // no sign whether it was right.  Refused by name.
+                if (const char* gp = ieee_generic_pkg_instance_subprogram(fc->Function()))
+                    log_error("%s:%d: call of '%s' from '%s', an instance of IEEE %s's generic package; its package "
+                              "body is not inlined\n",
+                              [&] { std::string f(fc->VpiFile()); auto sl = f.rfind('/');
+                                    return sl == std::string::npos ? f : f.substr(sl + 1); }().c_str(),
+                              (int)fc->VpiLineNo(), std::string(fc->VpiName()).c_str(),
+                              [&] { std::string n(fc->Function()->VpiFullName()); auto d = n.rfind('.');
+                                    n = d == std::string::npos ? n : n.substr(0, d);
+                                    auto at = n.find('@');
+                                    return at == std::string::npos ? n : n.substr(at + 1); }().c_str(),
+                              gp);
                 // The Synopsys packages (std_logic_arith / std_logic_unsigned /
                 // std_logic_signed / std_logic_misc), which Surelog binds into
                 // library ieee (#4527).  Inlined, their bodies read 'length /

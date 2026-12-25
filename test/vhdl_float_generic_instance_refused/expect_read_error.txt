@@ -1,0 +1,1 @@
+an instance of IEEE float_pkg's generic package; its package body is not inlined
