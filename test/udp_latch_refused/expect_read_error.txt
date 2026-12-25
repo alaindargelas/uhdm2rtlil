@@ -1,0 +1,1 @@
+UDP '(work@)?latch_udp' has a level-sensitive row with output 0 \(a latch or an asynchronous set/reset\), which is not supported; instance 'l0' is not modelled

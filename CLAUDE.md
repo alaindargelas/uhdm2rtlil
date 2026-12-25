@@ -1263,6 +1263,31 @@ valgrind and fails on any `Invalid read`/`Invalid write` (skipped where
 valgrind is not installed).  See `test/eval_module_stale_wire`.
 
 
+## Primitive arrays and switches (primitives.cpp)
+
+A primitive ARRAY (`and g[4:1] (y, a, b, c)`, LRM 28.3.6) is one instance
+per index: a 1-bit terminal goes to every instance, an N-bit one is split
+with the RIGHTMOST index taking bit 0, any other width is refused by name.
+Each element goes through `import_gate` / `import_udp` with its own bits
+(`primitive_array_element_terms`), so an element is exactly the single
+instance -- three-state gates, pulls and >2-input gates included.  The old
+per-element builder took bit `index` (an offset range stopped the read),
+wired only two inputs (the third was dropped) and skipped UDP arrays
+altogether.  The elaborated model holds ONE `udp_array` per UDP element,
+whose udp is named `u[<index>]` and carries the whole terminal expressions.
+read_verilog cannot read primitive arrays, so
+test/gate_array_offset_multi_input is proved against read_slang;
+test/udp_array_elements by value and the Verilator co-sim.
+
+Switches (`tran`, `rtran`, `tranif0/1`, `rtranif0/1`, `nmos`, `pmos`,
+`cmos` and their resistive forms: `switch_tran` / `switch_array`) have no
+RTLIL cell and used to be dropped without a word, leaving the nets they
+join apart.  The read is refused by name (`refuse_switch`;
+test/switch_tran_refused, test/switch_array_refused).  So is a UDP whose
+table is not lowered (a level-sensitive 0/1 row -- a latch or an asynchronous
+set / reset --, edges on two inputs, an unreadable row), which used to be
+skipped with a warning (test/udp_latch_refused; twin lrm_udp_sequential).
+
 ## Code Style
 
 - Use RTLIL types consistently (`RTLIL::SigSpec`, `RTLIL::Wire`, etc.)

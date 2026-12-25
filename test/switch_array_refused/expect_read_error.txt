@@ -1,0 +1,1 @@
+switch primitive 'nmos' \(instance 'n'\) is not modelled
