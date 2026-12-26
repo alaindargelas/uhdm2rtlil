@@ -1222,6 +1222,12 @@ struct UhdmImporter {
     // refuse_vhdl_resolved_drivers): an instance that reaches one re-imports
     // it, and a cell left on one at the end of the read is refused.
     std::set<RTLIL::IdString> vhdl_deferred_def_modules_;
+    // Definitions read with a VHDL call no body is bound to -- a generic
+    // subprogram whose actual only an instance gives (#2323) -- and the
+    // elaborated instances of each definition, by name: a definition with
+    // ONE instance is imported again from it, where Surelog binds the call.
+    std::set<RTLIL::IdString> vhdl_unbound_def_modules_;
+    std::map<std::string, int> elab_inst_count_by_def_;
     // The all-'Z' assignments dropped as no contribution (see above).
     std::set<const UHDM::any*> vhdl_dropped_z_assigns_;
     void collect_vhdl_bit_drivers(const UHDM::module_inst* uhdm_module);
@@ -1451,10 +1457,12 @@ struct UhdmImporter {
     std::vector<SimOnlyWrite> sim_only_writes_;
     // A value of simulation-only state imported as an X placeholder wire
     // (an access-type allocator / dereference, #2248): `wire` is its name.
-    struct SimOnlyValue { RTLIL::Module* mod; std::string wire, construct, src, issue; };
+    // `wrong_value`: not simulation-only state but a value read_uhdm does
+    // not know (an unbound call, #2323): an assertion is a sink for it too.
+    struct SimOnlyValue { RTLIL::Module* mod; std::string wire, construct, src, issue; bool wrong_value = false; };
     std::vector<SimOnlyValue> sim_only_values_;
     RTLIL::SigSpec sim_only_placeholder(int width, const std::string& construct, const UHDM::any* src,
-                                        const std::string& issue = "#2248");
+                                        const std::string& issue = "#2248", bool wrong_value = false);
     // VHDL simulation-time behaviour (#2249): timed waits, oscillators.
     bool vhdl_delayed_assign_oscillates(const UHDM::cont_assign* ca);
     void record_vhdl_timed_process(const UHDM::any* body, const UHDM::any* src, const std::string& why);

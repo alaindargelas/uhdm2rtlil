@@ -46,8 +46,6 @@ GhdlGna/gna/issue3447/gather.vhdl NO-TOP endless-self-instance: gather_ent: `for
 GhdlGna/gna/issue3464/stmts.vhdl NO-TOP endless-self-instance: e: `ie : entity work.e` instantiates itself outside any generate
 GhdlGna/gna/issue38/bugreport_aliasprotected.vhdl protected bugreport_aliasprotected.vhdl:168.3-168.16: method 'clear' of protected-type variable 'myboolean': a shared variable of a protected type is supported only when ONE process uses it (#2252)
 GhdlGna/gna/issue43/test_tb.vhd NO-TOP generic-without-default: test_tb: generic runner_cfg has no default
-GhdlGna/gna/issue467/axi_master.vhd time-wait axi_master.vhd:83.2-168.18: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'amr' it writes (#2249
-GhdlGna/gna/issue467/testbench2.vhdl time-wait axi_master.vhd:83.2-168.18: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'amr' it writes (#2249
 GhdlGna/gna/issue695/mux.vhdl NO-TOP generic-without-default: multiplexer: generics MUX_DATA_SIZE, MUX_CTRL_SIZE : natural have no default
 GhdlGna/gna/issue795/ex.vhdl protected ex.vhdl:45.13-45.28: VHDL subprogram 'end_of_file' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (correct refusal: file-driven stimulus with timed waits)
 GhdlGna/gna/issue795/tb_ex.vhdl protected ex.vhdl:45.13-45.28: VHDL subprogram 'end_of_file' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (correct refusal: file-driven stimulus with timed waits)
@@ -88,8 +86,6 @@ GhdlGnaCob/gna/issue30/alu.cob.vhdl time-wait basicblocks.vhdl:30.2-39.14: a pro
 GhdlGnaCob/gna/issue30/basicblocks.cob.vhdl time-wait basicblocks.cob.vhdl:33.2-42.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writ
 GhdlGnaCob/gna/issue30/tb-alu.cob.vhdl time-wait basicblocks.vhdl:30.2-39.14: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'clk_out' it writes (
 GhdlGnaCob/gna/issue3464/stmts.cob.vhdl NO-TOP endless-self-instance: e: `ie : entity work.e` instantiates itself outside any generate
-GhdlGnaCob/gna/issue467/axi_master.cob.vhd time-wait axi_master.cob.vhd:87.2-172.18: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'amr' it writes (#
-GhdlGnaCob/gna/issue467/testbench2.cob.vhdl time-wait axi_master.vhd:83.2-168.18: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'amr' it writes (#2249
 GhdlGnaCob/gna/issue795/tb_ex.cob.vhdl protected ex.vhdl:45.13-45.28: VHDL subprogram 'end_of_file' assigns state outside itself (a protected type's state) in a combinational process, which the reader does not (correct refusal: file-driven stimulus with timed waits)
 GhdlGnaCob/gna/ticket32/arith_prefix_and_tb.cob.vhdl shared-variable simulation.vhdl:77.3-77.7: shared variable 'pass' declared in package 'simulation' is one object shared by every process that uses it, which read_uhdm does not  (#2256)
 GhdlGnaCob/gna/ticket71/bug.cob.vhdl time-wait bug.cob.vhdl:30.3-36.15: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'prt' it writes (#2249)

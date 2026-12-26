@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_generic_subprog_one_instance
+proc
+flatten
+opt
+# Expected values from nvc 1.23.1, one per input vector.
+sat -set a 4'h0 -set b 4'h0 -prove y 4'b1111 -verify
+sat -set a 4'hF -set b 4'h0 -prove y 4'b0000 -verify
+sat -set a 4'h3 -set b 4'h5 -prove y 4'b1001 -verify
+sat -set a 4'h9 -set b 4'h3 -prove y 4'b0101 -verify

@@ -4568,6 +4568,44 @@ static const UHDM::VectorOfrange* typedef_unpacked_ranges(const UHDM::array_var*
     return ats ? ats->Ranges() : nullptr;
 }
 
+// Whether a VHDL call can be a call of `f` (#2323): its actuals fit f's
+// formals in number (a formal with a default may be left out), and an actual
+// whose type is known is REAL where the formal is and only there.  A by-name
+// lookup, or a binding, that fails this is no binding: `gmtime` (no actual)
+// is not gmtime(TIMER : REAL), `f(1.0, 2.0)` not f(x : real).
+static int vhdl_real_kind(const UHDM::typespec* t) {
+    if (!t) return -1;
+    return (t->UhdmType() == UHDM::uhdmreal_typespec || t->UhdmType() == UHDM::uhdmshort_real_typespec) ? 1 : 0;
+}
+static bool vhdl_call_fits(const UHDM::tf_call* fc, const UHDM::task_func* f) {
+    if (!fc || !f) return false;
+    const size_t nargs = fc->Tf_call_args() ? fc->Tf_call_args()->size() : 0;
+    if (!f->Io_decls()) return true;   // formals not recorded: nothing to check
+    const auto& ios = *f->Io_decls();
+    size_t nreq = 0;
+    for (auto io : ios)
+        if (!io->Expr()) nreq++;
+    if (nargs > ios.size() || nargs < nreq) return false;
+    for (size_t i = 0; i < nargs; i++) {
+        const UHDM::any* a = (*fc->Tf_call_args())[i];
+        int ak = -1;
+        if (auto c = dynamic_cast<const UHDM::constant*>(a)) {
+            ak = c->VpiConstType() == vpiRealConst ? 1 : 0;
+        } else if (auto r = dynamic_cast<const UHDM::ref_obj*>(a)) {
+            const UHDM::ref_typespec* rt = nullptr;
+            if (auto v = dynamic_cast<const UHDM::variables*>(r->Actual_group())) rt = v->Typespec();
+            else if (auto n = dynamic_cast<const UHDM::nets*>(r->Actual_group())) rt = n->Typespec();
+            else if (auto io = dynamic_cast<const UHDM::io_decl*>(r->Actual_group())) rt = io->Typespec();
+            if (rt) ak = vhdl_real_kind(rt->Actual_typespec());
+        } else {
+            continue;   // a named association or an expression: type not checked
+        }
+        const int fk = ios[i]->Typespec() ? vhdl_real_kind(ios[i]->Typespec()->Actual_typespec()) : -1;
+        if (ak >= 0 && fk >= 0 && ak != fk) return false;
+    }
+    return true;
+}
+
 RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     if (!uhdm_expr)
         return RTLIL::SigSpec();
@@ -9232,7 +9270,8 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     if (gs->Task_funcs()) {
                         for (auto tf : *gs->Task_funcs()) {
                             if (tf->UhdmType() == uhdmfunction &&
-                                std::string(tf->VpiName()) == func_name) {
+                                std::string(tf->VpiName()) == func_name &&
+                                (!is_vhdl_source(fc) || vhdl_call_fits(fc, any_cast<const function*>(tf)))) {
                                 func_def = any_cast<const function*>(tf);
                                 break;
                             }
@@ -9240,6 +9279,17 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     }
                 }
                 if (!func_def) func_def = fc->Function();
+                // A VHDL binding whose formals the call cannot fit is none (#2323).
+                bool vhdl_misfit = false;
+                int vhdl_misfit_width = 0;
+                if (func_def && is_vhdl_source(fc) && !vhdl_call_fits(fc, func_def)) {
+                    vhdl_misfit = true;
+                    if (func_def->Return())
+                        vhdl_misfit_width = get_width(func_def->Return(), current_scope ? current_scope : current_instance);
+                    uhdm_trace("UHDM: call %s does not fit the formals of the function it is bound to: "
+                               "unbound\n", func_name.c_str());
+                    func_def = nullptr;
+                }
                 uhdm_trace("UHDM: func_def pointer: %p\n", (void*)func_def);
                 // IEEE numeric_std conversions in VHDL.  `to_integer(unsigned(i))`
                 // arrives either with NO definition (no IEEE cache) or bound to
@@ -9813,7 +9863,7 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                         for (auto tf : *tfs)
                             if (auto f = dynamic_cast<const function*>(tf);
                                 f && std::string(f->VpiName()) == func_name && f->Stmt() &&
-                                (f->Io_decls() ? f->Io_decls()->size() : 0) == nargs) {
+                                (f->Io_decls() ? f->Io_decls()->size() : 0) == nargs && vhdl_call_fits(fc, f)) {
                                 found = f;
                                 n++;
                             }
@@ -9830,6 +9880,69 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 if (!func_def && module && is_vhdl_source(fc) && func_name == "to_string")
                     return sim_only_placeholder(64, "to_string of a composite value (a string whose length "
                                                 "depends on the value)", fc, "#2190");
+                // A VHDL call that no subprogram body is bound to (#2323), after
+                // the by-name lookups above.  It used to be read as an EMPTY
+                // value with a warning, which the assignment then filled with
+                // zeros: `t := gmtime; year <= t.year` read year = 0 silently.
+                // Now it is an X placeholder of the width the call returns,
+                // refused if the design reads it:
+                //  - a function of std.env that has no body (IEEE 1076-2019
+                //    16.5: the clock, the time zone, the environment, the tool,
+                //    the directories, the call path, the assertion state).
+                //    Surelog's std.env carries only the subprograms its package
+                //    body implements, so the others are known here by name (a
+                //    call `gmtime` with no argument even bound, by name, to the
+                //    gmtime(TIMER) overload).  Once Surelog keeps the bodyless
+                //    declarations and binds the call to its own, this list can
+                //    give way to that binding (a function of std@env with no
+                //    Stmt);
+                //  - a predefined file operation (ENDFILE, FILE_STATE ...);
+                //  - any other call: its value is not known, and an assertion
+                //    reading it is a sink too (it would check nothing).
+                // Outside a module (a package constant) the old path stays: the
+                // constant is "not constant" and reads as X.
+                if (!func_def && is_vhdl_source(fc) && module) {
+                    static const std::set<std::string> std_env_no_body = {
+                        "resolution_limit", "localtime", "gmtime", "epoch", "getenv", "vhdl_version",
+                        "tool_type", "tool_vendor", "tool_name", "tool_edition", "tool_version", "dir_open",
+                        "dir_itemexists", "dir_itemisdir", "dir_itemisfile", "dir_workingdir", "dir_createdir",
+                        "dir_deletedir", "dir_deletefile", "get_call_path", "file_name", "file_path", "file_line",
+                        "isvhdlassertfailed", "getvhdlassertcount", "getvhdlassertenable", "getvhdlassertformat",
+                        "getvhdlreadseverity", "pslassertfailed", "psliscovered", "getpslcoverassert",
+                        "pslisassertcovered"};
+                    static const std::set<std::string> file_ops = {"endfile",  "file_open",     "file_mode",
+                                                                   "file_state", "file_size", "file_position",
+                                                                   "file_canseek"};
+                    std::string lname = func_name;
+                    std::transform(lname.begin(), lname.end(), lname.begin(), ::tolower);
+                    // The width the call returns, if Surelog gives the call a
+                    // type, or the misfit binding's; else as wide as a
+                    // placeholder goes: a narrow one, zero-extended into a
+                    // wider target (`t := gmtime` into a 259-bit record), left
+                    // the target's upper bits 0 -- `t.year` read 0 with no X in
+                    // its cone.  Truncated, every bit of the target is X.
+                    int w = 0;
+                    if (fc->Typespec() && fc->Typespec()->Actual_typespec())
+                        w = get_width_from_typespec(fc->Typespec()->Actual_typespec(), current_instance);
+                    if (w <= 0) w = vhdl_misfit_width;
+                    if (w <= 0) w = 4096;
+                    if (std_env_no_body.count(lname))
+                        return sim_only_placeholder(w, "a call of std.env's '" + func_name +
+                                                           "' (no body: its value is the simulator's, at run time)",
+                                                    fc, "#2323");
+                    if (file_ops.count(lname))
+                        return sim_only_placeholder(w, "a call of the file operation '" + func_name +
+                                                           "' (its value is the simulator's file state, at run time)",
+                                                    fc, "#2323");
+                    if (vhdl_bit_drivers_def_) vhdl_unbound_def_modules_.insert(module->name);
+                    if (vhdl_misfit)
+                        return sim_only_placeholder(w, "a call of '" + func_name + "' whose actuals fit the formals "
+                                                       "of no subprogram of that name: its value is not known",
+                                                    fc, "#2323", true);
+                    return sim_only_placeholder(w, "a call of '" + func_name + "' to which no subprogram body is "
+                                                   "bound (read_uhdm finds none): its value is not known",
+                                                fc, "#2323", true);
+                }
                 if (!func_def) {
                     log_warning("Function definition not found for %s\n", func_name.c_str());
                     return RTLIL::SigSpec();
@@ -13163,6 +13276,9 @@ bool UhdmImporter::vhdl_fixed_info(const UHDM::any* e, int& left, int& right, bo
 void UhdmImporter::refuse_vhdl_real_call(const UHDM::func_call* fc) {
     if (!fc || !is_vhdl_source(fc)) return;
     const UHDM::function* f = fc->Function();
+    // A binding the call cannot fit is none: the call is refused as unbound
+    // (#2323), whatever its actuals.
+    if (f && !vhdl_call_fits(fc, f)) return;
     auto is_real = [](const UHDM::ref_typespec* rt) {
         const UHDM::typespec* ts = rt ? rt->Actual_typespec() : nullptr;
         return ts && (ts->UhdmType() == uhdmreal_typespec || ts->UhdmType() == uhdmshort_real_typespec);
@@ -36184,11 +36300,11 @@ void UhdmImporter::refuse_vhdl_package_shared_variable(const UHDM::any* actual, 
 // An X placeholder for a value of simulation-only state (#2248), recorded
 // so check_sim_only_writes fails the read if it reaches the design's sinks.
 RTLIL::SigSpec UhdmImporter::sim_only_placeholder(int width, const std::string& construct, const UHDM::any* src,
-                                                  const std::string& issue) {
+                                                  const std::string& issue, bool wrong_value) {
     if (width <= 0 || width > 4096) width = 32;
     RTLIL::Wire* ph = module->addWire(NEW_ID, width);
     module->connect(RTLIL::SigSpec(ph), RTLIL::SigSpec(RTLIL::State::Sx, width));
-    sim_only_values_.push_back({module, ph->name.str(), construct, src ? get_src_attribute(src) : "", issue});
+    sim_only_values_.push_back({module, ph->name.str(), construct, src ? get_src_attribute(src) : "", issue, wrong_value});
     return RTLIL::SigSpec(ph);
 }
 
