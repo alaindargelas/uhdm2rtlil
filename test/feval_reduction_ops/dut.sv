@@ -18,12 +18,13 @@ package feval_reduction_pkg;
     return data_o;
   endfunction
 
-  // The reduction operators, one result bit each, through a local.  (~& is
-  // left out: UHDM's ExprEval folds a constant ~& over 32 bits, so
-  // ~&8'hff reads 1 before the reader sees it.)
-  function automatic logic [4:0] reduce_all(logic [7:0] v);
-    logic [4:0] r;
-    r = 5'(v);
+  // The reduction operators, one result bit each, through a local.  (~&
+  // needs UHDM #1332: before it, ExprEval folded a constant ~& over 32 bits,
+  // so ~&8'hff read 1 before the reader saw it.)
+  function automatic logic [5:0] reduce_all(logic [7:0] v);
+    logic [5:0] r;
+    r = 6'(v);
+    r[5] = ~&v;
     r[4] = &v;
     r[3] = |v;
     r[2] = ~|v;
@@ -39,10 +40,10 @@ module dut (
   output logic [31:0] data_zero,   // 0
   output logic [6:0]  intg_const,  // 7'h47
   output logic [6:0]  intg_var,    // the run-time encoder
-  output logic [4:0]  r_00,        // 5'b00101
-  output logic [4:0]  r_ff,        // 5'b11001
-  output logic [4:0]  r_01,        // 5'b01010
-  output logic [4:0]  r_03         // 5'b01001
+  output logic [5:0]  r_00,        // 6'b100101
+  output logic [5:0]  r_ff,        // 6'b011001
+  output logic [5:0]  r_01,        // 6'b101010
+  output logic [5:0]  r_03         // 6'b101001
 );
   import feval_reduction_pkg::*;
   logic [31:0] unused_const, unused_var;
