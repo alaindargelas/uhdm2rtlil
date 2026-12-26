@@ -1,0 +1,52 @@
+==== checkrtl report ====
+
+Clocks: 4 domains, 104 flip-flop bits
+  clkgen_inst.clk_o [0]        26 flip-flop bits (26 on the clock itself)
+  clkgen_inst.clk_o [1]        26 flip-flop bits (26 on the clock itself)
+  clkgen_inst.clk_o [2]        26 flip-flop bits (26 on the clock itself)
+  clkgen_inst.clk_o [3]        26 flip-flop bits (26 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   104 flip-flop bits
+
+Violations: 10
+
+  multidriven: a signal with more than one driver
+    1. ecp5pll#(in_hz=25000000,out0_hz=40000000,out0_deg=0,out0_tol_hz=0,+12 more).phasedir  [multidriven]  ecp5pll.vhdl:40.5-40.13
+        input port has 2 drivers (1 bit): module input port phasedir; constant in connect \phasedir
+        = 1'0
+    2. ecp5pll#(in_hz=25000000,out0_hz=40000000,out0_deg=0,out0_tol_hz=0,+12 more).phaseloadreg  [multidriven]  ecp5pll.vhdl:42.5-42.17
+        input port has 2 drivers (1 bit): module input port phaseloadreg; constant in connect
+        \phaseloadreg = 1'0
+    3. ecp5pll#(in_hz=25000000,out0_hz=40000000,out0_deg=0,out0_tol_hz=0,+12 more).phasesel [1:0]  [multidriven]  ecp5pll.vhdl:39.5-39.13
+        input port has 2 drivers (2 bits): module input port phasesel [0]; constant in connect
+        \phasesel = 2'00
+    4. ecp5pll#(in_hz=25000000,out0_hz=40000000,out0_deg=0,out0_tol_hz=0,+12 more).phasestep  [multidriven]  ecp5pll.vhdl:41.5-41.14
+        input port has 2 drivers (1 bit): module input port phasestep; constant in connect
+        \phasestep = 1'0
+    5. ecp5pll#(in_hz=25000000,out0_hz=40000000,out0_deg=0,out0_tol_hz=0,+12 more).reset  [multidriven]  ecp5pll.vhdl:37.5-37.10
+        input port has 2 drivers (1 bit): module input port reset; constant in connect \reset = 1'0
+    6. ecp5pll#(in_hz=25000000,out0_hz=40000000,out0_deg=0,out0_tol_hz=0,+12 more).standby  [multidriven]  ecp5pll.vhdl:38.5-38.12
+        input port has 2 drivers (1 bit): module input port standby; constant in connect \standby =
+        1'0
+
+  undriven: a signal that is read but has no driver
+    1. ecp5pll#(in_hz=25000000,out0_hz=40000000,out0_deg=0,out0_tol_hz=0,+12 more).phasesel_hw [1:0]  [undriven]  ecp5pll.vhdl:318.10-318.21
+        wire has no driver (2 bits); used by: port phasesel0[0] of cell pll_inst (ehxplll)
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. ecp5pll#(in_hz=25000000,out0_hz=40000000,out0_deg=0,out0_tol_hz=0,+12 more).locked  [unused]  ecp5pll.vhdl:43.5-43.11
+        output port is not read by any instance of the module (1 bit); driven by: port lock[0] of
+        cell pll_inst (ehxplll)
+    2. ecp5pll#(in_hz=25000000,out0_hz=40000000,out0_deg=0,out0_tol_hz=0,+12 more).phasesel [1:0]  [unused]  ecp5pll.vhdl:39.5-39.13
+        wire is driven but never used (2 bits); driven by: constant in connect \phasesel = 2'00
+    3. ecp5pll#(in_hz=25000000,out0_hz=40000000,out0_deg=0,out0_tol_hz=0,+12 more).refclk  [unused]  ecp5pll.vhdl:317.10-317.16
+        wire is driven but never used (1 bit); driven by: port refclk[0] of cell pll_inst (ehxplll)
+
+Summary
+  rule           violations   waived
+  multidriven             6        0
+  undriven                1        0
+  unused                  3        0
+  total                  10        0
+==== end of checkrtl report ====

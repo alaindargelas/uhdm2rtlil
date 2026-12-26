@@ -1,0 +1,48 @@
+# GHDL issue1926: ecp5pll computes the EHXPLLL generics from `params :=
+# F_ecp5pll(request)`, `request` a record constant built from the generics
+# (#2426: it imported as all X, and PLL_inst, an unbound component, was
+# dropped).  Every generic of the blackbox cell is checked against
+# `ghdl synth --std=08 -fsynopsys` (GHDL 7.0.0-dev): 25 MHz in, 40 / 50 /
+# 60 / 6 MHz out, VCO 600 MHz.  A string generic is its ASCII bits.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -top top_ecp5pll
+proc
+flatten
+select -assert-count 1 t:ehxplll r:clki_div=5 %i
+select -assert-count 1 t:ehxplll r:clkfb_div=8 %i
+select -assert-count 1 t:ehxplll r:clkop_div=15 %i
+select -assert-count 1 t:ehxplll r:clkos_div=12 %i
+select -assert-count 1 t:ehxplll r:clkos2_div=10 %i
+select -assert-count 1 t:ehxplll r:clkos3_div=100 %i
+select -assert-count 1 t:ehxplll r:clkop_enable=56'h454e41424c4544 %i
+select -assert-count 1 t:ehxplll r:clkos_enable=56'h454e41424c4544 %i
+select -assert-count 1 t:ehxplll r:clkos2_enable=56'h454e41424c4544 %i
+select -assert-count 1 t:ehxplll r:clkos3_enable=56'h454e41424c4544 %i
+select -assert-count 1 t:ehxplll r:clkop_cphase=14 %i
+select -assert-count 1 t:ehxplll r:clkos_cphase=14 %i
+select -assert-count 1 t:ehxplll r:clkos2_cphase=14 %i
+select -assert-count 1 t:ehxplll r:clkos3_cphase=82 %i
+select -assert-count 1 t:ehxplll r:clkop_fphase=0 %i
+select -assert-count 1 t:ehxplll r:clkos_fphase=0 %i
+select -assert-count 1 t:ehxplll r:clkos2_fphase=0 %i
+select -assert-count 1 t:ehxplll r:clkos3_fphase=2 %i
+select -assert-count 1 t:ehxplll r:feedbk_path=40'h434c4b4f50 %i
+select -assert-count 1 t:ehxplll r:clkop_trim_pol=48'h524953494e47 %i
+select -assert-count 1 t:ehxplll r:clkop_trim_delay=0 %i
+select -assert-count 1 t:ehxplll r:clkos_trim_pol=48'h524953494e47 %i
+select -assert-count 1 t:ehxplll r:clkos_trim_delay=0 %i
+select -assert-count 1 t:ehxplll r:outdivider_muxa=32'h44495641 %i
+select -assert-count 1 t:ehxplll r:outdivider_muxb=32'h44495642 %i
+select -assert-count 1 t:ehxplll r:outdivider_muxc=32'h44495643 %i
+select -assert-count 1 t:ehxplll r:outdivider_muxd=32'h44495644 %i
+select -assert-count 1 t:ehxplll r:pll_lock_mode=0 %i
+select -assert-count 1 t:ehxplll r:pll_lock_delay=200 %i
+select -assert-count 1 t:ehxplll r:stdby_enable=64'h44495341424c4544 %i
+select -assert-count 1 t:ehxplll r:refin_reset=64'h44495341424c4544 %i
+select -assert-count 1 t:ehxplll r:sync_enable=64'h44495341424c4544 %i
+select -assert-count 1 t:ehxplll r:int_lock_sticky=56'h454e41424c4544 %i
+select -assert-count 1 t:ehxplll r:dphase_source=64'h44495341424c4544 %i
+select -assert-count 1 t:ehxplll r:pllrst_ena=64'h44495341424c4544 %i
+select -assert-count 1 t:ehxplll r:intfb_wake=64'h44495341424c4544 %i
+# A wrong value selects nothing: the check is not vacuous.
+select -assert-count 0 t:ehxplll r:clki_div=6 %i
