@@ -6500,10 +6500,10 @@ Violations: 4285, 73 waived
    94. lc_ctrl#(AlertAsyncOn=-1,AlertSkewCycles=1,SiliconCreatorId=16385,ProductId=16,+390 more).hw_rev_o [23:0]  [unused]  lc_ctrl.sv:125.54-125.62
         output port is not read by any instance of the module (24 bits) [same net as \hw_rev_raw
         [0]]; driven by: port out_o[0] of cell u_hw_rev_const
-        (prim_const#(Width=64,ConstVal=16777216))
+        (prim_const#(Width=64,ConstVal=4611967562140352512))
    95. lc_ctrl#(AlertAsyncOn=-1,AlertSkewCycles=1,SiliconCreatorId=16385,ProductId=16,+390 more).hw_rev_raw [23:0]  [unused]  lc_ctrl.sv:357.26-357.36
         wire is driven but never used (24 bits) [same net as \hw_rev_o [0]]; driven by: port
-        out_o[0] of cell u_hw_rev_const (prim_const#(Width=64,ConstVal=16777216))
+        out_o[0] of cell u_hw_rev_const (prim_const#(Width=64,ConstVal=4611967562140352512))
    96. lc_ctrl#(AlertAsyncOn=-1,AlertSkewCycles=1,SiliconCreatorId=16385,ProductId=16,+390 more).lc_otp_vendor_test_o [31:0]  [unused]  lc_ctrl.sv:74.54-74.74
         output port is not read by any instance of the module (32 bits) [same net as
         $auto$rtlil.cc:Mux$N [0]]; driven by: port Y[0] of cell $mux$lc_ctrl.sv:613$N

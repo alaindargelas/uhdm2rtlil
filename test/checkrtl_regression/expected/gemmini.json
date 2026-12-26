@@ -2,11 +2,11 @@
  "core": "gemmini",
  "status": "ok",
  "top": "ExampleRocketSystem",
- "violations": 62529,
+ "violations": 62532,
  "waived": 0,
  "max_violations": 1000,
  "dft_score": 66,
- "rules": {"cdc": 4582, "dead": 20, "depth": 53, "dftnoreset": 18251, "dftrst": 1, "dftscan": 3, "dftscore": 6, "dftx": 36, "portwidth": 1, "reconv": 155, "rstsync": 1, "stuck": 192, "testability": 1870, "undriven": 2, "unused": 36239, "xctrl": 1111, "xsource": 6},
+ "rules": {"cdc": 4582, "dead": 20, "depth": 53, "dftnoreset": 18251, "dftrst": 1, "dftscan": 3, "dftscore": 6, "dftx": 36, "portwidth": 1, "reconv": 158, "rstsync": 1, "stuck": 192, "testability": 1870, "undriven": 2, "unused": 36239, "xctrl": 1111, "xsource": 6},
  "findings": {
   "cdc": {
    "AXI4Deinterleaver": [
@@ -2483,7 +2483,8 @@
     ["reconvergence", "a_first_counter_1", "TLMonitor_39.sv:234.19-234.36"],
     ["reconvergence", "address [8:0]", "TLMonitor_39.sv:209.19-209.26"],
     ["reconvergence", "inflight [0]", "TLMonitor_39.sv:230.19-230.27"],
-    ["reconvergence", "inflight_opcodes [3:0]", "TLMonitor_39.sv:231.19-231.35"],
+    ["reconvergence", "inflight_opcodes [0]", "TLMonitor_39.sv:231.19-231.35"],
+    ["reconvergence", "inflight_opcodes [3]", "TLMonitor_39.sv:231.19-231.35"],
     ["reconvergence", "inflight_sizes [0]", "TLMonitor_39.sv:232.19-232.33"],
     ["reconvergence", "inflight_sizes [2]", "TLMonitor_39.sv:232.19-232.33"],
     ["reconvergence", "opcode [2:0]", "TLMonitor_39.sv:208.19-208.25"],
@@ -2494,7 +2495,8 @@
     ["reconvergence", "a_first_counter_1", "TLMonitor_41.sv:244.19-244.36"],
     ["reconvergence", "address [8:0]", "TLMonitor_41.sv:218.19-218.26"],
     ["reconvergence", "inflight [0]", "TLMonitor_41.sv:240.19-240.27"],
-    ["reconvergence", "inflight_opcodes [3:0]", "TLMonitor_41.sv:241.19-241.35"],
+    ["reconvergence", "inflight_opcodes [0]", "TLMonitor_41.sv:241.19-241.35"],
+    ["reconvergence", "inflight_opcodes [3]", "TLMonitor_41.sv:241.19-241.35"],
     ["reconvergence", "inflight_sizes [0]", "TLMonitor_41.sv:242.19-242.33"],
     ["reconvergence", "inflight_sizes [2]", "TLMonitor_41.sv:242.19-242.33"],
     ["reconvergence", "opcode [2:0]", "TLMonitor_41.sv:217.19-217.25"],
@@ -2502,7 +2504,8 @@
    ],
    "TLMonitor_43": [
     ["reconvergence", "inflight [0]", "TLMonitor_43.sv:240.19-240.27"],
-    ["reconvergence", "inflight_opcodes [3:0]", "TLMonitor_43.sv:241.19-241.35"],
+    ["reconvergence", "inflight_opcodes [0]", "TLMonitor_43.sv:241.19-241.35"],
+    ["reconvergence", "inflight_opcodes [3]", "TLMonitor_43.sv:241.19-241.35"],
     ["reconvergence", "inflight_sizes [0]", "TLMonitor_43.sv:242.19-242.33"],
     ["reconvergence", "inflight_sizes [2]", "TLMonitor_43.sv:242.19-242.33"],
     ["reconvergence", "watchdog [31:0]", "TLMonitor_43.sv:291.19-291.27"]

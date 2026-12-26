@@ -4477,6 +4477,35 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
             return cv;
         }
 
+        // Reduction operators (`^x`, `&x`, `|x`, their negations; VHDL-2008
+        // unary and / or / xor).  They were not modelled: since the
+        // evaluator gives up on what it cannot compute, a function using one
+        // (OpenTitan's prim_secded_*_enc, `data_o[32] = ^(data_o & MASK)`)
+        // came out all X, and earlgrey's rv_core_ibex / tlul_socket_1n read
+        // the integrity bits of a constant as the constant `x`.
+        case vpiUnaryAndOp:
+        case vpiUnaryNandOp:
+        case vpiUnaryOrOp:
+        case vpiUnaryNorOp:
+        case vpiUnaryXorOp:
+        case vpiUnaryXNorOp:
+            if (operand_values.size() >= 1 && operand_values[0].size() > 0) {
+                const RTLIL::Const& v = operand_values[0];
+                switch (op_type) {
+                    case vpiUnaryAndOp: return RTLIL::const_reduce_and(v, RTLIL::Const(), false, false, 1);
+                    case vpiUnaryNandOp:
+                        return RTLIL::const_not(RTLIL::const_reduce_and(v, RTLIL::Const(), false, false, 1),
+                                                RTLIL::Const(), false, false, 1);
+                    case vpiUnaryOrOp: return RTLIL::const_reduce_or(v, RTLIL::Const(), false, false, 1);
+                    case vpiUnaryNorOp:
+                        return RTLIL::const_not(RTLIL::const_reduce_or(v, RTLIL::Const(), false, false, 1),
+                                                RTLIL::Const(), false, false, 1);
+                    case vpiUnaryXorOp: return RTLIL::const_reduce_xor(v, RTLIL::Const(), false, false, 1);
+                    default: return RTLIL::const_reduce_xnor(v, RTLIL::Const(), false, false, 1);
+                }
+            }
+            break;
+
         case vpiMultiConcatOp: {  // Replication ({N{value}})
             // Was unsupported: `{1'b1, {DATA_WIDTH-1{1'b0}}}` folded to `1`
             // (the replication came back EMPTY and the concat swallowed it),
