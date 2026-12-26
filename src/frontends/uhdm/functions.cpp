@@ -710,6 +710,109 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
             if (!pa || !pa->Lhs() || !pa->Rhs()) continue;
             std::string pn(pa->Lhs()->VpiName());
             if (pn.empty() || local_vars.count(pn)) continue;
+            // A function-local MULTI-dim constant table (`type branch is
+            // array (remains, bit) of remains; constant br_table : branch :=
+            // (r0 => ('0' => r0, '1' => r1), ...)`, GhdlGna func_test3 mod5):
+            // one nested aggregate per dimension, laid out row-major as the
+            // evaluator keeps every multi-dim local (array_local_unpacked_dims,
+            // flat_unpacked_index).  Surelog folds an enumeration index range to
+            // its positions and names an enum choice by its position; a `bit`
+            // choice arrives as the character literal '0' / '1'.  The
+            // aggregate was an operation the evaluator does not model, so the
+            // whole call folded to X (#2425).
+            if (auto agg = dynamic_cast<const operation*>(pa->Rhs());
+                agg && agg->VpiOpType() == vpiAssignmentPatternOp)
+                if (auto prm = dynamic_cast<const parameter*>(pa->Lhs()); prm && prm->Typespec())
+                    if (auto pat = dynamic_cast<const array_typespec*>(prm->Typespec()->Actual_typespec());
+                        pat && pat->Ranges() && pat->Ranges()->size() >= 2 && pat->Elem_typespec() &&
+                        pat->Elem_typespec()->Actual_typespec()) {
+                        const typespec* ets = pat->Elem_typespec()->Actual_typespec();
+                        int ew = get_width_from_typespec(ets, current_instance);
+                        std::vector<std::pair<int64_t, int64_t>> lr;   // (left, right) per dimension
+                        for (auto rg : *pat->Ranges()) {
+                            RTLIL::Const lc = rg->Left_expr() ? evaluate_single_operand(rg->Left_expr(), local_vars) : RTLIL::Const();
+                            RTLIL::Const rc = rg->Right_expr() ? evaluate_single_operand(rg->Right_expr(), local_vars) : RTLIL::Const();
+                            if (!lc.size() || !rc.size() || !lc.is_fully_def() || !rc.is_fully_def()) { lr.clear(); break; }
+                            lr.push_back({const_as_int64(lc), const_as_int64(rc)});
+                        }
+                        int64_t total = lr.empty() ? 0 : 1;
+                        for (auto& d : lr) total *= std::llabs(d.first - d.second) + 1;
+                        if (ew > 0 && total > 0 && total * ew <= (1 << 24)) {
+                            const bool esg = is_typespec_signed(ets) || is_vhdl_integer_ts(ets);
+                            const int nd = (int)lr.size();
+                            std::vector<int64_t> stride(nd, 1);
+                            for (int d = nd - 2; d >= 0; d--)
+                                stride[d] = stride[d + 1] * (std::llabs(lr[d + 1].first - lr[d + 1].second) + 1);
+                            std::vector<RTLIL::Const> el(total);
+                            // a choice's index: a position, or a bit / character literal
+                            auto choice_index = [](std::string nm, int64_t& k) {
+                                if (nm.size() == 3 && nm[0] == '\'' && nm[2] == '\'') {
+                                    if (nm[1] != '0' && nm[1] != '1') return false;
+                                    k = nm[1] - '0';
+                                    return true;
+                                }
+                                char* endp = nullptr;
+                                k = nm.empty() ? 0 : std::strtoll(nm.c_str(), &endp, 10);
+                                return !nm.empty() && endp && !*endp;
+                            };
+                            std::function<bool(const any*, int, int64_t)> fill = [&](const any* e, int d, int64_t base) -> bool {
+                                if (d == nd) {
+                                    RTLIL::Const c = e->VpiType() == vpiOperation
+                                                         ? evaluate_operation_const(any_cast<const operation*>(e), local_vars)
+                                                         : evaluate_single_operand(e, local_vars);
+                                    if (c.size() == 0 || !c.is_fully_def()) return false;
+                                    RTLIL::SigSpec sg(c);
+                                    if (sg.size() < ew) sg.extend_u0(ew, esg); else sg = sg.extract(0, ew);
+                                    el[base] = sg.as_const();
+                                    return true;
+                                }
+                                auto op = dynamic_cast<const operation*>(e);
+                                if (!op || op->VpiOpType() != vpiAssignmentPatternOp || !op->Operands()) return false;
+                                const int64_t l = lr[d].first, r = lr[d].second, n = std::llabs(l - r) + 1;
+                                const int64_t lo = std::min(l, r);
+                                std::vector<bool> set(n, false);
+                                const any* others = nullptr;
+                                int64_t pos = 0;
+                                for (auto o : *op->Operands()) {
+                                    int64_t off;
+                                    const any* v = o;
+                                    if (auto tp = dynamic_cast<const tagged_pattern*>(o)) {
+                                        std::string nm(tp->VpiName());
+                                        if (nm.empty() && tp->Typespec() && tp->Typespec()->Actual_typespec())
+                                            nm = std::string(tp->Typespec()->Actual_typespec()->VpiName());
+                                        if (!tp->Pattern()) return false;
+                                        v = tp->Pattern();
+                                        if (nm == "default" || nm == "others") { others = v; continue; }
+                                        int64_t k;
+                                        if (!choice_index(nm, k) || k < lo || k >= lo + n) return false;
+                                        off = k - lo;
+                                    } else {
+                                        if (pos >= n) return false;
+                                        off = l <= r ? pos : n - 1 - pos;   // the pos-th choice from the LEFT
+                                        pos++;
+                                    }
+                                    if (!fill(v, d + 1, base + off * stride[d])) return false;
+                                    set[off] = true;
+                                }
+                                for (int64_t off = 0; off < n; off++)
+                                    if (!set[off] && (!others || !fill(others, d + 1, base + off * stride[d])))
+                                        return false;
+                                return true;
+                            };
+                            if (fill(agg, 0, 0)) {
+                                RTLIL::Const::Builder bld;
+                                for (auto& c : el)
+                                    for (int b = 0; b < ew; b++) bld.push_back(c[b]);
+                                local_vars[pn] = bld.build();
+                                array_local_element_widths[pn] = ew;
+                                std::vector<std::pair<int,int>> dims;
+                                for (auto& d : lr)
+                                    dims.push_back({(int)(std::llabs(d.first - d.second) + 1), (int)std::min(d.first, d.second)});
+                                array_local_unpacked_dims[pn] = dims;
+                                continue;
+                            }
+                        }
+                    }
             // A function-local ARRAY constant with an aggregate value
             // (`constant two : integer_vector(0 to 1) := (init + 1, init +
             // 2);`): laid out against its type, then kept as the evaluator
@@ -756,9 +859,19 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                                     RTLIL::Const c = elem(tp->Pattern());
                                     if (c.size() == 0) { ok = false; break; }
                                     if (nm == "default" || nm == "others") { others = c; continue; }
+                                    // a position, or a `bit` choice ('0' / '1': `array
+                                    // (bit) of character`, NvcUnit constarr)
                                     char* endp = nullptr;
-                                    long long k = nm.empty() ? 0 : std::strtoll(nm.c_str(), &endp, 10);
-                                    if (nm.empty() || !endp || *endp || k < lo || k >= lo + n) { ok = false; break; }
+                                    long long k = 0;
+                                    bool kok;
+                                    if (nm.size() == 3 && nm[0] == '\'' && nm[2] == '\'') {
+                                        kok = nm[1] == '0' || nm[1] == '1';
+                                        k = nm[1] - '0';
+                                    } else {
+                                        k = nm.empty() ? 0 : std::strtoll(nm.c_str(), &endp, 10);
+                                        kok = !nm.empty() && endp && !*endp;
+                                    }
+                                    if (!kok || k < lo || k >= lo + n) { ok = false; break; }
                                     el[k - lo] = c;
                                 } else {
                                     RTLIL::Const c = elem(o);

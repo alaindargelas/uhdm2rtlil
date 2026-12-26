@@ -26,7 +26,6 @@ GhdlGna/gna/bug019/PoC/tb/io/uart/uart_rx_tb.vhdl read-fail uart_bclk.vhdl:68: t
 GhdlGna/gna/bug03/wor_std.vhdl read-fail wor_std.vhdl:74: the resolved signal 'rddata_o' has 4 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them 
 GhdlGna/gna/bug037/arith_addw_tb.vhdl read-fail arith_addw.vhdl:278: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2
 GhdlGna/gna/bug075/dff.vhdl read-fail dff.vhdl:25.1-26.16: module 'dff' instantiates itself (cell 'd_ff'): the generics of a recursive instantiation are not derived per level, which read_uhdm does n
-GhdlGna/gna/bug084/func_test3.vhdl read-fail func_test3.vhdl:26.10-26.24: the compile-time evaluation of function 'mod5' meets an operation read_uhdm does not model (or runs past its step budget): its valu
 GhdlGna/gna/bug15966/fail.vhd read-fail fail.vhd:14: the resolved signal 'row_outputs' has 4 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (
 GhdlGna/gna/bug15993/cells.vhdl read-fail cells.vhdl:17: generic 'n' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), an
 GhdlGna/gna/bug15993/testbench.vhdl read-fail cells.vhdl:27: the resolved signal 'carry' has 5 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#221
@@ -201,7 +200,6 @@ GhdlGnaCob/gna/bug037/config.use.vhdl read-fail config.vhdl:518.3-522.12: the fo
 GhdlGnaCob/gna/bug037/strings.use.vhdl read-fail strings.vhdl:712.3-720.12: the for loop over 'i' in function 'str_match' has a bound read_uhdm cannot unroll (a run-time value wider than 8 bits, or a shape it 
 GhdlGnaCob/gna/bug071/atod.cob.vhdl read-fail atod.cob.vhdl:50.13-50.35: to_string of a composite value (a string whose length depends on the value) is simulation-only state, but the design reads the value 
 GhdlGnaCob/gna/bug075/dff.cob.vhdl read-fail dff.cob.vhdl:28.1-33.16: module 'dff' instantiates itself (cell 'd_ff'): the generics of a recursive instantiation are not derived per level, which read_uhdm do
-GhdlGnaCob/gna/bug084/func_test3.cob.vhdl read-fail func_test3.cob.vhdl:31.24-31.38: the compile-time evaluation of function 'mod5' meets an operation read_uhdm does not model (or runs past its step budget): its 
 GhdlGnaCob/gna/bug15966/fail.cob.vhd read-fail fail.cob.vhd:17: the resolved signal 'row_outputs' has 4 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of th
 GhdlGnaCob/gna/bug15993/cells.cob.vhdl read-fail cells.cob.vhdl:20: generic 'n' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>)
 GhdlGnaCob/gna/bug15993/testbench.cob.vhdl read-fail cells.vhdl:27: the resolved signal 'carry' has 5 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#221
@@ -1054,7 +1052,6 @@ NvcUnitCob/sem/murax.cob.vhd read-fail murax.cob.vhd:171.37-171.58: a call of 'p
 NvcUnitCob/sem/real.cob.vhd read-fail real.cob.vhd:6: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcUnitCob/simp/allsens.cob.vhd read-fail allsens.cob.vhd:84: the resolved signal 'x' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#22
 NvcUnitCob/simp/cfold.cob.vhd read-fail cfold.cob.vhd:59: the resolved signal 'x' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211
-NvcUnitCob/simp/constarr.cob.vhd read-fail constarr.cob.vhd:30: the value of 'c1' comes from a compile-time evaluation of function 'bit_to_char' that read_uhdm cannot complete (an operation it does not m
 NvcUnitCob/simp/proc.cob.vhd read-fail proc.cob.vhd:25: the resolved signal 'x' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 NvcUnitCob/simp/simpif1.cob.vhd read-fail simpif1.cob.vhd:28: the resolved signal 's' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#22
 NvcUnitCob/simp/synth1.cob.vhd read-fail synth1.cob.vhd:46: the resolved signal 'y' has 9 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#221
