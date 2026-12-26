@@ -1550,6 +1550,17 @@ process an `always`.  Two VHDL shapes need the reader's help:
   positional record aggregate takes the record's member widths.  Both
   read wrong (zeros; an even width split) once UHDM #1318 stopped folding
   such calls away (test/vhdl_aggregate_actual_others_record).
+* **A folded result sized by the LOCAL it returns** (`return v_ascending_array`
+  from an if arm, `v : t_slv_array(0 to c_num_words-1)(8*b-1 downto 0)`):
+  the evaluator records the local the `return` that RAN names and measures its
+  range against the body's values (`last_vhdl_array_result_local_range_`); the
+  caller's `f(...)(k)` takes that shape and never measures the local's type
+  itself -- outside the body it names formals, read as fabricated 1-bit wires.
+  A caller-local ACTUAL of a nested folded call takes the caller's recorded
+  range the same way.  When the call is INLINED, a subprogram constant the
+  inliner does not compute (`c_num_words := byte_array'length / b`) is refused
+  by name (#2281, test/vhdl_func_aoa_formal_local_sizes,
+  vhdl_func_uplevel_actual_local_range, vhdl_func_local_const_inline_refused).
 * **A reference bound to a declared net or variable is that object**, even
   when a package declares a constant of the same name: import_ref_obj's
   bare-name package-parameter lookup is skipped for it (a net Surelog

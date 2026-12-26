@@ -245,6 +245,11 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
         FnRetDimsScope(std::vector<VhdlDim>& r) : ref(r), saved(std::move(r)) { ref.clear(); }
         ~FnRetDimsScope() { ref = std::move(saved); }
     } fn_ret_dims_scope(fn_return_dims_);
+    struct FnRetLocalScope {
+        std::string& ref; std::string saved;
+        explicit FnRetLocalScope(std::string& r) : ref(r), saved(std::move(r)) { ref.clear(); }
+        ~FnRetLocalScope() { ref = std::move(saved); }
+    } fn_ret_local_scope(fn_returned_local_);
     struct FnRetLayoutScope {
         bool& f; bool saved;
         explicit FnRetLayoutScope(bool& r) : f(r), saved(r) { f = false; }
@@ -483,6 +488,17 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                         if ((c && !c->VpiDecompile().empty() && c->VpiDecompile()[0] == '"') ||
                             (aop && aop->VpiOpType() == vpiAssignmentPatternOp)) {
                             rng = {0, formal_width - 1};
+                        } else if (auto it = act->UhdmType() == uhdmref_obj
+                                                 ? saved_vhdl_ranges.find(std::string(act->VpiName()))
+                                                 : saved_vhdl_ranges.end();
+                                   it != saved_vhdl_ranges.end()) {
+                            // A LOCAL of the calling folded body (`hi_lo(q)`,
+                            // `q : sv(n downto -3)`): the range the caller
+                            // recorded.  attribute_prefix_range would import
+                            // its bounds outside that body and fabricate a
+                            // wire for `n` (#2281).
+                            if (std::abs(it->second.first - it->second.second) + 1 == formal_width)
+                                rng = {(int)it->second.first, (int)it->second.second};
                         } else if (!c && attribute_prefix_range(act, al, ar) &&
                                    std::abs(al - ar) + 1 == formal_width) {
                             rng = {al, ar};
@@ -520,7 +536,13 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                                                 arg_idx < (int)call_exprs->Tf_call_args()->size())
                                                    ? (*call_exprs->Tf_call_args())[arg_idx] : nullptr;
                         int al = 0, ar = 0, tot = const_args[arg_idx].size();
-                        bool have_rng = act && act->UhdmType() == uhdmref_obj && attribute_prefix_range(act, al, ar);
+                        // A caller-local actual is measured from the caller's
+                        // record below, never by importing its declared bounds
+                        // here, outside the caller's body (#2281).
+                        const bool caller_local = act && act->UhdmType() == uhdmref_obj &&
+                                                  saved_vhdl_ranges.count(std::string(act->VpiName()));
+                        bool have_rng = act && act->UhdmType() == uhdmref_obj && !caller_local &&
+                                        attribute_prefix_range(act, al, ar);
                         bool act_null = false;
                         // A LOCAL of the calling folded body (`len(n)`, `n :
                         // ta(apple downto banana)`): the caller recorded its
@@ -1350,7 +1372,10 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                 if (auto b = dynamic_cast<const UHDM::begin*>(st); b && b->Stmts())
                     for (auto x : *b->Stmts()) find_ret(x);
             };
-            find_ret(func_def->Stmt());
+            // The return that RAN names the local; the static scan sees
+            // only a return at the body's top level.
+            if (!fn_returned_local_.empty()) returned = fn_returned_local_;
+            else find_ret(func_def->Stmt());
             for (auto var : *func_def->Variables())
                 if (!returned.empty() && std::string_view(var->VpiName()) == returned)
                     if (auto ev = dynamic_cast<const UHDM::expr*>(var); ev && ev->Typespec())
@@ -1369,6 +1394,8 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
             last_vhdl_array_result_n_ = 0;
             last_vhdl_array_result_desc_ = false;
             last_vhdl_array_result_range_ok_ = fn_return_dims_.size() == 1;
+            last_vhdl_array_result_local_range_ = false;
+            last_vhdl_array_result_ew_ = 0;
             if (last_vhdl_array_result_range_ok_) {
                 last_vhdl_array_result_left_ = fn_return_dims_[0].low;
                 last_vhdl_array_result_right_ = (int64_t)fn_return_dims_[0].low + fn_return_dims_[0].count - 1;
@@ -1398,8 +1425,12 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
             return at->Elem_typespec() &&
                    dynamic_cast<const UHDM::array_typespec*>(at->Elem_typespec()->Actual_typespec()) != nullptr;
         };
+        // A returned LOCAL's type is measured below against the body's
+        // values; measured here, outside them, its range read the formals
+        // as fabricated 1-bit wires (#2281).
         if (!nested_call && is_vhdl_source(func_def) && ret_at &&
-            (!fn_return_dims_.empty() || multi_dim(dynamic_cast<const UHDM::array_typespec*>(ret_at)))) {
+            (!fn_return_dims_.empty() ||
+             (!ret_ranges_override && multi_dim(dynamic_cast<const UHDM::array_typespec*>(ret_at))))) {
             std::vector<VhdlDim> rd;
             const UHDM::typespec* leaf = nullptr;
             bool unc = false;
@@ -1437,7 +1468,19 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                     if (lc.size() > 0 && rc.size() > 0 && lc.is_fully_def() && rc.is_fully_def()) {
                         int64_t l = const_as_int64(lc), r = const_as_int64(rc);
                         int64_t n = r - l + 1;
-                        if (int64_t cnt = std::llabs(r - l) + 1; cnt > 1 && result.size() % cnt == 0) {
+                        const int64_t cnt = std::llabs(r - l) + 1;
+                        if (ret_ranges_override && fn_return_dims_.empty() && result.size() % cnt == 0) {
+                            last_vhdl_array_result_local_range_ = true;
+                            last_vhdl_array_result_range_ok_ = true;
+                            last_vhdl_array_result_left_ = l;
+                            last_vhdl_array_result_right_ = r;
+                            last_vhdl_array_result_ew_ = result.size() / (int)cnt;
+                            // Not the count measured by the element TYPE above
+                            // (an unconstrained bit_vector: one bit, so one
+                            // element of 32 bits was turned as 32 elements).
+                            last_vhdl_array_result_n_ = (int)cnt;
+                        }
+                        if (cnt > 1 && result.size() % cnt == 0) {
                             last_vhdl_array_result_n_ = (int)cnt;
                             last_vhdl_array_result_desc_ = l > r;
                         }
@@ -3287,6 +3330,9 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     if (is_vhdl_source(rs) && vhdl_whole_string_formal(rs->VpiCondition()))
                         v = reverse_chars8(v);
                 }
+                if (is_vhdl_source(rs))
+                    if (auto rr = dynamic_cast<const ref_obj*>(rs->VpiCondition()))
+                        fn_returned_local_ = rr->VpiName();
                 local_vars[func_name] = v;
                 func_returned_ = true;
                 return v;

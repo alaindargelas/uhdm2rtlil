@@ -21017,6 +21017,25 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
         // and the read aborted on "import produced N cross-module wire
         // reference(s)".  A parameter is a constant, and an unknown constant
         // is X: the design is exactly as degenerate as its parameters.
+        // A VHDL subprogram's own CONSTANT (`constant c_num_words : integer
+        // := byte_array'length / bytes_in_word;`) that the inlined call did
+        // not compute: X sized the locals declared over it, and the read
+        // went on with every slice of them unresolved and its result 0
+        // (#2281, UVVM convert_byte_array_to_slv_array).  Refused by name.
+        // Not inside a compile-time fold: the evaluator holds the constant in
+        // its own locals, and only a sizing read made through import_expression
+        // lands here (fixed_pkg-style resize(vec, length): high2b).
+        if (module && is_vhdl_source(uhdm_ref)) {
+            const UHDM::task_func* owner = nullptr;
+            for (const UHDM::any* p = uhdm_ref->Actual_group()->VpiParent(); p && !owner; p = p->VpiParent())
+                owner = dynamic_cast<const UHDM::task_func*>(p);
+            if (owner && !is_ieee_subprogram(owner) && !feval_active_)
+                log_error("%s: constant '%s' of subprogram '%s' is not computed where the call is inlined (its "
+                          "value is an expression read_uhdm does not evaluate there): what it sizes or "
+                          "selects would be wrong (#2281)\n",
+                          get_src_attribute(uhdm_ref).c_str(), ref_name.c_str(),
+                          std::string(owner->VpiName()).c_str());
+        }
         if (mode_debug)
             uhdm_trace("    ref_obj '%s' is a parameter with no value anywhere -> 32'x, "
                 "not a signal\n", ref_name.c_str());
@@ -27733,6 +27752,17 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
     // element at the LSB (#2286), not on top as a vector: `get(5)(1)` of
     // `(5, 6, 7, 8)` read 7 (#2196).
     bool left_low = head == vhdl_left_low_call_;
+    // A result whose shape the evaluation measured on the local it returned
+    // (#2281): that local's range names the body's formals and locals, so
+    // the head's type below cannot be measured here (it read the formal as a
+    // fabricated 1-bit wire and the element as one bit).
+    // One element has no order to turn, so the call site left it alone.
+    const bool one_elem = last_vhdl_array_result_left_ == last_vhdl_array_result_right_;
+    const bool local_shape = (left_low || one_elem) && head->UhdmType() == uhdmfunc_call && is_vhdl_source(head) &&
+                             last_vhdl_array_result_local_range_ && last_vhdl_array_result_ew_ > 0 &&
+                             v.size() % last_vhdl_array_result_ew_ == 0 &&
+                             (std::llabs(last_vhdl_array_result_left_ - last_vhdl_array_result_right_) + 1) *
+                                 last_vhdl_array_result_ew_ == v.size();
 
     auto const_of = [&](const any* e, int64_t& val) -> bool {
         if (!e) return false;
@@ -27745,7 +27775,12 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
     bool have_range = false, is_string = false;
     int64_t vleft = 0, vright = 0;
     int ew = 1;
-    if (head_rts)
+    if (local_shape) {
+        ew = last_vhdl_array_result_ew_;
+        vleft = last_vhdl_array_result_left_;
+        vright = last_vhdl_array_result_right_;
+        have_range = true;
+    } else if (head_rts)
         if (const typespec* ts = head_rts->Actual_typespec()) {
             const VectorOfrange* ranges = nullptr;
             if (ts->UhdmType() == uhdmlogic_typespec) {
@@ -27775,7 +27810,8 @@ bool UhdmImporter::import_value_selection(const hier_path* uhdm_hier,
     // 2)` read the right end).
     int uew = 0, ulow = 0;
     bool uasc = false;
-    const bool unpacked = is_vhdl_source(uhdm_hier) && vhdl_unpacked_layout(head, uew, uasc, &ulow) && uew == ew;
+    const bool unpacked = !local_shape && is_vhdl_source(uhdm_hier) &&
+                          vhdl_unpacked_layout(head, uew, uasc, &ulow) && uew == ew;
     const int64_t count = v.size() / ew;
     // A whole user array object, a slice of one or a conversion to a user
     // array type is laid out as an unpacked array, its LOWEST index at the

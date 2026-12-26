@@ -24,6 +24,7 @@ GhdlGna/gna/bug019/PoC/tb/common/simulation.v93.vhdl read-fail uart_bclk.vhdl:68
 GhdlGna/gna/bug019/PoC/tb/common/strings_tb.vhdl read-fail uart_bclk.vhdl:68: the value of 'baudrate_counter_max' comes from a compile-time evaluation of function 'timingtocycles' that read_uhdm cannot complete (an oper
 GhdlGna/gna/bug019/PoC/tb/io/uart/uart_rx_tb.vhdl read-fail uart_bclk.vhdl:68: the value of 'baudrate_counter_max' comes from a compile-time evaluation of function 'timingtocycles' that read_uhdm cannot complete (an oper
 GhdlGna/gna/bug03/wor_std.vhdl read-fail wor_std.vhdl:74: the resolved signal 'rddata_o' has 4 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them 
+GhdlGna/gna/bug035/arith_prng_tb.vhdl read-fail utils.vhdl:899.52-899.58: constant 'high2b' of subprogram 'resize' is not computed where the call is inlined (its value is an expression read_uhdm does not eval
 GhdlGna/gna/bug037/arith_addw_tb.vhdl read-fail arith_addw.vhdl:278: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2
 GhdlGna/gna/bug075/dff.vhdl read-fail dff.vhdl:25.1-26.16: module 'dff' instantiates itself (cell 'd_ff'): the generics of a recursive instantiation are not derived per level, which read_uhdm does n
 GhdlGna/gna/bug15966/fail.vhd read-fail fail.vhd:14: the resolved signal 'row_outputs' has 4 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (
@@ -43,6 +44,8 @@ GhdlGna/gna/issue1360/onehot_aggregate.vhdl read-fail onehot_aggregate.vhdl:72.1
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1420/ent.vhdl read-fail ent.vhdl:38: the resolved signal 'avst_current_sink' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of 
 GhdlGna/gna/issue1431/config_example.vhdl read-fail config_example.vhdl:86: the resolved signal 'sdat' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of th
+GhdlGna/gna/issue1474/ent1.vhdl read-fail ent1.vhdl:17.35-17.43: constant 'arr_size' of subprogram 'concatenate' is not computed where the call is inlined (its value is an expression read_uhdm does not
+GhdlGna/gna/issue1474/ent2.vhdl read-fail ent2.vhdl:16.35-16.43: constant 'arr_size' of subprogram 'concatenate' is not computed where the call is inlined (its value is an expression read_uhdm does not
 GhdlGna/gna/issue1480/file2.vhdl read-fail file2.vhdl:7.12-7.28: a call of 'rising_edge' to which no subprogram body is bound (read_uhdm finds none): its value is not known, and the design reads it (#232
 GhdlGna/gna/issue1602/repro1.vhdl read-fail repro1.vhdl:2: generic 'c' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), an
 GhdlGna/gna/issue1612/exposep.vhdl read-fail exposep.vhdl:14: generic 'arg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>)
@@ -86,6 +89,7 @@ GhdlGna/gna/issue233/repro.vhdl read-fail repro.vhdl:40: the resolved signal 's'
 GhdlGna/gna/issue2337/repro2_tb.vhdl read-fail repro2_tb.vhdl:20: a select of VHDL constant 'test_values', whose unconstrained array type was not given its value's index range, is not supported (#2430)
 GhdlGna/gna/issue2337/repro_tb.vhdl read-fail repro_tb.vhdl:26: a select of VHDL constant 'test_values', whose unconstrained array type was not given its value's index range, is not supported (#2430)
 GhdlGna/gna/issue2357/repro1.vhdl read-fail repro1.vhdl:11: the resolved signal 'o' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
+GhdlGna/gna/issue2435/my_tb.vhdl read-fail my_pkg.vhdl:24.43-24.52: constant 'first_len' of subprogram 'to_slv' is not computed where the call is inlined (its value is an expression read_uhdm does not ev
 GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Signal taps[1] not found in module
 GhdlGna/gna/issue2460/test_ghdl.vhdl read-fail test_ghdl.vhdl:11.5-11.32: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clk'
 GhdlGna/gna/issue2481/test.vhdl read-fail test.vhdl:47.5-47.22: procedural continuous assignment (`force`) in an always block is not synthesizable.
@@ -212,6 +216,8 @@ GhdlGnaCob/gna/issue123/adder.cob.vhdl read-fail adder.cob.vhdl:8.1-17.18: modul
 GhdlGnaCob/gna/issue14/repro.cob.vhdl read-fail repro.cob.vhdl:19: operation 6209: run-once VHDL process: the interpreter cannot compute it (#2383), at repro.cob.vhdl:14.3-25.15
 GhdlGnaCob/gna/issue1420/ent.cob.vhdl read-fail ent.cob.vhdl:41: the resolved signal 'avst_current_sink' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one
 GhdlGnaCob/gna/issue1431/config_example.cob.vhdl read-fail config_example.cob.vhdl:108: the resolved signal 'sdat' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one 
+GhdlGnaCob/gna/issue1474/ent1.cob.vhdl read-fail ent1.cob.vhdl:22.35-22.43: constant 'arr_size' of subprogram 'concatenate' is not computed where the call is inlined (its value is an expression read_uhdm does
+GhdlGnaCob/gna/issue1474/ent2.cob.vhdl read-fail ent2.cob.vhdl:19.35-19.43: constant 'arr_size' of subprogram 'concatenate' is not computed where the call is inlined (its value is an expression read_uhdm does
 GhdlGnaCob/gna/issue1602/repro1.cob.vhdl read-fail repro1.cob.vhdl:5: generic 'c' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>)
 GhdlGnaCob/gna/issue1655/absenc_master.cob.vhdl read-fail absenc_master_endat.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's 
 GhdlGnaCob/gna/issue1655/absenc_master_endat.cob.vhdl read-fail absenc_master.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<nam
@@ -809,6 +815,7 @@ IeeeVhdlPackages/testbench/test_fphdl64.vhdl read-fail test_fphdl64.vhdl:14: gen
 IeeeVhdlPackages/testbench/test_fphdlbase.vhdl read-fail test_fphdlbase.vhdl:16: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<
 IeeeVhdlPackages/testbench/test_new1164.vhdl read-fail test_new1164.vhdl:19: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<na
 NvcRegress/regress/array8.vhd read-fail array8.vhd:55.16-55.81: the compile-time evaluation of function 'convert_byte_array_to_slv' meets an operation read_uhdm does not model (or runs past its step b
+NvcRegress/regress/array9.vhd read-fail array9.vhd:30.52-30.63: constant 'c_num_words' of subprogram 'convert_byte_array_to_slv_array' is not computed where the call is inlined (its value is an expres
 NvcRegress/regress/assign8.vhd read-fail assign8.vhd:16: procedure local 'x' is sized by its formals and its range does not fold to a non-null constant range under this call; not supported
 NvcRegress/regress/bitstr1.vhd read-fail bitstr1.vhd:14.16-14.50: a comparison reads the std_ulogic literal 'L': read_uhdm's 1-bit encoding of std_ulogic reads L and H as 0 and 1, so the comparison can
 NvcRegress/regress/conf4.vhd read-fail conf4.vhd:26: the resolved signal 'r' has 6 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
@@ -1067,6 +1074,7 @@ VhdlCompliance/vhdl_2008/tb_external_names.vhd read-fail tb_external_names.vhd:2
 VhdlCompliance/vhdl_2008/tb_read_out_port.vhd read-fail tb_read_out_port.vhd:23: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P
 VhdlCompliance/vhdl_2008/tb_sensitivity_all.vhd read-fail tb_sensitivity_all.vhd:26: generic 'runner_cfg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's 
 VhdlCompliance/vhdl_2019/tb_007.vhd read-fail tb_007.vhd:38.12-38.30: the compile-time evaluation of function 'to_string' meets an operation read_uhdm does not model (or runs past its step budget): its valu
+VhdlCompliance/vhdl_2019/tb_011.vhd read-fail env-body.vhdl:179.8-179.13: constant 'image' of subprogram 'padded' is not computed where the call is inlined (its value is an expression read_uhdm does not eva
 VhdlCompliance/vhdl_2019/tb_019.vhd read-fail tb_019.vhd:12: call of IEEE fixed_pkg 'from_string' on operands the reader does not model by name; its package body is not inlined
 VhdlCompliance/vhdl_2019/tb_075.vhd read-fail tb_075.vhd:38: 'b' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 VhdlCompliance/vhdl_2019/tb_086.vhd read-fail tb_086.vhd:5: generic 'g3' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), an

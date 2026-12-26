@@ -2269,6 +2269,10 @@ struct UhdmImporter {
     // Dimensions of the value the function being evaluated returns, when
     // its `return` hands over an aggregate of an unconstrained type.
     std::vector<VhdlDim> fn_return_dims_;
+    // The local a VHDL `return <name>` executed in the body being evaluated:
+    // its declared range sizes an unconstrained result, also when the return
+    // sits in an if / case arm (#2281, UVVM convert_byte_array_to_slv_array).
+    std::string fn_returned_local_;
     // ... and whether that value is already in the EVALUATOR's layout (the
     // lowest index low): a nested call's unconstrained aggregate result,
     // handed on by `return f(...)` (#2430).
@@ -2899,6 +2903,11 @@ struct UhdmImporter {
     // ... and that aggregate's index range.
     bool last_vhdl_array_result_range_ok_ = false;
     int64_t last_vhdl_array_result_left_ = 0, last_vhdl_array_result_right_ = 0;
+    // ... set from the declared range of the LOCAL the body returned, measured
+    // against the body's own values (`t_slv_array(0 to c_num_words-1)`):
+    // outside the call that range names formals and locals (#2281).
+    bool last_vhdl_array_result_local_range_ = false;
+    int last_vhdl_array_result_ew_ = 0;
     RTLIL::SigSpec reorder_vhdl_call_to_descending(const UHDM::any* lhs, const UHDM::any* rhs, RTLIL::SigSpec v);
     void record_vhdl_call_result_range(const UHDM::return_stmt* ret);
     RTLIL::SigSpec vhdl_local_array_return(const UHDM::any* e, const RTLIL::SigSpec& v,
