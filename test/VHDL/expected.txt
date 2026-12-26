@@ -862,7 +862,6 @@ NvcRegress/regress/issue843.vhd read-fail issue843.vhd:122: call of 'to_float' w
 NvcRegress/regress/issue844.vhd read-fail issue844.vhd:19.16-19.23: a comparison with the std_ulogic metavalue 'U' reads 'o', which has no initial value and so starts at 'U': read_uhdm's 1-bit encoding 
 NvcRegress/regress/issue877.vhd read-fail issue877.vhd:27.13-27.26: procedural continuous assignment (`release`) in an always block is not synthesizable.
 NvcRegress/regress/issue881.vhd read-fail issue881.vhd:75: 'ar' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
-NvcRegress/regress/issue94.vhd read-fail issue94.vhd:29.16-29.26: the compile-time evaluation of function 'func' meets an operation read_uhdm does not model (or runs past its step budget): its value is
 NvcRegress/regress/issue983.vhd read-fail issue983.vhd:3: generic 'a' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), a
 NvcRegress/regress/mixed2.vhd read-fail mixed2.vhd:22.16-22.25: a comparison with the std_ulogic metavalue 'U' reads 'mux', which has no initial value and so starts at 'U': read_uhdm's 1-bit encoding 
 NvcRegress/regress/open1.vhd read-fail open1.vhd:6: the resolved signal 'x' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
@@ -960,7 +959,6 @@ NvcRegressCob/regress/issue877.cob.vhd read-fail issue877.cob.vhd:32.13-32.26: p
 NvcRegressCob/regress/issue881.cob.vhd read-fail issue881.cob.vhd:74: port 'ar' connects 'ar', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegressCob/regress/issue887.cob.vhd read-fail issue887.cob.vhd:33: call of 'calcpercentcov' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegressCob/regress/issue903.cob.vhd read-fail issue903.cob.vhd:26: call of 'compare' with the REAL formal 'expected': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
-NvcRegressCob/regress/issue94.cob.vhd read-fail issue94.cob.vhd:35.17-35.27: the compile-time evaluation of function 'func' meets an operation read_uhdm does not model (or runs past its step budget): its valu
 NvcRegressCob/regress/issue983.cob.vhd read-fail issue983.cob.vhd:6: generic 'a' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>
 NvcRegressCob/regress/null3.cob.vhd read-fail null3.cob.vhd:23.9-23.37: a string slice write from a nested call in an inlined function is not modelled, and the design reads it (#2435)
 NvcRegressCob/regress/open1.cob.vhd read-fail open1.cob.vhd:9: the resolved signal 'x' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
