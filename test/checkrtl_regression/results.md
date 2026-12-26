@@ -2,7 +2,7 @@
 
 Written by `test/checkrtl_regression.py --update`; do not edit. The same data, with the details of each failure, is in `results.json`.
 
-`checkrtl -rule all -mt max`, 32 threads, 121 GB, runs of 2026-12-08 to 2026-12-25. Times in seconds of wall clock (Surelog for the elaboration; `read_uhdm`, `hierarchy` and `checkrtl` for the check), memory as the peak resident size in MB.
+`checkrtl -rule all -mt max`, 16 threads, 62 GB, runs of 2026-12-08 to 2026-12-26. Times in seconds of wall clock (Surelog for the elaboration; `read_uhdm`, `hierarchy` and `checkrtl` for the check), memory as the peak resident size in MB.
 
 | core | design | top | status | flip-flop bits | DFT score | violations | waived | elab s | elab MB | check s | check MB |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -52,7 +52,7 @@ Written by `test/checkrtl_regression.py --update`; do not edit. The same data, w
 | biriscv | biRISC-V, riscv_top | `riscv_top` | ok | 8,431 | 78 | 357 | 0 | 1 | 168 | 2 | 164 |
 | zipcpu | ZipCPU, zipsystem | `zipsystem` | ok | 3,495 | 81 | 328 | 0 | 2 | 313 | 0 | 80 |
 | hazard3 | Hazard3, hazard3_cpu_1port | `hazard3_cpu_1port` | ok | 868 | 79 | 326 | 0 | 1 | 194 | 0 | 137 |
-| serv | SERV, servant | `servant` | ok | 287 | 92 | 198 | 0 | 1 | 92 | 0 | 52 |
+| serv | SERV, servant | `servant` | ok | 287 | 92 | 200 | 0 | 0 | 71 | 0 | 59 |
 | vexriscv | VexRiscv, VexRiscv | `VexRiscv` | ok | 2,916 | 75 | 647 | 0 | 1 | 136 | 0 | 71 |
 | naxriscv | NaxRiscv, NaxRiscv | `NaxRiscv` | ok | 10,324 | 52 | 2,470 | 0 | 5 | 716 | 6 | 228 |
 | litex | LiteX, sim | `sim` | ok | 2,676 | 74 | 525 | 0 | 1 | 134 | 0 | 72 |
@@ -75,7 +75,7 @@ Written by `test/checkrtl_regression.py --update`; do not edit. The same data, w
 | verilog-pcie | verilog-pcie, pcie_us_if | `pcie_us_if` | ok | 10,490 | 76 | 234 | 0 | 1 | 106 | 0 | 88 |
 | hdmi | hdl-util hdmi, hdmi | `hdmi` | ok | 551 | 97 | 120 | 0 | 0 | 64 | 0 | 106 |
 | wireguard-fpga | WireGuard FPGA (chili-chips), top | `top` | ok | 28,616 | 79 | 1,514 | 0 | 4 | 589 | 2 | 399 |
-| **67 of 69 checked** |  |  |  | 7,066,599 |  | 721,045 | 73 | 1,683 | 35,810 | 6,030 | 27,654 |
+| **67 of 69 checked** |  |  |  | 7,066,599 |  | 721,047 | 73 | 1,682 | 35,810 | 6,030 | 27,654 |
 
 Not checked:
 
@@ -131,7 +131,7 @@ Not checked:
 | biriscv | 161 | 5 |  | 160 |  |  | 9 |  | 9 | 7 |  |  |  |  |  |  |  |  |  |  | 6 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | zipcpu | 29 | 83 |  | 155 |  | 24 |  |  | 3 | 5 |  |  | 10 |  |  |  |  |  |  |  | 6 |  |  | 13 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | hazard3 | 86 | 2 |  | 71 | 130 |  | 3 |  |  | 4 |  |  | 21 | 1 | 1 |  |  |  |  |  | 6 | 1 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-| serv | 30 | 56 |  | 102 |  |  |  |  |  | 3 |  |  |  | 1 |  |  |  |  |  |  | 6 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| serv | 32 | 56 |  | 102 |  |  |  |  |  | 3 |  |  |  | 1 |  |  |  |  |  |  | 6 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | vexriscv | 127 | 307 |  | 18 |  | 83 |  |  |  | 26 |  | 64 | 3 | 15 |  |  |  |  |  |  | 4 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | naxriscv | 455 | 1,232 |  | 90 |  | 391 |  |  |  | 180 |  |  | 18 | 97 |  |  |  |  |  |  | 6 |  |  |  |  |  |  |  | 1 |  |  |  |  |  |  |  |  |  |  |
 | litex | 184 | 221 |  | 24 |  | 43 |  |  |  | 26 |  |  | 4 | 16 |  |  |  |  |  | 2 | 5 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
@@ -153,7 +153,7 @@ Not checked:
 | verilog-pcie | 116 |  |  | 60 |  |  |  |  |  | 45 |  |  |  |  |  |  |  | 3 | 3 |  | 6 |  |  |  |  |  | 1 |  |  |  |  |  |  |  |  |  |  |  |  |
 | hdmi | 26 | 3 |  | 61 | 4 |  | 2 |  |  | 3 |  |  | 5 | 3 |  |  |  |  |  | 3 | 6 | 2 |  |  |  |  | 2 |  |  |  |  |  |  |  |  |  |  |  |  |
 | wireguard-fpga | 285 | 345 | 168 | 240 | 4 | 208 | 3 | 12 | 8 | 171 |  |  | 2 |  |  |  | 4 |  |  |  | 6 | 12 |  | 36 |  |  | 8 |  |  |  |  |  |  |  | 2 |  |  |  |  |
-| **total** | 214,207 | 211,903 | 153,552 | 67,553 | 26,291 | 14,600 | 8,509 | 5,833 | 3,063 | 2,798 | 1,630 | 1,540 | 1,483 | 1,419 | 1,327 | 1,322 | 842 | 571 | 514 | 499 | 399 | 344 | 151 | 139 | 126 | 124 | 91 | 63 | 39 | 37 | 35 | 20 | 11 | 3 | 2 | 2 | 1 | 1 | 1 |
+| **total** | 214,209 | 211,903 | 153,552 | 67,553 | 26,291 | 14,600 | 8,509 | 5,833 | 3,063 | 2,798 | 1,630 | 1,540 | 1,483 | 1,419 | 1,327 | 1,322 | 842 | 571 | 514 | 499 | 399 | 344 | 151 | 139 | 126 | 124 | 91 | 63 | 39 | 37 | 35 | 20 | 11 | 3 | 2 | 2 | 1 | 1 | 1 |
 
 ## The recorded violations
 
@@ -165,9 +165,9 @@ The cores whose peak is under 10,000 MB, over 7 nights (`--plan`):
 
 - Monday (about 14 min): earlgrey
 - Tuesday (about 4 min): adams-bridge, fx68k, verilog-ethernet, rp32-vfriendly, rp32-mouse
-- Wednesday (about 4 min): nvdla, cva6-rv32, opentitan-rv-core-ibex, veer-eh1, cve2, core-v-mcu, hazard3, vexriscv, apb
-- Thursday (about 4 min): black-parrot-unicore, cva6, snitch, cvw, opene906, cv32e40p, rggen, cv32e41p, scr1, verilog-pcie, common-cells
-- Friday (about 4 min): cva6-hpdcache, cva6-hext, cheshire, veer-el2, naxriscv, wireguard-fpga, ibex, vta, axi, litex, serv
+- Wednesday (about 4 min): nvdla, cva6-rv32, opentitan-rv-core-ibex, veer-eh1, cve2, core-v-mcu, hazard3, vexriscv, common-cells
+- Thursday (about 4 min): black-parrot-unicore, cva6, snitch, cvw, opene906, cv32e40p, rggen, cv32e41p, scr1, verilog-pcie, serv
+- Friday (about 4 min): cva6-hpdcache, cva6-hext, cheshire, veer-el2, naxriscv, wireguard-fpga, ibex, vta, axi, litex, apb
 - Saturday (about 4 min): gemmini, aib-phy, veer-eh2, opentitan-otbn, pulpissimo, cv32e40s, cv32e40x, biriscv, zipcpu, rp32-degu, hdmi
 - Sunday (about 4 min): openc910, openpiton, rocket-chip, veerwolf, cvfpu, ibex-tracing, aib-protocols, sonata-system, register-interface, xiangshan-lib
 - not on a hosted runner (recorded peak over 10,000 MB): earlgrey-surelog (11 GB), caliptra (16 GB), pavona-egret (10 GB), pavona-dragonfly (11 GB), caliptra-ss (27 GB), black-parrot (11 GB), rsd (10 GB), boom (12 GB), xiangshan (23 GB), xiangshan-gen (35 GB), tnoc (10 GB)
