@@ -1392,3 +1392,9 @@ Test: vhdl_unbound_component_positional_blackbox
     component (#2426) is a blackbox cell, which write_vhdl cannot write and
     nvc cannot elaborate.  test_structural.ys asserts the cell, its ports and
     the warning.
+
+Test: vhdl_ecp5pll_generics
+    GHDL issue1926 ecp5pll: PLL_inst, an instance of the unbound component
+    EHXPLLL (#2426), is a blackbox cell, which write_vhdl cannot write and
+    nvc cannot elaborate.  test_structural.ys checks all 36 generics of the
+    cell against ghdl synth's values.
