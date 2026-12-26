@@ -1038,7 +1038,25 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                         RTLIL::Const dv;
                         if (is_int && (!irs || irs->empty()))
                             local_vars[var_name] = RTLIL::Const(RTLIL::State::Sx, width);
-                        else if (vhdl_implicit_default(dts, width, dv) && dv.size() == width)
+                        else if (auto dat = dynamic_cast<const UHDM::array_typespec*>(dts);
+                                 dat && array_local_element_widths.count(var_name) && dat->Elem_typespec() &&
+                                 dat->Elem_typespec()->Actual_typespec()) {
+                            // An array local: each element at the width the
+                            // call gave it.  Measured by its type alone
+                            // (`bit_vector(dataw - 1 downto 0)`), the
+                            // element's range named a formal the module does
+                            // not have, which became a wire.
+                            int ew = array_local_element_widths.at(var_name);
+                            RTLIL::Const ec;
+                            if (ew > 0 && width % ew == 0 &&
+                                vhdl_implicit_default(dat->Elem_typespec()->Actual_typespec(), ew, ec) &&
+                                ec.size() == ew) {
+                                std::vector<RTLIL::State> bits;
+                                for (int k = 0; k < width / ew; k++)
+                                    for (int i = 0; i < ew; i++) bits.push_back(ec[i]);
+                                local_vars[var_name] = RTLIL::Const(bits);
+                            }
+                        } else if (vhdl_implicit_default(dts, width, dv) && dv.size() == width)
                             local_vars[var_name] = dv;
                     }
             // A VHDL local of an unconstrained vector type (`variable res :
@@ -1533,7 +1551,10 @@ int UhdmImporter::declare_function_local(const UHDM::any* var,
                     // function's whole result packed one
                     // bit per element (common_cells
                     // cc_sub_per_hash get_permutations).
-                    if ((!av->Variables() || av->Variables()->empty()) &&
+                    // (VHDL measures it below, over the call's values:
+                    // measured here a formal in the element's range was a
+                    // name the module does not have, and became a wire.)
+                    if (!is_vhdl_source(var) && (!av->Variables() || av->Variables()->empty()) &&
                         ats->Elem_typespec() &&
                         ats->Elem_typespec()->Actual_typespec()) {
                         int ew = get_width_from_typespec(
@@ -2186,7 +2207,14 @@ RTLIL::Const UhdmImporter::evaluate_pattern_const(const operation* op, const typ
     expression_context_typespec = ts;
     expression_context_width = w;
     force_const_fold = true;
+    // A VHDL element type sized by the call's formals (`bit_vector(dataw - 1
+    // downto 0)`) is measured inside the import, which reads names through
+    // the parameter frames, not `mapping`: unbound there, `dataw` became a
+    // 1-bit module wire.
+    const bool bind_frame = is_vhdl_source(op);
+    if (bind_frame) func_param_binds_.push_back(mapping);
     RTLIL::SigSpec v = import_expression(op, &mapping);
+    if (bind_frame) func_param_binds_.pop_back();
     expression_context_typespec = saved_ts;
     expression_context_width = saved_w;
     force_const_fold = saved_fold;
@@ -7091,18 +7119,31 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                         lat && lat->Ranges() && lat->Ranges()->size() == 1 && lat->Elem_typespec() &&
                         lat->Elem_typespec()->Actual_typespec() && f->Io_decls()) {
                         std::map<std::string, RTLIL::SigSpec> fm;
+                        std::map<std::string, RTLIL::Const> fc;
                         size_t k = 0;
                         for (auto io : *f->Io_decls()) {
-                            if (k < args.size() && args[k].is_fully_const()) fm[std::string(io->VpiName())] = args[k];
+                            if (k < args.size() && args[k].is_fully_const()) {
+                                fm[std::string(io->VpiName())] = args[k];
+                                fc[std::string(io->VpiName())] = args[k].as_const();
+                            }
                             k++;
                         }
+                        // The element under the same formals: an element
+                        // type sized by one (`bit_vector(dataw - 1 downto
+                        // 0)`, nvc issue94) measured by its type alone
+                        // fabricated a 1-bit module wire for `dataw` and
+                        // came out one bit wide.
+                        int ew = vhdl_eval_type_width(lat->Elem_typespec()->Actual_typespec(), fc);
+                        if (ew <= 0) ew = get_width_from_typespec(lat->Elem_typespec()->Actual_typespec(), current_instance);
+                        // `return y(i)`: ONE element of the local, not the
+                        // whole array (it measured 5 x 1 bits for 6).
+                        if (e->VpiType() == vpiBitSelect) return ew > 0 ? ew : -1;
                         const UHDM::range* r0 = (*lat->Ranges())[0];
                         bool sf = force_const_fold;
                         force_const_fold = true;
                         RTLIL::SigSpec lv = r0->Left_expr() ? import_expression(r0->Left_expr(), &fm) : RTLIL::SigSpec();
                         RTLIL::SigSpec rv = r0->Right_expr() ? import_expression(r0->Right_expr(), &fm) : RTLIL::SigSpec();
                         force_const_fold = sf;
-                        int ew = get_width_from_typespec(lat->Elem_typespec()->Actual_typespec(), current_instance);
                         if (lv.is_fully_const() && rv.is_fully_const() && lv.size() && rv.size() && ew > 0) {
                             int n = std::abs(lv.as_const().as_int(true) - rv.as_const().as_int(true)) + 1;
                             return n * ew;
