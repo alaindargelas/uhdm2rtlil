@@ -1,6 +1,9 @@
 -- Array locals of a function evaluated at compile time (#2423): an element
 -- type sized by the call's formals (nvc issue94), and a whole unconstrained
 -- array of bit_vector elements returned (nvc 1.23.1: 111111 001001 100010).
+-- `return y(k)` is ONE element: it measured (shiftw + 1) one-bit elements,
+-- which q's four bits hid (5 bits for 4) and r's six do not (3 for 6; was
+-- the refusal test vhdl_eval_elem_width_refused).
 package vhdl_func_array_local_formal_elem_pkg is
   type bva is array (natural range <>) of bit_vector(5 downto 0);
   function sel (dataw : integer; shiftw : integer; k : integer) return bit_vector;
@@ -35,7 +38,8 @@ entity vhdl_func_array_local_formal_elem is
         y0 : out bit_vector(5 downto 0);
         y1 : out bit_vector(5 downto 0);
         y2 : out bit_vector(5 downto 0);
-        q  : out bit_vector(3 downto 0));
+        q  : out bit_vector(3 downto 0);
+        r  : out bit_vector(5 downto 0));
 end entity;
 
 architecture rtl of vhdl_func_array_local_formal_elem is
@@ -45,4 +49,5 @@ begin
   y1 <= a xor T(1);
   y2 <= a xor T(2);
   q  <= a(3 downto 0) xor sel(4, 4, 0) xor sel(4, 4, 1) xor sel(4, 4, 2);   -- xor "1110"
+  r  <= a xor sel(6, 2, 0) xor sel(6, 2, 2);                                 -- xor "111110"
 end architecture;

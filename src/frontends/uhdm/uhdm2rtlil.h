@@ -2009,6 +2009,8 @@ struct UhdmImporter {
     // until the process dies of stack exhaustion — CVA6 fpnew_top segfaulted
     // at ~53k frames of import_ref_obj/import_expression.
     std::set<const UHDM::any*> ref_obj_in_progress;
+    // import_ref_obj's cycle breaks so far: a call whose arguments met one is not folded.
+    int cyclic_ref_hits_ = 0;
 
     // Package support
     void import_package(const UHDM::package* uhdm_package);

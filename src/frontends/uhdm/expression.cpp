@@ -9979,6 +9979,12 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 const std::map<std::string, RTLIL::SigSpec>* arg_mapping =
                     input_mapping ? input_mapping
                                   : (current_comb_process ? &current_comb_values : nullptr);
+                // A reference cycle met while importing an argument returns
+                // EMPTY, which is "fully constant": folded on it, GhdlGna
+                // issue2592's `generic map (p => even_elem(p))` read the
+                // child's `p` as nothing, ran its loop to the iteration
+                // limit and read on with 0.  Such a call is not folded.
+                const int cyclic_refs0 = cyclic_ref_hits_;
                 std::vector<RTLIL::SigSpec> args;
                 std::vector<std::string> arg_names;
                 if (fc->Tf_call_args()) {
@@ -10028,10 +10034,10 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
 
                 // Check if all arguments are constants - if they are, we can evaluate at compile time
                 // This applies to both initial blocks and continuous assignments
-                bool all_const = true;
+                bool all_const = cyclic_ref_hits_ == cyclic_refs0;
                 std::vector<RTLIL::Const> const_args;
 
-                for (size_t ai2 = 0; ai2 < args.size(); ai2++) {
+                for (size_t ai2 = 0; all_const && ai2 < args.size(); ai2++) {
                     const auto& arg = args[ai2];
                     if (arg.is_fully_const()) {
                         // A descending array CONSTANT named whole already
@@ -19582,6 +19588,7 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
         log_warning("UHDM: cyclic reference through '%s' — returning empty "
                     "instead of recursing\n",
                     std::string(uhdm_ref->VpiName()).c_str());
+        cyclic_ref_hits_++;
         return RTLIL::SigSpec();
     }
     // Get the referenced object name
