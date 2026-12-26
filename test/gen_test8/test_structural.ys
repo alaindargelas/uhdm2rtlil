@@ -1,0 +1,7 @@
+# `assign x = B.x ^ 2'b11 ^ C.x` inside block A writes A.x, the object the
+# reference is bound to, not the module's x (the source's VERIFY asserts).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top gen_test8
+proc
+check -assert
+sat -verify -prove x 2'b11 -prove A.x 2'b10 -prove A.B.x 2'b00 -prove A.C.x 2'b01
