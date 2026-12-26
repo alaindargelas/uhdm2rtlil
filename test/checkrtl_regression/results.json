@@ -1,7 +1,7 @@
 {
  "machine": {
-  "threads": 32,
-  "memory_gb": 121
+  "threads": 16,
+  "memory_gb": 62
  },
  "checkrtl": "-rule all -mt max",
  "max_violations": 1000,
@@ -1765,18 +1765,18 @@
    "status": "ok",
    "detail": "",
    "top": "servant",
-   "elab_s": 0.7,
-   "elab_mb": 92,
+   "elab_s": 0.3,
+   "elab_mb": 71,
    "check_s": 0.1,
-   "check_mb": 52,
-   "violations": 198,
+   "check_mb": 59,
+   "violations": 200,
    "waived": 0,
    "rules": {
     "dftnoreset": 56,
     "dftscore": 6,
     "dftx": 3,
     "testability": 102,
-    "unused": 30,
+    "unused": 32,
     "xsource": 1
    },
    "dft_score": 92,
@@ -1785,9 +1785,9 @@
    "clock_domains": 1,
    "instances": 21,
    "checkrtl_s": 0.0,
-   "peak_mb": 92,
-   "date": "2026-12-08",
-   "commit": "e35032775"
+   "peak_mb": 71,
+   "date": "2026-12-26",
+   "commit": "e8bacf9df"
   },
   {
    "name": "vexriscv",

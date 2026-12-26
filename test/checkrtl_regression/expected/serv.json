@@ -2,11 +2,11 @@
  "core": "serv",
  "status": "ok",
  "top": "servant",
- "violations": 198,
+ "violations": 200,
  "waived": 0,
  "max_violations": 1000,
  "dft_score": 92,
- "rules": {"dftnoreset": 56, "dftscore": 6, "dftx": 3, "testability": 102, "unused": 30, "xsource": 1},
+ "rules": {"dftnoreset": 56, "dftscore": 6, "dftx": 3, "testability": 102, "unused": 32, "xsource": 1},
  "findings": {
   "dftnoreset": {
    "serv_alu": [
@@ -266,6 +266,7 @@
   "unused": {
    "serv_bufreg": [
     ["unused", "i_cnt_done", "serv_bufreg.v:16.22-16.32"],
+    ["unused", "i_mdu_op", "serv_bufreg.v:19.25-19.33"],
     ["unused", "i_right_shift_op", "serv_bufreg.v:26.22-26.38"],
     ["unused", "i_shamt [2:0]", "serv_bufreg.v:27.23-27.30"],
     ["unused", "i_shift_op", "serv_bufreg.v:25.22-25.32"]
@@ -276,6 +277,9 @@
     ["unused", "i_wb_rdt [24:23]", "serv_decode.v:14.22-14.30"],
     ["unused", "i_wb_rdt [29:27]", "serv_decode.v:14.22-14.30"],
     ["unused", "i_wb_rdt [31]", "serv_decode.v:14.22-14.30"]
+   ],
+   "serv_state": [
+    ["unused", "i_mdu_ready", "serv_state.v:56.21-56.32"]
    ],
    "serv_top": [
     ["unused", "i_ext_rd [31:0]", "serv_top.v:76.23-76.31"],
