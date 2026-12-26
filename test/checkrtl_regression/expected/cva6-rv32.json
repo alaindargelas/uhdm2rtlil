@@ -2,11 +2,11 @@
  "core": "cva6-rv32",
  "status": "ok",
  "top": "cva6",
- "violations": 1458,
+ "violations": 1475,
  "waived": 0,
  "max_violations": 1000,
  "dft_score": 89,
- "rules": {"dead": 3, "depth": 66, "dftlatch": 3, "dftnoreset": 7, "dftscore": 6, "dftx": 11, "fsm": 1, "rstenable": 5, "rststyle": 16, "stuck": 9, "testability": 612, "undriven": 38, "unused": 680, "xsource": 1},
+ "rules": {"dead": 3, "depth": 66, "dftlatch": 3, "dftnoreset": 7, "dftscore": 6, "dftx": 11, "fsm": 1, "rstenable": 5, "rststyle": 16, "stuck": 9, "testability": 612, "undriven": 38, "unused": 697, "xsource": 1},
  "findings": {
   "dead": {
    "hpdcache_mem_req_read_arbiter": [
@@ -568,8 +568,8 @@
     ["controllability", "st2_mshr_alloc_need_rsp_o", "hpdcache_ctrl_pe.sv:117.36-117.61", "0.00034, SCOAP 2 for a 0 and 34 for a 1"]
    ],
    "hpdcache_data_upsize": [
-    ["controllability", "rdptr_d [1]", "hpdcache_data_upsize.sv:72.24-72.31", "0.58, SCOAP 6 for a 0 and inf for a 1"],
-    ["controllability", "rdptr_q [1]", "hpdcache_data_upsize.sv:72.15-72.22", "0.58, SCOAP 4 for a 0 and inf for a 1"],
+    ["controllability", "rdptr_d [-1]", "hpdcache_data_upsize.sv:72.24-72.31", "0.58, SCOAP 6 for a 0 and inf for a 1"],
+    ["controllability", "rdptr_q [-1]", "hpdcache_data_upsize.sv:72.15-72.22", "0.58, SCOAP 4 for a 0 and inf for a 1"],
     ["observability", "rst_ni", "hpdcache_data_upsize.sv:44.20-44.26", "0.029, SCOAP 5"],
     ["controllability", "words_inc", "hpdcache_data_upsize.sv:89.25-89.34", "0.54, SCOAP 2 for a 0 and 2 for a 1"],
     ["observability", "wrptr_d [0]", "hpdcache_data_upsize.sv:71.24-71.31", "0.058, SCOAP 67"],
@@ -602,26 +602,26 @@
     ["controllability", "gen_fifo.full", "", "0.57, SCOAP 5 for a 0 and 117 for a 1"],
     ["controllability", "gen_fifo.full", "", "0.57, SCOAP 5 for a 0 and 117 for a 1"],
     ["controllability", "gen_fifo.full", "", "0.85, SCOAP 5 for a 0 and 55 for a 1"],
-    ["observability", "gen_fifo.rptr_max", "", "0.061, SCOAP 75"],
-    ["observability", "gen_fifo.rptr_max", "", "0.061, SCOAP 75"],
-    ["observability", "gen_fifo.rptr_max", "", "0.065, SCOAP 67"],
-    ["observability", "gen_fifo.rptr_max", "", "0.065, SCOAP 67"],
-    ["observability", "gen_fifo.rptr_max", "", "0.12, SCOAP 59"],
-    ["observability", "gen_fifo.wptr_max", "", "0.032, SCOAP 46"],
-    ["observability", "gen_fifo.wptr_max", "", "0.032, SCOAP 46"],
-    ["observability", "gen_fifo.wptr_max", "", "0.064, SCOAP 38"],
-    ["observability", "gen_fifo.wptr_max", "", "0.064, SCOAP 38"],
-    ["observability", "gen_fifo.wptr_max", "", "0.12, SCOAP 30"],
-    ["controllability", "rok_o", "hpdcache_fifo_reg.sv:44.35-44.40", "0.34, SCOAP 34 for a 0 and 35 for a 1"],
-    ["controllability", "rok_o", "hpdcache_fifo_reg.sv:44.35-44.40", "0.34, SCOAP 34 for a 0 and 35 for a 1"],
-    ["controllability", "rok_o", "hpdcache_fifo_reg.sv:44.35-44.40", "0.55, SCOAP 26 for a 0 and 35 for a 1"],
-    ["controllability", "rok_o", "hpdcache_fifo_reg.sv:44.35-44.40", "0.55, SCOAP 26 for a 0 and 35 for a 1"],
-    ["controllability", "rok_o", "hpdcache_fifo_reg.sv:44.35-44.40", "0.81, SCOAP 18 for a 0 and 35 for a 1"],
-    ["observability", "rst_ni", "hpdcache_fifo_reg.sv:39.35-39.41", "0.041, SCOAP 32"],
-    ["observability", "rst_ni", "hpdcache_fifo_reg.sv:39.35-39.41", "0.041, SCOAP 32"],
-    ["observability", "rst_ni", "hpdcache_fifo_reg.sv:39.35-39.41", "0.042, SCOAP 16"],
-    ["observability", "rst_ni", "hpdcache_fifo_reg.sv:39.35-39.41", "0.053, SCOAP 24"],
-    ["observability", "rst_ni", "hpdcache_fifo_reg.sv:39.35-39.41", "0.053, SCOAP 24"]
+    ["observability", "gen_fifo.rptr_max", "", "0.061, SCOAP 74"],
+    ["observability", "gen_fifo.rptr_max", "", "0.061, SCOAP 74"],
+    ["observability", "gen_fifo.rptr_max", "", "0.065, SCOAP 66"],
+    ["observability", "gen_fifo.rptr_max", "", "0.065, SCOAP 66"],
+    ["observability", "gen_fifo.rptr_max", "", "0.12, SCOAP 58"],
+    ["observability", "gen_fifo.wptr_max", "", "0.032, SCOAP 45"],
+    ["observability", "gen_fifo.wptr_max", "", "0.032, SCOAP 45"],
+    ["observability", "gen_fifo.wptr_max", "", "0.064, SCOAP 37"],
+    ["observability", "gen_fifo.wptr_max", "", "0.064, SCOAP 37"],
+    ["observability", "gen_fifo.wptr_max", "", "0.12, SCOAP 29"],
+    ["controllability", "rok_o", "hpdcache_fifo_reg.sv:44.35-44.40", "0.34, SCOAP 33 for a 0 and 35 for a 1"],
+    ["controllability", "rok_o", "hpdcache_fifo_reg.sv:44.35-44.40", "0.34, SCOAP 33 for a 0 and 35 for a 1"],
+    ["controllability", "rok_o", "hpdcache_fifo_reg.sv:44.35-44.40", "0.55, SCOAP 25 for a 0 and 35 for a 1"],
+    ["controllability", "rok_o", "hpdcache_fifo_reg.sv:44.35-44.40", "0.55, SCOAP 25 for a 0 and 35 for a 1"],
+    ["controllability", "rok_o", "hpdcache_fifo_reg.sv:44.35-44.40", "0.81, SCOAP 17 for a 0 and 35 for a 1"],
+    ["observability", "rst_ni", "hpdcache_fifo_reg.sv:39.35-39.41", "0.041, SCOAP 31"],
+    ["observability", "rst_ni", "hpdcache_fifo_reg.sv:39.35-39.41", "0.041, SCOAP 31"],
+    ["observability", "rst_ni", "hpdcache_fifo_reg.sv:39.35-39.41", "0.042, SCOAP 15"],
+    ["observability", "rst_ni", "hpdcache_fifo_reg.sv:39.35-39.41", "0.053, SCOAP 23"],
+    ["observability", "rst_ni", "hpdcache_fifo_reg.sv:39.35-39.41", "0.053, SCOAP 23"]
    ],
    "hpdcache_fxarb": [
     ["observability", "gnt [0]", "hpdcache_fxarb.sv:47.32-47.35", "0.5, SCOAP 5"],
@@ -1257,6 +1257,7 @@
     ["unused", "csr_write_fflags_i", "csr_regfile.sv:60.17-60.35"],
     ["unconnected", "curr_priv [1:0]", "csr_regfile.sv:2449.35-2449.44"],
     ["unused", "debug_from_trigger", "csr_regfile.sv:317.9-317.27"],
+    ["unused", "dirty_fp_state_i", "csr_regfile.sv:58.17-58.33"],
     ["unused", "dirty_v_state_i", "csr_regfile.sv:62.17-62.32"],
     ["unconnected", "en_ld_st_g_translation_d", "csr_regfile.sv:228.9-228.33"],
     ["unconnected", "en_ld_st_g_translation_q", "csr_regfile.sv:228.35-228.59"],
@@ -1294,6 +1295,7 @@
     ["unused", "tdata3_from_tm [31:0]", "csr_regfile.sv:310.28-310.42"],
     ["unused", "tselect_from_tm [31:0]", "csr_regfile.sv:313.28-313.43"],
     ["unused", "vaddr_from_lsu_i [31:0]", "csr_regfile.sv:191.36-191.52"],
+    ["unconnected", "virtual_privilege_violation", "csr_regfile.sv:221.73-221.100"],
     ["unconnected", "vsatp [31:0]", "csr_regfile.sv:970.22-970.27"],
     ["unconnected", "vsatp_d [31:0]", "csr_regfile.sv:242.19-242.26"],
     ["unconnected", "vsatp_q [31:0]", "csr_regfile.sv:242.10-242.17"],
@@ -1304,8 +1306,7 @@
     ["unconnected", "vsscratch_q [31:0]", "csr_regfile.sv:286.28-286.39"],
     ["unconnected", "vsstatus_d [63:0]", "csr_regfile.sv:237.35-237.45"],
     ["unused", "vsstatus_extended [31:0]", "csr_regfile.sv:240.28-240.45"],
-    ["unconnected", "vsstatus_q [12:0]", "csr_regfile.sv:237.23-237.33"],
-    ["unconnected", "vsstatus_q [63:15]", "csr_regfile.sv:237.23-237.33"],
+    ["unconnected", "vsstatus_q [63:0]", "csr_regfile.sv:237.23-237.33"],
     ["unconnected", "vstval_d [31:0]", "csr_regfile.sv:289.38-289.46"],
     ["unconnected", "vstval_q [31:0]", "csr_regfile.sv:289.28-289.36"],
     ["unconnected", "vstvec_d [31:0]", "csr_regfile.sv:285.38-285.46"],
@@ -1413,6 +1414,7 @@
     ["unused", "tag_write_duplicate_test [3:0]", "cva6_icache.sv:564.40-564.64"]
    ],
    "cva6_mmu": [
+    ["unconnected", "d_g_st_access_err", "cva6_mmu.sv:143.9-143.26"],
     ["unused", "dtlb_g_content [41:32]", "cva6_mmu.sv:168.39-168.53"],
     ["unused", "dtlb_g_content [9:0]", "cva6_mmu.sv:168.39-168.53"],
     ["unused", "dtlb_gpaddr [33:0]", "cva6_mmu.sv:172.39-172.50"],
@@ -1475,7 +1477,8 @@
     ["unused", "pte_rd_data [63:0]", "cva6_shared_tlb.sv:156.46-156.57"],
     ["unused", "pte_wr_data[1] [31:0]", "cva6_shared_tlb.sv:152.46-152.57"],
     ["unused", "shared_tlb_update_i [41:0]", "cva6_shared_tlb.sv:81.29-81.48"],
-    ["unused", "shared_tlb_update_i [84:74]", "cva6_shared_tlb.sv:81.29-81.48"]
+    ["unused", "shared_tlb_update_i [84:74]", "cva6_shared_tlb.sv:81.29-81.48"],
+    ["unused", "vpn0_napot_match [1:0]", "cva6_shared_tlb.sv:184.36-184.52"]
    ],
    "cva6_tlb": [
     ["unused", "flush_gvma_i", "cva6_tlb.sv:37.17-37.29"],
@@ -1491,7 +1494,8 @@
     ["unconnected", "temp_stored_vpn [19:0]", "cva6_tlb.sv:285.30-285.45"],
     ["unused", "update_i [41:0]", "cva6_tlb.sv:42.29-42.37"],
     ["unused", "v_i", "cva6_tlb.sv:40.17-40.20"],
-    ["unused", "vmid_to_be_flushed_is0", "cva6_tlb.sv:281.9-281.31"]
+    ["unused", "vmid_to_be_flushed_is0", "cva6_tlb.sv:281.9-281.31"],
+    ["unused", "vpn0_napot_match [1:0]", "cva6_tlb.sv:99.27-99.43"]
    ],
    "cvxif_issue_register_commit_if_driver": [
     ["unused", "clk_i", "cvxif_issue_register_commit_if_driver.sv:18.17-18.22"],
@@ -1506,6 +1510,7 @@
     ["unconnected", "allow_replication", "decoder.sv:550.31-550.48"],
     ["unused", "debug_from_trigger_i", "decoder.sv:105.11-105.31"],
     ["unused", "frm_i [2:0]", "decoder.sv:74.23-74.28"],
+    ["unused", "fs_i [1:0]", "decoder.sv:70.23-70.27"],
     ["unused", "hcbcfe_i", "decoder.sv:98.17-98.25"],
     ["unused", "hcbie_i [1:0]", "decoder.sv:92.25-92.32"],
     ["unused", "hu_i", "decoder.sv:86.17-86.21"],
@@ -1530,6 +1535,8 @@
     ["unused", "mcbie_i [1:0]", "decoder.sv:88.25-88.32"],
     ["unused", "scbcfe_i", "decoder.sv:96.17-96.25"],
     ["unused", "scbie_i [1:0]", "decoder.sv:90.25-90.32"],
+    ["unused", "v_i", "decoder.sv:66.17-66.20"],
+    ["unused", "vfs_i [1:0]", "decoder.sv:72.23-72.28"],
     ["unused", "vs_i [1:0]", "decoder.sv:76.23-76.27"],
     ["unused", "vtw_i", "decoder.sv:82.17-82.22"]
    ],
@@ -1633,6 +1640,11 @@
     ["unused", "st0_req_is_cmo_inval_i", "hpdcache_ctrl_pe.sv:52.36-52.58"],
     ["unused", "st0_req_is_scrub_i", "hpdcache_ctrl_pe.sv:48.36-48.54"],
     ["unused", "st0_req_need_rsp_i", "hpdcache_ctrl_pe.sv:46.36-46.54"],
+    ["unused", "st1_dat_err_cor_i", "hpdcache_ctrl_pe.sv:87.36-87.53"],
+    ["unused", "st1_dat_err_unc_dirty_i", "hpdcache_ctrl_pe.sv:89.36-89.59"],
+    ["unused", "st1_dat_err_unc_i", "hpdcache_ctrl_pe.sv:88.36-88.53"],
+    ["unused", "st1_dir_err_cor_i", "hpdcache_ctrl_pe.sv:85.36-85.53"],
+    ["unused", "st1_dir_err_unc_i", "hpdcache_ctrl_pe.sv:86.36-86.53"],
     ["unused", "st1_req_is_partial_i", "hpdcache_ctrl_pe.sv:74.36-74.56"]
    ],
    "hpdcache_data_resize": [
@@ -1691,11 +1703,17 @@
    "hpdcache_rtab": [
     ["unused", "check_i", "hpdcache_rtab.sv:46.35-46.42"]
    ],
+   "hpdcache_sram": [
+    ["unused", "err_inj_i", "hpdcache_sram.sv:30.45-30.54"],
+    ["unused", "err_inj_msk_i [25:0]", "hpdcache_sram.sv:31.45-31.58"]
+   ],
    "hpdcache_sram_1rw": [
     ["unused", "rst_n", "hpdcache_sram_1rw.sv:22.45-22.50"]
    ],
    "hpdcache_sram_wbyteenable": [
     ["unused", "err_cor_o [3:0]", "hpdcache_sram_wbyteenable.sv:33.47-33.56"],
+    ["unused", "err_inj_i", "hpdcache_sram_wbyteenable.sv:31.47-31.56"],
+    ["unused", "err_inj_msk_i [127:0]", "hpdcache_sram_wbyteenable.sv:32.47-32.60"],
     ["unused", "err_unc_o [3:0]", "hpdcache_sram_wbyteenable.sv:34.47-34.56"]
    ],
    "hpdcache_sram_wbyteenable_1rw": [
@@ -1815,6 +1833,7 @@
     ["unconnected", "cvxif_valid_n", "issue_read_operands.sv:172.36-172.49"],
     ["unconnected", "fp_wdata_pack [63:0]", "issue_read_operands.sv:956.55-956.68"],
     ["unused", "fpu_early_valid_i", "issue_read_operands.sv:86.17-86.34"],
+    ["unused", "fpu_ready_i", "issue_read_operands.sv:84.17-84.28"],
     ["unused", "imm_forward_rs3 [31:0]", "issue_read_operands.sv:160.68-160.83"],
     ["unused", "is_alu_bypass", "issue_read_operands.sv:227.9-227.22"],
     ["unused", "issue_instr_i [172:42]", "issue_read_operands.sv:41.57-41.70"],
@@ -1876,9 +1895,9 @@
     ["unused", "hs_ld_st_inst_o", "load_unit.sv:59.18-59.33"],
     ["unused", "ldbuf_empty", "load_unit.sv:122.9-122.20"],
     ["unused", "ldbuf_rdata [12:10]", "load_unit.sv:128.14-128.25"],
-    ["unused", "lsu_ctrl_i [0]", "load_unit.sv:39.22-39.32"],
     ["unused", "lsu_ctrl_i [121]", "load_unit.sv:39.22-39.32"],
     ["unused", "lsu_ctrl_i [16:13]", "load_unit.sv:39.22-39.32"],
+    ["unused", "lsu_ctrl_i [1:0]", "load_unit.sv:39.22-39.32"],
     ["unused", "lsu_ctrl_i [88:21]", "load_unit.sv:39.22-39.32"],
     ["unused", "paddr_i [11:0]", "load_unit.sv:63.36-63.43"],
     ["unused", "rdata_is_fp_signed", "load_unit.sv:581.42-581.60"],

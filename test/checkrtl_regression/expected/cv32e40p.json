@@ -2,11 +2,11 @@
  "core": "cv32e40p",
  "status": "ok",
  "top": "cv32e40p_top",
- "violations": 425,
+ "violations": 428,
  "waived": 0,
  "max_violations": 1000,
  "dft_score": 34,
- "rules": {"depth": 4, "dftclk": 1, "dftscan": 136, "dftscore": 6, "rststyle": 2, "stuck": 2, "testability": 127, "undriven": 3, "unused": 144},
+ "rules": {"depth": 4, "dftclk": 1, "dftscan": 136, "dftscore": 6, "rststyle": 2, "stuck": 2, "testability": 127, "undriven": 3, "unused": 147},
  "findings": {
   "depth": {
    "cv32e40p_fifo": [
@@ -421,6 +421,7 @@
     ["unused", "shift_amt_int [7:5]", "cv32e40p_alu.sv:204.16-204.29"]
    ],
    "cv32e40p_controller": [
+    ["unused", "apu_read_dep_for_jalr_i", "cv32e40p_controller.sv:108.23-108.46"],
     ["unused", "hwlp_counter_i [63:0]", "cv32e40p_controller.sv:86.29-86.43"],
     ["unused", "hwlp_end_4_id_q", "cv32e40p_controller.sv:238.26-238.41"],
     ["unused", "hwlp_end_addr_i [63:0]", "cv32e40p_controller.sv:85.29-85.44"],
@@ -468,7 +469,9 @@
    ],
    "cv32e40p_decoder": [
     ["unused", "frm_i [2:0]", "cv32e40p_decoder.sv:110.27-110.32"],
-    ["unused", "hwlp_we_o [2:0]", "cv32e40p_decoder.sv:147.23-147.32"]
+    ["unused", "fs_off_i", "cv32e40p_decoder.sv:109.27-109.35"],
+    ["unused", "hwlp_we_o [2:0]", "cv32e40p_decoder.sv:147.23-147.32"],
+    ["unused", "mcounteren_i [31:0]", "cv32e40p_decoder.sv:161.23-161.35"]
    ],
    "cv32e40p_ex_stage": [
     ["unused", "apu_flags_i [4:0]", "cv32e40p_ex_stage.sv:97.46-97.57"],

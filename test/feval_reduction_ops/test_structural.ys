@@ -1,0 +1,9 @@
+# The LRM values, independent of any other frontend: every constant call folds
+# to a defined value (setundef is not run, so an X fails the proof).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc; opt
+sat -verify -prove intg_zero 7'h2a -prove data_zero 0 -prove intg_const 7'h47
+sat -verify -prove r_00 5'b00101 -prove r_ff 5'b11001 -prove r_01 5'b01010 -prove r_03 5'b01001
+sat -verify -set x 32'h12345678 -prove intg_var 7'h47
+sat -verify -set x 0 -prove intg_var 7'h2a

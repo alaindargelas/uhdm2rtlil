@@ -2,7 +2,7 @@
 
 Written by `test/checkrtl_regression.py --update`; do not edit. The same data, with the details of each failure, is in `results.json`.
 
-`checkrtl -rule all -mt max`, 32 threads, 121 GB, runs of 2026-12-08 to 2026-12-09. Times in seconds of wall clock (Surelog for the elaboration; `read_uhdm`, `hierarchy` and `checkrtl` for the check), memory as the peak resident size in MB.
+`checkrtl -rule all -mt max`, 32 threads, 121 GB, runs of 2026-12-08 to 2026-12-25. Times in seconds of wall clock (Surelog for the elaboration; `read_uhdm`, `hierarchy` and `checkrtl` for the check), memory as the peak resident size in MB.
 
 | core | design | top | status | flip-flop bits | DFT score | violations | waived | elab s | elab MB | check s | check MB |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -12,9 +12,9 @@ Written by `test/checkrtl_regression.py --update`; do not edit. The same data, w
 | rp32-mouse | rp32, r5p_mouse_soc_top | `r5p_mouse_soc_top` | ok | 960 | 70 | 287 | 0 | 1 | 89 | 0 | 65 |
 | rp32-vfriendly | rp32, soc_vfriendly | `r5p_degu_soc_top` | ok | 1,123 | 72 | 409 | 0 | 1 | 144 | 0 | 94 |
 | cva6 | CVA6, cv64a6_imafdc_sv39 | `cva6` | ok | 176,483 | 90 | 1,592 | 0 | 8 | 1,238 | 56 | 3,768 |
-| cva6-hpdcache | CVA6, cv64a6_imafdc_sv39_hpdcache | `cva6` | ok | 88,346 | 89 | 1,868 | 0 | 8 | 1,238 | 56 | 3,415 |
+| cva6-hpdcache | CVA6, cv64a6_imafdc_sv39_hpdcache | `cva6` | ok | 88,346 | 89 | 1,883 | 0 | 5 | 1,188 | 88 | 3,332 |
 | cva6-hext | CVA6, cv64a6_imafdch_sv39 | `cva6` | ok | 178,274 | 90 | 1,453 | 0 | 8 | 1,239 | 58 | 3,530 |
-| cva6-rv32 | CVA6, cv32a6_imac_sv32 | `cva6` | ok | 44,457 | 89 | 1,458 | 0 | 8 | 1,522 | 41 | 2,838 |
+| cva6-rv32 | CVA6, cv32a6_imac_sv32 | `cva6` | ok | 44,457 | 89 | 1,475 | 0 | 6 | 1,430 | 47 | 2,840 |
 | earlgrey-surelog | OpenTitan Earlgrey (Surelog submodule copy), with its SDC and waivers | `top_earlgrey` | ok | 154,181 | 42 | 13,254 | 73 | 79 | 5,540 | 406 | 11,047 |
 | black-parrot-unicore | BlackParrot (Surelog submodule copy), bp_unicore | `bp_unicore` | ok | 15,232 | 83 | 1,811 | 0 | 45 | 7,653 | 66 | 6,085 |
 | caliptra | Caliptra, caliptra_top | `caliptra_top` | ok | 204,838 | 36 | 6,095 | 0 | 24 | 3,282 | 417 | 16,826 |
@@ -22,7 +22,7 @@ Written by `test/checkrtl_regression.py --update`; do not edit. The same data, w
 | pavona-dragonfly | Pavona, top_dragonfly | `top_dragonfly` | ok | 176,385 | 42 | 11,366 | 0 | 81 | 6,243 | 599 | 11,625 |
 | earlgrey | OpenTitan Earlgrey (lowRISC/opentitan) | `top_earlgrey` | ok | 154,181 | 42 | 13,159 | 0 | 78 | 5,514 | 749 | 9,517 |
 | opentitan-otbn | OpenTitan IP, otbn | `otbn` | ok | 21,903 | 92 | 828 | 0 | 10 | 951 | 9 | 1,213 |
-| opentitan-rv-core-ibex | OpenTitan IP, rv_core_ibex | `rv_core_ibex` | ok | 13,053 | 50 | 1,074 | 0 | 8 | 902 | 6 | 544 |
+| opentitan-rv-core-ibex | OpenTitan IP, rv_core_ibex | `rv_core_ibex` | ok | 13,053 | 50 | 1,074 | 0 | 6 | 1,015 | 6 | 525 |
 | caliptra-ss | Caliptra Subsystem, caliptra_ss_top_w_stub | `caliptra_ss_top_w_stub` | ok | 352,696 | 43 | 15,615 | 0 | 74 | 5,844 | 1,102 | 27,654 |
 | adams-bridge | Adams Bridge, abr_top | `abr_top` | ok | 40,700 | 87 | 847 | 0 | 5 | 530 | 222 | 6,122 |
 | black-parrot | BlackParrot, bp_processor | `bp_processor` | ok | 32,920 | 73 | 3,278 | 0 | 72 | 11,100 | 224 | 8,615 |
@@ -33,18 +33,18 @@ Written by `test/checkrtl_regression.py --update`; do not edit. The same data, w
 | veerwolf | VeeRwolf, veerwolf_core | `veerwolf_core` | ok | 26,134 | 91 | 1,688 | 0 | 8 | 873 | 7 | 1,015 |
 | rsd | RSD, Main | `Main` | check failed | - | - | - | - | 59 | 10,543 | 171 | 9,234 |
 | cve2 | CVE2, cve2_top_tracing | `cve2_top_tracing` | ok | 2,480 | 41 | 289 | 0 | 2 | 209 | 2 | 212 |
-| cv32e40p | CV32E40P, cv32e40p_top | `cv32e40p_top` | ok | 2,613 | 34 | 425 | 0 | 3 | 391 | 1 | 144 |
+| cv32e40p | CV32E40P, cv32e40p_top | `cv32e40p_top` | ok | 2,613 | 34 | 428 | 0 | 3 | 391 | 1 | 149 |
 | cv32e40x | CV32E40X, cv32e40x_core | `cv32e40x_core` | ok | 3,069 | 38 | 580 | 0 | 2 | 243 | 1 | 175 |
 | cv32e40s | CV32E40S, cv32e40s_core | `cv32e40s_core` | ok | 3,495 | 43 | 763 | 0 | 3 | 293 | 2 | 241 |
 | cv32e41p | CV32E41P, cv32e41p_core | `cv32e41p_core` | ok | 2,619 | 35 | 413 | 0 | 2 | 219 | 1 | 139 |
 | core-v-mcu | CORE-V MCU, udma_subsystem | `udma_subsystem` | ok | 9,690 | 39 | 1,697 | 0 | 2 | 227 | 1 | 142 |
 | cvw | CORE-V Wally, wallypipelinedsoc | `wallypipelinedsoc_cfg` | ok | 19,782 | 85 | 1,805 | 0 | 8 | 536 | 5 | 599 |
-| cvfpu | CVFPU, fpnew_top | `fpnew_top` | ok | 4,086 | 68 | 835 | 0 | 4 | 397 | 6 | 798 |
+| cvfpu | CVFPU, fpnew_top | `fpnew_top` | ok | 4,086 | 68 | 835 | 0 | 4 | 397 | 5 | 732 |
 | openc910 | OpenC910, rv_integration_platform | `rv_integration_platform` | ok | 262,631 | 35 | 13,820 | 0 | 35 | 5,003 | 43 | 3,089 |
 | opene906 | OpenE906, soc | `soc` | ok | 15,887 | 79 | 3,024 | 0 | 6 | 1,230 | 4 | 536 |
 | boom | BOOM, ExampleRocketSystem | `ExampleRocketSystem` | ok | 376,658 | 86 | 133,012 | 0 | 173 | 11,879 | 159 | 3,563 |
 | rocket-chip | Rocket Chip, ExampleRocketSystem | `ExampleRocketSystem` | ok | 59,410 | 74 | 27,559 | 0 | 24 | 2,759 | 18 | 881 |
-| gemmini | Gemmini, ExampleRocketSystem | `ExampleRocketSystem` | ok | 412,510 | 66 | 62,529 | 0 | 41 | 5,547 | 37 | 2,755 |
+| gemmini | Gemmini, ExampleRocketSystem | `ExampleRocketSystem` | ok | 412,510 | 66 | 62,532 | 0 | 41 | 5,547 | 44 | 2,738 |
 | xiangshan | XiangShan core (checked-in RTL), XSTop | `XSTop` | ok | 981,883 | 75 | 103,065 | 0 | 182 | 23,426 | 151 | 8,044 |
 | xiangshan-gen | XiangShan core (generated), XSTop | `XSTop` | ok | 1,484,305 | 74 | 173,679 | 0 | 341 | 35,810 | 607 | 12,002 |
 | xiangshan-lib | XS-Verilog-Library, fpdiv_scalar_r64 | `fpdiv_scalar_r64` | ok | 338 | 77 | 119 | 0 | 1 | 87 | 0 | 65 |
@@ -60,7 +60,7 @@ Written by `test/checkrtl_regression.py --update`; do not edit. The same data, w
 | pulpissimo | PULPissimo, fc_subsystem | `fc_subsystem` | ok | 8,223 | 68 | 1,327 | 0 | 7 | 831 | 4 | 474 |
 | cheshire | Cheshire, cheshire_soc | `cheshire_soc_bound` | check failed | - | - | - | - | 17 | 2,421 | 13 | 2,176 |
 | snitch | Snitch, snitch_cc | `snitch_cc` | ok | 2,889 | 88 | 519 | 0 | 12 | 1,424 | 12 | 485 |
-| sonata-system | Sonata system, hyperram | `hyperram` | ok | 1,519 | 85 | 279 | 0 | 2 | 239 | 0 | 78 |
+| sonata-system | Sonata system, hyperram | `hyperram` | ok | 1,519 | 85 | 280 | 0 | 2 | 239 | 0 | 83 |
 | nvdla | NVDLA, NV_NVDLA_partition_p | `NV_NVDLA_partition_p` | ok | 171,896 | 36 | 20,159 | 0 | 41 | 4,624 | 110 | 1,977 |
 | vta | VTA, Core | `Core` | ok | 10,725 | 94 | 903 | 0 | 2 | 334 | 1 | 146 |
 | tnoc | TNoC, tnoc_fabric | `tnoc_fabric` | ok | 117,486 | 95 | 472 | 0 | 13 | 2,393 | 55 | 10,466 |
@@ -75,7 +75,7 @@ Written by `test/checkrtl_regression.py --update`; do not edit. The same data, w
 | verilog-pcie | verilog-pcie, pcie_us_if | `pcie_us_if` | ok | 10,490 | 76 | 234 | 0 | 1 | 106 | 0 | 88 |
 | hdmi | hdl-util hdmi, hdmi | `hdmi` | ok | 551 | 97 | 120 | 0 | 0 | 64 | 0 | 106 |
 | wireguard-fpga | WireGuard FPGA (chili-chips), top | `top` | ok | 28,616 | 79 | 1,514 | 0 | 4 | 589 | 2 | 399 |
-| **67 of 69 checked** |  |  |  | 7,066,599 |  | 721,006 | 73 | 1,690 | 35,810 | 5,986 | 27,654 |
+| **67 of 69 checked** |  |  |  | 7,066,599 |  | 721,045 | 73 | 1,683 | 35,810 | 6,030 | 27,654 |
 
 Not checked:
 
@@ -92,9 +92,9 @@ Not checked:
 | rp32-mouse | 135 | 11 |  | 76 |  | 1 |  |  | 1 | 22 |  |  | 7 | 26 |  |  |  |  |  | 2 | 6 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | rp32-vfriendly | 198 | 16 |  | 99 |  | 1 | 8 |  | 1 | 46 |  |  | 7 | 26 |  |  |  |  |  | 1 | 6 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | cva6 | 742 | 4 |  | 640 |  |  | 71 |  | 40 | 18 | 2 |  | 11 | 30 |  |  |  | 4 |  | 21 | 6 |  |  | 2 |  |  |  |  | 1 |  |  |  |  |  |  |  |  |  |  |
-| cva6-hpdcache | 792 | 8 |  | 843 |  |  | 85 |  | 24 | 27 | 5 |  | 11 | 31 |  |  |  | 3 |  | 28 | 6 |  |  | 4 |  |  |  |  | 1 |  |  |  |  |  |  |  |  |  |  |
+| cva6-hpdcache | 807 | 8 |  | 843 |  |  | 85 |  | 24 | 27 | 5 |  | 11 | 31 |  |  |  | 3 |  | 28 | 6 |  |  | 4 |  |  |  |  | 1 |  |  |  |  |  |  |  |  |  |  |
 | cva6-hext | 624 | 3 |  | 634 |  |  | 71 |  | 40 | 18 | 2 |  | 5 | 30 |  |  |  | 4 |  | 14 | 6 |  |  | 1 |  |  |  |  | 1 |  |  |  |  |  |  |  |  |  |  |
-| cva6-rv32 | 680 | 7 |  | 612 |  |  | 66 |  | 16 | 11 | 3 |  | 9 | 1 |  |  |  | 3 |  | 38 | 6 |  |  | 5 |  |  |  |  | 1 |  |  |  |  |  |  |  |  |  |  |
+| cva6-rv32 | 697 | 7 |  | 612 |  |  | 66 |  | 16 | 11 | 3 |  | 9 | 1 |  |  |  | 3 |  | 38 | 6 |  |  | 5 |  |  |  |  | 1 |  |  |  |  |  |  |  |  |  |  |
 | earlgrey-surelog | 1,026 | 178 | 3,407 | 4,964 | 626 | 5 | 928 | 1,133 | 298 | 57 | 93 | 245 |  | 2 | 14 | 208 | 18 |  |  |  | 6 | 25 |  | 5 |  | 6 | 2 | 2 | 5 |  |  |  |  |  |  |  |  |  | 1 |
 | black-parrot-unicore | 597 | 78 |  | 1,057 |  |  | 29 |  |  | 17 | 4 |  |  | 15 |  |  |  |  |  | 3 | 6 |  |  | 1 |  |  | 3 |  |  |  |  | 1 |  |  |  |  |  |  |  |
 | caliptra | 1,599 | 9 | 1,596 | 1,978 | 36 |  | 337 | 23 | 282 | 7 | 80 | 87 | 26 |  |  |  | 22 |  | 1 |  | 6 |  |  |  |  | 3 | 2 |  |  |  |  | 1 |  |  |  |  |  |  |  |
@@ -112,7 +112,7 @@ Not checked:
 | veer-el2 | 496 | 1 | 48 | 402 | 10 |  | 174 | 7 | 2 |  | 40 | 4 |  |  |  |  |  |  |  | 36 | 6 |  |  |  |  | 2 |  |  |  |  |  | 1 |  |  |  |  |  |  |  |
 | veerwolf | 762 | 31 |  | 581 |  | 5 | 174 |  | 24 | 4 | 47 |  | 1 | 3 |  |  |  |  |  | 49 | 6 |  |  |  |  |  |  |  | 1 |  |  |  |  |  |  |  |  |  |  |
 | cve2 | 49 |  | 65 | 135 |  |  | 19 |  |  | 2 |  |  |  |  |  |  | 1 | 1 | 1 | 7 | 6 |  |  |  |  |  | 1 |  |  | 1 |  |  |  |  |  | 1 |  |  |  |
-| cv32e40p | 144 |  | 136 | 127 |  |  | 4 |  | 2 |  |  |  | 2 |  |  |  | 1 |  |  | 3 | 6 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| cv32e40p | 147 |  | 136 | 127 |  |  | 4 |  | 2 |  |  |  | 2 |  |  |  | 1 |  |  | 3 | 6 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | cv32e40x | 205 |  | 134 | 205 |  |  | 20 |  | 8 |  |  |  | 1 |  |  |  | 1 |  |  |  | 6 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | cv32e40s | 302 |  | 139 | 278 |  |  | 26 |  | 8 |  |  |  | 2 |  |  |  | 2 |  |  |  | 6 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | cv32e41p | 135 |  | 136 | 123 |  |  | 4 |  | 2 | 1 |  |  | 4 |  |  |  | 1 |  |  | 1 | 6 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
@@ -123,7 +123,7 @@ Not checked:
 | opene906 | 750 | 339 | 131 | 1,108 | 17 | 41 | 60 | 57 | 164 | 247 | 2 |  | 7 | 55 | 1 | 19 | 2 | 3 | 4 | 2 | 6 |  |  | 2 |  | 2 |  |  | 3 |  |  | 2 |  |  |  |  |  |  |  |
 | boom | 85,143 | 42,311 | 3 | 2,002 | 1,881 | 993 | 189 | 167 |  | 70 | 28 |  | 194 | 21 | 1 |  |  |  |  | 2 | 6 |  |  |  |  | 1 |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | rocket-chip | 21,784 | 2,903 | 3 | 1,054 | 1,225 | 311 | 16 | 155 |  | 14 | 19 |  | 61 | 4 | 1 |  |  |  |  | 2 | 6 |  |  |  |  | 1 |  |  |  |  |  |  |  |  |  |  |  |  |  |
-| gemmini | 36,239 | 18,251 | 3 | 1,870 | 4,582 | 1,111 | 53 | 155 |  | 36 | 20 |  | 192 | 6 | 1 |  |  |  |  | 2 | 6 |  |  |  |  | 1 | 1 |  |  |  |  |  |  |  |  |  |  |  |  |
+| gemmini | 36,239 | 18,251 | 3 | 1,870 | 4,582 | 1,111 | 53 | 158 |  | 36 | 20 |  | 192 | 6 | 1 |  |  |  |  | 2 | 6 |  |  |  |  | 1 | 1 |  |  |  |  |  |  |  |  |  |  |  |  |
 | xiangshan | 19,720 | 47,096 | 23,079 | 7,815 | 4 | 4,362 | 245 |  | 36 | 246 | 72 | 18 | 330 |  |  | 3 | 31 |  |  |  | 6 | 1 |  |  |  | 1 |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | xiangshan-gen | 21,200 | 96,262 | 39,832 | 8,415 | 4 | 6,736 | 298 |  | 40 | 319 | 72 | 18 | 423 |  |  | 3 | 48 |  |  |  | 6 | 1 |  | 1 |  | 1 |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | xiangshan-lib | 59 | 19 |  | 32 |  | 3 |  |  |  |  |  |  |  |  |  |  |  |  |  |  | 6 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
@@ -138,7 +138,7 @@ Not checked:
 | fx68k | 32 | 111 |  | 95 |  | 9 |  |  |  | 21 |  |  |  | 20 |  |  |  |  |  |  | 6 |  |  | 20 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | pulpissimo | 492 | 32 | 149 | 466 |  | 4 | 26 |  | 48 | 6 | 1 |  | 4 | 2 |  |  | 1 | 65 |  | 19 | 6 |  |  | 2 |  |  | 3 |  |  |  | 1 |  |  |  |  |  |  |  |  |
 | snitch | 204 |  |  | 178 | 49 |  |  |  | 28 | 6 |  |  | 1 | 2 | 1 |  |  |  |  | 9 | 6 |  |  |  |  |  | 21 |  |  | 4 | 9 |  |  |  |  |  | 1 |  |  |
-| sonata-system | 60 | 20 |  | 113 |  | 11 |  |  | 6 | 6 |  |  | 16 |  |  | 28 |  |  |  | 3 | 6 | 4 |  | 6 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| sonata-system | 61 | 20 |  | 113 |  | 11 |  |  | 6 | 6 |  |  | 16 |  |  | 28 |  |  |  | 3 | 6 | 4 |  | 6 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | nvdla | 2,706 | 216 | 13,459 | 1,745 |  | 3 | 3 |  | 38 | 410 | 54 |  |  | 419 |  |  | 103 | 480 | 489 | 1 | 6 |  |  |  |  | 2 | 5 | 1 |  | 4 | 14 |  |  |  |  |  |  | 1 |  |
 | vta | 214 | 328 |  | 255 |  | 85 |  |  |  | 3 |  |  |  |  |  |  |  |  |  |  | 6 |  |  | 12 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | tnoc | 144 | 26 |  | 201 |  | 6 | 14 |  | 20 | 1 | 24 |  |  |  |  |  |  |  |  | 30 | 6 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
@@ -153,7 +153,7 @@ Not checked:
 | verilog-pcie | 116 |  |  | 60 |  |  |  |  |  | 45 |  |  |  |  |  |  |  | 3 | 3 |  | 6 |  |  |  |  |  | 1 |  |  |  |  |  |  |  |  |  |  |  |  |
 | hdmi | 26 | 3 |  | 61 | 4 |  | 2 |  |  | 3 |  |  | 5 | 3 |  |  |  |  |  | 3 | 6 | 2 |  |  |  |  | 2 |  |  |  |  |  |  |  |  |  |  |  |  |
 | wireguard-fpga | 285 | 345 | 168 | 240 | 4 | 208 | 3 | 12 | 8 | 171 |  |  | 2 |  |  |  | 4 |  |  |  | 6 | 12 |  | 36 |  |  | 8 |  |  |  |  |  |  |  | 2 |  |  |  |  |
-| **total** | 214,171 | 211,903 | 153,552 | 67,553 | 26,291 | 14,600 | 8,509 | 5,830 | 3,063 | 2,798 | 1,630 | 1,540 | 1,483 | 1,419 | 1,327 | 1,322 | 842 | 571 | 514 | 499 | 399 | 344 | 151 | 139 | 126 | 124 | 91 | 63 | 39 | 37 | 35 | 20 | 11 | 3 | 2 | 2 | 1 | 1 | 1 |
+| **total** | 214,207 | 211,903 | 153,552 | 67,553 | 26,291 | 14,600 | 8,509 | 5,833 | 3,063 | 2,798 | 1,630 | 1,540 | 1,483 | 1,419 | 1,327 | 1,322 | 842 | 571 | 514 | 499 | 399 | 344 | 151 | 139 | 126 | 124 | 91 | 63 | 39 | 37 | 35 | 20 | 11 | 3 | 2 | 2 | 1 | 1 | 1 |
 
 ## The recorded violations
 
@@ -164,10 +164,10 @@ Not checked:
 The cores whose peak is under 10,000 MB, over 7 nights (`--plan`):
 
 - Monday (about 14 min): earlgrey
-- Tuesday (about 4 min): adams-bridge, common-cells
-- Wednesday (about 4 min): nvdla, cheshire, opentitan-otbn, naxriscv, wireguard-fpga, ibex, core-v-mcu, zipcpu, register-interface, rp32-vfriendly, rp32-mouse
-- Thursday (about 4 min): black-parrot-unicore, cva6, snitch, cvw, cv32e40s, cv32e40x, biriscv, cv32e41p, axi, litex, serv
-- Friday (about 4 min): gemmini, cva6-hpdcache, cva6-rv32, opentitan-rv-core-ibex, cvfpu, cv32e40p, aib-protocols, sonata-system, scr1, vexriscv
-- Saturday (about 4 min): openc910, cva6-hext, rocket-chip, veerwolf, opene906, ibex-tracing, cve2, fx68k, verilog-ethernet, rp32-degu, verilog-pcie, apb
-- Sunday (about 4 min): openpiton, aib-phy, veer-eh2, veer-el2, pulpissimo, veer-eh1, rggen, vta, hazard3, xiangshan-lib, hdmi
+- Tuesday (about 4 min): adams-bridge, fx68k, verilog-ethernet, rp32-vfriendly, rp32-mouse
+- Wednesday (about 4 min): nvdla, cva6-rv32, opentitan-rv-core-ibex, veer-eh1, cve2, core-v-mcu, hazard3, vexriscv, apb
+- Thursday (about 4 min): black-parrot-unicore, cva6, snitch, cvw, opene906, cv32e40p, rggen, cv32e41p, scr1, verilog-pcie, common-cells
+- Friday (about 4 min): cva6-hpdcache, cva6-hext, cheshire, veer-el2, naxriscv, wireguard-fpga, ibex, vta, axi, litex, serv
+- Saturday (about 4 min): gemmini, aib-phy, veer-eh2, opentitan-otbn, pulpissimo, cv32e40s, cv32e40x, biriscv, zipcpu, rp32-degu, hdmi
+- Sunday (about 4 min): openc910, openpiton, rocket-chip, veerwolf, cvfpu, ibex-tracing, aib-protocols, sonata-system, register-interface, xiangshan-lib
 - not on a hosted runner (recorded peak over 10,000 MB): earlgrey-surelog (11 GB), caliptra (16 GB), pavona-egret (10 GB), pavona-dragonfly (11 GB), caliptra-ss (27 GB), black-parrot (11 GB), rsd (10 GB), boom (12 GB), xiangshan (23 GB), xiangshan-gen (35 GB), tnoc (10 GB)

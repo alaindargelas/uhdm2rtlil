@@ -2,11 +2,11 @@
  "core": "sonata-system",
  "status": "ok",
  "top": "hyperram",
- "violations": 279,
+ "violations": 280,
  "waived": 0,
  "max_violations": 1000,
  "dft_score": 85,
- "rules": {"cdcbus": 28, "dftnoreset": 20, "dftscore": 6, "dftx": 6, "oneclock": 4, "rstenable": 6, "rststyle": 6, "stuck": 16, "testability": 113, "undriven": 3, "unused": 60, "xctrl": 11},
+ "rules": {"cdcbus": 28, "dftnoreset": 20, "dftscore": 6, "dftx": 6, "oneclock": 4, "rstenable": 6, "rststyle": 6, "stuck": 16, "testability": 113, "undriven": 3, "unused": 61, "xctrl": 11},
  "findings": {
   "cdcbus": {
    "hbmc_ctrl": [
@@ -404,6 +404,9 @@
     ["unused", "err_o", "prim_fifo_sync.sv:33.27-33.32"],
     ["unused", "err_o", "prim_fifo_sync.sv:33.27-33.32"],
     ["unused", "err_o", "prim_fifo_sync.sv:33.27-33.32"]
+   ],
+   "prim_generic_ram_1p": [
+    ["unconnected", "show_mem_paths", ""]
    ],
    "tlul_fifo_sync": [
     ["unused", "spare_req_o", "tlul_fifo_sync.sv:24.29-24.40"],
