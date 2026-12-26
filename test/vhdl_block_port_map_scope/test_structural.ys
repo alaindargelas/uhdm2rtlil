@@ -1,0 +1,15 @@
+# Each block port reads its port map actual (#2456), proved by value: GHDL's
+# synthesis crashes on block ports (synth-vhdl_context.adb:454), and nvc
+# co-simulates the source.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_block_port_map_scope
+proc; flatten; opt_clean
+check -assert
+# in port, bits swapped
+sat -verify -seq 1 -prove w[0] v[1] -prove w[1] v[0]
+# out port onto the same-named signal
+sat -verify -seq 1 -set a 1'0 -prove y 1'1
+sat -verify -seq 1 -set a 1'1 -prove y 1'0
+# the block port's bits in a clocked process: q(0) <= v(0), q(1) <= a xor v(0)
+sat -verify -seq 2 -set-at 1 v 2'b01 -set-at 1 a 1'1 -prove q 2'b01 -prove-skip 1
+sat -verify -seq 2 -set-at 1 v 2'b11 -set-at 1 a 1'0 -prove q 2'b11 -prove-skip 1

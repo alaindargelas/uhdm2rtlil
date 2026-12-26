@@ -2149,6 +2149,7 @@ struct UhdmImporter {
     void refuse_huge_object(const UHDM::any* obj, const std::string& name, long long width);
     
     // Helper function to find wire in hierarchical generate scopes
+    RTLIL::Wire* wire_of_bound_object(const UHDM::any* actual);
     RTLIL::Wire* find_wire_in_scope(const std::string& signal_name, const std::string& context_for_log = "");
     
     // Expression handling

@@ -18915,6 +18915,43 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
 }
 
 // Helper function to find wire in hierarchical generate scopes
+// The wire of the net / variable a reference is BOUND to, named by its full
+// name relative to its enclosing instance (`work@bpm.b2.v` -> `b2.v`,
+// `work@bpm.v` -> `v`).  A VHDL block port takes the name of what its port map
+// connects (`port map (v(0) => v(1))`): the formal is the block's `v`, the
+// actual the entity's, and the two references share a name, so the
+// by-name lookups (gen scope first, then the module) read both as the block's
+// port.  Only the binding tells them apart.  nullptr when the object is not in
+// the instance being imported or has no wire under that name.
+RTLIL::Wire* UhdmImporter::wire_of_bound_object(const UHDM::any* actual) {
+    if (!actual || !current_instance) return nullptr;
+    int t = actual->UhdmType();
+    if (t != uhdmlogic_net && t != uhdmlogic_var && t != uhdmbit_var &&
+        t != uhdmarray_net && t != uhdmarray_var)
+        return nullptr;
+    const UHDM::any* p = actual->VpiParent();
+    while (p && p->UhdmType() != uhdmmodule_inst) {
+        if (p->UhdmType() != uhdmgen_scope && p->UhdmType() != uhdmgen_scope_array)
+            return nullptr;    // a task / function / process local: not ours
+        p = p->VpiParent();
+    }
+    if (!p) return nullptr;
+    auto mi = any_cast<const UHDM::module_inst*>(p);
+    if (mi != current_instance &&
+        std::string(mi->VpiDefName()) != std::string(current_instance->VpiDefName()))
+        return nullptr;
+    std::string full;
+    if (auto n = dynamic_cast<const UHDM::nets*>(actual)) full = std::string(n->VpiFullName());
+    else if (auto v = dynamic_cast<const UHDM::variables*>(actual)) full = std::string(v->VpiFullName());
+    std::string ifull(mi->VpiFullName());
+    if (ifull.empty() || full.size() <= ifull.size() + 1 ||
+        full.compare(0, ifull.size(), ifull) != 0 || full[ifull.size()] != '.')
+        return nullptr;
+    std::string rel = full.substr(ifull.size() + 1);
+    auto it = name_map.find(rel);
+    return it != name_map.end() ? it->second : nullptr;
+}
+
 RTLIL::Wire* UhdmImporter::find_wire_in_scope(const std::string& signal_name, const std::string& context_for_log) {
     // First try hierarchical lookup if we're in a generate scope
     std::string gen_scope = get_current_gen_scope();
@@ -19697,6 +19734,15 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
             }
         }
         
+        // Bound to an object of a generate scope / VHDL block: its wire is
+        // named by the scope path, which the bare VpiName drops (`w <= v`
+        // inside block b2 reads b2's port `v`, not the entity's).
+        if (!get_current_gen_scope().empty())
+            if (RTLIL::Wire* bw = wire_of_bound_object(net)) {
+                uhdm_trace("    Using bound signal: %s\n", ustr(bw->name).c_str());
+                return RTLIL::SigSpec(bw);
+            }
+
         // Check if this is a module output that was incorrectly prefixed with generate scope
         if (name_map.count(actual_name)) {
             if (mode_debug)
@@ -24002,9 +24048,11 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
         input_mapping && input_mapping->count(signal_name) > 0 &&
         find_enclosing_tf_decl(uhdm_bit, signal_name) != nullptr &&
         within_task_func(uhdm_bit);
-    RTLIL::Wire* wire = shadowed_by_tf_scope
-                            ? nullptr
-                            : find_wire_in_scope(signal_name, "bit select");
+    RTLIL::Wire* wire = nullptr;
+    if (!shadowed_by_tf_scope && !get_current_gen_scope().empty())
+        wire = wire_of_bound_object(uhdm_bit->Actual_group());
+    if (!wire && !shadowed_by_tf_scope)
+        wire = find_wire_in_scope(signal_name, "bit select");
 
     // If wire not found, check if this is a shift register array element
     if (!wire) {
