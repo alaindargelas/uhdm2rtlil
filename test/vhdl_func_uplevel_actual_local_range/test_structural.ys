@@ -1,0 +1,10 @@
+# nvc: y = 627, t = '0' with a = 0, b = '0'.  The caller local q : sv(n downto -3)
+# must not fabricate a module wire for the formal n.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_uplevel_actual_local_range
+select -assert-count 0 w:n
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a 0 -set b 0 -prove y 12'h627 -prove t 0
+sat -verify -set a 12'hfff -set b 1 -prove y 12'h9d8 -prove t 1

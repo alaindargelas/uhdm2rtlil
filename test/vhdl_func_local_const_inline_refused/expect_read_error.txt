@@ -1,0 +1,1 @@
+constant 'c_num_words' of subprogram 'convert_byte_array_to_slv_array' is not computed where the call is inlined

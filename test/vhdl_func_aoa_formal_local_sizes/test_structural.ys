@@ -1,0 +1,8 @@
+# The folded values, proved (nvc agrees): o1 4477, o2 6677, o3 7766, o4 44556677, o5 77665544.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_aoa_formal_local_sizes
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set i1 0 -set i4 0 -prove o1 16'h4477 -prove o2 16'h6677 -prove o3 16'h7766 -prove o4 32'h44556677 -prove o5 32'h77665544
+sat -verify -set i1 16'hffff -set i4 32'h0000ffff -prove o1 16'hbb88 -prove o4 32'h44559988
