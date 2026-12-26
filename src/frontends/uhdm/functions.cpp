@@ -520,7 +520,29 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                                                 arg_idx < (int)call_exprs->Tf_call_args()->size())
                                                    ? (*call_exprs->Tf_call_args())[arg_idx] : nullptr;
                         int al = 0, ar = 0, tot = const_args[arg_idx].size();
-                        if (act && act->UhdmType() == uhdmref_obj && attribute_prefix_range(act, al, ar)) {
+                        bool have_rng = act && act->UhdmType() == uhdmref_obj && attribute_prefix_range(act, al, ar);
+                        bool act_null = false;
+                        // A LOCAL of the calling folded body (`len(n)`, `n :
+                        // ta(apple downto banana)`): the caller recorded its
+                        // range, which attribute_prefix_range cannot see.
+                        // Unmeasured, the formal took its ELEMENT type's width,
+                        // the actual was cut to one element and `x'length`
+                        // read its bit count (#2424).
+                        if (!have_rng && act && act->UhdmType() == uhdmref_obj)
+                            if (auto it = saved_vhdl_ranges.find(std::string(act->VpiName()));
+                                it != saved_vhdl_ranges.end()) {
+                                al = (int)it->second.first;
+                                ar = (int)it->second.second;
+                                act_null = saved_vhdl_null.count(std::string(act->VpiName())) > 0;
+                                have_rng = true;
+                            }
+                        // an actual with no bits at all is a null array
+                        if (have_rng && tot == 0) act_null = true;
+                        if (have_rng && act_null) {
+                            formal_width = 0;
+                            vhdl_local_ranges_[std::string(io->VpiName())] = {al, ar};
+                            vhdl_local_null_.insert(std::string(io->VpiName()));
+                        } else if (have_rng) {
                             int n = std::abs(al - ar) + 1;
                             if (n >= 1 && tot > 0 && tot % n == 0) {
                                 unc_l = al; unc_r = ar; unc_n = n;
@@ -1546,9 +1568,20 @@ int UhdmImporter::declare_function_local(const UHDM::any* var,
                     RTLIL::Const rv = evaluate_single_operand(r->Right_expr(), scope_vars);
                     int left = lv.size() > 0 ? lv.as_int() : 0;
                     int right = rv.size() > 0 ? rv.as_int() : 0;
-                    total *= std::abs(left - right) + 1;
-                    udims.push_back({std::abs(left - right) + 1,
-                                     std::min(left, right)});
+                    // A VHDL range runs in its own direction: `ta(apple
+                    // downto banana)` is NULL, not two elements (#2424).
+                    int cnt = std::abs(left - right) + 1;
+                    if (is_vhdl_source(var) && lv.size() > 0 && rv.size() > 0) {
+                        int64_t ne = range_elems(r, left, right);
+                        if (ne >= 0 && ne <= (1 << 24)) cnt = (int)ne;
+                        if (ranges->size() == 1) {
+                            vhdl_local_ranges_[var_name] = {left, right};
+                            if (cnt == 0) vhdl_local_null_.insert(var_name);
+                            else vhdl_local_null_.erase(var_name);
+                        }
+                    }
+                    total *= cnt;
+                    udims.push_back({cnt, std::min(left, right)});
                 }
             }
         }
@@ -4725,9 +4758,12 @@ RTLIL::Const UhdmImporter::evaluate_recursive_function_call(const func_call* fc,
         }
     }
     
-    // Recursively evaluate the function
+    // Recursively evaluate the function.  Its actuals go with it: a VHDL
+    // unconstrained array formal takes its range from the actual, which for a
+    // nested call is usually a LOCAL of the calling body (#2424).
     std::map<std::string, RTLIL::Const> output_params;
     feval_nested_call_ = true;   // reset by the callee on entry
+    feval_call_ = is_vhdl_source(func_def) ? fc : nullptr;
     return evaluate_function_call(func_def, arg_values, output_params);
 }
 
