@@ -782,12 +782,15 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
     // form instead.
     elab_inst_by_def.clear();
     defs_default_instantiated.clear();
+    elab_inst_count_by_def_.clear();
+    vhdl_unbound_def_modules_.clear();
     if (uhdm_design->TopModules()) {
         std::function<void(const module_inst*)> walk = [&](const module_inst* m) {
             if (!m) return;
             std::string nm = std::string(m->VpiDefName());
             if (nm.find("work@") == 0) nm = nm.substr(5);
             elab_inst_by_def.emplace(nm, m);  // first-seen elaborated instance
+            elab_inst_count_by_def_[nm]++;
             // An instance that overrides no parameter uses the definition as
             // it is written (see the AllModules pass below).
             {
@@ -5337,6 +5340,21 @@ void UhdmImporter::check_sim_only_writes() {
                 if (c->type == mod->name) return false;
         return true;
     };
+    // A module no cell instantiates and whose name is no top's.
+    std::set<std::string> top_names;
+    if (uhdm_design && uhdm_design->TopModules())
+        for (auto t : *uhdm_design->TopModules()) {
+            std::string nm(t->VpiDefName());
+            if (nm.rfind("work@", 0) == 0) nm = nm.substr(5);
+            top_names.insert(nm);
+        }
+    auto orphan_copy = [&](RTLIL::Module* mod) {
+        if (top_names.empty() || top_names.count(RTLIL::unescape_id(mod->name))) return false;
+        for (auto dm : design->modules())
+            for (auto c : dm->cells())
+                if (c->type == mod->name) return false;
+        return true;
+    };
     for (auto& w : sim_only_writes_) {
         if (!w.mod || !design->module(w.mod->name)) continue;
         RTLIL::Wire* wire = w.mod->wire(uid(RTLIL::escape_id(w.signal)));
@@ -5383,8 +5401,17 @@ void UhdmImporter::check_sim_only_writes() {
         RTLIL::Wire* wire = v.mod->wire(v.wire);
         if (!wire) continue;
         // A wrong-value guard (#2435) refuses the read like an X fold.
-        const bool xfold = v.issue == "#2305" || v.issue == "#2435";
+        const bool xfold = v.issue == "#2305" || v.issue == "#2435" || v.wrong_value;
         if (v.issue == "#2249" && unobservable_top(v.mod)) continue;
+        // An unbound call (#2323) in a module copy nothing instantiates and
+        // that is no top of the design -- the definition of a generic entity
+        // read with its formal subprogram unbound, beside the instance that
+        // binds it -- leaves an X in that copy, which is no design.
+        if (v.issue == "#2323" && orphan_copy(v.mod)) {
+            uhdm_trace("UHDM: %s in %s, a module copy nothing instantiates, is left X\n", v.src.c_str(),
+                       log_id(v.mod->name));
+            continue;
+        }
         if (!live(v.mod, xfold).count(wire)) continue;
         if (xfold)
             log_error("%s: %s, and the design reads it (%s)\n", v.src.c_str(), v.construct.c_str(), v.issue.c_str());
@@ -6098,6 +6125,19 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
             // NOT design->remove(): the body's wires are still referenced by
             // caches the end-of-read post-passes walk (pending_func_local_inits
             // crashed drive_undriven_func_locals on OpenTitan Earlgrey, #1870).
+            discard_eval_module(stale);
+        } else if (!is_definition && vhdl_unbound_def_modules_.count(stale->name) && [&] {
+                       std::string dn(uhdm_module->VpiDefName());
+                       if (dn.rfind("work@", 0) == 0) dn = dn.substr(5);
+                       auto it = elab_inst_count_by_def_.find(dn);
+                       return it != elab_inst_count_by_def_.end() && it->second == 1;
+                   }()) {
+            // Read from a DEFINITION with a call no body is bound to (a
+            // generic subprogram, #2323): its one instance binds it.
+            uhdm_trace("UHDM: %s has an unbound call in its definition; re-importing it from %s\n",
+                       modname.c_str(), std::string(uhdm_module->VpiFullName()).c_str());
+            vhdl_unbound_def_modules_.erase(stale->name);
+            modules_from_definition_.erase(modname);
             discard_eval_module(stale);
         } else if (!is_definition && vhdl_deferred_def_modules_.count(stale->name)) {
             // Imported from a DEFINITION whose resolved-driver check waited

@@ -1,0 +1,1 @@
+a call of std.env's 'gmtime' \(no body: its value is the simulator's, at run time\) is simulation-only state, but the design reads the value it computes \(#2323\)
