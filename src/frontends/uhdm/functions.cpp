@@ -1519,6 +1519,21 @@ int UhdmImporter::declare_function_local(const UHDM::any* var,
                             current_instance);
                         if (ew > 1) elem_w = ew;
                     }
+                    // A VHDL element type sized by this call's FORMALS
+                    // (`type bit_vector_array is array (natural range <>) of
+                    // bit_vector(dataw-1 downto 0)`, nvc issue94): only the
+                    // call's values measure it.  Measured without them it was
+                    // one bit per element, and an element write that did not
+                    // fit gave up the fold (#2423).
+                    if (is_vhdl_source(var) && ats->Elem_typespec() &&
+                        ats->Elem_typespec()->Actual_typespec()) {
+                        int ew = vhdl_eval_type_width(ats->Elem_typespec()->Actual_typespec(), scope_vars);
+                        if (ew > 0 && ew != elem_w) {
+                            uhdm_trace("    array_var %s: element %d bits by its type over the call's values (was %d)\n",
+                                       var_name.c_str(), ew, elem_w);
+                            elem_w = ew;
+                        }
+                    }
                 }
             }
         }
