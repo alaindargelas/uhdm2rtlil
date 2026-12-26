@@ -18011,6 +18011,22 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                             dyn_field = true;
                         }
                     }
+                    // The enclosing body's OWN formal as the actual (`one(val)`
+                    // inside `procedure two(variable val : inout integer)`,
+                    // GhdlVests tc1614): the target is that formal's temp.
+                    // Imported as an expression it is the formal's IN-FLIGHT
+                    // value -- for an inout its entry value, the caller's
+                    // actual (`{61'0, a}`) -- so the write-back drove the
+                    // caller's input port and the formal kept its entry value.
+                    if (!dyn_field && caller_out.empty() && outer_mapping &&
+                        arg_expr->VpiType() == vpiRefObj) {
+                        auto om = outer_mapping->find(std::string(arg_expr->VpiName()));
+                        if (om != outer_mapping->end() && om->second.is_wire()) {
+                            std::string wn = om->second.as_wire()->name.str();
+                            if (wn.compare(0, 3, "$0\\") == 0 && wn.find("$func$") != std::string::npos)
+                                caller_out = om->second;
+                        }
+                    }
                     if (!dyn_field) {
                         if (caller_out.empty()) caller_out = import_expression(arg_expr, outer_mapping);
                         output_targets[param_name] = caller_out;
@@ -18295,6 +18311,12 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                 RTLIL::Wire* caller_temp = module->wire(temp_name);
                 if (caller_temp) {
                     out_actions().push_back(RTLIL::SigSig(RTLIL::SigSpec(caller_temp), outv));
+                    current_comb_values[sig_name] = outv;
+                } else if (sig_name.compare(0, 3, "$0\\") == 0 && sig_name.find("$func$") != std::string::npos) {
+                    // An enclosing inlined body's formal temp (see the actual
+                    // resolution above): write it and make the result its
+                    // in-flight value, the key mapped_inflight() reads.
+                    out_actions().push_back(RTLIL::SigSig(caller_out, outv));
                     current_comb_values[sig_name] = outv;
                 } else if (RTLIL::SigSpec zv = outv;
                            vhdl_z_writeback_drop(task_def, target_case, proc, target_wire, zv)) {
