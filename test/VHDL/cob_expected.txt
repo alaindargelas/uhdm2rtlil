@@ -174,7 +174,7 @@ NvcRegressCob/regress/record12.cob.vhd fails check_4
 NvcRegressCob/regress/record3.cob.vhd vacuous combinational loop
 NvcRegressCob/regress/record30.cob.vhd fails check_1 check_2 check_4 check_6
 NvcRegressCob/regress/record36.cob.vhd fails check_1 check_2
-NvcRegressCob/regress/record6.cob.vhd fails check_2 check_3 check_4
+NvcRegressCob/regress/record6.cob.vhd fails check_2 check_4
 NvcRegressCob/regress/shared2.cob.vhd fails check_1 check_2
 NvcRegressCob/regress/shared3.cob.vhd fails check_1
 NvcRegressCob/regress/shared4.cob.vhd fails check_1
