@@ -416,6 +416,44 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
 
     // Create local variable map and initialize with parameters
     std::map<std::string, RTLIL::Const> local_vars;
+    // A VHDL subprogram NESTED in the one that calls it reads that one's
+    // formals and variables up-level (`return s'length` of the enclosing
+    // `func(s : string)`, NvcUnit issue345).  Its frame starts empty, so they
+    // read X.  Seed it with the caller's values and ranges, except the names
+    // it declares itself; a write to a seeded name is not modelled (it would
+    // have to reach the caller's frame) and gives the fold up.
+    std::map<std::string, RTLIL::Const> uplevel_seed;
+    if (!feval_frames_.empty() && is_vhdl_source(func_def)) {
+        const auto& top = feval_frames_.back();
+        std::string on(top.first->VpiFullName()), en(func_def->VpiFullName());
+        if (!on.empty() && en.size() > on.size() + 1 && en.compare(0, on.size(), on) == 0 && en[on.size()] == '.') {
+            std::set<std::string> own;
+            if (func_def->Io_decls())
+                for (auto io : *func_def->Io_decls()) own.insert(std::string(io->VpiName()));
+            if (func_def->Variables())
+                for (auto v : *func_def->Variables()) own.insert(std::string(v->VpiName()));
+            if (func_def->Parameters())
+                for (auto pm : *func_def->Parameters()) own.insert(std::string(pm->VpiName()));
+            own.insert(std::string(func_def->VpiName()));
+            for (auto& kv : *top.second)
+                if (!own.count(kv.first)) uplevel_seed[kv.first] = kv.second;
+            local_vars = uplevel_seed;
+            for (auto& kv : saved_vhdl_ranges)
+                if (uplevel_seed.count(kv.first)) vhdl_local_ranges_[kv.first] = kv.second;
+            for (auto& kv : saved_vhdl_elem_ranges)
+                if (uplevel_seed.count(kv.first)) vhdl_local_elem_ranges_[kv.first] = kv.second;
+            for (auto& n : saved_vhdl_null)
+                if (uplevel_seed.count(n)) vhdl_local_null_.insert(n);
+            for (auto& kv : saved_decl_widths)
+                if (uplevel_seed.count(kv.first)) local_declared_widths[kv.first] = kv.second;
+        }
+    }
+    struct FevalFrame {
+        std::vector<std::pair<const UHDM::function*, std::map<std::string, RTLIL::Const>*>>& st;
+        FevalFrame(std::vector<std::pair<const UHDM::function*, std::map<std::string, RTLIL::Const>*>>& s,
+                   const UHDM::function* f, std::map<std::string, RTLIL::Const>* lv) : st(s) { st.push_back({f, lv}); }
+        ~FevalFrame() { st.pop_back(); }
+    } feval_frame_(feval_frames_, func_def, &local_vars);
     
     // Helper: extract signedness from an io_decl/variable typespec
     auto typespec_is_signed = [](const UHDM::typespec* ts) -> bool {
@@ -521,6 +559,18 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                         formal_width = const_args[arg_idx].size();
                         string_formal = true;
                     }
+                // ... including the EMPTY literal `""`: a null string, 'length 0
+                // (NvcUnit issue345).  It arrives as one zero bit and measured 1.
+                bool null_string_formal = false;
+                if (!string_formal && is_vhdl_source(io) && io->Typespec() && call_exprs &&
+                    call_exprs->Tf_call_args() && arg_idx < (int)call_exprs->Tf_call_args()->size())
+                    if (auto st = dynamic_cast<const UHDM::string_typespec*>(io->Typespec()->Actual_typespec());
+                        st && (!st->Ranges() || st->Ranges()->empty()))
+                        if (auto c = dynamic_cast<const constant*>((*call_exprs->Tf_call_args())[arg_idx]);
+                            c && c->VpiConstType() == vpiStringConst && std::string(c->VpiValue()) == "STRING:") {
+                            formal_width = 0;
+                            null_string_formal = true;
+                        }
                 // ... and of an unconstrained ARRAY type (`v : integer_vector`,
                 // `m : mat` with `mat` an array of bit_vector): the actual's
                 // elements under the actual's index range.  Measured by its
@@ -618,6 +668,12 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                 // propagates through copy assignments (e.g. `f = inp`) in the
                 // body — needed for SV-style assignment widening at the end.
                 if (formal_signed) arg.flags |= RTLIL::CONST_FLAG_SIGNED;
+                if (null_string_formal) {
+                    array_local_element_widths[param_name] = 8;
+                    array_local_unpacked_names.insert(param_name);
+                    vhdl_local_ranges_[param_name] = {1, 0};
+                    vhdl_local_null_.insert(param_name);
+                }
                 if (string_formal) {
                     int n = arg.size() / 8;
                     RTLIL::Const rev = arg;
@@ -1308,6 +1364,15 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     // CONST_FLAG_SIGNED propagated from input parameters).  This matches
     // SV's assignment-widening rule: a signed RHS sign-extends to fit a
     // wider LHS even when the LHS itself is unsigned.
+    for (auto& kv : uplevel_seed) {
+        auto it = local_vars.find(kv.first);
+        if (it == local_vars.end() || !(it->second == kv.second)) {
+            log_warning("compile-time evaluation: VHDL subprogram '%s' assigns '%s' of its enclosing "
+                        "subprogram, which is not modelled\n", func_name.c_str(), kv.first.c_str());
+            feval_unsupported_ = true;
+            break;
+        }
+    }
     recursion_depth--;
     // The returned local's range is evaluated below, after this scope is
     // restored to the caller's: `variable tmp : tv(x'range)` reads the

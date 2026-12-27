@@ -1398,3 +1398,12 @@ Test: vhdl_ecp5pll_generics
     EHXPLLL (#2426), is a blackbox cell, which write_vhdl cannot write and
     nvc cannot elaborate.  test_structural.ys checks all 36 generics of the
     cell against ghdl synth's values.
+
+Test: vhdl_shift_negative_amount
+    nvc 1.23.1 gets a VARIABLE negative `sra` / `sla` amount wrong: with
+    a = "11100" and n = -1 it gives `a sra n` = 11001 and `a sla n` = 01110,
+    which are rotations (no shift of 11100 fills to 11001).  LRM 9.2.4 makes
+    `a sra -1` = `a sla 1` = 11000 and `a sla -1` = `a sra 1` = 11110, which
+    is what `ghdl -r` and read_uhdm give; nvc folds the CONSTANT forms right
+    (NvcUnit shift2's checks).  test_structural.ys proves six points from
+    ghdl -r on every output; the co-sim's ror / rol / sll / srl agree.

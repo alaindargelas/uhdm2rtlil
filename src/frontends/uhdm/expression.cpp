@@ -17566,6 +17566,52 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
         }
     }
 
+    // VHDL's shift and rotate amount is an INTEGER, and a negative one
+    // shifts the other way (LRM 9.2.4: `x rol -n` is `x ror n`, `x sla -n`
+    // is `x sra n`, `x sll -n` is `x srl n`).  Every lowering below reads
+    // the amount as unsigned, so `"11100" ror -1` read `ror 1` and
+    // `x sll -1` read 0 (NvcUnit shift2).  A signed amount is split: the
+    // operator itself for n >= 0, its mirror by -n otherwise.
+    if (operands.size() == 2 && operands[0].size() > 0 && operands[1].size() > 0 &&
+        (op_type == vpiLShiftOp || op_type == vpiRShiftOp ||
+         op_type == vpiRolOp || op_type == vpiRorOp ||
+         op_type == vpiVhdlSlaOp || op_type == vpiVhdlSraOp) &&
+        is_vhdl_source(uhdm_op) && uhdm_op->Operands() &&
+        uhdm_op->Operands()->size() == 2) {
+        const UHDM::any* u1 = (*uhdm_op->Operands())[1];
+        RTLIL::SigSpec n = operands[1];
+        bool n_signed = false;
+        if (auto c = dynamic_cast<const UHDM::constant*>(u1)) {
+            std::string v(c->VpiValue());
+            n_signed = v.compare(0, 4, "INT:") == 0;
+        } else if (n.is_wire() && n.as_wire()->is_signed) {
+            n_signed = true;
+        } else if (auto e1 = dynamic_cast<const UHDM::expr*>(u1)) {
+            n_signed = is_expr_signed(e1);
+        }
+        if (n_signed) {
+            int mirror = op_type == vpiLShiftOp ? vpiRShiftOp
+                       : op_type == vpiRShiftOp ? vpiLShiftOp
+                       : op_type == vpiRolOp ? vpiRorOp
+                       : op_type == vpiRorOp ? vpiRolOp
+                       : op_type == vpiVhdlSlaOp ? vpiVhdlSraOp : vpiVhdlSlaOp;
+            const int nw = n.size();
+            if (n.is_fully_const()) {
+                RTLIL::Const nc = n.as_const();
+                if (nc.back() == RTLIL::State::S1)
+                    return vhdl_shift_nonneg(mirror, operands[0],
+                        RTLIL::SigSpec(RTLIL::const_neg(nc, RTLIL::Const(), true, false, nw + 1)));
+                return vhdl_shift_nonneg(op_type, operands[0], n);
+            }
+            RTLIL::SigSpec neg = n[nw - 1];
+            RTLIL::SigSpec mag = module->addWire(NEW_ID, nw + 1);
+            module->addNeg(NEW_ID, n, mag, true);
+            RTLIL::SigSpec fwd = vhdl_shift_nonneg(op_type, operands[0], n.extract(0, nw - 1));
+            RTLIL::SigSpec bwd = vhdl_shift_nonneg(mirror, operands[0], mag);
+            return module->Mux(NEW_ID, fwd, bwd, neg);
+        }
+    }
+
     switch (op_type) {
         case vpiPlusOp:
             // Unary plus is a value no-op, but it must PRESERVE the operand's
@@ -19252,42 +19298,8 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
         case vpiRorOp:
         case vpiVhdlSlaOp:
         case vpiVhdlSraOp:
-            if (operands.size() == 2 && operands[0].size() > 0) {
-                RTLIL::SigSpec x = operands[0], n = operands[1];
-                int W = x.size();
-                if (op_type == vpiVhdlSraOp) {
-                    // fills with the leftmost bit
-                    RTLIL::Wire* r = module->addWire(NEW_ID, W);
-                    module->addSshr(NEW_ID, x, n, r, true);
-                    return r;
-                }
-                if (op_type == vpiVhdlSlaOp) {
-                    // fills with the rightmost bit
-                    RTLIL::SigSpec sh = module->addWire(NEW_ID, W);
-                    module->addShl(NEW_ID, x, n, sh, false);
-                    RTLIL::SigSpec low = module->addWire(NEW_ID, W);
-                    module->addShl(NEW_ID, RTLIL::SigSpec(RTLIL::State::S1, W), n, low, false);
-                    RTLIL::SigSpec fill = module->And(NEW_ID, module->Not(NEW_ID, low),
-                                                      RTLIL::SigSpec(x[0]).repeat(W));
-                    return module->Or(NEW_ID, sh, fill);
-                }
-                // Rotate by n mod W.
-                RTLIL::SigSpec nn = n;
-                int nb = std::max(nn.size(), 32);
-                nn.extend_u0(nb);
-                RTLIL::SigSpec k = module->addWire(NEW_ID, nb);
-                module->addMod(NEW_ID, nn, RTLIL::SigSpec(RTLIL::Const(W, nb)), k, false);
-                RTLIL::SigSpec kc = module->Sub(NEW_ID, RTLIL::SigSpec(RTLIL::Const(W, nb)), k);
-                RTLIL::SigSpec a = module->addWire(NEW_ID, W), b = module->addWire(NEW_ID, W);
-                if (op_type == vpiRolOp) {
-                    module->addShl(NEW_ID, x, k, a, false);
-                    module->addShr(NEW_ID, x, kc, b, false);
-                } else {
-                    module->addShr(NEW_ID, x, k, a, false);
-                    module->addShl(NEW_ID, x, kc, b, false);
-                }
-                return module->Or(NEW_ID, a, b);
-            }
+            if (operands.size() == 2 && operands[0].size() > 0)
+                return vhdl_shift_nonneg(op_type, operands[0], operands[1]);
             break;
         case vpiVhdlNewOp:
         case vpiVhdlDerefOp: {
@@ -19313,6 +19325,51 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
     log_warning("Operation %d: incorrect number of operands (%d)\n", 
                 op_type, (int)operands.size());
     return RTLIL::SigSpec();
+}
+
+// A VHDL shift or rotate of `x` by the amount `n` read as UNSIGNED, `x`'s
+// own width: sll / srl zero-fill, sra fills with the leftmost bit, sla with
+// the rightmost, rol / ror rotate by n mod W.
+RTLIL::SigSpec UhdmImporter::vhdl_shift_nonneg(int op_type, RTLIL::SigSpec x, RTLIL::SigSpec n) {
+    const int W = x.size();
+    if (op_type == vpiLShiftOp || op_type == vpiRShiftOp) {
+        RTLIL::Wire* r = module->addWire(NEW_ID, W);
+        if (op_type == vpiLShiftOp) module->addShl(NEW_ID, x, n, r, false);
+        else                        module->addShr(NEW_ID, x, n, r, false);
+        return r;
+    }
+    if (op_type == vpiVhdlSraOp) {
+        // fills with the leftmost bit
+        RTLIL::Wire* r = module->addWire(NEW_ID, W);
+        module->addSshr(NEW_ID, x, n, r, true);
+        return r;
+    }
+    if (op_type == vpiVhdlSlaOp) {
+        // fills with the rightmost bit
+        RTLIL::SigSpec sh = module->addWire(NEW_ID, W);
+        module->addShl(NEW_ID, x, n, sh, false);
+        RTLIL::SigSpec low = module->addWire(NEW_ID, W);
+        module->addShl(NEW_ID, RTLIL::SigSpec(RTLIL::State::S1, W), n, low, false);
+        RTLIL::SigSpec fill = module->And(NEW_ID, module->Not(NEW_ID, low),
+                                          RTLIL::SigSpec(x[0]).repeat(W));
+        return module->Or(NEW_ID, sh, fill);
+    }
+    // Rotate by n mod W.
+    RTLIL::SigSpec nn = n;
+    int nb = std::max(nn.size(), 32);
+    nn.extend_u0(nb);
+    RTLIL::SigSpec k = module->addWire(NEW_ID, nb);
+    module->addMod(NEW_ID, nn, RTLIL::SigSpec(RTLIL::Const(W, nb)), k, false);
+    RTLIL::SigSpec kc = module->Sub(NEW_ID, RTLIL::SigSpec(RTLIL::Const(W, nb)), k);
+    RTLIL::SigSpec a = module->addWire(NEW_ID, W), b = module->addWire(NEW_ID, W);
+    if (op_type == vpiRolOp) {
+        module->addShl(NEW_ID, x, k, a, false);
+        module->addShr(NEW_ID, x, kc, b, false);
+    } else {
+        module->addShr(NEW_ID, x, k, a, false);
+        module->addShl(NEW_ID, x, kc, b, false);
+    }
+    return module->Or(NEW_ID, a, b);
 }
 
 // Helper function to find wire in hierarchical generate scopes
