@@ -1,0 +1,10 @@
+# rep(x, n) is n copies of x (nvc: b1 = 1111, b4 = 1010, b5 = 101010 for
+# a = 1, a2 = 10).  Without the fix only the first slice was kept:
+# b1 = 0001, b4 = 0010, b5 = 000010.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_slice_loop_formal_width
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a 1'b1 -set a2 2'b10 -prove b1 4'b1111 -prove b4 4'b1010 -prove b5 6'b101010
+sat -verify -set a 1'b0 -set a2 2'b01 -prove b1 4'b0000 -prove b4 4'b0101 -prove b5 6'b010101

@@ -44,8 +44,8 @@ GhdlGna/gna/issue1360/onehot_aggregate.vhdl read-fail onehot_aggregate.vhdl:72.1
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
 GhdlGna/gna/issue1420/ent.vhdl read-fail ent.vhdl:38: the resolved signal 'avst_current_sink' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of 
 GhdlGna/gna/issue1431/config_example.vhdl read-fail config_example.vhdl:86: the resolved signal 'sdat' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of th
-GhdlGna/gna/issue1474/ent1.vhdl read-fail ent1.vhdl:17.35-17.43: constant 'arr_size' of subprogram 'concatenate' is not computed where the call is inlined (its value is an expression read_uhdm does not
-GhdlGna/gna/issue1474/ent2.vhdl read-fail ent2.vhdl:16.35-16.43: constant 'arr_size' of subprogram 'concatenate' is not computed where the call is inlined (its value is an expression read_uhdm does not
+GhdlGna/gna/issue1474/ent1.vhdl read-fail ent1.vhdl:17.46-17.54: constant 'vec_size' of subprogram 'concatenate' is not computed where the call is inlined (its value is an expression read_uhdm does not 
+GhdlGna/gna/issue1474/ent2.vhdl read-fail ent2.vhdl:16.46-16.54: constant 'vec_size' of subprogram 'concatenate' is not computed where the call is inlined (its value is an expression read_uhdm does not 
 GhdlGna/gna/issue1480/file2.vhdl read-fail file2.vhdl:7.12-7.28: a call of 'rising_edge' to which no subprogram body is bound (read_uhdm finds none): its value is not known, and the design reads it (#232
 GhdlGna/gna/issue1602/repro1.vhdl read-fail repro1.vhdl:2: generic 'c' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), an
 GhdlGna/gna/issue1612/exposep.vhdl read-fail exposep.vhdl:14: generic 'arg' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>)
@@ -88,7 +88,7 @@ GhdlGna/gna/issue2201/test.vhdl read-fail test.vhdl:144: the resolved signal 'ar
 GhdlGna/gna/issue233/repro.vhdl read-fail repro.vhdl:40: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 GhdlGna/gna/issue2337/repro2_tb.vhdl read-fail repro2_tb.vhdl:20: a select of VHDL constant 'test_values', whose unconstrained array type was not given its value's index range, is not supported (#2430)
 GhdlGna/gna/issue2337/repro_tb.vhdl read-fail repro_tb.vhdl:26: a select of VHDL constant 'test_values', whose unconstrained array type was not given its value's index range, is not supported (#2430)
-GhdlGna/gna/issue2435/my_tb.vhdl read-fail my_pkg.vhdl:24.43-24.52: constant 'first_len' of subprogram 'to_slv' is not computed where the call is inlined (its value is an expression read_uhdm does not ev
+GhdlGna/gna/issue2435/my_tb.vhdl read-fail my_pkg.vhdl:24.55-24.65: constant 'second_len' of subprogram 'to_slv' is not computed where the call is inlined (its value is an expression read_uhdm does not e
 GhdlGna/gna/issue2437/tapped_delay_line.vhdl read-fail Signal taps[1] not found in module
 GhdlGna/gna/issue2460/test_ghdl.vhdl read-fail test_ghdl.vhdl:11.5-11.32: an oscillator (a delayed assignment that reads its own target), which only a simulator can run, but the design reads the signal 'clk'
 GhdlGna/gna/issue2481/test.vhdl read-fail test.vhdl:47.5-47.22: procedural continuous assignment (`force`) in an always block is not synthesizable.
@@ -214,8 +214,8 @@ GhdlGnaCob/gna/issue123/adder.cob.vhdl read-fail adder.cob.vhdl:8.1-17.18: modul
 GhdlGnaCob/gna/issue14/repro.cob.vhdl read-fail repro.cob.vhdl:19: operation 6209: run-once VHDL process: the interpreter cannot compute it (#2383), at repro.cob.vhdl:14.3-25.15
 GhdlGnaCob/gna/issue1420/ent.cob.vhdl read-fail ent.cob.vhdl:41: the resolved signal 'avst_current_sink' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one
 GhdlGnaCob/gna/issue1431/config_example.cob.vhdl read-fail config_example.cob.vhdl:108: the resolved signal 'sdat' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one 
-GhdlGnaCob/gna/issue1474/ent1.cob.vhdl read-fail ent1.cob.vhdl:22.35-22.43: constant 'arr_size' of subprogram 'concatenate' is not computed where the call is inlined (its value is an expression read_uhdm does
-GhdlGnaCob/gna/issue1474/ent2.cob.vhdl read-fail ent2.cob.vhdl:19.35-19.43: constant 'arr_size' of subprogram 'concatenate' is not computed where the call is inlined (its value is an expression read_uhdm does
+GhdlGnaCob/gna/issue1474/ent1.cob.vhdl read-fail ent1.cob.vhdl:22.46-22.54: constant 'vec_size' of subprogram 'concatenate' is not computed where the call is inlined (its value is an expression read_uhdm does 
+GhdlGnaCob/gna/issue1474/ent2.cob.vhdl read-fail ent2.cob.vhdl:19.46-19.54: constant 'vec_size' of subprogram 'concatenate' is not computed where the call is inlined (its value is an expression read_uhdm does 
 GhdlGnaCob/gna/issue1602/repro1.cob.vhdl read-fail repro1.cob.vhdl:5: generic 'c' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>)
 GhdlGnaCob/gna/issue1655/absenc_master.cob.vhdl read-fail absenc_master_endat.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's 
 GhdlGnaCob/gna/issue1655/absenc_master_endat.cob.vhdl read-fail absenc_master.vhdl:14: generic 'clk_freq' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<nam
