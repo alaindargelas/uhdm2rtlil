@@ -2120,6 +2120,9 @@ struct UhdmImporter {
     void note_vhdl_net_initial_values(const UHDM::module_inst* uhdm_module);
     std::vector<std::tuple<RTLIL::IdString, RTLIL::IdString, RTLIL::SigSpec>> vhdl_init_tie_candidates_;
     std::vector<std::tuple<RTLIL::IdString, RTLIL::IdString, RTLIL::Const>> vhdl_init_attr_candidates_;
+    // Modules whose elaborated-instance variable initializers were handed to
+    // the two lists above (#2473).
+    std::set<std::string> sv_instance_inits_done_;
     // Elements (bits of a vector) the initial-block interpreter wrote, per name.
     std::map<std::string, std::set<int64_t>> interp_written_elems_;
     // An interpreter read of a name that is not one of the block's variables

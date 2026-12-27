@@ -6258,6 +6258,36 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                 }
             }
         }
+        // A variable's declaration initializer (`logic ff = 1'b1;`) is only on
+        // the ELABORATED instance: the definition the module was imported from
+        // has the variable as a plain net, so an instantiated module's flop
+        // lost its \init and a variable nothing assigns read undriven
+        // (#2473).  Hand them to the post-pass the VHDL initial values use: a
+        // register gets its \init, a variable the source never assigns is tied
+        // to the value.  Once per module: every instance of it shares the body.
+        if (uhdm_module->Variables() && modules_from_definition_.count(modname) &&
+            sv_instance_inits_done_.insert(modname).second) {
+            for (auto var : *uhdm_module->Variables()) {
+                auto ce = dynamic_cast<const UHDM::constant*>(var->Expr());
+                if (!ce) continue;
+                RTLIL::Wire* w = existing_mod->wire(RTLIL::escape_id(std::string(var->VpiName())));
+                if (!w || w->port_input || w->attributes.count(ID::init)) continue;
+                int saved_ctx = expression_context_width;
+                expression_context_width = w->width;
+                RTLIL::SigSpec v = import_expression(ce);
+                expression_context_width = saved_ctx;
+                if (v.empty() || !v.is_fully_const() || !v.is_fully_def()) continue;
+                RTLIL::Const c = v.as_const();
+                if (c.size() != w->width) c.resize(w->width, RTLIL::State::S0);
+                if (w->attributes.count(uid(RTLIL::escape_id("uhdm_src_lhs"))))
+                    vhdl_init_attr_candidates_.push_back({existing_mod->name, w->name, c});
+                else
+                    vhdl_init_tie_candidates_.push_back({existing_mod->name, w->name, RTLIL::SigSpec(c)});
+                uhdm_trace("UHDM: %s.%s takes its initializer %s from the elaborated instance %s\n",
+                    modname.c_str(), w->name.str().c_str(), log_const(c),
+                    std::string(uhdm_module->VpiFullName()).c_str());
+            }
+        }
         if (mode_debug)
             log("Module %s already exists, updated signedness from elaborated nets\n", modname.c_str());
         return;
