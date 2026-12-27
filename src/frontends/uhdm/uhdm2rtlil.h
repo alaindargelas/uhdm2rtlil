@@ -2262,6 +2262,17 @@ struct UhdmImporter {
                                                  int64_t loop_index);
     
     // Statement interpreter for initial blocks
+    // Labelled VHDL `exit L` / `next L` in the run-once interpreter (#2489):
+    // the labels of the loops being interpreted, innermost last, and the
+    // escape in flight -- break_flag unwinds every loop up to L, which then
+    // stops (exit) or starts its next iteration (next).
+    std::vector<std::string> interp_loop_labels_;
+    std::string interp_escape_label_;
+    bool interp_escape_exit_ = false;
+    std::string interp_loop_label(const UHDM::any* loop) const;
+    bool interp_loop_iteration_ends(bool& break_flag, bool& continue_flag);
+    bool interp_labelled_escape(const UHDM::any* stmt, bool& break_flag);
+    const UHDM::any* vhdl_loop_runs_once(const UHDM::any* loop);
     void interpret_statement(const UHDM::any* stmt, std::map<std::string, int64_t>& variables,
                             std::map<std::string, std::vector<int64_t>>& arrays,
                             bool& break_flag, bool& continue_flag);
@@ -2723,6 +2734,18 @@ struct UhdmImporter {
     // -1 downto, 0 not known (then left <= right is taken as ascending).
     // A VHDL null range (`40 to 25`) needs it (#2307).
     int attribute_prefix_dir_ = 0;
+    // The DIMENSION (1-based) the next attribute_prefix_range call measures
+    // (`c'length(2)`, #2488).  Read and reset to 1 at its entry, so the
+    // calls it makes itself measure dimension 1.
+    int attribute_prefix_dim_ = 1;
+    // The dimension argument of a VHDL array attribute (`c'length(2)`): 1
+    // when there is none, -1 when it is not a literal.
+    int vhdl_attr_dimension(const UHDM::attribute_name* an);
+    bool vhdl_for_bound_has_dim_attr(const UHDM::any* stmt);
+    // Dimension `dim` of an array object or type: a constrained type's
+    // dim-th range, or an unconstrained CONSTANT's positional aggregate
+    // (#2488).
+    bool vhdl_attr_dim_range(const UHDM::any* prefix, int dim, int& left, int& right);
     // A VHDL NULL range (#2307): ascending with left > right (`40 to 25`)
     // or descending with left < right (`2 downto 5`) has no elements.
     // Surelog marks an ascending VHDL range with vhpiIsUpP; a range whose

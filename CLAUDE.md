@@ -1530,6 +1530,28 @@ process an `always`.  Two VHDL shapes need the reader's help:
   #4916 writes one for every std_logic_arith UNSIGNED-vs-SIGNED relation
   (`signed('0' & u) < s`; GhdlSynthCob sns02 cmp02-08)
   (test/vhdl_run_once_signed_cast).
+* **An array attribute's DIMENSION argument** (`c'length(2)`, `s'left(2)`,
+  `for j in c'range(2)`; #2488) was never read: every dimension answered
+  the first.  `attribute_prefix_dim_` carries it into
+  attribute_prefix_range, which measures only dimension 1 itself and hands
+  any other to `vhdl_attr_dim_range`: a constrained type's dim-th range, or
+  an unconstrained constant's positional aggregate (Surelog gives such a
+  constant no constrained subtype), from its index subtype's left bound.
+  A dimension past the first that is not known is refused by name (also a
+  function loop over `x'range(2)` of an unconstrained formal, whose old read
+  used dimension 1: NvcRegress attr15 / bounds38); the compile-time
+  evaluator, whose ranges are each object's first, gives the fold up
+  (test/vhdl_attr_dimension).
+* **A bare VHDL `loop`** (#2489) is a `forever_stmt`.  In a process (all)
+  that reads no signal it runs once in the interpreter, which also follows a
+  LABELLED `exit L` / `next L` out through the inner loops
+  (`interp_loop_iteration_ends`; an unlabelled loop nested in `L` carries
+  L's name in its full name, so a label an enclosing loop owns is never a
+  loop's own).  In a combinational process only `loop S; exit; end loop`
+  (no other exit / next) is lowered, as S once; any other is refused by
+  name, a loop on a `wait` (an implicit state machine) with its own
+  message.  It used to be dropped with a warning
+  (test/vhdl_run_once_bare_loop, test/vhdl_comb_bare_loop_refused).
 * **A function returning an unconstrained `string`** measures one bit by its
   type.  When every `return` in its body is a string literal of ONE length,
   that length is its width (`vhdl_unconstrained_return_width`, used by

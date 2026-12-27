@@ -1,0 +1,1 @@
+a VHDL loop with no iteration scheme in a combinational process is not supported.*#2489

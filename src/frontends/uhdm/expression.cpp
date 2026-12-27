@@ -4111,6 +4111,11 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                     if (null_range_loop)
                         uhdm_trace("UHDM: for loop over %s in function %s has a null range: no iteration\n",
                                    loop_var_name.c_str(), func_name.c_str());
+                    else if (is_vhdl_source(stmt) && vhdl_for_bound_has_dim_attr(stmt))
+                        log_error("%s: the for loop over '%s' in function '%s' is bounded by an array attribute "
+                                  "of a dimension past the first whose range is not known (an unconstrained "
+                                  "formal), which is not supported (#2488)\n",
+                                  get_src_attribute(stmt).c_str(), loop_var_name.c_str(), func_name.c_str());
                     else if (is_vhdl_source(stmt))
                         log_error("%s: the for loop over '%s' in function '%s' has a bound read_uhdm cannot unroll "
                                   "(a run-time value wider than 8 bits, or a shape it does not know), which is not "
@@ -4863,6 +4868,8 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
             // ... and of an ELEMENT of an unconstrained-array formal
             // (`variable c : x'element`, whose range is `x(x'left)'left to
             // x(x'left)'right`, #2402).
+            // A local's recorded range is its FIRST dimension (#2488).
+            if (vhdl_attr_dimension(an) != 1) pr = nullptr;
             const std::map<std::string, std::pair<int64_t, int64_t>>* rmap =
                 pr && pr->UhdmType() == uhdmref_obj ? &vhdl_local_ranges_
                 : pr && pr->UhdmType() == uhdmbit_select ? &vhdl_local_elem_ranges_ : nullptr;
@@ -22446,6 +22453,119 @@ bool UhdmImporter::vhdl_null_range(const UHDM::range* rg, long long l, long long
 // The element range of an array object (`c1 : mat(0 to 1)(3 downto 0)`,
 // or a reference to one): the range of its array type's ELEMENT type, when
 // that type is a constrained vector (#2402).
+// True when a for loop's bounds (its condition and init statements) read an
+// array attribute of a dimension other than the first (`for j in
+// x'range(2)`): the unroller cannot fold it for an unconstrained formal, and
+// the refusal then names #2488 rather than the generic unroll refusal.
+bool UhdmImporter::vhdl_for_bound_has_dim_attr(const any* stmt) {
+    auto fs = dynamic_cast<const for_stmt*>(stmt);
+    if (!fs) return false;
+    std::function<bool(const any*, int)> walk = [&](const any* x, int d) -> bool {
+        if (!x || d > 32) return false;
+        if (auto an = dynamic_cast<const attribute_name*>(x)) return vhdl_attr_dimension(an) != 1;
+        if (auto op = dynamic_cast<const operation*>(x); op && op->Operands())
+            for (auto o : *op->Operands())
+                if (walk(o, d + 1)) return true;
+        if (auto as = dynamic_cast<const assignment*>(x)) return walk(as->Rhs(), d + 1);
+        return false;
+    };
+    if (walk(fs->VpiCondition(), 0)) return true;
+    if (fs->VpiForInitStmts())
+        for (auto st : *fs->VpiForInitStmts())
+            if (walk(st, 0)) return true;
+    return false;
+}
+
+int UhdmImporter::vhdl_attr_dimension(const attribute_name* an) {
+    if (!an || !an->Arguments() || an->Arguments()->empty()) return 1;
+    std::string a(an->VpiName());
+    if (a != "left" && a != "right" && a != "low" && a != "high" && a != "length" && a != "ascending" &&
+        a != "range" && a != "reverse_range")
+        return 1;
+    if (an->Arguments()->size() != 1) return -1;
+    auto c = dynamic_cast<const constant*>((*an->Arguments())[0]);
+    if (!c) return -1;
+    long long d = parse_vpi_value_to_int64(std::string(c->VpiValue()));
+    return d >= 1 && d <= 64 ? (int)d : -1;
+}
+
+// The left bound of an array's INDEX subtype: natural 0, positive 1, an
+// integer range its left bound.  False when not known.
+static bool vhdl_index_subtype_left(const std::function<RTLIL::SigSpec(const expr*)>& fold, const typespec* it,
+                                    int& left) {
+    if (!it) return false;
+    std::string itn(it->VpiName());
+    if (itn == "natural") { left = 0; return true; }
+    if (itn == "positive") { left = 1; return true; }
+    if (auto ii = dynamic_cast<const int_typespec*>(it);
+        ii && ii->Ranges() && ii->Ranges()->size() == 1 && (*ii->Ranges())[0]->Left_expr()) {
+        RTLIL::SigSpec lb = fold((*ii->Ranges())[0]->Left_expr());
+        if (!lb.is_fully_const() || !lb.size()) return false;
+        left = lb.as_const().as_int(true);
+        return true;
+    }
+    return false;
+}
+
+bool UhdmImporter::vhdl_attr_dim_range(const any* prefix, int dim, int& left, int& right) {
+    if (!prefix || dim < 1) return false;
+    auto fold = [&](const expr* e) {
+        bool sf = force_const_fold;
+        force_const_fold = true;
+        RTLIL::SigSpec v = import_expression(e);
+        force_const_fold = sf;
+        return v;
+    };
+    const any* pre = prefix;
+    if (auto r = dynamic_cast<const ref_obj*>(pre))
+        if (r->Actual_group()) pre = r->Actual_group();
+    const typespec* ts = nullptr;
+    if (auto rt = dynamic_cast<const ref_typespec*>(pre)) ts = rt->Actual_typespec();
+    else if (auto t0 = dynamic_cast<const typespec*>(pre)) ts = t0;
+    else if (auto pe = dynamic_cast<const expr*>(pre); pe && pe->Typespec()) ts = pe->Typespec()->Actual_typespec();
+    else if (auto io = dynamic_cast<const io_decl*>(pre); io && io->Typespec()) ts = io->Typespec()->Actual_typespec();
+    if (!ts) return false;
+    const VectorOfrange* rs = nullptr;
+    if (auto at = dynamic_cast<const array_typespec*>(ts)) rs = at->Ranges();
+    else if (auto lt = dynamic_cast<const logic_typespec*>(ts)) rs = lt->Ranges();
+    else if (auto bt = dynamic_cast<const bit_typespec*>(ts)) rs = bt->Ranges();
+    if (rs && (int)rs->size() >= dim) {
+        const range* rg = (*rs)[dim - 1];
+        if (!rg->Left_expr() || !rg->Right_expr()) return false;
+        RTLIL::SigSpec l = fold(rg->Left_expr());
+        RTLIL::SigSpec r = fold(rg->Right_expr());
+        if (!l.is_fully_const() || !r.is_fully_const() || !l.size() || !r.size()) return false;
+        left = l.as_const().as_int(true);
+        right = r.as_const().as_int(true);
+        attribute_prefix_dir_ = is_vhdl_source(rg) ? (rg->VhpiIsUpP() ? 1 : -1) : 0;
+        return true;
+    }
+    if (rs && !rs->empty()) return false;
+    // An unconstrained array CONSTANT: dimension dim of its POSITIONAL
+    // aggregate, from the index subtype's left bound, ascending (LRM
+    // 9.3.3.3).  A named choice is not sized here.
+    auto at = dynamic_cast<const array_typespec*>(ts);
+    auto prm = dynamic_cast<const parameter*>(pre);
+    if (!at || !prm || !at->Index_typespecs() || (int)at->Index_typespecs()->size() < dim) return false;
+    const any* v = vhdl_deferred_const_rhs(prm);
+    auto agg = dynamic_cast<const operation*>(v);
+    if (agg && agg->VpiOpType() == vpiCastOp && agg->Operands() && agg->Operands()->size() == 1)
+        agg = dynamic_cast<const operation*>((*agg->Operands())[0]);
+    for (int k = 1;; k++) {
+        if (!agg || agg->VpiOpType() != vpiAssignmentPatternOp || !agg->Operands() || agg->Operands()->empty())
+            return false;
+        for (auto o : *agg->Operands())
+            if (!o || o->UhdmType() == uhdmtagged_pattern) return false;
+        if (k == dim) break;
+        agg = dynamic_cast<const operation*>((*agg->Operands())[0]);
+    }
+    const ref_typespec* irt = (*at->Index_typespecs())[dim - 1];
+    if (!irt || !vhdl_index_subtype_left(fold, irt->Actual_typespec(), left)) return false;
+    right = left + (int)agg->Operands()->size() - 1;
+    attribute_prefix_dir_ = 1;
+    return true;
+}
+
 bool UhdmImporter::vhdl_actual_elem_range(const any* obj, int& left, int& right) {
     if (auto r = dynamic_cast<const ref_obj*>(obj)) obj = r->Actual_group();
     const ref_typespec* rt = nullptr;
@@ -22462,6 +22582,8 @@ bool UhdmImporter::vhdl_actual_elem_range(const any* obj, int& left, int& right)
 }
 
 bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& right) {
+    const int dim = attribute_prefix_dim_;
+    attribute_prefix_dim_ = 1;
     if (!prefix || !attribute_prefix_range_active_.insert(prefix).second) return false;
     struct ActiveGuard {
         std::set<const any*>& s;
@@ -22469,6 +22591,10 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
         ~ActiveGuard() { s.erase(p); }
     } active_guard{attribute_prefix_range_active_, prefix};
     attribute_prefix_dir_ = 0;
+    // A dimension past the first (`c'length(2)`, #2488) is known only from
+    // the object's type or its aggregate; every shape below measures
+    // dimension 1, which answered `s'length(2)` with s'length(1).
+    if (dim != 1) return dim > 1 && vhdl_attr_dim_range(prefix, dim, left, right);
     // A CALL whose inlined body returned an object of a known range
     // (`possum(rot(sv))`, #2400).
     if (prefix->UhdmType() == uhdmfunc_call && is_vhdl_source(prefix))
@@ -22633,6 +22759,13 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
             attribute_prefix_dir_ = r0->VhpiIsUpP() ? 1 : -1;
         return true;
     }
+    // An unconstrained MULTI-dimensional constant (`constant c : int2d :=
+    // ((0, 3), (6, 7))`): Surelog gives it no constrained subtype, so its
+    // ranges are its aggregate's (#2488).
+    if (auto at = dynamic_cast<const array_typespec*>(ts);
+        at && at->Index_typespecs() && at->Index_typespecs()->size() >= 2 && dynamic_cast<const parameter*>(pre) &&
+        vhdl_attr_dim_range(prefix, 1, left, right))
+        return true;
     // An ARRAY constant of an unconstrained type declared in a process or
     // subprogram (`constant tab : arr_t := (1 => .., 2 => .., 3 => ..)`):
     // its range is its value's (#2166).
@@ -22749,7 +22882,9 @@ RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an,
     // over the return type's element width -- one element of an array type,
     // one bit of a vector, one character of a string.  Unsupported, it
     // imported as nothing and `mk(3, a)'length = 3` was false.
-    if (attr == "length" && an->Prefix()->UhdmType() == uhdmfunc_call && is_vhdl_source(an)) {
+    // The dimension an array attribute measures (`c'length(2)`, #2488).
+    const int dim = vhdl_attr_dimension(an);
+    if (dim == 1 && attr == "length" && an->Prefix()->UhdmType() == uhdmfunc_call && is_vhdl_source(an)) {
         auto fc = any_cast<const func_call*>(an->Prefix());
         const function* f = fc->Function();
         const typespec* rts = (f && f->Return() && f->Return()->Typespec()) ? f->Return()->Typespec()->Actual_typespec()
@@ -22903,7 +23038,13 @@ RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an,
     if (attr != "left" && attr != "right" && attr != "low" && attr != "high" &&
         attr != "length" && attr != "ascending")
         return RTLIL::SigSpec();
+    attribute_prefix_dim_ = dim;
     if (!attribute_prefix_range(an->Prefix(), l, r)) {
+        // A dimension past the first that is not known: answering
+        // dimension 1 (or nothing, read as 0) was a silent wrong value.
+        if (module && dim != 1 && is_vhdl_source(an))
+            return sim_only_placeholder(kVhdlIntegerWidth,
+                                        "an array attribute of a dimension whose range is not known", an, "#2488");
         // `f(x)'length` of a call whose result length is known only at run
         // time (`return state_t'image(x)` of a signal, #2393): an empty
         // operand made the comparison silently wrong.  Refused like a

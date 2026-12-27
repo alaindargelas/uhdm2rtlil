@@ -1,0 +1,11 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_run_once_bare_loop
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# Every condition holds (nvc), so y = a.
+sat -set a 4'b0000 -prove y 4'b0000 -prove z 1'0 -verify
+sat -set a 4'b1011 -prove y 4'b1011 -prove z 1'0 -verify
+sat -set a 4'b0001 -prove z 1'1 -verify

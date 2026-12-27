@@ -4135,6 +4135,12 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
                 return val;
             }
         }
+        // A dimension past the first (`m'length(2)`, #2488): the ranges
+        // below are each object's FIRST dimension.
+        if (vhdl_attr_dimension(at) != 1) {
+            feval_unsupported_ = true;
+            return val;
+        }
         // A record FIELD prefix (`r.f'range`, #2207): the field type's static
         // range.  Unsupported, `for i in r.f'range` did not run.
         int hl = 0, hr = 0;
