@@ -288,6 +288,10 @@ bool vhdl_real_const_is_literal(const UHDM::any* a);
 // start_offset, as a bit offset (#2317).
 bool wire_index_offset(const YOSYS_NAMESPACE_PREFIX RTLIL::Wire* w, int idx, int& off);
 bool wire_range_offset(const YOSYS_NAMESPACE_PREFIX RTLIL::Wire* w, int l, int r, int& lo, int& width);
+// functions.cpp: whether a VHDL range bound names a formal of its
+// subprogram (a ref_obj bound to an io_decl, under any operation): read
+// against the module it is an unknown signal (#2491).
+bool vhdl_bound_names_formal(const UHDM::any* x);
 
 static inline bool is_vhdl_source(const UHDM::any* o) {
     if (!o) return false;

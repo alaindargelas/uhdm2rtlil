@@ -19672,8 +19672,25 @@ bool UhdmImporter::bitselect_outer_dim(const UHDM::any* ag, int total_width,
     if (!rngs || rngs->empty()) return false;
     if (packed_dim) *packed_dim = packed;
     auto r0 = (*rngs)[0];
-    RTLIL::SigSpec l = import_expression(r0->Left_expr());
-    RTLIL::SigSpec rr = import_expression(r0->Right_expr());
+    RTLIL::SigSpec l, rr;
+    // A VHDL local sized by a formal (`r : unsigned(w - 1 downto 0)`): its
+    // bound is read through the call's in-flight values (a call inlined in
+    // a process: `pair(2, a, b)`'s `rv(1) := ..`, #2226).  Imported bare,
+    // outside one, `w` was an unknown signal, a wire made up for it (#2491).
+    if (is_vhdl_source(ag) &&
+        (vhdl_bound_names_formal(r0->Left_expr()) || vhdl_bound_names_formal(r0->Right_expr()))) {
+        const std::map<std::string, RTLIL::SigSpec>* m = comb_read_map();
+        if (!m) return false;
+        bool sf = force_const_fold;
+        force_const_fold = true;
+        l = import_expression(r0->Left_expr(), m);
+        rr = import_expression(r0->Right_expr(), m);
+        force_const_fold = sf;
+        if (l.empty() || rr.empty() || !l.is_fully_def() || !rr.is_fully_def()) return false;
+    } else {
+        l = import_expression(r0->Left_expr());
+        rr = import_expression(r0->Right_expr());
+    }
     if (!l.is_fully_const() || !rr.is_fully_const()) return false;
     int osz = std::abs(l.as_const().as_int() - rr.as_const().as_int()) + 1;
     if (osz <= 0 || total_width % osz != 0) return false;

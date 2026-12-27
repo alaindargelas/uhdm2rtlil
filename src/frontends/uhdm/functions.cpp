@@ -5294,6 +5294,21 @@ bool vhdl_uses_simulation_state(const UHDM::task_func* f) {
 }
 
 // Generate a process block for a function call
+// Whether a VHDL range bound names a formal of its subprogram: a ref_obj
+// bound to an io_decl, under any operation (an attribute of a formal,
+// `x'length`, is read against the module as before).
+bool vhdl_bound_names_formal(const UHDM::any* x) {
+    if (!x) return false;
+    if (auto rr = dynamic_cast<const UHDM::ref_obj*>(x))
+        return rr->Actual_group() && rr->Actual_group()->UhdmType() == UHDM::uhdmio_decl;
+    if (auto op = dynamic_cast<const UHDM::operation*>(x)) {
+        if (op->Operands())
+            for (auto o : *op->Operands())
+                if (vhdl_bound_names_formal(o)) return true;
+    }
+    return false;
+}
+
 RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def, const std::string& func_name,
                                                         const std::vector<RTLIL::SigSpec>& args, RTLIL::Wire* result_wire,
                                                         const func_call* fc) {
@@ -5894,8 +5909,19 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                                 for (auto range : *lts->Ranges()) {
                                     // Need to evaluate range expressions with parameters available
                                     // Pass nullptr for input_mapping to use module parameters
-                                    RTLIL::SigSpec left_sig = import_expression(any_cast<const expr*>(range->Left_expr()), nullptr);
-                                    RTLIL::SigSpec right_sig = import_expression(any_cast<const expr*>(range->Right_expr()), nullptr);
+                                    // -- except a VHDL bound that names a FORMAL
+                                    // (`variable r : unsigned(w - 1 downto 0)`):
+                                    // read against the module, `w` is an unknown
+                                    // signal, a wire made up for it and a false
+                                    // warning (#2491).  It is folded under the
+                                    // call below.
+                                    RTLIL::SigSpec left_sig, right_sig;
+                                    if (!(is_vhdl_source(func_def) &&
+                                          (vhdl_bound_names_formal(range->Left_expr()) ||
+                                           vhdl_bound_names_formal(range->Right_expr())))) {
+                                        left_sig = import_expression(any_cast<const expr*>(range->Left_expr()), nullptr);
+                                        right_sig = import_expression(any_cast<const expr*>(range->Right_expr()), nullptr);
+                                    }
                                     // A VHDL bound over the FORMALS (`variable
                                     // r : unsigned(n * x'length - 1 downto
                                     // 0)`): folded against this call's
@@ -5904,7 +5930,8 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                                     // r stayed ONE bit and a loop of slice
                                     // writes kept the first slice (#2482).
                                     if (is_vhdl_source(func_def) &&
-                                        !(left_sig.is_fully_const() && right_sig.is_fully_const())) {
+                                        !(!left_sig.empty() && !right_sig.empty() &&
+                                          left_sig.is_fully_const() && right_sig.is_fully_const())) {
                                         bool sf = force_const_fold;
                                         force_const_fold = true;
                                         left_sig = import_expression(any_cast<const expr*>(range->Left_expr()), &input_mapping);
