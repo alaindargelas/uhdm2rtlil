@@ -23134,6 +23134,57 @@ const UHDM::parameter* UhdmImporter::find_instance_param_by_name(
 RTLIL::SigSpec UhdmImporter::vhdl_array_var_slice(const part_select* ps, const RTLIL::SigSpec& base,
                                                   const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
     if (!ps || !is_vhdl_source(ps) || !ps->Left_range() || !ps->Right_range()) return RTLIL::SigSpec();
+    // A slice of an UNCONSTRAINED array formal (`return x(l to r)` of `x :
+    // int_array`, NvcRegress func4): its range is the actual's, recorded for
+    // the call being inlined, and its elements are laid out the lowest index
+    // at the low end, as its element reads and writes take them.  Cut as
+    // bits, `x(2 to 3)` took bits 2..3 of element 1.  Vectors (one-bit
+    // elements) are left to the bit-select rules.
+    if (auto fr = unconstrained_formal_range_.find(ps->Actual_group());
+        fr != unconstrained_formal_range_.end() && dynamic_cast<const io_decl*>(ps->Actual_group())) {
+        bool sf = force_const_fold;
+        force_const_fold = true;
+        RTLIL::SigSpec sl = import_expression(ps->Left_range(), input_mapping);
+        RTLIL::SigSpec sr = import_expression(ps->Right_range(), input_mapping);
+        force_const_fold = sf;
+        if (!sl.size() || !sr.size() || !sl.is_fully_const() || !sr.is_fully_const() || !sl.is_fully_def() ||
+            !sr.is_fully_def())
+            return RTLIL::SigSpec();
+        const int l = fr->second.first, r = fr->second.second;
+        const int n = std::abs(l - r) + 1;
+        if (n <= 0 || base.size() % n != 0 || base.size() <= n) return RTLIL::SigSpec();
+        const int ew = base.size() / n;
+        const int a = sl.as_const().as_int(true), b = sr.as_const().as_int(true);
+        const int lo = std::min(a, b) - std::min(l, r), hi = std::max(a, b) - std::min(l, r);
+        if (lo < 0 || hi >= n) return RTLIL::SigSpec();
+        uhdm_trace("      PartSelect: VHDL array formal %s(%d, %d) -> elements %d..%d of %d bits\n",
+                   std::string(ps->VpiName()).c_str(), a, b, lo, hi, ew);
+        // An array VALUE keeps its LEFT element at the low end (see
+        // reorder_vhdl_call_to_descending): a descending slice READ is
+        // reversed.  A write TARGET names bits of the object; it is copied
+        // by position, left to left, so it is reversed only when the
+        // value's left element sits at the other end -- a value has it low
+        // unless it is a formal bound to a DESCENDING actual (`v(1 downto 0)
+        // := d`, d (1 downto 0): kept, GhdlGna bug0117 repro12; `x(0 downto
+        // -3) := y`, y (0 to 3): reversed, NvcRegress array5).
+        const auto* pa = dynamic_cast<const assignment*>(ps->VpiParent());
+        if (pa && pa->Lhs() == ps) {
+            bool rhs_left_low = true;
+            if (auto rr = dynamic_cast<const ref_obj*>(pa->Rhs()); rr && rr->VpiType() == vpiRefObj)
+                if (auto rf = unconstrained_formal_range_.find(rr->Actual_group());
+                    rf != unconstrained_formal_range_.end()) {
+                    auto rd = unconstrained_formal_dir_.find(rr->Actual_group());
+                    rhs_left_low = rd != unconstrained_formal_dir_.end() ? rd->second > 0
+                                                                          : rf->second.first <= rf->second.second;
+                }
+            if (rhs_left_low == (a <= b)) return base.extract(lo * ew, (hi - lo + 1) * ew);
+        } else if (a <= b) {
+            return base.extract(lo * ew, (hi - lo + 1) * ew);
+        }
+        RTLIL::SigSpec out;
+        for (int k = hi; k >= lo; k--) out.append(base.extract(k * ew, ew));
+        return out;
+    }
     auto av = dynamic_cast<const array_var*>(ps->Actual_group());
     if (!av || !av->Typespec()) return RTLIL::SigSpec();
     auto at = dynamic_cast<const array_typespec*>(av->Typespec()->Actual_typespec());

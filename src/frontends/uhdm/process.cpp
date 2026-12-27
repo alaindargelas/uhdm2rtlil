@@ -104,6 +104,23 @@ bool UhdmImporter::is_stream_op(const UHDM::any* e) {
 RTLIL::SigSpec UhdmImporter::reorder_whole_array_copy(const UHDM::any* lhs_e, const UHDM::any* rhs_e, RTLIL::SigSpec rhs) {
     if (rhs_e && rhs_e->UhdmType() == uhdmfunc_call) return reorder_vhdl_call_to_descending(lhs_e, rhs_e, rhs);
     auto dir = [&](const UHDM::any* e, int& nelem) -> int {
+        // A VHDL SLICE of an array variable (`d(7 downto 5)`) has the
+        // slice's own direction: copied by position into an ascending
+        // target, its left element goes left (#2472; it came out reversed).
+        if (e && e->VpiType() == vpiPartSelect && is_vhdl_source(e)) {
+            auto ps = any_cast<const part_select*>(e);
+            const any* ag = ps->Actual_group();
+            if (!ag || ag->UhdmType() != uhdmarray_var || !ps->Left_range() || !ps->Right_range()) return 0;
+            bool sf = force_const_fold;
+            force_const_fold = true;
+            RTLIL::SigSpec l = import_expression(any_cast<const expr*>(ps->Left_range()));
+            RTLIL::SigSpec rr = import_expression(any_cast<const expr*>(ps->Right_range()));
+            force_const_fold = sf;
+            if (!l.size() || !rr.size() || !l.is_fully_const() || !rr.is_fully_const()) return 0;
+            int li = l.as_const().as_int(true), ri = rr.as_const().as_int(true);
+            nelem = std::abs(li - ri) + 1;
+            return li < ri ? 1 : (li > ri ? -1 : 0);
+        }
         if (!e || e->VpiType() != vpiRefObj) return 0;
         const any* ag = any_cast<const ref_obj*>(e)->Actual_group();
         const UHDM::VectorOfrange* rs = nullptr;

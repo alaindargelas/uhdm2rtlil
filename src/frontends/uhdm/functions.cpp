@@ -3409,6 +3409,26 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     }
                     if (is_vhdl_source(rs) && vhdl_whole_string_formal(rs->VpiCondition()))
                         v = reverse_chars8(v);
+                    // A returned element SLICE (`return x(l to r)`) is in the
+                    // evaluator's layout, the lowest index low, and has the
+                    // slice's range: turned at the outermost call like a
+                    // returned aggregate (NvcRegress func4).
+                    if (auto rps = dynamic_cast<const part_select*>(rs->VpiCondition());
+                        rps && is_vhdl_source(rs) && rps->VpiType() == vpiPartSelect && v.size() > 0 &&
+                        rps->Left_range() && rps->Right_range() &&
+                        array_local_element_widths.count(std::string(rps->VpiName())) &&
+                        array_local_element_widths.at(std::string(rps->VpiName())) > 1) {
+                        RTLIL::Const lv = evaluate_single_operand(any_cast<const expr*>(rps->Left_range()), local_vars);
+                        RTLIL::Const rv = evaluate_single_operand(any_cast<const expr*>(rps->Right_range()), local_vars);
+                        if (lv.size() && rv.size() && lv.is_fully_def() && rv.is_fully_def()) {
+                            const int l = lv.as_int(true), r = rv.as_int(true);
+                            const int cnt = std::abs(l - r) + 1;
+                            if (v.size() % cnt == 0) {
+                                fn_return_dims_ = {VhdlDim{cnt, l <= r, std::min(l, r)}};
+                                fn_return_eval_layout_ = true;
+                            }
+                        }
+                    }
                 }
                 if (is_vhdl_source(rs))
                     if (auto rr = dynamic_cast<const ref_obj*>(rs->VpiCondition()))
@@ -3901,7 +3921,37 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
         // compile-time index function).  Without this the part-select returns 0.
         const part_select* ps = any_cast<const part_select*>(operand);
         std::string nm = std::string(ps->VpiName());
-        if (local_vars.count(nm) && ps->Left_range() && ps->Right_range()) {
+        // A slice of a VHDL ARRAY local or formal (`return x(l to r)` of `x :
+        // int_array`, NvcRegress func4) selects ELEMENTS, kept as the array
+        // is, the lowest index at the low end; read as bits it took bits l..r
+        // of element 1.
+        bool elem_slice_done = false;
+        if (is_vhdl_source(ps) && local_vars.count(nm) && ps->Left_range() && ps->Right_range() &&
+            array_local_element_widths.count(nm) && array_local_element_widths.at(nm) > 1) {
+            RTLIL::Const lv = evaluate_single_operand(any_cast<const expr*>(ps->Left_range()), local_vars);
+            RTLIL::Const rv = evaluate_single_operand(any_cast<const expr*>(ps->Right_range()), local_vars);
+            if (lv.size() && rv.size() && lv.is_fully_def() && rv.is_fully_def()) {
+                const int ew = array_local_element_widths.at(nm);
+                const RTLIL::Const& target = local_vars.at(nm);
+                const int lo = std::min(lv.as_int(true), rv.as_int(true));
+                const int hi = std::max(lv.as_int(true), rv.as_int(true));
+                auto vr = vhdl_local_ranges_.find(nm);
+                std::vector<RTLIL::State> bits;
+                for (int i = lo; i <= hi; i++) {
+                    int slot = array_local_1d_bounds.count(nm) ? array_local_slot(nm, i)
+                               : vr != vhdl_local_ranges_.end()
+                                   ? i - (int)std::min(vr->second.first, vr->second.second)
+                                   : i;
+                    for (int b = 0; b < ew; b++) {
+                        int src = slot < 0 ? -1 : slot * ew + b;
+                        bits.push_back(src >= 0 && src < target.size() ? target[src] : RTLIL::Sx);
+                    }
+                }
+                val = RTLIL::Const(bits);
+                elem_slice_done = true;
+            }
+        }
+        if (!elem_slice_done && local_vars.count(nm) && ps->Left_range() && ps->Right_range()) {
             RTLIL::Const lv = evaluate_single_operand(
                 any_cast<const expr*>(ps->Left_range()), local_vars);
             RTLIL::Const rv = evaluate_single_operand(
@@ -7279,6 +7329,35 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
             if (auto c = dynamic_cast<const UHDM::constant*>(e)) {
                 int cs = c->VpiSize();
                 return cs > 0 && cs <= 4096 ? cs : -1;
+            }
+            // A SLICE of a formal whose bounds the constant formals give
+            // (`return x(l to r)` of `x : int_array`, NvcRegress func4): that
+            // many elements of the formal's element type -- one bit for a
+            // vector, a character for a string.  Measured by the return type
+            // it was one element, and the call returned element 0.
+            if (auto ps = dynamic_cast<const UHDM::part_select*>(e);
+                ps && e->VpiType() == vpiPartSelect && f->Io_decls() && ps->Left_range() && ps->Right_range()) {
+                RTLIL::SigSpec lb, rb;
+                if (fold_const(ps->Left_range(), lb) && fold_const(ps->Right_range(), rb) &&
+                    lb.size() <= 64 && rb.size() <= 64)
+                    for (auto io : *f->Io_decls()) {
+                        if (std::string_view(io->VpiName()) != std::string_view(ps->VpiName())) continue;
+                        const UHDM::typespec* fts =
+                            io->Typespec() ? io->Typespec()->Actual_typespec() : nullptr;
+                        int elem = -1;
+                        if (auto at = dynamic_cast<const UHDM::array_typespec*>(fts)) {
+                            const UHDM::typespec* ets = at->Elem_typespec() ? at->Elem_typespec()->Actual_typespec() : nullptr;
+                            if (ets && !is_unconstrained_vector_ts(ets)) elem = get_width_from_typespec(ets, current_instance);
+                        } else if (fts && fts->UhdmType() == UHDM::uhdmstring_typespec) {
+                            elem = 8;
+                        } else if (fts && is_unconstrained_vector_ts(fts)) {
+                            elem = 1;
+                        }
+                        if (elem <= 0) break;   // not an array formal: the rules below
+                        const int64_t n = std::abs(lb.as_const().as_int(true) - rb.as_const().as_int(true)) + 1;
+                        if (n * elem <= 65536) return int(n * elem);
+                        break;
+                    }
             }
             if (auto r = dynamic_cast<const UHDM::ref_obj*>(e)) {
                 // A plain reference only: a bit / part select (both ref_obj

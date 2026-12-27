@@ -1506,6 +1506,23 @@ process an `always`.  Two VHDL shapes need the reader's help:
   signed only in std_logic_signed) -- never by the function name.  `ext`
   zero-extends, `sxt` sign-extends, and `*_reduce` are `$reduce_*`
   (test/vhdl_synopsys_conv, proved against `ghdl --synth -fsynopsys`).
+* **A function returning a SLICE of an unconstrained array formal**
+  (`return x(l to r)` of `x : int_array`) is that many ELEMENTS of the
+  formal, in the actual's range (`unconstrained_formal_range_`), lowest
+  index low; folded, the evaluator selects them through the formal's range
+  and records the slice as the result's dimensions, so the outermost call
+  turns it and `cut(c, 2, 3)(3)` selects in (2 to 3).  It measured one
+  element and cut bits l..r (#2471, test/vhdl_func_unc_array_formal_slice).
+  An array VALUE keeps its LEFT element low, so a descending slice of a
+  formal is reversed.  A SLICE of an array variable copied whole into an
+  opposite-direction target goes by position, left to left, as a whole
+  object does (`reorder_whole_array_copy`; it was copied by index, #2472,
+  test/vhdl_array_desc_slice_positional).
+  A procedure's slice WRITE of an array formal (`x(0 downto -3) := y`)
+  keeps the bits it names, reversed only when the value's left element
+  sits at the other end -- low unless the value is a formal bound to a
+  descending actual (NvcRegress array5, GhdlGna bug0117 repro12;
+  test/vhdl_proc_formal_slice_write).
 * **A function returning an unconstrained `string`** measures one bit by its
   type.  When every `return` in its body is a string literal of ONE length,
   that length is its width (`vhdl_unconstrained_return_width`, used by
