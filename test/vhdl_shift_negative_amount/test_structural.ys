@@ -1,0 +1,14 @@
+# Values from ghdl -r (the LRM's; nvc 1.23.1 rotates for a variable negative
+# sra / sla).  A negative amount was read as unsigned: ror -1 read ror 1,
+# sll -1 read 0.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_shift_negative_amount
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a 5'b11100 -set n 5'b11111 -prove yror 5'b11001 -prove yrol 5'b01110 -prove ysra 5'b11000 -prove ysla 5'b11110 -prove ysll 5'b01110 -prove ysrl 5'b11000
+sat -verify -set a 5'b10110 -set n 5'b11101 -prove yror 5'b10101 -prove yrol 5'b11010 -prove ysra 5'b10000 -prove ysla 5'b11110 -prove ysll 5'b00010 -prove ysrl 5'b10000
+sat -verify -set a 5'b01101 -set n 5'b00010 -prove yror 5'b01011 -prove yrol 5'b10101 -prove ysra 5'b00011 -prove ysla 5'b10111 -prove ysll 5'b10100 -prove ysrl 5'b00011
+sat -verify -set a 5'b11100 -set n 5'b11000 -prove yror 5'b00111 -prove yrol 5'b10011 -prove ysra 5'b00000 -prove ysla 5'b11111 -prove ysll 5'b00000 -prove ysrl 5'b00000
+sat -verify -set a 5'b10011 -set n 5'b00101 -prove yror 5'b10011 -prove yrol 5'b10011 -prove ysra 5'b11111 -prove ysla 5'b11111 -prove ysll 5'b00000 -prove ysrl 5'b00000
+sat -verify -set a 5'b01001 -set n 5'b11011 -prove yror 5'b01001 -prove yrol 5'b01001 -prove ysra 5'b11111 -prove ysla 5'b00000 -prove ysll 5'b00000 -prove ysrl 5'b00000

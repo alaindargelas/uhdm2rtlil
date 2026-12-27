@@ -39,8 +39,6 @@ GhdlGnaCob/gna/issue635/tb.cob.vhdl error exit -6
 GhdlGnaCob/gna/issue646/repro3.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue646/repro4.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue713/dma_controller_tb.cob.vhd fails check_1
-GhdlGnaCob/gna/sr2737/bit_vector_rol_ror.cob.vhdl fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_8 check_19 check_20 check_21 check_22 check_23 check_24 check_25 check_26 check_27
-GhdlGnaCob/gna/sr2737/repro.cob.vhdl fails check_3 check_4
 GhdlSynthCob/synth/arr01/arr10.cob.vhdl fails check_2
 GhdlSynthCob/synth/arr01/arr11.cob.vhdl fails check_2
 GhdlSynthCob/synth/bit01/not01.cob.vhdl fails check_1 check_2
@@ -54,7 +52,6 @@ GhdlSynthCob/synth/sns02/ext01.cob.vhdl fails check_2
 GhdlSynthCob/synth/sns02/neg01.cob.vhdl fails check_1
 GhdlSynthCob/synth/sns02/sub01.cob.vhdl fails check_1 check_6 check_8 check_10
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_04.cob.vhd fails check_3 check_4 check_6 check_8
-GhdlVestsCob/vhdl-93/ashenden/compliant/ch_04_ch_04_07.cob.vhd fails check_9 check_10
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_07_fg_07_13.cob.vhd fails check_4 check_5
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1027.cob.vhd fails check_5 check_6 check_10 check_13
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1033.cob.vhd fails check_1
@@ -220,7 +217,5 @@ NvcRegressCob/regress/vests48.cob.vhd fails check_1 check_2 check_3
 NvcRegressCob/regress/vests5.cob.vhd fails check_1
 NvcRegressCob/regress/vests6.cob.vhd fails check_4 check_7
 NvcRegressCob/regress/vests9.cob.vhd fails check_1
-NvcUnitCob/simp/issue345.cob.vhd fails check_1 check_2
-NvcUnitCob/simp/shift2.cob.vhd fails check_1 check_2 check_3 check_4 check_5 check_6 check_7 check_8 check_18 check_19 check_20 check_21 check_22 check_23 check_24 check_25 check_41 check_42
 Vhdl2019Cob/nvc/lcs2016_72b.cob.vhd fails check_4
 VhdlComplianceCob/vhdl_2019/tb_071a.cob.vhd error Module `e071a' is used with parameters but is not parametric!

@@ -1380,6 +1380,9 @@ struct UhdmImporter {
     // does not model (VHDL `abs`, an assignment pattern, ...): its value is
     // not known, and the result is X rather than a fold that read it as 0.
     bool feval_unsupported_ = false;
+    // The compile-time evaluator's call frames: each function and its locals
+    // (a nested VHDL subprogram reads its caller's up-level).
+    std::vector<std::pair<const UHDM::function*, std::map<std::string, RTLIL::Const>*>> feval_frames_;
     // ... and the unsupported operation was a T'image (#2385): its X result is
     // measured by the one-character type, so the call is inlined instead.
     bool feval_image_unmodelled_ = false;
@@ -2197,6 +2200,7 @@ struct UhdmImporter {
     int self_determined_width(const UHDM::any* node,
         const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
     RTLIL::SigSpec import_operation(const UHDM::operation* uhdm_op, const UHDM::scope* inst = nullptr, const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
+    RTLIL::SigSpec vhdl_shift_nonneg(int op_type, RTLIL::SigSpec x, RTLIL::SigSpec n);
     RTLIL::SigSpec import_ref_obj(const UHDM::ref_obj* uhdm_ref, const UHDM::scope* inst = nullptr, const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
     
     // Helper for evaluating expressions with variable substitution (for loop unrolling)

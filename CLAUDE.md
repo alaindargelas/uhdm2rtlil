@@ -1431,6 +1431,10 @@ process an `always`.  Two VHDL shapes need the reader's help:
   operands and rejects a variable `sla` / `sra`, so those are proved
   against `ghdl -r` values (test/vhdl_mod_shift_rotate); the rest against
   GHDL's synthesis (test/vhdl_only_ops).
+  A shift / rotate AMOUNT is an INTEGER: a negative one shifts the other
+  way (`x ror -n` = `x rol n`, `x sla -n` = `x sra n`, `x sll -n` = `x srl
+  n`); every lowering read it unsigned (#2468, test/vhdl_shift_negative_amount;
+  nvc 1.23.1 itself rotates for a variable negative sra / sla).
 
 * **A selection of a VALUE** (`invert(i)(3 downto 0)`, `to_unsigned(n,
   32)(31 downto 16)`; Surelog #4492) is a hier_path headed by the call
@@ -1525,6 +1529,10 @@ process an `always`.  Two VHDL shapes need the reader's help:
   process_function_with_context) bind each VHDL formal's actual by
   io_decl in `vhdl_formal_binds_`; a read of an up-level formal no
   inliner bound is refused by name (test/vhdl_nested_fn_uplevel_formal).
+  The compile-time evaluator seeds a nested function's frame with its
+  caller's values and ranges the same way (`return s'length`; a write to a
+  seeded name gives the fold up), and an empty `""` actual is a null string
+  (#2469, test/vhdl_nested_fn_uplevel_attr).
 * **fixed_pkg / float_pkg operators are CALLS since Surelog #4892**, bound
   to their package bodies.  The reader never inlines those bodies (they
   measure unconstrained formals by 'high / 'low and saturate / round in

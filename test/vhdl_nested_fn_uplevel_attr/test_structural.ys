@@ -1,0 +1,11 @@
+# y = 3, 0, 5, 6 for sel = 0..3 (nvc).  The nested function's frame started
+# empty, so `s'length` of the enclosing formal read X; `""` measured 1.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_nested_fn_uplevel_attr
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set sel 0 -prove y 3'd3
+sat -verify -set sel 1 -prove y 3'd0
+sat -verify -set sel 2 -prove y 3'd5
+sat -verify -set sel 3 -prove y 3'd6
