@@ -1,0 +1,11 @@
+# eq1 = eq2 = (s = 4) (nvc: 1 for s = 0100, 0 for s = 0000 and 0011).
+# Without the fix the sum was read at eq1's one bit, 3 + 1 = 0, and
+# eq1 = eq2 = (s = 0).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_arg_self_determined
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set s 4'b0100 -prove eq1 1'b1 -prove eq2 1'b1
+sat -verify -set s 4'b0000 -prove eq1 1'b0 -prove eq2 1'b0
+sat -verify -set s 4'b0011 -prove eq1 1'b0 -prove eq2 1'b0

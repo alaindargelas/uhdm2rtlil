@@ -10174,9 +10174,17 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                         const UHDM::any* formal = nullptr;
                         if (func_def && func_def->Io_decls() && ai < func_def->Io_decls()->size())
                             formal = (*func_def->Io_decls())[ai];
+                        // A VHDL actual is SELF-determined: the call site's
+                        // context width is not the formal's.  `e <= same(s,
+                        // resize(a, 4) + resize(b, 4))` imported the sum at
+                        // e's ONE bit, and an unconstrained formal took that
+                        // one bit: 3 + 1 read as 0 (#2485).
+                        const int saved_arg_ctx = expression_context_width;
+                        if (is_vhdl_source(fc)) expression_context_width = 0;
                         RTLIL::SigSpec arg_sig = vhdl_array_aggregate_actual(any_cast<const expr*>(arg), formal, arg_mapping);
                         if (arg_sig.empty())
                             arg_sig = import_expression(any_cast<const expr*>(arg), arg_mapping);
+                        expression_context_width = saved_arg_ctx;
                         // An operation over constant-bound formals (`size - 1`
                         // inside an inlined body, `size` bound to 3) is that
                         // constant: imported as a cell, the callee's guard
@@ -10187,7 +10195,9 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                             arg->UhdmType() == uhdmoperation) {
                             bool sf = force_const_fold;
                             force_const_fold = true;
+                            expression_context_width = 0;
                             RTLIL::SigSpec cv = import_expression(any_cast<const expr*>(arg), arg_mapping);
+                            expression_context_width = saved_arg_ctx;
                             force_const_fold = sf;
                             if (cv.size() == arg_sig.size() && cv.is_fully_const() && cv.is_fully_def()) arg_sig = cv;
                         }
