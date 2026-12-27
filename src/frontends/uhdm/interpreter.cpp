@@ -794,6 +794,75 @@ bool UhdmImporter::interp_module_value(const std::string& name, int64_t index,
     return true;
 }
 
+namespace {
+struct InterpLoopLabelScope {
+    std::vector<std::string>& labels;
+    InterpLoopLabelScope(std::vector<std::string>& l, std::string name) : labels(l) { labels.push_back(std::move(name)); }
+    ~InterpLoopLabelScope() { labels.pop_back(); }
+};
+}  // namespace
+
+// The label of a VHDL loop (`outer : loop`): its name, or for a for loop,
+// which Surelog names only in its full name (`work@top.outer`), the last
+// component -- unless an enclosing loop owns that label: an UNLABELLED loop
+// nested in `outer` carries its parent's name.
+std::string UhdmImporter::interp_loop_label(const any* loop) const {
+    if (!loop || !is_vhdl_source(loop)) return std::string();
+    std::string lbl(loop->VpiName());
+    if (lbl.empty())
+        if (auto sc = dynamic_cast<const UHDM::scope*>(loop)) {
+            std::string fn(sc->VpiFullName());
+            auto dot = fn.rfind('.');
+            auto at = fn.find('@');
+            if (dot != std::string::npos && at != std::string::npos && dot > at) lbl = fn.substr(dot + 1);
+        }
+    for (const auto& l : interp_loop_labels_)
+        if (l == lbl) return std::string();
+    return lbl;
+}
+
+// `exit L` / `next L` naming an ENCLOSING loop L (not the innermost one):
+// unwind with break_flag up to L.  False for a plain or innermost-targeted
+// escape, which the ordinary flags handle.
+bool UhdmImporter::interp_labelled_escape(const any* stmt, bool& break_flag) {
+    std::string_view lbl;
+    if (auto c = dynamic_cast<const UHDM::continue_stmt*>(stmt)) lbl = c->VhpiLoopLabelNameP();
+    else if (auto b = dynamic_cast<const UHDM::break_stmt*>(stmt)) lbl = b->VhpiLoopLabelNameP();
+    if (lbl.empty() || interp_loop_labels_.empty() || interp_loop_labels_.back() == lbl) return false;
+    bool found = false;
+    for (const auto& l : interp_loop_labels_)
+        if (l == lbl) found = true;
+    if (!found) {
+        // An escape to a loop not being interpreted: what it skips is not known.
+        interp_budget_exceeded_ = true;
+        return false;
+    }
+    interp_escape_label_ = std::string(lbl);
+    interp_escape_exit_ = stmt->UhdmType() == uhdmbreak_stmt;
+    break_flag = true;
+    return true;
+}
+
+// After a loop body ran: true when the loop stops.  A labelled escape aimed
+// further out leaves break_flag set, so the enclosing loops stop too until
+// the one it names, which stops (exit) or goes on to its next iteration
+// (next).
+bool UhdmImporter::interp_loop_iteration_ends(bool& break_flag, bool& continue_flag) {
+    if (break_flag) {
+        if (interp_escape_label_.empty()) {
+            break_flag = false;
+            return true;
+        }
+        if (interp_loop_labels_.empty() || interp_loop_labels_.back() != interp_escape_label_) return true;
+        interp_escape_label_.clear();
+        break_flag = false;
+        continue_flag = false;
+        return interp_escape_exit_;
+    }
+    continue_flag = false;
+    return false;
+}
+
 void UhdmImporter::interpret_statement(const any* stmt,
                                       std::map<std::string, int64_t>& variables,
                                       std::map<std::string, std::vector<int64_t>>& arrays,
@@ -1245,6 +1314,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
 
             // Execute loop
             int iteration_count = 0;
+            InterpLoopLabelScope label_scope(interp_loop_labels_, interp_loop_label(stmt));
             const int MAX_ITERATIONS = 100000; // Safety limit
 
             while (iteration_count < MAX_ITERATIONS) {
@@ -1261,14 +1331,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
                     interpret_statement(for_s->VpiStmt(), variables, arrays, break_flag, continue_flag);
                 }
 
-                if (break_flag) {
-                    break_flag = false;
-                    break;
-                }
-
-                if (continue_flag) {
-                    continue_flag = false;
-                }
+                if (interp_loop_iteration_ends(break_flag, continue_flag)) break;
 
                 // Execute increment statement(s)
                 if (for_s->VpiForIncStmt()) {
@@ -1315,7 +1378,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
             // `exit when c` carries its condition on the statement.
             auto bs = any_cast<const UHDM::break_stmt*>(stmt);
             if (!bs->Condition() || interp_cond(bs->Condition(), variables, arrays) != 0)
-                break_flag = true;
+                if (!interp_labelled_escape(stmt, break_flag)) break_flag = true;
             break;
         }
 
@@ -1324,13 +1387,14 @@ void UhdmImporter::interpret_statement(const any* stmt,
             // (VHDL `next when c`: only when c holds).
             auto cs = any_cast<const UHDM::continue_stmt*>(stmt);
             if (!cs->Condition() || interp_cond(cs->Condition(), variables, arrays) != 0)
-                continue_flag = true;
+                if (!interp_labelled_escape(stmt, break_flag)) continue_flag = true;
             break;
         }
 
         case uhdmrepeat: {
             // `repeat (N) body` — execute body N times (N evaluated once).
             const UHDM::repeat* rep = any_cast<const UHDM::repeat*>(stmt);
+            InterpLoopLabelScope label_scope(interp_loop_labels_, interp_loop_label(stmt));
             int64_t count = 0;
             if (rep->VpiCondition())
                 count = interp_cond(rep->VpiCondition(), variables, arrays);
@@ -1339,8 +1403,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
             for (int64_t i = 0; i < count && i < MAX_ITERATIONS; i++) {
                 if (rep->VpiStmt())
                     interpret_statement(rep->VpiStmt(), variables, arrays, break_flag, continue_flag);
-                if (break_flag) { break_flag = false; break; }
-                if (continue_flag) continue_flag = false;
+                if (interp_loop_iteration_ends(break_flag, continue_flag)) break;
             }
             break;
         }
@@ -1348,6 +1411,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
         case uhdmwhile_stmt: {
             // `while (cond) body`
             const while_stmt* ws = any_cast<const while_stmt*>(stmt);
+            InterpLoopLabelScope label_scope(interp_loop_labels_, interp_loop_label(stmt));
             int iter = 0;
             const int MAX_ITERATIONS = 100000;
             while (true) {
@@ -1356,8 +1420,7 @@ void UhdmImporter::interpret_statement(const any* stmt,
                 if (interp_cond(ws->VpiCondition(), variables, arrays) == 0) break;
                 if (ws->VpiStmt())
                     interpret_statement(ws->VpiStmt(), variables, arrays, break_flag, continue_flag);
-                if (break_flag) { break_flag = false; break; }
-                if (continue_flag) continue_flag = false;
+                if (interp_loop_iteration_ends(break_flag, continue_flag)) break;
             }
             break;
         }
@@ -1369,13 +1432,13 @@ void UhdmImporter::interpret_statement(const any* stmt,
             // produced no init and `q` stayed undriven.  Bounded like
             // `while`: a loop that never breaks stops at MAX_ITERATIONS.
             const UHDM::forever_stmt* fs = any_cast<const UHDM::forever_stmt*>(stmt);
+            InterpLoopLabelScope label_scope(interp_loop_labels_, interp_loop_label(stmt));
             int iter = 0;
             const int MAX_ITERATIONS = 100000;
             while (fs->VpiStmt()) {
                 if (iter++ >= MAX_ITERATIONS) { interp_budget_exceeded_ = true; break; }
                 interpret_statement(fs->VpiStmt(), variables, arrays, break_flag, continue_flag);
-                if (break_flag) { break_flag = false; break; }
-                if (continue_flag) continue_flag = false;
+                if (interp_loop_iteration_ends(break_flag, continue_flag)) break;
             }
             break;
         }
@@ -1383,13 +1446,13 @@ void UhdmImporter::interpret_statement(const any* stmt,
         case uhdmdo_while: {
             // `do body while (cond)` — body runs at least once.
             const UHDM::do_while* dw = any_cast<const UHDM::do_while*>(stmt);
+            InterpLoopLabelScope label_scope(interp_loop_labels_, interp_loop_label(stmt));
             int iter = 0;
             const int MAX_ITERATIONS = 100000;
             do {
                 if (dw->VpiStmt())
                     interpret_statement(dw->VpiStmt(), variables, arrays, break_flag, continue_flag);
-                if (break_flag) { break_flag = false; break; }
-                if (continue_flag) continue_flag = false;
+                if (interp_loop_iteration_ends(break_flag, continue_flag)) break;
                 if (!dw->VpiCondition()) break;
                 if (interp_cond(dw->VpiCondition(), variables, arrays) == 0) break;
                 if (iter++ >= MAX_ITERATIONS) { interp_budget_exceeded_ = true; break; }

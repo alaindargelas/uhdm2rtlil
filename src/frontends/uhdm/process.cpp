@@ -9336,6 +9336,21 @@ bool UhdmImporter::vhdl_process_reads_signal(const UHDM::any* body) {
             return all(f->VpiForInitStmts()) || rd(f->VpiCondition(), d + 1) ||
                    all(f->VpiForIncStmts()) || rd(f->VpiStmt(), d + 1);
         }
+        // A bare `loop`, a `while` loop and their `exit when c` / `next when
+        // c` (#2489): what they test is read, the statements are not.
+        // Counted as reads by the default, a process of nothing but its own
+        // variables lost its run-once lowering, and the comb lowering
+        // dropped the loop ("Unsupported statement type in comb context").
+        case UHDM::uhdmforever_stmt:
+            return rd(any_cast<const UHDM::forever_stmt*>(n)->VpiStmt(), d + 1);
+        case UHDM::uhdmwhile_stmt: {
+            auto w = any_cast<const UHDM::while_stmt*>(n);
+            return rd(w->VpiCondition(), d + 1) || rd(w->VpiStmt(), d + 1);
+        }
+        case UHDM::uhdmbreak_stmt:
+            return rd(any_cast<const UHDM::break_stmt*>(n)->Condition(), d + 1);
+        case UHDM::uhdmcontinue_stmt:
+            return rd(any_cast<const UHDM::continue_stmt*>(n)->Condition(), d + 1);
         // `assert c report m;` and a lowered `report` ($display): what
         // they name is read (a signal there is in the `all` set), the
         // statement itself is not.  Counted as reads by the default, every
@@ -16004,6 +16019,24 @@ bool UhdmImporter::emit_labelled_loop_escape(const any* stmt, RTLIL::CaseRule* p
     return true;
 }
 
+// A VHDL bare `loop` whose body is a block ENDING in an unconditional,
+// unlabelled `exit`, with no other exit / next anywhere in it: it runs its
+// body exactly once.  The final exit when so, else null.
+const any* UhdmImporter::vhdl_loop_runs_once(const any* loop) {
+    auto fs = dynamic_cast<const forever_stmt*>(loop);
+    if (!fs || !is_vhdl_source(fs)) return nullptr;
+    auto b = dynamic_cast<const UHDM::begin*>(fs->VpiStmt());
+    if (!b || !b->Stmts() || b->Stmts()->empty()) return nullptr;
+    auto last = dynamic_cast<const break_stmt*>(b->Stmts()->back());
+    if (!last || last->Condition() || !last->VhpiLoopLabelNameP().empty()) return nullptr;
+    // body_has_break sees an exit / next in a block, an if or a case arm,
+    // and one a nested for / while loop aims further out; it does not look
+    // into a nested bare loop, which is declined outright.
+    for (auto st : *b->Stmts())
+        if (st != last && (body_has_break(st) || st->UhdmType() == uhdmforever_stmt)) return nullptr;
+    return last;
+}
+
 void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* proc) {
     count_process_step();
     if (in_initial_block && initial_unroll_over_budget()) return;
@@ -17037,6 +17070,33 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
             for (int i = 0; i < n; i++) import_statement_comb(rp->VpiStmt(), proc);
             break;
         }
+        case vpiForever:
+            // A VHDL bare `loop` that is not run once (#2489): its exit
+            // depends on signals, and no lowering here models it.  Dropped
+            // with a warning, every variable it wrote kept its start value.
+            // `loop S; exit; end loop` with no other exit or next in S runs
+            // S once (Vests tc1651).
+            if (const any* last_exit = vhdl_loop_runs_once(uhdm_stmt)) {
+                for (auto st : *any_cast<const UHDM::begin*>(any_cast<const forever_stmt*>(uhdm_stmt)->VpiStmt())->Stmts())
+                    if (st != last_exit) import_statement_comb(st, proc);
+                break;
+            }
+            // A loop around a `wait for` (a clock generator) is a timed
+            // process, refused by #2249 if the design reads what it writes.
+            if (is_vhdl_source(uhdm_stmt)) {
+                std::set<const UHDM::task*> timed_active;
+                if (!vhdl_has_timed_wait(uhdm_stmt, timed_active)) {
+                    if (vhdl_has_wait(uhdm_stmt))
+                        log_error("%s: a VHDL process that loops on a 'wait' (an implicit state machine) is "
+                                  "not supported: read_uhdm would drop the loop (#2489)\n",
+                                  get_src_attribute(uhdm_stmt).c_str());
+                    log_error("%s: a VHDL loop with no iteration scheme in a combinational process is not "
+                              "supported: read_uhdm would drop it (#2489)\n",
+                              get_src_attribute(uhdm_stmt).c_str());
+                }
+            }
+            log_warning("Unsupported statement type in comb context: %d\n", stmt_type);
+            break;
         default:
             log_warning("Unsupported statement type in comb context: %d\n", stmt_type);
             break;
@@ -32088,6 +32148,32 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
                     case_rule->actions.push_back(
                         RTLIL::SigSig(RTLIL::SigSpec(bs), RTLIL::SigSpec(RTLIL::State::S1)));
                     current_break_sites.push_back(RTLIL::SigSpec(bs));
+                }
+            }
+            break;
+        case vpiForever:
+            // A VHDL bare `loop` that is not run once (#2489): its exit
+            // depends on signals, and no lowering here models it.  Dropped
+            // with a warning, every variable it wrote kept its start value.
+            // `loop S; exit; end loop` with no other exit or next in S runs
+            // S once (Vests tc1651).
+            if (const any* last_exit = vhdl_loop_runs_once(uhdm_stmt)) {
+                for (auto st : *any_cast<const UHDM::begin*>(any_cast<const forever_stmt*>(uhdm_stmt)->VpiStmt())->Stmts())
+                    if (st != last_exit) import_statement_comb(st, case_rule);
+                break;
+            }
+            // A loop around a `wait for` (a clock generator) is a timed
+            // process, refused by #2249 if the design reads what it writes.
+            if (is_vhdl_source(uhdm_stmt)) {
+                std::set<const UHDM::task*> timed_active;
+                if (!vhdl_has_timed_wait(uhdm_stmt, timed_active)) {
+                    if (vhdl_has_wait(uhdm_stmt))
+                        log_error("%s: a VHDL process that loops on a 'wait' (an implicit state machine) is "
+                                  "not supported: read_uhdm would drop the loop (#2489)\n",
+                                  get_src_attribute(uhdm_stmt).c_str());
+                    log_error("%s: a VHDL loop with no iteration scheme in a combinational process is not "
+                              "supported: read_uhdm would drop it (#2489)\n",
+                              get_src_attribute(uhdm_stmt).c_str());
                 }
             }
             break;
