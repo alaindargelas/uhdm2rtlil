@@ -26553,11 +26553,19 @@ bool UhdmImporter::emit_dynamic_packed_select_write(
             case_rule->actions.push_back(RTLIL::SigSig(tgt, new_val));
         }
     }
-    if (on_blocking_temp) {
+    // A BLOCKING element write in an always_ff is read by what follows it in
+    // the same activation (`mem[a] = d; q <= mem[a];`): its in-flight value
+    // is recorded even when it is the first blocking write -- without an
+    // earlier whole write there was no entry, and the read took the
+    // registered value (#2477).
+    if (on_blocking_temp || (in_always_ff_body_mode && dyn_select_write_blocking_)) {
         RTLIL::SigSpec bt = cur;
         if (ce_off >= 0) bt.replace(ce_off, new_val);
         else bt = new_val;
         ff_blocking_temps[base_name] = bt;
+        if (mode_debug)
+            uhdm_trace("    dyn_packed_select_write: blocking in-flight value of '%s' recorded\n",
+                       base_name.c_str());
     }
     if (!in_always_ff_body_mode) {
         // Record only the element that was written: splicing it into `cur`
@@ -28024,9 +28032,11 @@ void UhdmImporter::import_assignment_comb(const assignment* uhdm_assign, RTLIL::
             if (emit_dynamic_unpacked_2d_flat_write(
                     lhs_e, uhdm_assign->Rhs(), nullptr, case_rule))
                 return;
-            if (emit_dynamic_packed_select_write(
-                    lhs_e, uhdm_assign->Rhs(), nullptr, case_rule))
-                return;
+            dyn_select_write_blocking_ = uhdm_assign->VpiBlocking();
+            bool done = emit_dynamic_packed_select_write(
+                    lhs_e, uhdm_assign->Rhs(), nullptr, case_rule);
+            dyn_select_write_blocking_ = false;
+            if (done) return;
         }
     }
     if (emit_dynamic_concat_lhs_write(uhdm_assign, nullptr, case_rule))
@@ -30073,9 +30083,11 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
             // (wt_axi_adapter byte enables).
             if (auto lhs_e = assign->Lhs()) {
                 if (lhs_e->VpiType() == vpiBitSelect || lhs_e->VpiType() == vpiVarSelect) {
-                    if (emit_dynamic_packed_select_write(
-                            lhs_e, assign->Rhs(), nullptr, case_rule))
-                        return;
+                    dyn_select_write_blocking_ = assign->VpiBlocking();
+                    bool done = emit_dynamic_packed_select_write(
+                            lhs_e, assign->Rhs(), nullptr, case_rule);
+                    dyn_select_write_blocking_ = false;
+                    if (done) return;
                 }
             }
             if (emit_dynamic_concat_lhs_write(assign, nullptr, case_rule))
