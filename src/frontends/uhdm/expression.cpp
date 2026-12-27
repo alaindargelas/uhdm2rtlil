@@ -21379,6 +21379,13 @@ static std::string uhdm_struct_key(const any* e, int depth = 0) {
         return a.empty() ? "" : "f:" + std::string(fc->VpiName()) + "@" +
                                     std::to_string(reinterpret_cast<uintptr_t>(fc->Function())) + a;
     }
+    // A record member (`idx.idx`): keyed by its path.  Without a key the
+    // affine form failed, and the slice `mem((idx.idx+1)*2-1 downto
+    // idx.idx*2)` was folded as constants -- the member read as 0 (#2479).
+    if (auto hp = dynamic_cast<const hier_path*>(e)) {
+        std::string a = args_key(hp->Path_elems());
+        return a.empty() || a == "()" ? "" : "h:" + std::string(hp->VpiName()) + a;
+    }
     return "";
 }
 

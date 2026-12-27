@@ -1,0 +1,11 @@
+# rc = m(2*raddr+1 downto 2*raddr) for m = "11100100" (nvc: 00, 01, 10, 11).
+# Without the fix the slice was m(1 downto 0), 00 for every raddr.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_slice_record_member_bounds
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set m 8'b11100100 -set raddr 2'd0 -prove rc 2'b00
+sat -verify -set m 8'b11100100 -set raddr 2'd1 -prove rc 2'b01
+sat -verify -set m 8'b11100100 -set raddr 2'd2 -prove rc 2'b10
+sat -verify -set m 8'b11100100 -set raddr 2'd3 -prove rc 2'b11
