@@ -35,6 +35,60 @@ static bool interp_one_bit_operand(const any* e) {
     return false;
 }
 
+
+// Two's complement: the low w bits of v, sign-extended when sgn (#2481).
+static int64_t interp_bits(int64_t v, int w, bool sgn) {
+    if (w <= 0 || w >= 64) return v;
+    const uint64_t mask = (uint64_t(1) << w) - 1;
+    uint64_t u = uint64_t(v) & mask;
+    if (sgn && (u >> (w - 1)) & 1) u |= ~mask;
+    return int64_t(u);
+}
+
+// The declared type of the object a VHDL reference names, or null.
+static const typespec* interp_vhdl_object_ts(const ref_obj* ref) {
+    const any* ag = ref->Actual_group();
+    const ref_typespec* rt = nullptr;
+    if (auto io = dynamic_cast<const io_decl*>(ag)) rt = io->Typespec();
+    else if (auto ex = dynamic_cast<const expr*>(ag)) rt = ex->Typespec();
+    return rt ? rt->Actual_typespec() : nullptr;
+}
+
+int UhdmImporter::interp_vhdl_bits_width(const any* e) {
+    if (!e) return 0;
+    if (auto c = any_cast<const constant*>(e)) return c->VpiSize() > 0 ? c->VpiSize() : 0;
+    if (e->UhdmType() == uhdmref_obj) {
+        auto ref = any_cast<const ref_obj*>(e);
+        auto ts = interp_vhdl_object_ts(ref);
+        if (!ts || ts->UhdmType() != uhdmlogic_typespec) return 0;
+        int w = get_width(ref->Actual_group(), current_instance);
+        return w > 0 ? w : 0;
+    }
+    if (auto o = any_cast<const operation*>(e)) {
+        if (!o->Operands()) return 0;
+        if (o->VpiOpType() == vpiConcatOp) {
+            int w = 0;
+            for (auto x : *o->Operands()) {
+                int wx = interp_vhdl_bits_width(x);
+                if (wx <= 0) return 0;
+                w += wx;
+            }
+            return w;
+        }
+        if (o->VpiOpType() == vpiCastOp && o->Operands()->size() == 1) {
+            // A conversion to an unconstrained vector keeps its operand's width.
+            auto lt = o->Typespec() ? dynamic_cast<const logic_typespec*>(o->Typespec()->Actual_typespec()) : nullptr;
+            if (!lt) return 0;
+            if (lt->Ranges() && !lt->Ranges()->empty()) {
+                int w = get_width_from_typespec(lt, current_instance);
+                return w > 0 ? w : 0;
+            }
+            return interp_vhdl_bits_width((*o->Operands())[0]);
+        }
+    }
+    return 0;
+}
+
 int64_t UhdmImporter::evaluate_expression(const any* expr, 
                                          std::map<std::string, int64_t>& variables,
                                          std::map<std::string, std::vector<int64_t>>& arrays) {
@@ -76,6 +130,13 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
                     interp_fallback(expr, "the initial value of variable '" + name + "'");
                 if (auto wv = interp_wide_vars_.find(name); wv != interp_wide_vars_.end())
                     interp_fallback(expr, stringf("the %d-bit variable '%s'", wv->second, name.c_str()));
+                // A VHDL SIGNED vector holds its bits: "11100" is -4, not 28
+                // (#2481).  An integer already holds its value.
+                if (is_vhdl_source(ref))
+                    if (auto ts = interp_vhdl_object_ts(ref); ts && ts->UhdmType() == uhdmlogic_typespec &&
+                                                              is_typespec_signed(ts))
+                        if (int w = interp_vhdl_bits_width(ref); w > 0)
+                            return interp_bits(it->second, w, true);
                 return it->second;
             }
 
@@ -430,7 +491,30 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
                     break;
                 }
 
-                default: {
+                // VHDL `signed(x)` / `unsigned(x)` and `'0' & u` (#2481): the
+                // operand's bits, read with the conversion's sign; the
+                // operands' bits side by side, the left one on top.
+                // std_logic_arith's UNSIGNED-vs-SIGNED relations arrive as
+                // `signed({1'b0, u}) < s` since Surelog #4916.
+                case vpiCastOp:
+                case vpiConcatOp: {
+                    if (!is_vhdl_source(expr)) goto interp_default_op;
+                    const int w = interp_vhdl_bits_width(expr);
+                    if (w <= 0 || w >= 64) goto interp_default_op;
+                    if (op_type == vpiConcatOp) {
+                        int64_t r = 0;
+                        for (auto x : operands) {
+                            const int wx = interp_vhdl_bits_width(x);
+                            r = (r << wx) | interp_bits(evaluate_expression(x, variables, arrays), wx, false);
+                        }
+                        return r;
+                    }
+                    const bool sgn = op->Typespec() && is_typespec_signed(op->Typespec()->Actual_typespec());
+                    return interp_bits(evaluate_expression(operands[0], variables, arrays), w, sgn);
+                }
+
+                default:
+                interp_default_op: {
                     int64_t folded = 0;
                     if (!interp_names_variable(expr, variables, arrays) && interp_fold_constant(expr, folded))
                         return folded;
@@ -490,7 +574,17 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
             RTLIL::SigSpec result = import_expression(any_cast<const UHDM::expr*>(expr), &var_values);
             force_const_fold = saved_fcf;
             if (result.is_fully_const()) {
-                return const_as_int64(result.as_const());
+                // A SIGNED result (std_logic_arith SHR of a SIGNED, numeric_std
+                // on SIGNED) is a value, as a SIGNED variable is (#2481).
+                const RTLIL::Const rc = result.as_const();
+                bool ret_signed = false;
+                if (auto fc = any_cast<const func_call*>(expr); fc && fc->Function())
+                    if (auto rv = fc->Function()->Return(); rv && rv->Typespec())
+                        if (auto rts = rv->Typespec()->Actual_typespec(); rts && rts->UhdmType() == uhdmlogic_typespec)
+                            ret_signed = is_typespec_signed(rts);
+                if (is_vhdl_source(expr) && ret_signed && rc.size() > 0 && rc.size() < 64)
+                    return interp_bits(const_as_int64(rc), rc.size(), true);
+                return const_as_int64(rc);
             }
             log_warning("Function call in interpreter did not resolve to constant\n");
             interp_fallback(expr, "a call that does not fold to a constant");

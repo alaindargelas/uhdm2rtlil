@@ -1523,6 +1523,13 @@ process an `always`.  Two VHDL shapes need the reader's help:
   sits at the other end -- low unless the value is a formal bound to a
   descending actual (NvcRegress array5, GhdlGna bug0117 repro12;
   test/vhdl_proc_formal_slice_write).
+* **A run-once process's interpreter reads VHDL bits by their type**
+  (#2481): a SIGNED vector holds its two's complement value ("11100" is -4,
+  not 28), and `signed(x)` / `unsigned(x)` and `'0' & u` are computed from
+  their operands' widths.  The conversion refused the read, and Surelog
+  #4916 writes one for every std_logic_arith UNSIGNED-vs-SIGNED relation
+  (`signed('0' & u) < s`; GhdlSynthCob sns02 cmp02-08)
+  (test/vhdl_run_once_signed_cast).
 * **A function returning an unconstrained `string`** measures one bit by its
   type.  When every `return` in its body is a string literal of ONE length,
   that length is its width (`vhdl_unconstrained_return_width`, used by

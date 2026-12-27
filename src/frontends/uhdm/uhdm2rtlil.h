@@ -2264,6 +2264,9 @@ struct UhdmImporter {
                             bool& break_flag, bool& continue_flag);
     
     // Expression evaluator for interpreter
+    // The width of a VHDL value the run-once interpreter reads as bits (a
+    // literal, an object, a concatenation, a conversion), or 0 (#2481).
+    int interp_vhdl_bits_width(const UHDM::any* e);
     int64_t evaluate_expression(const UHDM::any* expr, std::map<std::string, int64_t>& variables,
                                std::map<std::string, std::vector<int64_t>>& arrays);
     
