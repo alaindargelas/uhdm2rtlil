@@ -1,0 +1,11 @@
+# low_bits(x, w) is the low w bits of x (nvc: o4 = 0101, o3 = 101 for
+# d = 10100101).  Without the fix w was read as an unknown signal of the
+# entity, a 1-bit wire `w` was made up for it and o4 was 0001.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_local_formal_range
+select -assert-none w:w
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set d 8'b10100101 -prove o4 4'b0101 -prove o3 3'b101
+sat -verify -set d 8'b01011010 -prove o4 4'b1010 -prove o3 3'b010
