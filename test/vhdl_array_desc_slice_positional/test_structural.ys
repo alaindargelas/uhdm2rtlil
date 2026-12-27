@@ -1,0 +1,9 @@
+# Values from nvc for a = 6, b = 2: 6 2 6 2 6 9.  A slice copied into an
+# opposite-direction target came out element-reversed (y0/y1 and y4/y5
+# swapped); the same-direction copy (y2, y3) is the twin.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_array_desc_slice_positional
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a 6 -set b 2 -prove y0 4'd6 -prove y1 4'd2 -prove y2 4'd6 -prove y3 4'd2 -prove y4 4'd6 -prove y5 4'd9
