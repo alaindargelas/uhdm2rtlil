@@ -2123,6 +2123,9 @@ struct UhdmImporter {
     // Modules whose elaborated-instance variable initializers were handed to
     // the two lists above (#2473).
     std::set<std::string> sv_instance_inits_done_;
+    // Set by the callers of emit_dynamic_packed_select_write: the write is a
+    // BLOCKING one (#2477).
+    bool dyn_select_write_blocking_ = false;
     // Elements (bits of a vector) the initial-block interpreter wrote, per name.
     std::map<std::string, std::set<int64_t>> interp_written_elems_;
     // An interpreter read of a name that is not one of the block's variables
