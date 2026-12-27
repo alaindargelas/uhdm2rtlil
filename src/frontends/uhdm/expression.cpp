@@ -24360,6 +24360,12 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                                         int l = ls.as_int(), r = rs2.as_int();
                                         int outer_size = std::abs(l - r) + 1;
                                         outer_low = std::min(l, r);
+                                        // The LEFT index is the MSB element:
+                                        // `logic [0:3][7:0] r`'s r[0] is the
+                                        // top byte.  A dynamic r[addr] read
+                                        // r[3 - addr] (#2478).
+                                        outer_high = std::max(l, r);
+                                        outer_ascending = (l < r);
                                         if (outer_size > 0 && total % outer_size == 0)
                                             elem_w = total / outer_size;
                                     }
@@ -24418,6 +24424,8 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
                                         int l = ls.as_int(), r = rs2.as_int();
                                         int outer_size = std::abs(l - r) + 1;
                                         outer_low = std::min(l, r);
+                                        outer_high = std::max(l, r);
+                                        outer_ascending = (l < r);
                                         if (outer_size > 0 && total % outer_size == 0)
                                             elem_w = total / outer_size;
                                     }
