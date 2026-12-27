@@ -11006,6 +11006,26 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
             add_src_attribute(wire->attributes, v);
             block_local_var_wire_[v] = wire;
             apply_block_local_range(wire, v);
+            // A block-local PACKED array of a struct (`arr v;`, `typedef el
+            // [0:4] arr`): stamp the element geometry module-level packed
+            // arrays carry, or `v[i] = ...` wrote ONE BIT (#2476).
+            if (auto rts = v->Typespec())
+                if (auto pat = dynamic_cast<const UHDM::packed_array_typespec*>(rts->Actual_typespec()))
+                    if (pat->Ranges() && pat->Ranges()->size() == 1 && pat->Elem_typespec() &&
+                        pat->Elem_typespec()->Actual_typespec() &&
+                        !wire->attributes.count(uid(RTLIL::escape_id("packed_elem_width")))) {
+                        auto r0 = (*pat->Ranges())[0];
+                        RTLIL::SigSpec ls = import_expression(r0->Left_expr());
+                        RTLIL::SigSpec rs = import_expression(r0->Right_expr());
+                        int ew = get_width_from_typespec(pat->Elem_typespec()->Actual_typespec(),
+                                                         current_instance);
+                        if (ls.is_fully_const() && rs.is_fully_const() && ew > 1 &&
+                            (std::abs(ls.as_int() - rs.as_int()) + 1) * ew == w) {
+                            wire->attributes[uid(RTLIL::escape_id("packed_elem_width"))] = RTLIL::Const(ew);
+                            wire->attributes[uid(RTLIL::escape_id("packed_outer_left"))] = RTLIL::Const(ls.as_int());
+                            wire->attributes[uid(RTLIL::escape_id("packed_outer_right"))] = RTLIL::Const(rs.as_int());
+                        }
+                    }
             // A VHDL process variable's initial value (`variable acc :
             // unsigned(3 downto 0) := "0110";`) is its value at time 0 and
             // never again: the register's init, not a per-activation write.
@@ -24869,6 +24889,9 @@ bool UhdmImporter::emit_dynamic_array_elem_field_write(
                       ts->UhdmType() == uhdmunion_typespec);
     };
     int decl_low_ts = INT_MIN;   // outer-dim declared low, when discoverable
+    // ... and whether that PACKED dim ascends (`el [0:4]`): its element
+    // `low` is then the MSB element, not the LSB one (#2476).
+    bool decl_asc_ts = false;
     // Accept the element struct from a PACKED-array typespec too, noting the
     // declared low bound (a `lsu_ctrl_t [1:0] mem_n` net carries a
     // packed_array_typespec, not the bare element struct).
@@ -24887,9 +24910,11 @@ bool UhdmImporter::emit_dynamic_array_elem_field_write(
                 if (r0->Left_expr() && r0->Right_expr()) {
                     RTLIL::SigSpec l = import_expression(r0->Left_expr());
                     RTLIL::SigSpec r = import_expression(r0->Right_expr());
-                    if (l.is_fully_const() && r.is_fully_const())
+                    if (l.is_fully_const() && r.is_fully_const()) {
                         decl_low_ts = std::min(l.as_const().as_int(),
                                                r.as_const().as_int());
+                        decl_asc_ts = l.as_const().as_int() < r.as_const().as_int();
+                    }
                 }
             }
         }
@@ -24915,9 +24940,11 @@ bool UhdmImporter::emit_dynamic_array_elem_field_write(
             if (r0->Left_expr() && r0->Right_expr()) {
                 RTLIL::SigSpec l = import_expression(r0->Left_expr());
                 RTLIL::SigSpec r = import_expression(r0->Right_expr());
-                if (l.is_fully_const() && r.is_fully_const())
+                if (l.is_fully_const() && r.is_fully_const()) {
                     decl_low_ts = std::min(l.as_const().as_int(),
                                            r.as_const().as_int());
+                    decl_asc_ts = l.as_const().as_int() < r.as_const().as_int();
+                }
             }
         }
     };
@@ -24933,6 +24960,19 @@ bool UhdmImporter::emit_dynamic_array_elem_field_write(
         if (st) break;
     }
     if (!st) take_packed_obj(bs->Actual_group());
+    // A variable declared IN the block (`always_comb begin arr v; ...`) is
+    // in none of the module's lists: its declaration was kept when its wire
+    // was made.  Declined here, `v[0].val = ...` fell to import_hier_path,
+    // whose LHS is read through the comb value -- after `v = memin` that is
+    // memin, so the write drove the module's inputs (#2476).
+    if (!st) {
+        auto bl = block_local_var_objs.find(base_name);
+        if (bl != block_local_var_objs.end() && bl->second) {
+            take_packed_obj(bl->second);
+            if (auto v = dynamic_cast<const UHDM::variables*>(bl->second))
+                if (!st && v->Typespec()) take_ats(v->Typespec()->Actual_typespec());
+        }
+    }
     if (!st && current_instance) {
         if (current_instance->Nets())
             for (auto n0 : *current_instance->Nets())
@@ -25006,7 +25046,13 @@ bool UhdmImporter::emit_dynamic_array_elem_field_write(
             break;
         }
     }
-    if (array_low < 0 && decl_low_ts != INT_MIN) array_low = decl_low_ts;
+    // An ascending PACKED dim (no alias wires: the declared bound) counts
+    // its elements from the MSB end.
+    bool packed_asc = false;
+    if (array_low < 0 && decl_low_ts != INT_MIN) {
+        array_low = decl_low_ts;
+        packed_asc = decl_asc_ts;
+    }
     if (array_low < 0) return false;
 
     // Field offset within the element (last listed member = LSB), summed
@@ -25249,7 +25295,8 @@ bool UhdmImporter::emit_dynamic_array_elem_field_write(
     RTLIL::SigSpec idx_sig = import_expression(bs->VpiIndex(), comb_read_map());
     if (!field_bs && idx_sig.is_fully_const()) {
         int k = idx_sig.as_const().as_int();
-        int off = (k - array_low) * elem_w + field_offset;
+        int slot = packed_asc ? (array_low + n_elems - 1 - k) : (k - array_low);
+        int off = slot * elem_w + field_offset;
         if (off < 0 || off + field_width > base_w) return false;
         auto rhs_e = dynamic_cast<const UHDM::expr*>(rhs_any);
         if (!rhs_e) return false;
@@ -25299,7 +25346,12 @@ bool UhdmImporter::emit_dynamic_array_elem_field_write(
     RTLIL::SigSpec idx_ext = idx_sig;
     idx_ext.extend_u0(shamt_w, false);
     RTLIL::SigSpec pos = idx_ext;
-    if (array_low != 0) {
+    if (packed_asc) {
+        RTLIL::Wire* pw = module->addWire(NEW_ID, shamt_w);
+        module->addSub(NEW_ID, RTLIL::SigSpec(RTLIL::Const(array_low + n_elems - 1, shamt_w)),
+                       idx_ext, pw, true);
+        pos = RTLIL::SigSpec(pw);
+    } else if (array_low != 0) {
         RTLIL::Wire* pw = module->addWire(NEW_ID, shamt_w);
         module->addSub(NEW_ID, idx_ext,
                        RTLIL::SigSpec(RTLIL::Const(array_low, shamt_w)), pw, true);

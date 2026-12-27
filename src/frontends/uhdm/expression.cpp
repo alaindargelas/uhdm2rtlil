@@ -25140,10 +25140,17 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
             if (ew <= 0 && pts_ref)
                 if (auto pts = pts_ref->Actual_typespec()) {
                     if (pts->UhdmType() == uhdmpacked_array_typespec) {
-                        if (auto pat = any_cast<const UHDM::packed_array_typespec*>(pts))
+                        if (auto pat = any_cast<const UHDM::packed_array_typespec*>(pts)) {
                             if (pat->Elem_typespec())
                                 if (auto et = pat->Elem_typespec()->Actual_typespec())
                                     ew = get_width_from_typespec(et, inst);
+                            // A TYPEDEF'd packed array (`typedef el [0:4]
+                            // arr; arr m;`) has no Ranges() of its own: the
+                            // dim is on its typespec.  Without it `m[1]`
+                            // read and wrote ONE BIT (#2476).
+                            if (!prg && pat->Ranges() && !pat->Ranges()->empty())
+                                prg = pat->Ranges();
+                        }
                     } else if (outer_unpacked && pts->UhdmType() == uhdmarray_typespec) {
                         // The array's OWN type (a VHDL process variable
                         // `variable mem : t_arr (0 to 1)`, its Variables()
