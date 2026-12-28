@@ -1550,6 +1550,27 @@ process an `always`.  Two VHDL shapes need the reader's help:
   on a probe wire, so the write lands where a later read looks, and a select
   that names no constant slice is refused by name
   (test/vhdl_func_2d_array_elem).
+* **An alias of an array formal** (#2504): `alias a : int_array(1 to
+  x'length) is x` maps its object by POSITION, left to left, so over a
+  descending actual `a(1)` is the actual's LEFT element: the alias holds the
+  formal's elements reversed when the two directions differ (it read x(0));
+  only for multi-bit elements -- a vector's bits keep the bit-select rules.
+  A slice of the alias (`return a(l to h)`) is cut by elements, as a slice
+  of the formal is, and measures that many elements as the result's width.
+  An inlined call of an UNCONSTRAINED array return type compared with a
+  positional aggregate is an array value, its left element at the LSB, and
+  the aggregate is laid out that way (`cut(x, 2, 3) = (2, 3)` was false;
+  NvcRegress alias3, test/vhdl_func_alias_formal_slice).
+* **A field of an N-D array of records** (#2502): `c(i, j).field` has a
+  var_select head, which the element-array struct-field paths (written for a
+  bit_select head) never matched -- it read 0, and a write to it was
+  dropped.  The field is a slice of the element the var_select handler
+  finds, the wire's bits for an assignment target (`comb_lhs_keep_base`),
+  on a variable (array_var) and a signal (array_net).  An `others`
+  aggregate of RECORDS (`(others => (d, b))`) is imported against the
+  record type (split evenly over the target it lost d), and on a 2-D target
+  a chain of lone `others` choices (`(others => (others => v))`) fills each
+  element with the innermost value (test/vhdl_2d_record_array_field).
 * **An array attribute's DIMENSION argument** (`c'length(2)`, `s'left(2)`,
   `for j in c'range(2)`; #2488) was never read: every dimension answered
   the first.  `attribute_prefix_dim_` carries it into
