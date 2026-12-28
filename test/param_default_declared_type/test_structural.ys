@@ -1,0 +1,8 @@
+# The definition `pdt`, before hierarchy: each output is its parameter
+# converted to the parameter's declared type (#2495).
+read_uhdm slpp_all/surelog.uhdm
+sat -enable_undef -verify -prove o_vx 4'b000x -prove o_v8 8'b00001000 -prove o_ps 4'b0001 -prove o_pss 4'b1111 -prove o_ps8 8'b00000001 -prove o_pb 4'b0000 -prove o_py 8'b00000000 -prove o_pf 4'bxxxx -prove o_sz 64'd40 -prove o_neg 64'hfffffffffffffffd pdt
+# The elaborated instance reads the same.
+hierarchy -check -top dut
+proc; flatten; opt
+sat -verify -prove a 4'b0001 -prove b 4'b1111 -prove d 8'b00001000 -prove e 8'b00000001 -prove f 64'd40 -prove g 64'hfffffffffffffffd

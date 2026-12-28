@@ -3048,6 +3048,7 @@ struct UhdmImporter {
     RTLIL::SigSpec case_item_wildcards(const UHDM::case_stmt* uhdm_case, const RTLIL::SigSpec& sig);
     std::set<std::string> dyn_expanded_skipped_;   // filled by extract_assigned_signals
     bool int_atom_param_resize(const UHDM::any* param, const UHDM::any* rhs, RTLIL::Const& value);
+    bool param_value_to_type(const UHDM::any* param, const UHDM::any* rhs, RTLIL::Const& value);
     int unsized_literal_width(const RTLIL::Const& digits);
     void fill_default_call_args();
     bool dedup_dyn_bitsel_ = false;   // see import_process / import_bit_select_inner

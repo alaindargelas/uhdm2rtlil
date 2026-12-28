@@ -1,0 +1,27 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 4
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. pdt#(VX=0,V8=8,PS=1,PSS=-1,+5 more).o_pb [3:0]  [unused]  dut.sv:21.42-21.46
+        output port is not read by any instance of the module (4 bits); driven by: constant in
+        connect \o_pb = 4'000x
+    2. pdt#(VX=0,V8=8,PS=1,PSS=-1,+5 more).o_pf [3:0]  [unused]  dut.sv:21.48-21.52
+        output port is not read by any instance of the module (4 bits); driven by: constant in
+        connect \o_pf = 4'x
+    3. pdt#(VX=0,V8=8,PS=1,PSS=-1,+5 more).o_py [7:0]  [unused]  dut.sv:22.36-22.40
+        output port is not read by any instance of the module (8 bits); driven by: constant in
+        connect \o_py = 8'0000000x
+    4. pdt#(VX=0,V8=8,PS=1,PSS=-1,+5 more).o_vx [3:0]  [unused]  dut.sv:21.23-21.27
+        output port is not read by any instance of the module (4 bits); driven by: constant in
+        connect \o_vx = 4'000x
+
+Summary
+  rule           violations   waived
+  unused                  4        0
+  total                   4        0
+==== end of checkrtl report ====
