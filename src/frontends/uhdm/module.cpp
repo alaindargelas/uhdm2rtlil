@@ -3734,7 +3734,9 @@ void UhdmImporter::import_parameter(const any* uhdm_param) {
             }
             if (value_spec.is_fully_const()) {
                 RTLIL::Const cv = value_spec.as_const();
-                if (int_atom_param_resize(param_obj, expr, cv)) value_spec = cv;
+                bool rs = int_atom_param_resize(param_obj, expr, cv);
+                if (param_value_to_type(param_obj, expr, cv)) rs = true;
+                if (rs) value_spec = cv;
             }
             // import_expression of an interface struct-parameter field hier_path
             // yields a fully-X constant (is_fully_const() is TRUE for X), so test
@@ -3911,6 +3913,86 @@ bool UhdmImporter::int_atom_param_resize(const UHDM::any* param, const UHDM::any
     RTLIL::SigSpec v(value);
     v.extend_u0(aw, is_expr_signed(re));
     value = v.as_const();
+    return true;
+}
+
+// A parameter of a declared PACKED type (`parameter [3:0] VALUE = 1'bx`,
+// `parameter signed [3:0] P = 1'sb1`, `parameter bit [3:0] B = 1'bx`,
+// `parameter byte Y = 1'bx`) holds its value converted to that type, as an
+// assignment converts it (LRM 6.20.2): a narrower value is extended by the
+// EXPRESSION's signedness, an unsized fill (`'x`, `'1`) fills the whole
+// width, and a 2-state type reads x and z as 0.  Stored as written, a
+// definition's reference bound to the parameter read `1'bx` x-filled to
+// 4'x (#2495); a bit / byte parameter kept its x.
+bool UhdmImporter::param_value_to_type(const UHDM::any* param, const UHDM::any* rhs,
+                                       RTLIL::Const& value) {
+    auto po = dynamic_cast<const UHDM::parameter*>(param);
+    if (!po || value.size() == 0 || is_vhdl_source(po) || !po->Typespec() ||
+        !po->Typespec()->Actual_typespec())
+        return false;
+    const UHDM::typespec* ts = po->Typespec()->Actual_typespec();
+    int w = 0;
+    bool two_state = false;
+    switch (ts->UhdmType()) {
+        case uhdmlogic_typespec: {
+            auto lt = any_cast<const UHDM::logic_typespec*>(ts);
+            if (!lt->Ranges() || lt->Ranges()->empty()) return false;
+            break;
+        }
+        case uhdmbit_typespec: {
+            auto bt = any_cast<const UHDM::bit_typespec*>(ts);
+            if (!bt->Ranges() || bt->Ranges()->empty()) return false;
+            two_state = true;
+            break;
+        }
+        // `parameter [3:0] P` (no type keyword) is an int_typespec WITH the
+        // range: a 4-state vector.  A bare int_typespec is both `parameter
+        // int P` and `parameter signed P` (whose type is its value's), which
+        // the UHDM does not tell apart: left as it is.
+        case uhdmint_typespec: {
+            auto it = any_cast<const UHDM::int_typespec*>(ts);
+            if (!it->Ranges() || it->Ranges()->empty()) return false;
+            // its width is the range's (get_width_from_typespec reads an
+            // int_typespec as 32 bits)
+            bool sf = force_const_fold;
+            force_const_fold = true;
+            w = 1;
+            for (auto r : *it->Ranges()) {
+                RTLIL::SigSpec l, rr;
+                if (r->Left_expr() && r->Right_expr()) {
+                    l = import_expression(any_cast<const UHDM::expr*>(r->Left_expr()));
+                    rr = import_expression(any_cast<const UHDM::expr*>(r->Right_expr()));
+                }
+                if (l.empty() || rr.empty() || !l.is_fully_def() || !rr.is_fully_def()) { w = 0; break; }
+                w *= std::abs(l.as_int() - rr.as_int()) + 1;
+            }
+            force_const_fold = sf;
+            if (w <= 0) return false;
+            break;
+        }
+        case uhdmshort_int_typespec:
+        case uhdmlong_int_typespec:
+        case uhdmbyte_typespec: two_state = true; break;
+        case uhdminteger_typespec: break;
+        default: return false;
+    }
+    if (w == 0) w = get_width_from_typespec(ts, current_instance);
+    if (w <= 0 || w > (1 << 20)) return false;
+    RTLIL::Const v = value;
+    auto ce = dynamic_cast<const UHDM::constant*>(rhs);
+    if (ce && ce->VpiSize() == -1 && v.size() == 1) {
+        v = RTLIL::Const(v[0], w);
+    } else if (v.size() < w) {
+        auto re = dynamic_cast<const UHDM::expr*>(rhs);
+        RTLIL::SigSpec sv(v);
+        sv.extend_u0(w, re && is_expr_signed(re));
+        v = sv.as_const();
+    }
+    if (two_state)
+        for (int i = 0; i < v.size(); i++)
+            if (v[i] != RTLIL::State::S0 && v[i] != RTLIL::State::S1) v.set(i, RTLIL::State::S0);
+    if (v == value) return false;
+    value = v;
     return true;
 }
 

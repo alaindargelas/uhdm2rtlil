@@ -332,8 +332,24 @@ bool UhdmImporter::is_expr_signed(const UHDM::expr* e) {
             }
             if (auto p = dynamic_cast<const UHDM::parameter*>(r->Actual_group())) {
                 if (p->VpiSigned()) return true;
-                if (p->Typespec() && p->Typespec()->Actual_typespec())
-                    return ts_signed(p->Typespec()->Actual_typespec());
+                if (p->Typespec() && p->Typespec()->Actual_typespec()) {
+                    // `parameter [3:0] P` -- a range, no type keyword -- is
+                    // UNSIGNED (LRM 6.20.2) unless declared `signed`, but
+                    // Surelog gives it an int_typespec holding the range.
+                    // Read as an `int` it was sign-extended: a definition's
+                    // reference bound to `parameter [3:0] VALUE = 1'bx`
+                    // read 4'x (#2495).  Written before the name, the type
+                    // is explicit; an untyped parameter's int_typespec spans
+                    // the whole declaration and keeps the value's type.
+                    const UHDM::typespec* pts = p->Typespec()->Actual_typespec();
+                    if (auto it = dynamic_cast<const UHDM::int_typespec*>(pts);
+                        it && !is_vhdl_source(p) && !is_typespec_signed(it) && it->Ranges() &&
+                        !it->Ranges()->empty() &&
+                        (it->VpiEndLineNo() < p->VpiLineNo() ||
+                         (it->VpiEndLineNo() == p->VpiLineNo() && it->VpiEndColumnNo() <= p->VpiColumnNo())))
+                        return false;
+                    return ts_signed(pts);
+                }
             }
             // A subprogram FORMAL (`function max(a : integer; b : integer)`,
             // the VHDL body's `a > b`): the formal's own type.  It fell

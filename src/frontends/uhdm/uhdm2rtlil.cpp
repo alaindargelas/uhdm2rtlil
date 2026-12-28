@@ -6660,6 +6660,7 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                         param_value = relayout_function_unpacked_table(
                             param_assign->Lhs(), rhs_expr, param_value, param_name);
                         int_atom_param_resize(param_assign->Lhs(), rhs_expr, param_value);
+                        param_value_to_type(param_assign->Lhs(), rhs_expr, param_value);
                         // Override the parameter value
                         RTLIL::IdString param_id = uid(RTLIL::escape_id(param_name));
                         // Only make non-localparam parameters externally visible

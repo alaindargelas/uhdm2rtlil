@@ -8,7 +8,7 @@ Resets: 1 asynchronous, 1 synchronous
   gen_uart.uart.uart.tx_ser.str_trn 14 flip-flop bits (synchronous, active high; they also have an asynchronous reset)
   (no reset)                   611 flip-flop bits
 
-Violations: 239
+Violations: 237
 
   depth: a combinational path with more levels of logic than -max-depth
     1. r5p_degu#(XTEN=1024,MODES=8,ISA=33570816,IFU_RST=-2147483648,+2 more).ifu_pc [0]  [path]  r5p_degu.sv:77.18-77.24
@@ -46,18 +46,14 @@ Violations: 239
   stuck: a register that only ever gets one constant, or its own value
     1. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).rx_cfg_bdr [8:0]  [constant]  tcb_dev_uart.sv:65.38-65.48
         the register only ever gets the constant 9'b110110010
-    2. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).rx_cfg_irq [0]  [hold]  tcb_dev_uart.sv:70.38-70.48
+    2. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).rx_cfg_irq [5:0]  [hold]  tcb_dev_uart.sv:70.38-70.48
         the register is only ever assigned its own value
-    3. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).rx_cfg_irq [5:1]  [constant]  tcb_dev_uart.sv:70.38-70.48
-        the register only ever gets the constant 5'b00000
-    4. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).rx_cfg_smp [8:0]  [constant]  tcb_dev_uart.sv:66.38-66.48
+    3. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).rx_cfg_smp [8:0]  [constant]  tcb_dev_uart.sv:66.38-66.48
         the register only ever gets the constant 9'b011011001
-    5. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).tx_cfg_bdr [8:0]  [constant]  tcb_dev_uart.sv:65.26-65.36
+    4. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).tx_cfg_bdr [8:0]  [constant]  tcb_dev_uart.sv:65.26-65.36
         the register only ever gets the constant 9'b110110010
-    6. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).tx_cfg_irq [0]  [hold]  tcb_dev_uart.sv:70.26-70.36
+    5. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).tx_cfg_irq [5:0]  [hold]  tcb_dev_uart.sv:70.26-70.36
         the register is only ever assigned its own value
-    7. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).tx_cfg_irq [5:1]  [constant]  tcb_dev_uart.sv:70.26-70.36
-        the register only ever gets the constant 5'b00000
 
   undriven: a signal that is read but has no driver
     1. r5p_lsu#(XLEN=32,CFG_VLD_ILL=32'b0000000000000000...,CFG_WEN_ILL=32'b0000000000000000...,CFG_WEN_IDL=32'b0000000000000000...,+4 more).tcb.req [35:32]  [undriven]  tcb_lite_if.sv:64.11-64.14
@@ -325,11 +321,11 @@ Violations: 239
         a procedural assignment gives it `x` on some path
    19. tcb_dev_gpio#(GPIO_DAT=32,GPIO_CDC=2,SYS_DAT=32,SYS_IEN=0,+2 more).sys_rdt [31:0]  [cell]  tcb_dev_gpio.sv:50.33-50.40
         it is computed by an operator with a constant `x` operand
-   20. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).rx_cfg_irq [0]  [assign]  tcb_dev_uart.sv:70.38-70.48
+   20. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).rx_cfg_irq [5:0]  [assign]  tcb_dev_uart.sv:70.38-70.48
         a procedural assignment gives it `x` on some path
    21. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).sys_rdt [31:0]  [assign]  tcb_dev_uart.sv:54.32-54.39
         a procedural assignment gives it `x` on some path
-   22. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).tx_cfg_irq [0]  [assign]  tcb_dev_uart.sv:70.26-70.36
+   22. tcb_dev_uart#(UART_BDR=9,UART_DAT=8,FIFO_SIZ=32,CFG_TX_BDR_WEN=0,+11 more).tx_cfg_irq [5:0]  [assign]  tcb_dev_uart.sv:70.26-70.36
         a procedural assignment gives it `x` on some path
    23. tcb_lite_lib_demultiplexer#(IFN=2).man[0].req [75:0]  [cell]
         it is computed by an operator with a constant `x` operand
@@ -345,9 +341,9 @@ Violations: 239
 Summary
   rule           violations   waived
   depth                   7        0
-  stuck                   7        0
+  stuck                   5        0
   undriven                1        0
   unused                198        0
   xsource                26        0
-  total                 239        0
+  total                 237        0
 ==== end of checkrtl report ====
