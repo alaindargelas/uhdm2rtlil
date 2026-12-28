@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_2d_record_array_field
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# Values from nvc 1.23.1, after one rising edge of clk.
+sat -seq 2 -set-init-zero -set-at 1 clk 0 -set-at 2 clk 1 -prove-skip 1 -set a 4'b1011 -set b 2'b10 -set d 4'b0110 -prove e00 6'b011011 -prove e01 6'b101110 -prove e10 6'b001110 -prove e11 6'b011001 -prove v 4'b1000 -prove s01 6'b101110 -prove s10 6'b001101 -verify
+sat -seq 2 -set-init-zero -set-at 1 clk 0 -set-at 2 clk 1 -prove-skip 1 -set a 4'b0100 -set b 2'b11 -set d 4'b1001 -prove e00 6'b100101 -prove e01 6'b010011 -prove e10 6'b110011 -prove e11 6'b100100 -prove v 4'b1000 -prove s01 6'b010011 -prove s10 6'b110000 -verify

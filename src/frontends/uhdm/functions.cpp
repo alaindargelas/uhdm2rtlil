@@ -5720,6 +5720,11 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                 else if (auto bt = dynamic_cast<const bit_typespec*>(ts)) rs = bt->Ranges();
                 else if (auto at = dynamic_cast<const array_typespec*>(ts); at && few > 1) rs = at->Ranges();
             }
+            // The formal's direction, before the alias's range replaces it.
+            int fdir = 0;
+            if (auto fd = unconstrained_formal_dir_.find(formal); fd != unconstrained_formal_dir_.end()) fdir = fd->second;
+            else if (l != r) fdir = l < r ? 1 : -1;
+            int adir = 0;
             if (rs && rs->size() == 1) {
                 const range* r0 = (*rs)[0];
                 RTLIL::SigSpec ls = r0->Left_expr() ? import_expression(r0->Left_expr(), &input_mapping) : RTLIL::SigSpec();
@@ -5735,8 +5740,22 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
                     // wire 'xa'").
                     l = al;
                     r = (std::abs(al - ar) + 1 == n) ? ar : (al <= ar ? al + (n - 1) : al - (n - 1));
+                    if (l != r) adir = l < r ? 1 : -1;
                 }
             }
+            // An alias maps its object by POSITION, left to left (LRM 6.6.2):
+            // `alias a : int_array(1 to x'length) is x` over an actual (4
+            // downto 0) has a(1) = x(4).  Elements are laid out the lowest
+            // index low, so when the two directions differ the alias holds
+            // the formal's elements in reverse order (NvcRegress alias3: it
+            // read x(0) for a(1)).  Only for multi-bit ELEMENTS: a vector's
+            // bits keep the bit-select rules, which already map an alias
+            // over 'reverse_range (vhdl_reverse_range_local, vhdl_alias_next_when).
+            if (fdir && adir && fdir != adir && n > 1 && few > 1) {
+                RTLIL::SigSpec rev;
+                for (int k = n - 1; k >= 0; k--) rev.append(fsig.extract(k * few, few));
+                input_mapping[aname] = rev;
+            } else
             input_mapping[aname] = fsig;
             unconstrained_formal_range_[alias] = {l, r};
             if (few > 1) unconstrained_formal_elem_w_[alias] = few;
@@ -7384,9 +7403,23 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                 ps && e->VpiType() == vpiPartSelect && f->Io_decls() && ps->Left_range() && ps->Right_range()) {
                 RTLIL::SigSpec lb, rb;
                 if (fold_const(ps->Left_range(), lb) && fold_const(ps->Right_range(), rb) &&
-                    lb.size() <= 64 && rb.size() <= 64)
+                    lb.size() <= 64 && rb.size() <= 64) {
+                    // ... or of an ALIAS of such a formal (`alias a :
+                    // int_array(1 to x'length) is x; return a(l to h)`,
+                    // NvcRegress alias3): its elements are the formal's.
+                    std::string_view sname = ps->VpiName();
+                    if (f->Param_assigns())
+                        for (auto pa : *f->Param_assigns()) {
+                            auto al = dynamic_cast<const UHDM::parameter*>(pa->Lhs());
+                            auto rr = dynamic_cast<const UHDM::ref_obj*>(pa->Rhs());
+                            if (al && rr && std::string_view(al->VpiName()) == sname &&
+                                dynamic_cast<const UHDM::io_decl*>(rr->Actual_group())) {
+                                sname = rr->Actual_group()->VpiName();
+                                break;
+                            }
+                        }
                     for (auto io : *f->Io_decls()) {
-                        if (std::string_view(io->VpiName()) != std::string_view(ps->VpiName())) continue;
+                        if (std::string_view(io->VpiName()) != sname) continue;
                         const UHDM::typespec* fts =
                             io->Typespec() ? io->Typespec()->Actual_typespec() : nullptr;
                         int elem = -1;
@@ -7403,6 +7436,7 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                         if (n * elem <= 65536) return int(n * elem);
                         break;
                     }
+                }
             }
             if (auto r = dynamic_cast<const UHDM::ref_obj*>(e)) {
                 // A plain reference only: a bit / part select (both ref_obj
