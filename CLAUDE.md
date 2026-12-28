@@ -1529,7 +1529,18 @@ process an `always`.  Two VHDL shapes need the reader's help:
   their operands' widths.  The conversion refused the read, and Surelog
   #4916 writes one for every std_logic_arith UNSIGNED-vs-SIGNED relation
   (`signed('0' & u) < s`; GhdlSynthCob sns02 cmp02-08)
-  (test/vhdl_run_once_signed_cast).
+  (test/vhdl_run_once_signed_cast).  An array `+` / `-` wraps to its result's width: the widest array
+  operand (a bit-string literal is UNSIGNED, an integer is not an array; an
+  UNSIGNED beside a SIGNED counts one bit more, as std_logic_arith sizes
+  it), SIGNED when one operand is -- `'1' - u0` was -2, not "1110"
+  A bit-vector local holds its BITS, so std_logic_arith's
+  STD_LOGIC_VECTOR overload `v5 := u0 - s0` is "11111", not -1
+  (#2494, GhdlSynthCob sub01; test/vhdl_run_once_unsigned_wrap).
+  An element write to a SIGNAL the block already wrote whole (`d <=
+  "0000"; d(n) <= '1';`) is a bit of that value, mapped through the wire's
+  range (`interp_scalar_signal_bit`); kept in the element map it was
+  dropped by the write-back, which trusts the whole value (#2496,
+  test/vhdl_run_once_elem_after_whole).
 * **An array attribute's DIMENSION argument** (`c'length(2)`, `s'left(2)`,
   `for j in c'range(2)`; #2488) was never read: every dimension answered
   the first.  `attribute_prefix_dim_` carries it into

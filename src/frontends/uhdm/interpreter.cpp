@@ -89,6 +89,79 @@ int UhdmImporter::interp_vhdl_bits_width(const any* e) {
     return 0;
 }
 
+// A VHDL array operand of `+` / `-` (numeric_std, std_logic_arith): its
+// width and sign, or false for an integer, a scalar or an unknown shape.  A
+// bit-string literal is UNSIGNED; an integer literal is not an array.
+bool UhdmImporter::interp_vhdl_vector_operand(const any* e, int& w, bool& sgn) {
+    w = 0;
+    sgn = false;
+    if (!e) return false;
+    if (auto c = any_cast<const constant*>(e)) {
+        const int ct = c->VpiConstType();
+        if (ct != vpiBinaryConst && ct != vpiHexConst && ct != vpiOctConst) return false;
+        w = c->VpiSize() > 0 ? c->VpiSize() : 0;
+        return w > 0;
+    }
+    if (e->UhdmType() == uhdmref_obj) {
+        auto ts = interp_vhdl_object_ts(any_cast<const ref_obj*>(e));
+        auto lt = dynamic_cast<const logic_typespec*>(ts);
+        if (!lt || ((!lt->Ranges() || lt->Ranges()->empty()) && !lt->Elem_typespec())) return false;
+        w = interp_vhdl_bits_width(e);
+        sgn = is_typespec_signed(lt);
+        return w > 0;
+    }
+    auto o = any_cast<const operation*>(e);
+    if (!o || !o->Operands()) return false;
+    const int ot = o->VpiOpType();
+    if (ot == vpiConcatOp || ot == vpiCastOp) {
+        w = interp_vhdl_bits_width(e);
+        if (ot == vpiCastOp && o->Typespec()) sgn = is_typespec_signed(o->Typespec()->Actual_typespec());
+        return w > 0;
+    }
+    if ((ot == vpiAddOp || ot == vpiSubOp) && o->Operands()->size() == 2)
+        return interp_vhdl_arith_width(o, w, sgn);
+    return false;
+}
+
+// The result of a VHDL array `+` / `-`: the widest array operand (an
+// UNSIGNED beside a SIGNED counts one bit more, as std_logic_arith sizes
+// it), SIGNED when one operand is.  False when no operand is an array (#2494).
+bool UhdmImporter::interp_vhdl_arith_width(const operation* o, int& w, bool& sgn) {
+    w = 0;
+    sgn = false;
+    int wu = 0, ws = 0;
+    bool any_vec = false;
+    for (auto x : *o->Operands()) {
+        int wx = 0;
+        bool sx = false;
+        if (!interp_vhdl_vector_operand(x, wx, sx)) continue;
+        any_vec = true;
+        (sx ? ws : wu) = std::max(sx ? ws : wu, wx);
+    }
+    if (!any_vec) return false;
+    sgn = ws > 0;
+    w = sgn ? std::max(ws, wu > 0 ? wu + 1 : 0) : wu;
+    return w > 0 && w < 64;
+}
+
+// The bit offset of element `idx` of the module signal `name` (a vector
+// of at most 64 bits), or -1: `d(2)` of `d : std_logic_vector(3 downto 0)`
+// is bit 2, of `(0 to 3)` bit 1.  Mapped as the interpreter's write-back
+// maps an element write.
+int UhdmImporter::interp_scalar_signal_bit(const std::string& name, int64_t idx) {
+    if (interp_local_names_.count(name)) return -1;   // a process variable, not the signal
+    RTLIL::Wire* wire = nullptr;
+    std::string gen_scope = get_current_gen_scope();
+    if (!gen_scope.empty())
+        if (auto it = name_map.find(gen_scope + "." + name); it != name_map.end()) wire = it->second;
+    if (!wire)
+        if (auto it = name_map.find(name); it != name_map.end()) wire = it->second;
+    if (!wire && module) wire = module->wire(RTLIL::escape_id(name));
+    if (!wire || wire->width > 64 || module->memories.count(uid(RTLIL::escape_id(name)))) return -1;
+    int64_t bit = wire->upto ? (wire->start_offset + wire->width - 1 - idx) : (idx - wire->start_offset);
+    return bit >= 0 && bit < wire->width ? int(bit) : -1;
+}
+
 int64_t UhdmImporter::evaluate_expression(const any* expr, 
                                          std::map<std::string, int64_t>& variables,
                                          std::map<std::string, std::vector<int64_t>>& arrays) {
@@ -243,6 +316,11 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
                     if (operands.size() >= 2) {
                         int64_t a = evaluate_expression(operands[0], variables, arrays);
                         int64_t b = evaluate_expression(operands[1], variables, arrays);
+                        // A VHDL array result wraps to its width (#2494).
+                        int rw = 0;
+                        bool rs = false;
+                        if (is_vhdl_source(expr) && interp_vhdl_arith_width(op, rw, rs))
+                            return interp_bits(a + b, rw, rs);
                         return a + b;
                     }
                     break;
@@ -252,6 +330,11 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
                     if (operands.size() >= 2) {
                         int64_t a = evaluate_expression(operands[0], variables, arrays);
                         int64_t b = evaluate_expression(operands[1], variables, arrays);
+                        // A VHDL array result wraps to its width (#2494).
+                        int rw = 0;
+                        bool rs = false;
+                        if (is_vhdl_source(expr) && interp_vhdl_arith_width(op, rw, rs))
+                            return interp_bits(a - b, rw, rs);
                         return a - b;
                     }
                     break;
@@ -541,6 +624,11 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
                     if (index >= 0 && index < (int64_t)it->second.size()) {
                         return it->second[index];
                     }
+                } else if (auto vit = variables.find(array_name); vit != variables.end()) {
+                    // A bit of a signal the block wrote whole (#2496).
+                    if (is_vhdl_source(bs))
+                        if (int b = interp_scalar_signal_bit(array_name, index); b >= 0)
+                            return (uint64_t(vit->second) >> b) & 1;
                 } else if (!variables.count(array_name)) {
                     int64_t mv = 0;
                     if (interp_module_value(array_name, index, mv)) return mv;
@@ -1001,8 +1089,23 @@ void UhdmImporter::interpret_statement(const any* stmt,
                         }
                     }
 
+                    // An element write to a signal whose WHOLE value the
+                    // block already wrote (`d <= "0000"; d(2) <= '1';`) is a
+                    // bit of that value: kept in `arrays` it was dropped by
+                    // the write-back, which trusts the whole value (#2496).
+                    int scalar_bit = -1;
+                    if (is_array && !arrays.count(lhs_name) && variables.count(lhs_name) &&
+                        is_vhdl_source(assign))
+                        scalar_bit = interp_scalar_signal_bit(lhs_name, array_index);
                     // Write the value
-                    if (is_array && (array_index < 0 || array_index > (1LL << 24))) {
+                    if (scalar_bit >= 0) {
+                        uint64_t v = uint64_t(variables[lhs_name]);
+                        v = (v & ~(uint64_t(1) << scalar_bit)) | (uint64_t(rhs_value & 1) << scalar_bit);
+                        variables[lhs_name] = int64_t(v);
+                        if (mode_debug)
+                            uhdm_trace("        Assign: %s bit %d = %lld\n", lhs_name.c_str(), scalar_bit,
+                                       (long long)(rhs_value & 1));
+                    } else if (is_array && (array_index < 0 || array_index > (1LL << 24))) {
                         // A negative element index (an unhandled $urandom_range
                         // evaluates to -1) wrote BEFORE the vector -- the
                         // (size_t) cast made it look in range -- and corrupted
@@ -1024,6 +1127,13 @@ void UhdmImporter::interpret_statement(const any* stmt,
                                 lhs_name.c_str(), (long long)array_index, (long long)rhs_value);
                         }
                     } else {
+                        // A VHDL bit-vector local holds its bits: `v5 := u0 - s0`
+                        // (std_logic_arith's STD_LOGIC_VECTOR overload) is
+                        // "11111", not -1; a SIGNED read sign-extends them
+                        // again (#2494).
+                        if (auto vw = interp_vec_widths_.find(lhs_name);
+                            vw != interp_vec_widths_.end() && vw->second < 64)
+                            rhs_value = interp_bits(rhs_value, vw->second, false);
                         variables[lhs_name] = rhs_value;
                         if (mode_debug) {
                             uhdm_trace("        Assign: %s = %lld\n", lhs_name.c_str(), (long long)rhs_value);
