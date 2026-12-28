@@ -9470,6 +9470,14 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
     // was just imported and keeps this a no-op if Surelog starts emitting them
     // on the definition.
     //
+    // Surelog now emits them on the definition too (#4929), as cont_assigns
+    // of its own -- other pointers than the instance's -- so a net the
+    // definition already initialises is skipped by NAME: importing the
+    // instance's copy as well drove it twice (net_decl_init_child,
+    // yosys_issue_647_hier_ref_internal_wire: multidriven).  Only the
+    // definition's own module-scope list: a generate scope's net of the same
+    // name is another net.
+    //
     // Only for a DEFINITION import.  A $paramod imported from its own
     // elaborated instance already carries its initialisers; asking for
     // "an elaborated instance of the same definition" then returns the
@@ -9489,10 +9497,16 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
     }
     if (const module_inst* elab = self_is_elab ? nullptr : find_elab_instance(uhdm_module)) {
         if (elab != uhdm_module && elab->Cont_assigns()) {
+            std::set<std::string> def_initialised;
+            if (uhdm_module->Cont_assigns())
+                for (auto ca : *uhdm_module->Cont_assigns())
+                    if (ca->VpiNetDeclAssign() && ca->Lhs() && imported_cont_assigns.count(ca))
+                        def_initialised.insert(std::string(ca->Lhs()->VpiName()));
             int n = 0;
             for (auto ca : *elab->Cont_assigns()) {
                 if (!ca->VpiNetDeclAssign()) continue;
                 if (imported_cont_assigns.count(ca)) continue;
+                if (ca->Lhs() && def_initialised.count(std::string(ca->Lhs()->VpiName()))) continue;
                 try {
                     import_continuous_assign(ca);
                     imported_cont_assigns.insert(ca);

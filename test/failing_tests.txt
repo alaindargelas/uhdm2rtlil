@@ -518,3 +518,9 @@ bits_hier_ref_assert
 # fixed upstream these become UNEXPECTED SUCCESSES -- remove them then.
 port_actual_context_width
 unpacked_2d_dyn_inner_write
+# read_verilog does not take a hierarchical assign into a child instance
+# (`assign u_y.ext = ...`): it declares `\u_y.ext` implicitly in the parent
+# and the child's ext stays undriven.  read_uhdm reads it: the slang miter
+# (test_slang_equiv.ys) and the Verilator co-sim pass, and the structural
+# check is the gate.
+net_decl_init_external_driver
