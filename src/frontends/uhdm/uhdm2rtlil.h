@@ -2588,6 +2588,9 @@ struct UhdmImporter {
                              int& elem_w, int& outer_lo, int* outer_hi = nullptr,
                              bool* packed_dim = nullptr);
     const UHDM::any* find_enclosing_tf_decl(const UHDM::any* node, const std::string& name);
+    // The constrained array type of a VHDL array FORMAL `ag` (an io_decl)
+    // selected by `sel`, else null (#2498).
+    const UHDM::array_typespec* vhdl_formal_array_typespec(const UHDM::any* sel, const UHDM::any* ag);
 
     // Set by import_hier_path's interface-member-select branch around the
     // bit/part-select it delegates: the base wire for THIS name is already

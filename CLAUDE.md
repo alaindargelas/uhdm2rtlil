@@ -1541,6 +1541,15 @@ process an `always`.  Two VHDL shapes need the reader's help:
   range (`interp_scalar_signal_bit`); kept in the element map it was
   dropped by the write-back, which trusts the whole value (#2496,
   test/vhdl_run_once_elem_after_whole).
+* **An inlined function's 2-D array elements** (#2498): `x(i, j)` of a 2-D
+  array FORMAL takes its inner dimensions from the formal's array type
+  (`vhdl_formal_array_typespec`; a formal's Actual_group is an io_decl, not
+  an array_var with ranges) -- it read one bit.  A var_select WRITE to a
+  local or formal (`r(i, j) := ...`, `r(i)(j) := ...`) had no handler in
+  inline_func_body_comb and was dropped; its bits are found by the READ path
+  on a probe wire, so the write lands where a later read looks, and a select
+  that names no constant slice is refused by name
+  (test/vhdl_func_2d_array_elem).
 * **An array attribute's DIMENSION argument** (`c'length(2)`, `s'left(2)`,
   `for j in c'range(2)`; #2488) was never read: every dimension answered
   the first.  `attribute_prefix_dim_` carries it into

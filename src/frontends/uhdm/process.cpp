@@ -19973,6 +19973,16 @@ bool UhdmImporter::tf_local_lhs(const UHDM::any* lhs_expr, RTLIL::SigSpec& lhs_o
     return true;
 }
 
+const UHDM::array_typespec* UhdmImporter::vhdl_formal_array_typespec(const UHDM::any* sel,
+                                                                      const UHDM::any* ag)
+{
+    auto io = dynamic_cast<const UHDM::io_decl*>(ag);
+    if (!io || !sel || !is_vhdl_source(sel) || !io->Typespec()) return nullptr;
+    auto at = dynamic_cast<const UHDM::array_typespec*>(io->Typespec()->Actual_typespec());
+    if (!at || !at->Ranges() || at->Ranges()->empty()) return nullptr;
+    return at;
+}
+
 const UHDM::any* UhdmImporter::find_enclosing_tf_decl(const UHDM::any* node,
                                                       const std::string& name) {
     for (const UHDM::any* p = node; p; p = p->VpiParent()) {
@@ -20982,6 +20992,42 @@ void UhdmImporter::inline_func_body_comb(const any* stmt, RTLIL::Process* proc,
                             "write to '%s' (dynamic or out-of-range select)\n",
                             base.c_str());
                     }
+                    break;
+                } else if (lhs_expr->VpiType() == vpiVarSelect && is_vhdl_source(lhs_expr)) {
+                    // `r(i, j) := ...` / `r(i)(j) := ...` on a VHDL function
+                    // local or formal: it was DROPPED without a word (#2498).
+                    // The bits it names are found by the READ path itself, on
+                    // a probe wire standing in for the in-flight value, so the
+                    // write lands exactly where a later read looks.
+                    auto vs = any_cast<const var_select*>(lhs_expr);
+                    std::string base(vs->VpiName());
+                    auto fit = func_mapping.find(base);
+                    int off = -1, w = 0;
+                    if (fit != func_mapping.end() && !fit->second.empty() && !rhs.empty()) {
+                        RTLIL::Wire* probe = module->addWire(NEW_ID, fit->second.size());
+                        std::map<std::string, RTLIL::SigSpec> pm = func_mapping;
+                        pm[base] = RTLIL::SigSpec(probe);
+                        RTLIL::SigSpec got = import_expression(vs, &pm);
+                        bool ok = !got.empty();
+                        for (int b = 0; ok && b < got.size(); b++) {
+                            RTLIL::SigBit gb = got[b];
+                            if (gb.wire != probe || (b > 0 && gb.offset != got[b - 1].offset + 1)) ok = false;
+                        }
+                        if (ok) { off = got[0].offset; w = got.size(); }
+                        if (ok) module->remove({probe});
+                    }
+                    if (off < 0)
+                        log_error("%s: the write to '%s(..)' in an inlined VHDL function selects no constant "
+                                  "element of it, which is not supported (#2498)\n",
+                                  get_src_attribute(vs).c_str(), base.c_str());
+                    RTLIL::SigSpec cur = fit->second;
+                    RTLIL::SigSpec r2 = rhs;
+                    if (r2.size() < w) r2.extend_u0(w);
+                    else if (r2.size() > w) r2 = r2.extract(0, w);
+                    cur.replace(off, r2);
+                    func_mapping[base] = mask_write(base, cur);
+                    uhdm_trace("      inline_func_body_comb: %s[%d+:%d] = %s (VHDL element)\n",
+                        base.c_str(), off, w, log_signal(r2).c_str());
                     break;
                 }
             }
