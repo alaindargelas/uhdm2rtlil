@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_local_default
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# Values from nvc 1.23.1.  -enable_undef: an X default must not pass as 0.
+sat -enable_undef -set-def-inputs -set x 16'ha5c3 -set k 1'0 -set n 2'b01 -prove y_col 16'b0110001101100101 -prove y_bit 4'b1000 -prove y_par 1'0 -prove y_lft 5'b00000 -prove y_pln 16'b0101110011111010 -verify
+sat -enable_undef -set-def-inputs -set x 16'h3c76 -set k 1'1 -set n 2'b10 -prove y_col 16'b0011000001110000 -prove y_bit 4'b0111 -prove y_par 1'1 -prove y_lft 5'b11101 -prove y_pln 16'b1100011100010011 -verify

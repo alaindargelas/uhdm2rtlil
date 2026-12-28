@@ -292,6 +292,10 @@ bool wire_range_offset(const YOSYS_NAMESPACE_PREFIX RTLIL::Wire* w, int l, int r
 // subprogram (a ref_obj bound to an io_decl, under any operation): read
 // against the module it is an unknown signal (#2491).
 bool vhdl_bound_names_formal(const UHDM::any* x);
+// Whether any range of a VHDL type (its own, or an element type's) names a
+// formal of its subprogram (`unsigned(w - 1 downto 0)`): measured against
+// the module, such a type reads `w` as an unknown signal.
+bool vhdl_typespec_sized_by_formal(const UHDM::typespec* ts, int depth = 0);
 
 static inline bool is_vhdl_source(const UHDM::any* o) {
     if (!o) return false;
@@ -917,6 +921,16 @@ struct UhdmImporter {
     // Delete a module that only existed to fold an expression in isolation,
     // dropping every cached pointer to the wires it owned first.
     void discard_eval_module(RTLIL::Module* tmp);
+    // A VHDL select WRITE's bits are found by the read path on a PROBE wire
+    // standing in for the base (#2498).  A probe the read left unused is
+    // reused by the next write of that width and removed with the others at
+    // the end of the import: Module::remove() rewrites every process, and one
+    // per write was quadratic (GhdlGna issue317, 5 s -> timeout).  Returns
+    // true with the select's contiguous offset / width.
+    bool vhdl_probe_select(const UHDM::expr* sel, const std::string& base, int width,
+                           const std::map<std::string, RTLIL::SigSpec>& mapping, int& off, int& w);
+    void flush_vhdl_probes();
+    std::map<std::pair<RTLIL::Module*, int>, RTLIL::Wire*> vhdl_probe_pool_;
     void build_elab_index();
     // Modules the AllModules (definition) pass created, by RTLIL name.  A
     // `parameter type` module is named by its PORT widths, so an elaborated

@@ -46,7 +46,6 @@ GhdlSynthCob/synth/issue1146/ent.cob.vhdl fails check_5 check_7 check_8 check_10
 GhdlSynthCob/synth/oper03/tox01.cob.vhdl fails check_4
 GhdlVestsCob/vhdl-93/ashenden/compliant/ch_07_fg_07_13.cob.vhd fails check_4 check_5
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1027.cob.vhd fails check_5 check_6 check_10 check_13
-GhdlVestsCob/vhdl-93/billowitch/compliant/tc1033.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1034.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1035.cob.vhd fails check_1
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc1073.cob.vhd fails check_1
@@ -129,13 +128,11 @@ NvcRegressCob/regress/array1.cob.vhd fails check_2 check_4
 NvcRegressCob/regress/array13.cob.vhd fails check_1 check_2 check_3
 NvcRegressCob/regress/array19.cob.vhd fails check_2 check_3
 NvcRegressCob/regress/array20.cob.vhd fails check_1 check_2 check_3
-NvcRegressCob/regress/case14.cob.vhd fails check_1
 NvcRegressCob/regress/concat2.cob.vhd fails check_3
 NvcRegressCob/regress/concat6.cob.vhd fails check_3 check_4 check_8 check_9 check_13 check_14 check_16 check_17 check_18 check_19 check_21 check_22 check_23 check_24 check_26 check_27 check_28 check_29
 NvcRegressCob/regress/ename18.cob.vhd fails check_1 check_2
 NvcRegressCob/regress/func12.cob.vhd fails check_1
 NvcRegressCob/regress/func17.cob.vhd fails check_1
-NvcRegressCob/regress/func18.cob.vhd fails check_1
 NvcRegressCob/regress/genpack1.cob.vhd fails check_3
 NvcRegressCob/regress/genpack12.cob.vhd fails check_2 check_3 check_5 check_6
 NvcRegressCob/regress/genpack14.cob.vhd vacuous combinational loop
@@ -147,13 +144,13 @@ NvcRegressCob/regress/issue143.cob.vhd fails check_5
 NvcRegressCob/regress/issue1460.cob.vhd fails check_1
 NvcRegressCob/regress/issue1543.cob.vhd fails check_3
 NvcRegressCob/regress/issue1687.cob.vhd fails check_1 check_2
-NvcRegressCob/regress/issue183.cob.vhd fails check_1 check_2
+NvcRegressCob/regress/issue183.cob.vhd fails check_1
 NvcRegressCob/regress/issue323.cob.vhd fails check_1
 NvcRegressCob/regress/issue338b.cob.vhd fails check_3 check_4
 NvcRegressCob/regress/issue367.cob.vhd fails check_1
 NvcRegressCob/regress/issue420.cob.vhd fails check_2
 NvcRegressCob/regress/issue508.cob.vhd fails check_3
-NvcRegressCob/regress/issue539.cob.vhd fails check_1 check_2 check_4 check_6 check_7
+NvcRegressCob/regress/issue539.cob.vhd fails check_1 check_2 check_4 check_6
 NvcRegressCob/regress/issue56.cob.vhd fails check_3
 NvcRegressCob/regress/issue57.cob.vhd fails check_1 check_2
 NvcRegressCob/regress/issue69.cob.vhd fails check_1 check_2
