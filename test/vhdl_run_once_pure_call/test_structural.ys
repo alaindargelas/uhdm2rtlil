@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_run_once_pure_call
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# b = X"05", c = "1010", n = 4 (nvc 1.23.1), so y = a.
+sat -set a 16'b0000000000000000 -prove y 16'b0000000000000000 -verify
+sat -set a 16'b1011010011100101 -prove y 16'b1011010011100101 -verify

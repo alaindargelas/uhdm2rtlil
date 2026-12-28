@@ -1010,7 +1010,7 @@ void UhdmImporter::import_process(const process_stmt* uhdm_process) {
                         // activations.
                         if (is_vhdl_source(uhdm_process) && uhdm_process->Stmt() &&
                             uhdm_process->Stmt()->VpiType() != vpiEventControl &&
-                            !vhdl_process_reads_signal(uhdm_process->Stmt()) &&
+                            vhdl_process_runs_once(uhdm_process->Stmt()) &&
                             !vhdl_process_has_real_local(uhdm_process->Stmt())) {
                             proc_type = vpiInitial;
                             vhdl_run_once = true;
@@ -9236,7 +9236,7 @@ static bool vhdl_array_of_arrays_var(const UHDM::any* o) {
                    dynamic_cast<const UHDM::array_typespec*>(it->Elem_typespec()->Actual_typespec()));
 }
 
-bool UhdmImporter::vhdl_process_reads_signal(const UHDM::any* body) {
+bool UhdmImporter::vhdl_process_reads_signal(const UHDM::any* body, bool pure_reads_args) {
     std::function<bool(const UHDM::any*, int)> rd = [&](const UHDM::any* n, int d) -> bool {
         if (!n) return false;
         if (d > 256) return true;
@@ -9291,9 +9291,18 @@ bool UhdmImporter::vhdl_process_reads_signal(const UHDM::any* body) {
             return all(any_cast<const UHDM::operation*>(n)->Operands());
         case UHDM::uhdmtagged_pattern:
             return rd(any_cast<const UHDM::tagged_pattern*>(n)->Pattern(), d + 1);
+        // A call reads its arguments.  Under `pure_reads_args` a PURE
+        // function reads nothing else (LRM 4.1: it names no signal or
+        // variable declared outside it); an impure one may read a signal the
+        // body does not name.  See vhdl_process_runs_once for when that
+        // counts.
         case UHDM::uhdmfunc_call: {
             auto c = any_cast<const UHDM::func_call*>(n);
-            if (!c->Function() || !is_ieee_subprogram(c->Function())) return true;
+            if (!c->Function()) return true;
+            auto fn = dynamic_cast<const UHDM::function*>(c->Function());
+            if (!is_ieee_subprogram(c->Function()) &&
+                !(pure_reads_args && fn && is_vhdl_source(fn) && fn->VhpiIsPureP()))
+                return true;
             return all(c->Tf_call_args());
         }
         case UHDM::uhdmassignment: {
@@ -9398,7 +9407,7 @@ void UhdmImporter::import_always(const process_stmt* uhdm_process, RTLIL::Proces
     // uses when it records the `all` keyword).
     if (is_vhdl_source(uhdm_process) && uhdm_process->Stmt() &&
         uhdm_process->Stmt()->VpiType() != vpiEventControl &&
-        !vhdl_process_reads_signal(uhdm_process->Stmt()) &&
+        vhdl_process_runs_once(uhdm_process->Stmt()) &&
         !vhdl_process_has_real_local(uhdm_process->Stmt())) {
         uhdm_trace("    VHDL process with an empty sensitivity set: evaluated once, as an initial\n");
         import_vhdl_run_once(uhdm_process, yosys_proc);
@@ -10358,15 +10367,47 @@ static bool local_reads_name(const any* e, const std::string& name, int depth = 
             if (tf && tf->Tf_call_args())
                 for (auto a : *tf->Tf_call_args())
                     if (local_reads_name(a, name, depth + 1)) return true;
-            if (e->UhdmType() == uhdmfunc_call &&
-                tf_body_refs_outer_var(any_cast<const func_call*>(e)->Function(), name))
-                return true;
+            // A PURE VHDL function names no variable declared outside it
+            // (LRM 4.1), so its body cannot read `name`.
+            if (e->UhdmType() == uhdmfunc_call) {
+                auto f = any_cast<const func_call*>(e)->Function();
+                auto fn = dynamic_cast<const function*>(f);
+                if (!(fn && is_vhdl_source(fn) && fn->VhpiIsPureP()) && tf_body_refs_outer_var(f, name))
+                    return true;
+            }
             return false;
         }
         default:
             return std::string(e->VpiName()) == name || e->UhdmType() == uhdmhier_path ||
                    e->UhdmType() == uhdmvar_select;
     }
+}
+
+// Does a VHDL process with no event control run once (#2247)?  It does when
+// it reads no signal.  A call of a user function counts as a signal read,
+// except when the process CARRIES STATE in a variable -- one it reads before
+// it writes it: then the combinational lowering is wrong whatever the call
+// does (a read sees the variable's final value), and a pure function's call
+// reads only its arguments (LRM 4.1), so the process still runs once
+// (NvcRegress func12: `b <= v; ... v := X"f0"` over popcount calls).  Without
+// such a variable the combinational lowering is exact and is kept: counting
+// every pure call as no read moved 11 Cob proofs onto the interpreter, which
+// computes fewer shapes than the inliner.
+bool UhdmImporter::vhdl_process_runs_once(const UHDM::any* body) {
+    if (!body) return false;
+    if (!vhdl_process_reads_signal(body)) return true;
+    if (vhdl_process_reads_signal(body, /*pure_reads_args=*/true)) return false;
+    std::set<const any*> w;
+    vhdl_written_objects(body, w);
+    for (auto o : w) {
+        if (!o || !dynamic_cast<const UHDM::variables*>(o)) continue;
+        bool local = false;
+        for (const any* p = o->VpiParent(); p && !local; p = p->VpiParent()) local = p == body;
+        if (!local) continue;
+        bool written = false;
+        if (read_before_write(body, std::string(o->VpiName()), written, 0, false)) return true;
+    }
+    return false;
 }
 
 // Can `name`, a block-local scalar, be READ before it is WRITTEN in one pass
@@ -10450,6 +10491,10 @@ static bool read_before_write(const any* st, const std::string& name, bool& writ
         }
         case uhdmevent_control:
             return read_before_write(any_cast<const event_control*>(st)->Stmt(), name, written, depth + 1);
+        case uhdmimmediate_assert:   // reads its condition, writes nothing
+            return local_reads_name(any_cast<const immediate_assert*>(st)->Expr(), name);
+        case uhdmsys_func_call:      // `$display` (a VHDL `report`): reads its arguments
+            return local_reads_name(st, name);
         default:
             return true;   // unknown: keep the state
     }

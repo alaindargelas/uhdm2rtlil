@@ -1541,6 +1541,16 @@ process an `always`.  Two VHDL shapes need the reader's help:
   range (`interp_scalar_signal_bit`); kept in the element map it was
   dropped by the write-back, which trusts the whole value (#2496,
   test/vhdl_run_once_elem_after_whole).
+  A call of a PURE function reads only its arguments (LRM 4.1:
+  `vhpiIsPureP`).  It still makes a process sensitive, unless the process
+  CARRIES STATE in a variable it reads before writing: there the
+  combinational lowering reads the variable's final value (`b <= v; ...
+  v := X"f0"`, NvcRegress func12), so it runs once
+  (`vhdl_process_runs_once`, test/vhdl_run_once_pure_call).  Treating every
+  pure call as no read moved 11 proven Cob cases onto the interpreter.  The
+  read-before-write scan reads an `assert` / `report` for its expressions
+  and no pure function's body (they were "unknown", and a by-name listener
+  matched a caller's variable).
 * **An inlined function's 2-D array elements** (#2498): `x(i, j)` of a 2-D
   array FORMAL takes its inner dimensions from the formal's array type
   (`vhdl_formal_array_typespec`; a formal's Actual_group is an io_decl, not
