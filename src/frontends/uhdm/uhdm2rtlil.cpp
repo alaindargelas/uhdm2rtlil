@@ -1435,6 +1435,7 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
     // drives (`logic q_inst = 0; ff1 u0 (clk, d, q_inst);`, YosysHQ/yosys
     // #6165) must be an `\init` only; the module-level post-pass could not see
     // that driver because instance cells are created after the body.
+    flush_vhdl_probes();
     drop_init_procs_driven_by_instances();
 
     repoint_unpacked_port_twin_cells();
@@ -2688,9 +2689,53 @@ bool UhdmImporter::expr_uses_resolved_param(const any* e) {
 //
 // So collect the module's wires BEFORE removing it (afterwards there is nothing
 // left to compare against) and drop every cache entry that names one.
+bool UhdmImporter::vhdl_probe_select(const UHDM::expr* sel, const std::string& base, int width,
+                                     const std::map<std::string, RTLIL::SigSpec>& mapping, int& off, int& w) {
+    if (width <= 0)
+        return false;
+    auto key = std::make_pair(module, width);
+    RTLIL::Wire* probe;
+    auto pit = vhdl_probe_pool_.find(key);
+    if (pit != vhdl_probe_pool_.end()) {
+        probe = pit->second;
+        vhdl_probe_pool_.erase(pit);
+    } else {
+        probe = module->addWire(NEW_ID, width);
+    }
+    std::map<std::string, RTLIL::SigSpec> pm = mapping;
+    pm[base] = RTLIL::SigSpec(probe);
+    RTLIL::SigSpec got = import_expression(sel, &pm);
+    bool ok = !got.empty();
+    for (int b = 0; ok && b < got.size(); b++) {
+        RTLIL::SigBit gb = got[b];
+        if (gb.wire != probe || (b > 0 && gb.offset != got[b - 1].offset + 1)) ok = false;
+    }
+    // Kept otherwise: a non-constant select built cells on it.
+    if (!ok)
+        return false;
+    off = got[0].offset;
+    w = got.size();
+    vhdl_probe_pool_[key] = probe;
+    return true;
+}
+
+void UhdmImporter::flush_vhdl_probes() {
+    // Only modules still in the design: an isolated fold module is gone.
+    for (auto m : design->modules()) {
+        pool<RTLIL::Wire*> doomed;
+        for (auto it = vhdl_probe_pool_.begin(); it != vhdl_probe_pool_.end(); ++it)
+            if (it->first.first == m) doomed.insert(it->second);
+        if (!doomed.empty())
+            m->remove(doomed);
+    }
+    vhdl_probe_pool_.clear();
+}
+
 void UhdmImporter::discard_eval_module(RTLIL::Module* tmp) {
     if (!tmp)
         return;
+    for (auto it = vhdl_probe_pool_.begin(); it != vhdl_probe_pool_.end(); )
+        if (it->first.first == tmp) it = vhdl_probe_pool_.erase(it); else ++it;
     pool<RTLIL::Wire*> doomed;
     for (auto w : tmp->wires())
         doomed.insert(w);

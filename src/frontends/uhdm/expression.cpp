@@ -2355,7 +2355,34 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                     base_spec = func_local_base_for_select(base_name, input_mapping,
                                                            func_call_context, local_var_widths);
                 }
-                if (varselect_const_bitslice(vs, &input_mapping, off, w, base_spec.size())) {
+                // A VHDL `r(i, j) := ..` / `r(i)(j) := ..`: the bits it names
+                // are found by the READ path itself on a probe wire standing
+                // in for the local, as inline_func_body_comb does (#2498), so
+                // the write lands where a later read looks.  The packed
+                // SystemVerilog layout below took a 2-D array of vectors for
+                // one of bits: `r(i, j) := a(i, j)` in a loop wrote one bit
+                // per element at the wrong place.
+                // Not when the local's ELEMENT type is unconstrained (`r :
+                // x'subtype` of an array of `bit_vector`): its elements
+                // measure one bit, and the probe would place each write at a
+                // bit of that wrong layout -- the select writer below refuses
+                // it by name instead (vhdl_func_array_local_nested_select_refused).
+                bool unc_elem = false;
+                if (auto av = vs->Actual_group() ? dynamic_cast<const array_var*>(vs->Actual_group()) : nullptr) {
+                    const array_typespec* at = nullptr;
+                    if (av->Typespec() && av->Typespec()->Actual_typespec())
+                        at = dynamic_cast<const array_typespec*>(av->Typespec()->Actual_typespec());
+                    for (int d = 0; at && d < 4; d++) {
+                        const typespec* et = at->Elem_typespec() ? at->Elem_typespec()->Actual_typespec() : nullptr;
+                        if (!et || is_unconstrained_vector_ts(et)) { unc_elem = true; break; }
+                        at = dynamic_cast<const array_typespec*>(et);
+                        if (at && (!at->Ranges() || at->Ranges()->empty())) { unc_elem = true; break; }
+                    }
+                }
+                bool vhdl_probed = false;
+                if (is_vhdl_source(vs) && base_spec.size() > 0 && !unc_elem)
+                    vhdl_probed = vhdl_probe_select(vs, base_name, base_spec.size(), input_mapping, off, w);
+                if (vhdl_probed || varselect_const_bitslice(vs, &input_mapping, off, w, base_spec.size())) {
                     if (off >= 0 && w > 0 && base_spec.size() > 0 &&
                         off + w <= base_spec.size()) {
                         if (!ssa_slice_write(base_name, off, w))

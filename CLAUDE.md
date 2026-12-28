@@ -1571,6 +1571,15 @@ process an `always`.  Two VHDL shapes need the reader's help:
   record type (split evenly over the target it lost d), and on a 2-D target
   a chain of lone `others` choices (`(others => (others => v))`) fills each
   element with the innermost value (test/vhdl_2d_record_array_field).
+* **A VHDL function local with no initializer** starts at T'left of its
+  type (`vhdl_default_value`: a bit_vector all '0', a boolean false, an
+  integer range its left bound; std_logic stays X), in both inliners.  It
+  read X, and in process_function_with_context it was not mapped at all:
+  `variable retval : arg0'subtype; ... return retval` read an unknown signal
+  and left the result undriven (NvcRegress case14).  That inliner's VHDL
+  element write `r(i, j) := ..` finds its bits by the read path on a probe
+  wire, as #2498's does; the packed SystemVerilog layout wrote one bit per
+  element (test/vhdl_func_local_default).
 * **An array attribute's DIMENSION argument** (`c'length(2)`, `s'left(2)`,
   `for j in c'range(2)`; #2488) was never read: every dimension answered
   the first.  `attribute_prefix_dim_` carries it into

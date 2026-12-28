@@ -5309,6 +5309,29 @@ bool vhdl_bound_names_formal(const UHDM::any* x) {
     return false;
 }
 
+bool vhdl_typespec_sized_by_formal(const UHDM::typespec* ts, int depth) {
+    if (!ts || depth > 16) return false;
+    auto ranges_name_formal = [](const UHDM::VectorOfrange* rs) {
+        if (rs)
+            for (auto r : *rs)
+                if (vhdl_bound_names_formal(r->Left_expr()) || vhdl_bound_names_formal(r->Right_expr())) return true;
+        return false;
+    };
+    const UHDM::ref_typespec* elem = nullptr;
+    if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(ts)) {
+        if (ranges_name_formal(lt->Ranges())) return true;
+        elem = lt->Elem_typespec();
+    } else if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(ts)) {
+        return ranges_name_formal(bt->Ranges());
+    } else if (auto it = dynamic_cast<const UHDM::int_typespec*>(ts)) {
+        return ranges_name_formal(it->Ranges());
+    } else if (auto at = dynamic_cast<const UHDM::array_typespec*>(ts)) {
+        if (ranges_name_formal(at->Ranges())) return true;
+        elem = at->Elem_typespec();
+    }
+    return elem && vhdl_typespec_sized_by_formal(elem->Actual_typespec(), depth + 1);
+}
+
 RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def, const std::string& func_name,
                                                         const std::vector<RTLIL::SigSpec>& args, RTLIL::Wire* result_wire,
                                                         const func_call* fc) {
@@ -6155,11 +6178,28 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
     if (func_def->Variables())
         for (auto v : *func_def->Variables()) {
             std::string vn(v->VpiName());
-            if (vn.empty() || input_mapping.count(vn) || !v->Expr()) continue;
+            // A VHDL local with NO initializer starts at T'left of its type
+            // (LRM 14.4.2.1: a bit_vector all '0', a boolean false), when
+            // the type gives one; std_logic ('U') stays unmapped.  Unmapped,
+            // `variable retval : arg0'subtype; ... return retval` read an
+            // unknown signal and the call's result was undriven (NvcRegress
+            // case14).
+            // Not a local sized by a formal (`r : unsigned(w - 1 downto 0)`):
+            // measuring its type reads `w` against the module (#2491).
+            const bool vhdl_dflt = !v->Expr() && is_vhdl_source(v) && v->Typespec() &&
+                                   local_var_widths.count(vn) &&
+                                   !vhdl_typespec_sized_by_formal(v->Typespec()->Actual_typespec());
+            if (vn.empty() || input_mapping.count(vn) || (!v->Expr() && !vhdl_dflt)) continue;
             if (std::any_of(static_regs.begin(), static_regs.end(),
                             [&](const auto& sr) { return sr.second == vn; }))
                 continue;
-            RTLIL::SigSpec iv = import_expression(any_cast<const expr*>(v->Expr()), &input_mapping);
+            RTLIL::SigSpec iv;
+            if (vhdl_dflt) {
+                RTLIL::Const dv = vhdl_default_value(v->Typespec()->Actual_typespec(), 0);
+                if (dv.size() == 0 || dv.size() != local_var_widths[vn]) continue;
+                iv = RTLIL::SigSpec(dv);
+            } else
+                iv = import_expression(any_cast<const expr*>(v->Expr()), &input_mapping);
             if (iv.empty()) continue;
             int w = local_var_widths.count(vn) ? local_var_widths[vn] : iv.size();
             if (w > 0 && iv.size() != w) iv.extend_u0(w);

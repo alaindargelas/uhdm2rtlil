@@ -20416,6 +20416,21 @@ RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::P
             std::string var_name = std::string(var->VpiName());
             if (var_name == func_name) continue;
             auto v = dynamic_cast<const UHDM::variables*>(var);
+            // A VHDL local with no initializer starts at T'left of its type
+            // (LRM 14.4.2.1: a bit_vector all '0', a boolean false), not X:
+            // `variable retval : arg0'subtype; ... return retval` returned
+            // X (NvcRegress case14).  std_logic stays X ('U').
+            // Not one sized by a formal (`r : unsigned(w - 1 downto 0)`):
+            // measuring its type reads `w` against the module (#2491).
+            if (v && !v->Expr() && is_vhdl_source(v) && v->Typespec() &&
+                vhdl_typespec_sized_by_formal(v->Typespec()->Actual_typespec()))
+                continue;
+            if (v && !v->Expr() && is_vhdl_source(v) && v->Typespec()) {
+                RTLIL::Const dv = vhdl_default_value(v->Typespec()->Actual_typespec(), 0);
+                int width = get_width(var, current_instance);
+                if (dv.size() > 0 && dv.size() == width) func_mapping[var_name] = RTLIL::SigSpec(dv);
+                continue;
+            }
             if (!v || !v->Expr()) continue;
             auto init_expr = dynamic_cast<const expr*>(v->Expr());
             if (!init_expr) continue;
@@ -21021,17 +21036,7 @@ void UhdmImporter::inline_func_body_comb(const any* stmt, RTLIL::Process* proc,
                     auto fit = func_mapping.find(base);
                     int off = -1, w = 0;
                     if (fit != func_mapping.end() && !fit->second.empty() && !rhs.empty()) {
-                        RTLIL::Wire* probe = module->addWire(NEW_ID, fit->second.size());
-                        std::map<std::string, RTLIL::SigSpec> pm = func_mapping;
-                        pm[base] = RTLIL::SigSpec(probe);
-                        RTLIL::SigSpec got = import_expression(vs, &pm);
-                        bool ok = !got.empty();
-                        for (int b = 0; ok && b < got.size(); b++) {
-                            RTLIL::SigBit gb = got[b];
-                            if (gb.wire != probe || (b > 0 && gb.offset != got[b - 1].offset + 1)) ok = false;
-                        }
-                        if (ok) { off = got[0].offset; w = got.size(); }
-                        if (ok) module->remove({probe});
+                        vhdl_probe_select(vs, base, fit->second.size(), func_mapping, off, w);
                     }
                     if (off < 0)
                         log_error("%s: the write to '%s(..)' in an inlined VHDL function selects no constant "
