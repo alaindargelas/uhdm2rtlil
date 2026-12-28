@@ -1,0 +1,19 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 2
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. vhdl_func_formal_array_elem_length.m  [unconnected]  dut.vhd:41.10-41.11
+        2 of 4 array elements are neither driven nor used (16 bits): [1-2]
+    2. vhdl_func_formal_array_elem_length.n[1] [5:0]  [unused]  dut.vhd:42.10-42.11
+        wire is driven but never used (6 bits); driven by: constant in connect \n[1] = 6'000000
+
+Summary
+  rule           violations   waived
+  unused                  2        0
+  total                   2        0
+==== end of checkrtl report ====

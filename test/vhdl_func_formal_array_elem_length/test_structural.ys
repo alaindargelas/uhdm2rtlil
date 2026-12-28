@@ -1,0 +1,10 @@
+# nvc 1.23.1 with a = C9, b = 110100: y = 11001001, yl = 8, yb = 110100,
+# yf = 10, yr = 0.  Without the fix y kept only 4 bits (00001001): x'length
+# read M's 4 elements (#2508).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_formal_array_elem_length
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a 8'hC9 -set b 6'b110100 -prove y 8'b11001001 -prove yl 8 -prove yb 6'b110100 -prove yf 10 -prove yr 0
+sat -verify -prove-asserts -set a 8'h5A -set b 6'b000111 -prove y 8'h5A -prove yb 6'b000111 -prove yr 1
