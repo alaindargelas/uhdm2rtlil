@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_run_once_elem_after_whole
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# d = 0101, u = 0110, r = 10 (nvc), so y = a.
+sat -set a 10'b0000000000 -prove y 10'b0000000000 -verify
+sat -set a 10'b1011010011 -prove y 10'b1011010011 -verify
