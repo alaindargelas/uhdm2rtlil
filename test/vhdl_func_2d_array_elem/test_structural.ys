@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_2d_array_elem
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# Values from nvc 1.23.1.
+sat -set a 16'h1234 -set b 6'b011011 -prove y 16'b0100001111010001 -prove z 4'b0101 -prove q 6'b011110 -verify
+sat -set a 16'hbeef -set b 6'b100101 -prove y 16'b1111111000011011 -prove z 4'b0100 -prove q 6'b100011 -verify

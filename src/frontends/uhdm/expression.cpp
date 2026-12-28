@@ -7555,6 +7555,10 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                         if (an2->Nets() && !an2->Nets()->empty())
                             if (auto n0 = dynamic_cast<const UHDM::net*>((*an2->Nets())[0]))
                                 ert = n0->Typespec();
+                    } else if (auto fat = vhdl_formal_array_typespec(vs, ag2)) {
+                        // A VHDL array FORMAL inside an inlined body: its
+                        // element type is its array type's (#2498).
+                        ert = fat->Elem_typespec();
                     }
                     const UHDM::typespec* ets2 = ert ? ert->Actual_typespec() : nullptr;
                     // MULTI-RANGE packed element (`sheet_t sheet0 [Share]` with
@@ -7726,6 +7730,8 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                 args = typedef_unpacked_ranges(av3);
                         } else if (auto an3 = dynamic_cast<const UHDM::array_net*>(ag3))
                             args = an3->Ranges();
+                        else if (auto fat = vhdl_formal_array_typespec(vs, ag3))
+                            args = fat->Ranges();   // `x(i, j)` of a 2-D formal (#2498)
                     }
                     if (args && args->size() >= 2) {
                         std::vector<ElemDim> dims;
