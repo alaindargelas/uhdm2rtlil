@@ -1,0 +1,10 @@
+# y = z = "00" & b & '0' (nvc 1.23.1: 0010 for b = '1', 0000 for b = '0').
+# On the old pin resize was bound to numeric_std's SIGNED overload and
+# y was sign-extended: 1110 for b = '1'.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_resize_concat_func_unsigned
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set b 1'b1 -prove y 4'b0010 -prove z 4'b0010
+sat -verify -set b 1'b0 -prove y 4'b0000 -prove z 4'b0000

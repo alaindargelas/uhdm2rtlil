@@ -38,7 +38,6 @@ GhdlGna/gna/bug7751/7751_tests.vhd read-fail 7751_tests.vhd:36: the value of 'fp
 GhdlGna/gna/issue1063/matching.vhdl read-fail matching.vhdl:8: the value of 'ceq11' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlGna/gna/issue1137/testbench.vhdl read-fail testbench.vhdl:50: the resolved signal 'data_dst2' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of th
 GhdlGna/gna/issue1137/utestbench.vhdl read-fail utestbench.vhdl:50: the resolved signal 'data_dst2' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of t
-GhdlGna/gna/issue123/adder.vhdl read-fail adder.vhdl:5.1-12.18: module 'adder' instantiates itself (cell 'add1'): the generics of a recursive instantiation are not derived per level, which read_uhdm doe
 GhdlGna/gna/issue1262/ent.vhdl read-fail ent.vhdl:6: generic 'width' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), a
 GhdlGna/gna/issue1360/onehot_aggregate.vhdl read-fail onehot_aggregate.vhdl:72.12-72.34: a comparison with the std_ulogic metavalue 'Z' reads 'output_selected', which has no initial value and so starts at 'U': read
 GhdlGna/gna/issue1361/repro.vhdl timeout yosys: memory limit
@@ -210,7 +209,6 @@ GhdlGnaCob/gna/bug20771/20771.cob.vhd read-fail 20771.cob.vhd:29.7-33.16: a VHDL
 GhdlGnaCob/gna/bug23165/mwe_failing/mwe.cob.vhd read-fail counter.vhd:19: the resolved signal 'ctl_cnt' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#
 GhdlGnaCob/gna/issue1063/matching.cob.vhdl read-fail matching.cob.vhdl:15: the value of 'ceq11' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlGnaCob/gna/issue1145/count.cob.vhdl read-fail count.cob.vhdl:21.15-21.29: a call of the file operation 'endfile' (its value is the simulator's file state, at run time) is simulation-only state, but the desi
-GhdlGnaCob/gna/issue123/adder.cob.vhdl read-fail adder.cob.vhdl:8.1-17.18: module 'adder' instantiates itself (cell 'add1'): the generics of a recursive instantiation are not derived per level, which read_uhdm
 GhdlGnaCob/gna/issue14/repro.cob.vhdl read-fail repro.cob.vhdl:19: operation 6209: run-once VHDL process: the interpreter cannot compute it (#2383), at repro.cob.vhdl:14.3-25.15
 GhdlGnaCob/gna/issue1420/ent.cob.vhdl read-fail ent.cob.vhdl:41: the resolved signal 'avst_current_sink' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one
 GhdlGnaCob/gna/issue1431/config_example.cob.vhdl read-fail config_example.cob.vhdl:108: the resolved signal 'sdat' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one 

@@ -1,0 +1,16 @@
+# leaf (from its definition): t = a & b, ext from the parent (u_y.ext =
+# a & ~b, u_z.ext = {c, ~c}); leafg: t = a & b and its g.t = a | b;
+# leafp ($paramod): t = a ^ b; the top's x = a ^ b feeds u_y, u_g, u_p2.
+# Each net has one driver: on the new Surelog without the reader fix the
+# definition's and the instance's initialisers both drove leaf.t
+# (`check -assert` before opt, which would merge the two identical cells).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc
+check -assert
+flatten
+opt; check -assert
+sat -verify -set a 2'b10 -set b 2'b11 -set c 1'b1 -prove y_and 2'b01 -prove y_ext 2'b00 -prove z_and 2'b10 -prove z_ext 2'b10 -prove g_and 2'b00 -prove g_gen 2'b11 -prove p_xor2 2'b11 -prove p_xor1 1'b0
+sat -verify -set a 2'b01 -set b 2'b00 -set c 1'b0 -prove y_and 2'b00 -prove y_ext 2'b01 -prove z_and 2'b00 -prove z_ext 2'b01 -prove g_and 2'b01 -prove g_gen 2'b01 -prove p_xor2 2'b00 -prove p_xor1 1'b0
+sat -verify -set a 2'b11 -set b 2'b01 -set c 1'b1 -prove y_and 2'b00 -prove y_ext 2'b10 -prove z_and 2'b11 -prove z_ext 2'b10 -prove g_and 2'b10 -prove g_gen 2'b11 -prove p_xor2 2'b01 -prove p_xor1 1'b0
+sat -verify -set a 2'b00 -set b 2'b10 -set c 1'b0 -prove y_and 2'b10 -prove y_ext 2'b00 -prove z_and 2'b00 -prove z_ext 2'b01 -prove g_and 2'b00 -prove g_gen 2'b10 -prove p_xor2 2'b10 -prove p_xor1 1'b0
