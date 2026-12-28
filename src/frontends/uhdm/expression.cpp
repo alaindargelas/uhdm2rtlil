@@ -22808,6 +22808,24 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
         if (!pe || !pe->Typespec() || !pe->Typespec()->Actual_typespec()) return false;
         ts = pe->Typespec()->Actual_typespec();
     }
+    // An ELEMENT of an array object (`f(M(0))` with `M : M_type`, an array
+    // of std_logic_vector(7 downto 0)): a bit_select is a ref_obj, so it was
+    // measured as its BASE, and `x'length` of the formal read the array's 4
+    // elements, not the element's 8 bits (#2508).  The element's own type
+    // answers; a select of a multi-dimensional array is left unknown.
+    if (prefix->UhdmType() == uhdmbit_select && is_vhdl_source(prefix))
+        if (auto at = dynamic_cast<const array_typespec*>(ts)) {
+            const any* base = any_cast<const bit_select*>(prefix)->Actual_group();
+            const ref_typespec* brt = nullptr;
+            if (auto e = dynamic_cast<const expr*>(base)) brt = e->Typespec();
+            else if (auto io = dynamic_cast<const io_decl*>(base)) brt = io->Typespec();
+            if (brt && brt->Actual_typespec() == ts) {
+                if (!at->Ranges() || at->Ranges()->size() != 1 || !at->Elem_typespec() ||
+                    !at->Elem_typespec()->Actual_typespec())
+                    return false;
+                return attribute_prefix_range(at->Elem_typespec()->Actual_typespec(), left, right);
+            }
+        }
     const VectorOfrange* rs = nullptr;
     bool unconstrained_vector = false;
     bool unconstrained_string = false;

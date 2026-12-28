@@ -148,7 +148,7 @@ NvcRegressCob/regress/issue338b.cob.vhd fails check_3 check_4
 NvcRegressCob/regress/issue367.cob.vhd fails check_1
 NvcRegressCob/regress/issue420.cob.vhd fails check_2
 NvcRegressCob/regress/issue508.cob.vhd fails check_3
-NvcRegressCob/regress/issue539.cob.vhd fails check_1 check_2 check_4 check_6
+NvcRegressCob/regress/issue539.cob.vhd fails check_4 check_6
 NvcRegressCob/regress/issue56.cob.vhd fails check_3
 NvcRegressCob/regress/issue57.cob.vhd fails check_1 check_2
 NvcRegressCob/regress/issue69.cob.vhd fails check_1 check_2
