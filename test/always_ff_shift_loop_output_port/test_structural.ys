@@ -1,0 +1,8 @@
+# b reaches u[3] (the low nibble of the flat port) and vb reaches q after
+# four clocks; every stage is a flop.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc; flatten; opt
+select -assert-min 1 t:$dff t:$adff t:$sdff %u
+sat -verify -seq 5 -set-at 1 b 4'ha -set-at 2 b 0 -set-at 3 b 0 -set-at 4 b 0 -set-at 1 vb 8'h5c -set-init-zero -prove-skip 4 -prove u 16'h000a -prove q 8'h5c
+sat -verify -seq 2 -set-at 1 b 4'h6 -set-init-zero -prove-skip 1 -prove u 16'h6000 -prove q 8'h00

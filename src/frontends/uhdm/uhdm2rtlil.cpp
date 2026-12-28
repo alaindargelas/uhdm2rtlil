@@ -9000,47 +9000,48 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
             // Check if this is a shift register first
             if (shift_register_arrays.count(array_name)) {
                 uhdm_trace("UHDM: Array net '%s' is a shift register, creating individual wires\n", array_name.c_str());
-                // Create individual wires for the shift register array
-                // Get array dimensions
-                int array_size = 4; // Default for M[3:0]
-                int element_width = 15; // Default for [14:0]
-                
-                // Try to get actual dimensions from the array
-                if (array->Ranges()) {
-                    for (auto range : *array->Ranges()) {
-                        if (range->Left_expr() && range->Right_expr()) {
-                            // Get constants from expressions
-                            if (range->Left_expr()->VpiType() == vpiConstant &&
-                                range->Right_expr()->VpiType() == vpiConstant) {
-                                const constant* left_const = any_cast<const constant*>(range->Left_expr());
-                                const constant* right_const = any_cast<const constant*>(range->Right_expr());
-                                // Get the integer values using helper function
-                                std::string left_str(left_const->VpiValue());
-                                std::string right_str(right_const->VpiValue());
-                                RTLIL::Const left_const_val = extract_const_from_value(left_str);
-                                RTLIL::Const right_const_val = extract_const_from_value(right_str);
-                                int left = left_const_val.size() > 0 ? left_const_val.as_int() : 3;  // Default for M[3:0]
-                                int right = right_const_val.size() > 0 ? right_const_val.as_int() : 0;
-                                array_size = std::abs(left - right) + 1;
-                                uhdm_trace("UHDM:   Array size determined: %d (from [%d:%d])\n", array_size, left, right);
-                                break;
-                            }
+                // One wire per element, sized and named like any other
+                // per-element array: the DECLARED indices and the element
+                // net's width.  The old code assumed mul_unsigned's
+                // `M[3:0]` of 15 bits: `reg [7:0] M [1:4]` got 15-bit
+                // `\M[0..3]` and `q = M[4]` read X, and an unpacked OUTPUT
+                // port, whose element wires import_port already made,
+                // aborted on the second addWire (#2507).
+                int array_size = 1;
+                int array_low = 0;
+                if (array->Ranges() && !array->Ranges()->empty()) {
+                    auto first_range = (*array->Ranges())[0];
+                    auto eval_bound = [&](const any* node, int dflt) -> int {
+                        if (!node) return dflt;
+                        if (auto e = dynamic_cast<const expr*>(node)) {
+                            RTLIL::SigSpec s = import_expression(e);
+                            if (s.is_fully_const()) return s.as_const().as_int();
                         }
+                        return dflt;
+                    };
+                    if (first_range->Left_expr() && first_range->Right_expr()) {
+                        int left = eval_bound(first_range->Left_expr(), 0);
+                        int right = eval_bound(first_range->Right_expr(), 0);
+                        array_size = std::abs(left - right) + 1;
+                        array_low = std::min(left, right);
                     }
                 }
-                
-                // For packed dimensions, we need to look at the actual net type
-                // The default values are correct for mul_unsigned
-                
-                // Create individual wires for each element
-                for (int i = 0; i < array_size; i++) {
-                    std::string wire_name = stringf("\\%s[%d]", array_name.c_str(), i);
-                    RTLIL::Wire* wire = module->addWire(wire_name, element_width);
-                    wire->attributes[ID::src] = stringf("%s:%d.%d-%d.%d", 
-                        std::string(array->VpiFile()).c_str(), 
-                        array->VpiLineNo(), array->VpiColumnNo(),
-                        array->VpiEndLineNo(), array->VpiEndColumnNo());
-                    uhdm_trace("UHDM:   Created wire %s (width=%d)\n", wire_name.c_str(), element_width);
+                int element_width = 1;
+                bool element_signed = false;
+                if (array->Nets() && !array->Nets()->empty()) {
+                    auto net = (*array->Nets())[0];
+                    element_width = get_width(net, uhdm_module);
+                    element_signed = net->VpiSigned();
+                }
+                for (int i = array_low; i < array_low + array_size; i++) {
+                    std::string element_name = array_name + "[" + std::to_string(i) + "]";
+                    RTLIL::IdString wire_id = uid(RTLIL::escape_id(element_name));
+                    if (module->wire(wire_id)) continue;
+                    RTLIL::Wire* wire = module->addWire(wire_id, element_width);
+                    wire->is_signed = element_signed;
+                    add_src_attribute(wire->attributes, array);
+                    name_map[element_name] = wire;
+                    uhdm_trace("UHDM:   Created wire %s (width=%d)\n", wire->name.str().c_str(), element_width);
                 }
             } else if (is_memory_array(array)) {
                 // Check if it should be imported as memory
