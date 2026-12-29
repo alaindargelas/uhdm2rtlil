@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_local_asc_bit_write
+proc
+flatten
+opt
+check -assert
+# Values from nvc 1.23.1.
+sat -set a 3'b110 -prove y 3'b100 -prove z 3'b011 -prove w 4'b0100 -verify
+sat -set a 3'b000 -prove y 3'b010 -prove z 3'b101 -prove w 4'b1010 -verify
+sat -set a 3'b101 -prove y 3'b101 -prove z 3'b000 -prove w 4'b0111 -verify

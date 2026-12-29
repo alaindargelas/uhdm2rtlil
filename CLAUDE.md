@@ -1551,6 +1551,12 @@ process an `always`.  Two VHDL shapes need the reader's help:
   read-before-write scan reads an `assert` / `report` for its expressions
   and no pure function's body (they were "unknown", and a by-name listener
   matched a caller's variable).
+* **The compile-time evaluator writes an element of a local through its
+  range** (`feval_local_bit_index`, shared with the read): `v(2) := '1'` on
+  `v : bit_vector(1 to 3)` is the middle bit.  The write took the index as
+  a bit number and set the MSB, and the read knew only logic_typespec
+  ranges, not a bit_vector's bit_typespec (NvcRegress func17,
+  test/vhdl_func_local_asc_bit_write).
 * **An inlined function's 2-D array elements** (#2498): `x(i, j)` of a 2-D
   array FORMAL takes its inner dimensions from the formal's array type
   (`vhdl_formal_array_typespec`; a formal's Actual_group is an io_decl, not
