@@ -3166,6 +3166,7 @@ struct UhdmImporter {
                                  const std::vector<int>& los);
     void scan_for_memory_writes(const any* stmt, std::set<std::string>& memory_names, RTLIL::Module* module);
     bool has_for_loop(const any* stmt);
+    bool has_while_loop(const any* stmt);
     bool needs_sync_path(const any* stmt, bool inside_conditional = false);
     bool expr_only_loop_vars(const any* e, const std::vector<std::string>& lvs);
     std::vector<std::string> nsp_loop_vars_;   // loop variables enclosing needs_sync_path's walk

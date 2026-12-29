@@ -3020,6 +3020,37 @@ bool UhdmImporter::has_for_loop(const any* stmt) {
     return false;
 }
 
+// Helper: does the statement tree hold a `while` or a bare VHDL `loop`
+// (forever_stmt) at any depth?  The SSA function inliner
+// (inline_func_body_comb) has no case for either and dropped the loop with
+// "Unsupported statement type"; process_stmt_to_case unrolls both
+// (NvcRegress issue367: `r1(b)` in a process (all) returned its locals'
+// start values).
+bool UhdmImporter::has_while_loop(const any* stmt) {
+    if (!stmt) return false;
+    int type = stmt->VpiType();
+    if (type == vpiWhile || type == vpiForever) return true;
+    if (type == vpiBegin || type == vpiNamedBegin) {
+        VectorOfany* stmts = begin_block_stmts(stmt);
+        if (stmts) for (auto s : *stmts) if (has_while_loop(s)) return true;
+    }
+    if (type == vpiIf)
+        return has_while_loop(any_cast<const UHDM::if_stmt*>(stmt)->VpiStmt());
+    if (type == vpiIfElse) {
+        const if_else* if_e = any_cast<const if_else*>(stmt);
+        return has_while_loop(if_e->VpiStmt()) || has_while_loop(if_e->VpiElseStmt());
+    }
+    if (type == vpiCase) {
+        auto cs = any_cast<const UHDM::case_stmt*>(stmt);
+        if (cs->Case_items())
+            for (auto ci : *cs->Case_items())
+                if (has_while_loop(any_cast<const UHDM::case_item*>(ci)->Stmt())) return true;
+    }
+    if (type == vpiFor)
+        return has_while_loop(any_cast<const UHDM::for_stmt*>(stmt)->VpiStmt());
+    return false;
+}
+
 // Helper: return true if the always_ff body requires the old import_statement_sync path.
 // The comb path handles for loops at the top level of a Process (via the vpiFor case in
 // import_statement_comb(Process*)), but fails in two situations:

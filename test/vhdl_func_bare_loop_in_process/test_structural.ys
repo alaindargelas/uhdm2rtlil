@@ -1,0 +1,14 @@
+read_uhdm slpp_all/surelog.uhdm
+# The bare loop stops at its exit (4 iterations): unrolled to the
+# 256-iteration cap, the read made 4155 wires (55 when it stops).
+select -assert-max 500 w:*
+hierarchy -check -top vhdl_func_bare_loop_in_process
+proc
+flatten
+opt
+check -assert
+# Values from nvc 1.23.1.
+sat -set a 4'b0000 -set b 4'b0000 -prove y 4'b1111 -prove n 4 -verify
+sat -set a 4'b1010 -set b 4'b1000 -prove y 4'b0101 -prove n 3 -verify
+sat -set a 4'b0111 -set b 4'b0110 -prove y 4'b1000 -prove n 1 -verify
+sat -set a 4'b1001 -set b 4'b0101 -prove y 4'b0110 -prove n 0 -verify
