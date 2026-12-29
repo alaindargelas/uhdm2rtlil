@@ -3,7 +3,6 @@
 # that fails, and on a case listed here that passes.
 # <case> <status> [first error]
 GhdlGna/gna/bug0100/oper1.vhdl read-fail oper1.vhdl:10.44-10.50: a call of 'inp' to which no subprogram body is bound (read_uhdm finds none): its value is not known, and the design reads it (#2323)
-GhdlGna/gna/bug0131/to_str1.vhdl read-fail std_logic_1164-body.vhdl:1084.14-1084.20: a case choice with the std_ulogic metavalue 'Z', on 'quad', which has no initial value and so starts at 'U', cannot be
 GhdlGna/gna/bug019/PoC/src/common/components.vhdl read-fail uart_bclk.vhdl:68: the value of 'baudrate_counter_max' comes from a compile-time evaluation of function 'timingtocycles' that read_uhdm cannot complete (an oper
 GhdlGna/gna/bug019/PoC/src/common/config.vhdl read-fail uart_bclk.vhdl:68: the value of 'baudrate_counter_max' comes from a compile-time evaluation of function 'timingtocycles' that read_uhdm cannot complete (an oper
 GhdlGna/gna/bug019/PoC/src/common/debug.vhdl read-fail uart_bclk.vhdl:68: the value of 'baudrate_counter_max' comes from a compile-time evaluation of function 'timingtocycles' that read_uhdm cannot complete (an oper
@@ -177,7 +176,6 @@ GhdlGna/gna/ticket40/generic_when.vhdl read-fail generic_when.vhdl:7: generic 'f
 GhdlGna/gna/ticket90/test.vhdl read-fail test.vhdl:3: generic 'a' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), and 
 GhdlGna/gna/ticket90/test2.vhdl read-fail test2.vhdl:3: generic 'a' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), and
 GhdlGnaCob/gna/bug0100/oper1.cob.vhdl read-fail oper1.cob.vhdl:14.44-14.50: a call of 'inp' to which no subprogram body is bound (read_uhdm finds none): its value is not known, and the design reads it (#2323)
-GhdlGnaCob/gna/bug0131/to_str1.cob.vhdl read-fail std_logic_1164-body.vhdl:1084.14-1084.20: a case choice with the std_ulogic metavalue 'Z', on 'quad', which has no initial value and so starts at 'U', cannot be
 GhdlGnaCob/gna/bug0141/LFSR_segfault.cob.vhdl read-fail UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls
 GhdlGnaCob/gna/bug019/PoC/src/common/components.use.vhdl read-fail uart_bclk.vhdl:68: the value of 'baudrate_counter_max' comes from a compile-time evaluation of function 'timingtocycles' that read_uhdm cannot complete (an oper
 GhdlGnaCob/gna/bug019/PoC/src/common/config.use.vhdl read-fail uart_bclk.vhdl:68: the value of 'baudrate_counter_max' comes from a compile-time evaluation of function 'timingtocycles' that read_uhdm cannot complete (an oper
@@ -402,7 +400,6 @@ GhdlSynthCob/synth/err01/err_elab01.cob.vhdl read-fail Could not find wire 'mem'
 GhdlSynthCob/synth/err01/err_elab02.cob.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynthCob/synth/err01/err_elab03.cob.vhdl read-fail err_elab03.cob.vhdl:12: the value of 'dft' is not a constant read_uhdm can compute, and the design reads it (#2313)
 GhdlSynthCob/synth/external01/externalerr07.cob.vhdl read-fail externalerr07.cob.vhdl:52: port 'r2' connects 'r2', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
-GhdlSynthCob/synth/img01/img03.cob.vhdl read-fail std_logic_1164-body.vhdl:1084.14-1084.20: a case choice with the std_ulogic metavalue 'Z', on 'quad', which has no initial value and so starts at 'U', cannot be
 GhdlSynthCob/synth/issue1054/tb_simple01.cob.vhdl read-fail std_logic_1164-body.vhdl:1011.12-1011.15: a case choice with the std_ulogic metavalue 'U', on 's', which may hold 'U', cannot be represented in read_uhdm's 1-bi
 GhdlSynthCob/synth/issue1069/tb_ram41.cob.vhdl read-fail ram41.vhdl:34: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/issue1074/blinky.cob.vhdl read-fail blinky.cob.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)

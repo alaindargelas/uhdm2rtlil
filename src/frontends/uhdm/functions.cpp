@@ -279,6 +279,12 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     // extension follows the TYPE of the bound overload's first formal.
     if (is_ieee_subprogram(func_def) && !const_args.empty()) {
         std::string fn(func_def->VpiName());
+        // std_logic_1164's strength strippers are the identity on two-state
+        // values, as on the import path.  Interpreted, the vector overload's
+        // `result : (1 to s'length)` and cvt_to_x01z table lookup returned
+        // "1111" for "1000" (to_hstring, GhdlSynthCob img03).
+        if (const_args.size() == 1 && (fn == "to_x01" || fn == "to_x01z" || fn == "to_ux01"))
+            return const_args[0];
         // SHIFT_LEFT / SHIFT_RIGHT / ROTATE_LEFT / ROTATE_RIGHT, as on the
         // import path (#2024): SHIFT_RIGHT of a SIGNED is arithmetic, the
         // other shifts fill with '0', a rotation is by COUNT mod length.
@@ -552,6 +558,20 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                             // wire for `n` (#2281).
                             if (std::abs(it->second.first - it->second.second) + 1 == formal_width)
                                 rng = {(int)it->second.first, (int)it->second.second};
+                        } else if (auto aps = dynamic_cast<const part_select*>(act);
+                                   aps && aps->Left_range() && aps->Right_range() && feval_frames_.size() >= 2 &&
+                                   feval_frames_[feval_frames_.size() - 2].second->count(std::string(aps->VpiName()))) {
+                            // A SLICE of a local of the calling folded body
+                            // (`to_x01z(padded_value(4*i-3 to 4*i))`): its
+                            // bounds are the caller's values.  Imported here,
+                            // outside that body, `i` fabricated a module wire
+                            // and the bounds built cells (img03).
+                            const auto& cv = *feval_frames_[feval_frames_.size() - 2].second;
+                            RTLIL::Const lv = evaluate_single_operand(any_cast<const expr*>(aps->Left_range()), cv);
+                            RTLIL::Const rv = evaluate_single_operand(any_cast<const expr*>(aps->Right_range()), cv);
+                            if (lv.size() && rv.size() && lv.is_fully_def() && rv.is_fully_def() &&
+                                std::abs(lv.as_int(true) - rv.as_int(true)) + 1 == formal_width)
+                                rng = {lv.as_int(true), rv.as_int(true)};
                         } else if (!c && attribute_prefix_range(act, al, ar) &&
                                    std::abs(al - ar) + 1 == formal_width) {
                             rng = {al, ar};
@@ -4053,6 +4073,11 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
                                        : (std::max(dli, dri) - b);  // ascending  [lo:hi]
                 bits.push_back((pos >= 0 && pos < target.size()) ? target[pos] : RTLIL::S0);
             }
+            // A slice of an ASCENDING VHDL local (`padded_value(5 to 8)` of
+            // `std_ulogic_vector(1 to 8)`) holds its LEFT element, the lowest
+            // index, at the MSB, as the local does; collected lowest first it
+            // came out reversed ("1000" read "0001": to_hstring, img03).
+            if (have_decl && dli < dri && is_vhdl_source(ps)) std::reverse(bits.begin(), bits.end());
             val = RTLIL::Const(bits);
         }
         if (!local_vars.count(nm) &&

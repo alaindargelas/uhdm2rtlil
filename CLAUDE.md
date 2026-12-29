@@ -1557,6 +1557,15 @@ process an `always`.  Two VHDL shapes need the reader's help:
   a bit number and set the MSB, and the read knew only logic_typespec
   ranges, not a bit_vector's bit_typespec (NvcRegress func17,
   test/vhdl_func_local_asc_bit_write).
+  A slice of an ASCENDING local (`p(5 to 8)` of `(1 to 8)`) keeps its
+  left element at the MSB (it came out reversed); IEEE `To_X01` /
+  `To_X01Z` / `To_UX01` fold as the identity, as they import; and a
+  nested call's slice actual over a caller local (`To_X01Z(p(4*i-3 to
+  4*i))`) is measured in the caller's frame -- imported, `i` became a
+  module wire.  std_logic_1164's `to_hstring` folds with the three
+  (GhdlSynthCob img03, test/vhdl_func_asc_slice_x01z).  A run-once
+  process's interpreter falls back when a call's fold gives up: its X
+  read as 0 and drove img03's check FALSE.
 * **A bare `loop` in a FUNCTION** (`loop ... exit when i = a'right; i :=
   i + 1; end loop`) is a `while true`: the compile-time evaluator runs it to
   its exit (a loop that never exits gives the fold up), and
