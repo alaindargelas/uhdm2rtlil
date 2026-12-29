@@ -1573,8 +1573,14 @@ process an `always`.  Two VHDL shapes need the reader's help:
   skipped it without a word, so the result kept its initial value.  A
   local `integer range a'range` starts at a'left of the formal's ACTUAL
   (`vhdl_formal_sized_int_left`).  The SSA inliner (import_func_call_comb,
-  a call in a process) still has no loop case and warns; NvcRegress
-  issue367 stays listed for that (test/vhdl_func_bare_loop).
+  a call in a process) has no loop case: a function holding a `while` or
+  a bare loop goes to process_function_with_context instead, as one
+  holding a `for` does (`has_while_loop`; it dropped the loop, NvcRegress
+  issue367).  A local seeded with a constant start value
+  (`integer range a'range` starts at a'left) is recorded in
+  `func_wire_const_`, so a bare loop's exit over it folds: unrolled to the
+  256 cap, issue367 ran out of memory in the sweep (test/vhdl_func_bare_loop,
+  vhdl_func_bare_loop_in_process).
 * **An inlined function's 2-D array elements** (#2498): `x(i, j)` of a 2-D
   array FORMAL takes its inner dimensions from the formal's array type
   (`vhdl_formal_array_typespec`; a formal's Actual_group is an io_decl, not

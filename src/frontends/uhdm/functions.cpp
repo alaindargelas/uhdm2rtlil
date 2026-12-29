@@ -6321,6 +6321,13 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
             if (fc) add_src_attribute(tw->attributes, fc);
             root_case->actions.push_back(RTLIL::SigSig(tw, iv));
             input_mapping[vn] = RTLIL::SigSpec(tw);
+            // A constant start value is read as that constant while a loop
+            // is unrolled (func_wire_const_, #2149), so a bare loop's exit
+            // over a counter (`exit when i = a'right; i := i + 1`) folds and
+            // the loop stops there; it unrolled to the 256-iteration cap and
+            // NvcRegress issue367 ran out of memory in the sweep.
+            if (iv.is_fully_const())
+                func_wire_const_[tw->name.str()] = iv.as_const();
         }
     // An IMPURE VHDL function declared in a process may assign the
     // process's VARIABLES (`s := s xor a; return s;`): each such variable is

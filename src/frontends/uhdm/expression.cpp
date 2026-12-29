@@ -3089,8 +3089,12 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                     if (lhs_sig.is_wire()) {
                         RTLIL::Wire* lw = lhs_sig.as_wire();
                         const std::string ln = lw->name.str();
+                        // A seeded local's start wire (`$0\<call>.<v>$N`,
+                        // recorded where it is seeded) loses its constant
+                        // when it is written again, whatever its spelling.
                         if (ln.find("$ssa_") != std::string::npos ||
-                            ln.find("$local_") != std::string::npos) {
+                            ln.find("$local_") != std::string::npos ||
+                            func_wire_const_.count(ln)) {
                             auto [fw, fresh] = func_wire_const_.try_emplace(ln);
                             if (fresh && rhs_sig.is_fully_const())
                                 fw->second = rhs_sig.as_const();
@@ -10545,7 +10549,8 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                             if (auto at = dynamic_cast<const array_typespec*>(io->Typespec()->Actual_typespec()))
                                 if (!at->Ranges() || at->Ranges()->empty()) unconstrained_array_formal = true;
                 if (current_comb_process && func_def->Stmt() && top_level_call &&
-                    !has_for_loop(func_def->Stmt()) && !unconstrained_array_formal) {
+                    !has_for_loop(func_def->Stmt()) && !has_while_loop(func_def->Stmt()) &&
+                    !unconstrained_array_formal) {
                     uhdm_trace("UHDM: Inlining function %s into combinational process\n", func_name.c_str());
                     return import_func_call_comb(fc, current_comb_process);
                 }
