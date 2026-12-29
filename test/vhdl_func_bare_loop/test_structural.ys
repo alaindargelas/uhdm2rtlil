@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_bare_loop
+proc
+flatten
+opt
+check -assert
+# Values from nvc 1.23.1.
+sat -set a 3'b101 -prove y 3'b010 -prove z 3'b111 -verify
+sat -set a 3'b011 -prove y 3'b100 -prove z 3'b001 -verify
+sat -set a 3'b000 -prove y 3'b111 -prove z 3'b010 -verify

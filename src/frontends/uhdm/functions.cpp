@@ -3257,6 +3257,29 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
             return last_result;
         }
 
+        case vpiForever: {
+            // A bare VHDL `loop ... exit when c; ... end loop` (NvcRegress
+            // issue367).  It had no case and was skipped without a word: the
+            // body never ran and the result read its initial value.  Runs
+            // until an exit / return; one that never comes gives the fold up.
+            auto fs = any_cast<const forever_stmt*>(stmt);
+            RTLIL::Const last_result;
+            const int max_iterations = 10000;
+            int iterations = 0;
+            for (; iterations < max_iterations && fs->VpiStmt(); iterations++) {
+                last_result = evaluate_function_stmt(fs->VpiStmt(), local_vars, func_name);
+                if (func_loop_break_) { func_loop_break_ = false; break; }
+                if (func_returned_ || feval_unsupported_) break;
+                if (func_loop_continue_) func_loop_continue_ = false;
+            }
+            if (iterations >= max_iterations || !fs->VpiStmt()) {
+                log_warning("Bare loop limit (%d) reached in compile-time evaluation of function '%s'\n",
+                            max_iterations, func_name.c_str());
+                feval_unsupported_ = true;
+            }
+            return last_result;
+        }
+
         case vpiRepeat: {
             const UHDM::repeat* rp = any_cast<const UHDM::repeat*>(stmt);
             if (!rp) break;
@@ -5364,6 +5387,29 @@ bool vhdl_typespec_sized_by_formal(const UHDM::typespec* ts, int depth) {
     return elem && vhdl_typespec_sized_by_formal(elem->Actual_typespec(), depth + 1);
 }
 
+// T'left of a scalar integer type whose range a formal sizes (`variable i :
+// integer range a'range`, NvcRegress issue367), read through the call's
+// argument mapping: the actual's range is known there.  `width` bits,
+// sign-extended; empty when the type is not that shape or the bound does
+// not fold.  Unseeded, `i` stayed a wire, `exit when i = a'right` never
+// folded and a bare loop unrolled to its cap.
+RTLIL::SigSpec UhdmImporter::vhdl_formal_sized_int_left(const UHDM::typespec* ts, int width,
+                                                        std::map<std::string, RTLIL::SigSpec>& mapping) {
+    auto it = dynamic_cast<const UHDM::int_typespec*>(ts);
+    if (!it || !it->Ranges() || it->Ranges()->size() != 1 || width <= 0) return {};
+    auto l = dynamic_cast<const UHDM::expr*>(it->Ranges()->at(0)->Left_expr());
+    if (!l) return {};
+    // Only a bound that is an attribute of a FORMAL (`a'left` of `a'range`).
+    auto an = dynamic_cast<const UHDM::attribute_name*>(l);
+    auto pr = an ? dynamic_cast<const UHDM::ref_obj*>(an->Prefix()) : nullptr;
+    if (!pr || !dynamic_cast<const UHDM::io_decl*>(pr->Actual_group())) return {};
+    RTLIL::SigSpec v = import_expression(l, &mapping);
+    if (v.empty() || !v.is_fully_const() || !v.as_const().is_fully_def()) return {};
+    if (v.size() > width) v = v.extract(0, width);
+    else if (v.size() < width) v.extend_u0(width, true);
+    return v;
+}
+
 RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def, const std::string& func_name,
                                                         const std::vector<RTLIL::SigSpec>& args, RTLIL::Wire* result_wire,
                                                         const func_call* fc) {
@@ -6221,12 +6267,19 @@ RTLIL::Process* UhdmImporter::generate_function_process(const function* func_def
             const bool vhdl_dflt = !v->Expr() && is_vhdl_source(v) && v->Typespec() &&
                                    local_var_widths.count(vn) &&
                                    !vhdl_typespec_sized_by_formal(v->Typespec()->Actual_typespec());
-            if (vn.empty() || input_mapping.count(vn) || (!v->Expr() && !vhdl_dflt)) continue;
+            RTLIL::SigSpec formal_left;
+            if (!v->Expr() && is_vhdl_source(v) && v->Typespec() && local_var_widths.count(vn) &&
+                !vn.empty() && !input_mapping.count(vn))
+                formal_left = vhdl_formal_sized_int_left(v->Typespec()->Actual_typespec(), local_var_widths[vn],
+                                                         input_mapping);
+            if (vn.empty() || input_mapping.count(vn) || (!v->Expr() && !vhdl_dflt && formal_left.empty())) continue;
             if (std::any_of(static_regs.begin(), static_regs.end(),
                             [&](const auto& sr) { return sr.second == vn; }))
                 continue;
             RTLIL::SigSpec iv;
-            if (vhdl_dflt) {
+            if (!formal_left.empty()) {
+                iv = formal_left;
+            } else if (vhdl_dflt) {
                 RTLIL::Const dv = vhdl_default_value(v->Typespec()->Actual_typespec(), 0);
                 if (dv.size() == 0 || dv.size() != local_var_widths[vn]) continue;
                 iv = RTLIL::SigSpec(dv);

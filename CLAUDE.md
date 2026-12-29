@@ -1557,6 +1557,15 @@ process an `always`.  Two VHDL shapes need the reader's help:
   a bit number and set the MSB, and the read knew only logic_typespec
   ranges, not a bit_vector's bit_typespec (NvcRegress func17,
   test/vhdl_func_local_asc_bit_write).
+* **A bare `loop` in a FUNCTION** (`loop ... exit when i = a'right; i :=
+  i + 1; end loop`) is a `while true`: the compile-time evaluator runs it to
+  its exit (a loop that never exits gives the fold up), and
+  process_stmt_to_case unrolls it like a while loop, capped at 256.  Both
+  skipped it without a word, so the result kept its initial value.  A
+  local `integer range a'range` starts at a'left of the formal's ACTUAL
+  (`vhdl_formal_sized_int_left`).  The SSA inliner (import_func_call_comb,
+  a call in a process) still has no loop case and warns; NvcRegress
+  issue367 stays listed for that (test/vhdl_func_bare_loop).
 * **An inlined function's 2-D array elements** (#2498): `x(i, j)` of a 2-D
   array FORMAL takes its inner dimensions from the formal's array type
   (`vhdl_formal_array_typespec`; a formal's Actual_group is an io_decl, not
