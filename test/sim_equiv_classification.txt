@@ -34,6 +34,7 @@ sva_value_change_sim   artefact   # SVA; $check not modelled by satgen
 named_cover_assert     artefact   # SVA cover/assert; $check not modelled by satgen
 unbased_unsized_param  artefact   # SVA $check/$eqx; miter INCONCLUSIVE
 jeras_tcb_gpio         artefact   # interface / uhdm-only; miter INCONCLUSIVE
+packed_inner_dim_oob_read artefact # #2512: uhdm-only (read_verilog rejects the ports); out-of-range index reads X (LRM 7.4.6), Verilator 2-state; X-exact vs read_slang (sim_equiv_analyzed.txt)
 
 # --- confirmed UHDM-vs-Verilog bug, miter INCONCLUSIVE (satgen cell) ---
 

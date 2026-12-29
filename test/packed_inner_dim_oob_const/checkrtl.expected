@@ -1,0 +1,21 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 3
+
+  xsource: an `x` assigned to a signal that can reach an output or a register
+    1. dut.y1  [constant]  dut.sv:6.25-6.27
+        it is assigned the constant `x`
+    2. dut.y2  [constant]  dut.sv:6.42-6.44
+        it is assigned the constant `x`
+    3. dut.y3 [3:0]  [constant]  dut.sv:6.65-6.67
+        it is assigned the constant `x`
+
+Summary
+  rule           violations   waived
+  xsource                 3        0
+  total                   3        0
+==== end of checkrtl report ====

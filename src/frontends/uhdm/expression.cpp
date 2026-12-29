@@ -6333,6 +6333,15 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                     (std::abs(dims[i + 1].first - dims[i + 1].second) + 1);
                             long const_off = 0;
                             RTLIL::SigSpec dyn_off;   // accumulated dynamic bit offset
+                            // A dynamic index outside its OWN dimension names no
+                            // element and reads X (LRM 7.4.6), even when the
+                            // flat offset it adds up to stays inside the vector:
+                            // `t[0][j][3]` on `[1:0][2:0][3:0]` at j = 3 read
+                            // the bit of t[1][0] (#2512).  Set when any index
+                            // is out of its range; the offset is then pushed
+                            // past the vector so the $shiftx reads X.
+                            RTLIL::SigSpec any_oob;
+                            bool const_oob = false;
                             bool fail = false;
                             for (size_t i = 0; i < n_idx; i++) {
                                 const expr* ie = unwrap_index_bit_select((*exprs)[i], base_name);
@@ -6342,7 +6351,10 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                 if (is.is_fully_const()) {
                                     int idx = is.as_const().as_int();
                                     long slot = asc ? (long)(r - idx) : (long)(idx - r);
-                                    if (slot < 0 || slot > std::abs(l - r)) { fail = true; break; }
+                                    // A constant index outside its dimension
+                                    // makes the whole select X, whatever the
+                                    // other indices are (`t[i][3][3]`).
+                                    if (slot < 0 || slot > std::abs(l - r)) { const_oob = true; continue; }
                                     const_off += slot * stride[i];
                                 } else if (!is.empty()) {
                                     RTLIL::SigSpec iv = is;
@@ -6354,6 +6366,19 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                         slot = module->Sub(NEW_ID, iv, RTLIL::Const(r, 32), false);
                                     else
                                         slot = iv;
+                                    // slot is unsigned: an index below the
+                                    // dimension wraps to a huge slot, so one
+                                    // compare covers both ends.  Skipped when
+                                    // the index cannot leave the dimension.
+                                    const long dim_n = std::abs(l - r) + 1;
+                                    const bool fits = !asc && r == 0 &&
+                                        is.size() < 31 && (1L << is.size()) <= dim_n;
+                                    if (!fits) {
+                                        RTLIL::SigSpec out = module->Ge(NEW_ID, slot,
+                                            RTLIL::Const((int)dim_n, 32), false);
+                                        any_oob = any_oob.empty() ? out
+                                            : (RTLIL::SigSpec)module->Or(NEW_ID, any_oob, out);
+                                    }
                                     RTLIL::SigSpec contrib = (stride[i] == 1) ? slot
                                         : (RTLIL::SigSpec)module->Mul(NEW_ID, slot,
                                               RTLIL::Const((int)stride[i], 32), false);
@@ -6412,7 +6437,12 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                     (ips_off < 0 || ips_off + ips_w > res_w))
                                     fail = true;
                                 if (fail) { /* fall through to legacy */ }
-                                else {
+                                else if (const_oob) {
+                                    long sel_w = (ips_w > 0) ? ips_w : res_w;
+                                    log("  vpiVarSelect: packed %zuD %s constant index out of its dimension -> %ld'x\n",
+                                        exprs->size(), base_name.c_str(), sel_w);
+                                    return RTLIL::SigSpec(RTLIL::State::Sx, (int)sel_w);
+                                } else {
                                 if (dyn_off.empty()) {
                                     long bit_off = const_off + (ips_w > 0 ? ips_off : 0);
                                     long sel_w = (ips_w > 0) ? ips_w : res_w;
@@ -6433,6 +6463,10 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                                         bit_off = module->Add(NEW_ID, bit_off,
                                             RTLIL::Const((int)ips_off, 32), false);
                                     long sel_w = (ips_w > 0) ? ips_w : res_w;
+                                    if (!any_oob.empty())
+                                        bit_off = module->Mux(NEW_ID, bit_off,
+                                            RTLIL::Const(RTLIL::State::S1, bit_off.size()),
+                                            any_oob);
                                     RTLIL::Wire* y = module->addWire(NEW_ID, (int)sel_w);
                                     module->addShiftx(NEW_ID, RTLIL::SigSpec(bw), bit_off, y);
                                     return RTLIL::SigSpec(y);
