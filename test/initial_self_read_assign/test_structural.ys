@@ -1,8 +1,6 @@
-# The initial blocks fold to init values on the variables.
+# The initial blocks fold to values.  No process writes the variables, so
+# like read_verilog they are driven with them (#2520).
 read_uhdm slpp_all/surelog.uhdm
 hierarchy -check -top dut
 proc
-select -assert-count 1 w:foo a:init=10 %i
-select -assert-count 1 w:bar a:init=362880 %i
-select -assert-count 1 w:c a:init=15 %i
-select -assert-count 1 w:d a:init=96 %i
+sat -prove of 10 -prove ob 362880 -prove oc 15 -prove od 96 -verify

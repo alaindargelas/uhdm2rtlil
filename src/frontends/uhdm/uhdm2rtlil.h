@@ -2460,6 +2460,9 @@ struct UhdmImporter {
     void import_initial_sync(const UHDM::process_stmt* uhdm_process, RTLIL::Process* yosys_proc);
     void import_initial_comb(const UHDM::process_stmt* uhdm_process, RTLIL::Process* yosys_proc);
     void import_initial_interpreted(const UHDM::process_stmt* uhdm_process, RTLIL::Process* yosys_proc);
+    bool initial_reads_only_own_values(const UHDM::any* stmt);
+    void emit_initial_driver(const UHDM::process_stmt* uhdm_process, const RTLIL::SigSpec& lhs,
+                             const RTLIL::SigSpec& rhs, bool current_from_gen);
     
     // TARGETED FIX: Memory for-loop processing
     bool is_memory_array(const UHDM::net* uhdm_net);

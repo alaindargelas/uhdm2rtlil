@@ -11799,6 +11799,58 @@ void UhdmImporter::import_initial(const process_stmt* uhdm_process, RTLIL::Proce
     in_initial_block = false;
 }
 
+// One initial-block value of `lhs`: a constant becomes an `\init` plus an
+// init-only STa process -- the module-level post-pass drops that process when
+// another process or an instance also drives the wire, leaving the `\init` --
+// and a non-constant value a continuous assign.  A later initial block's
+// value for the same signal replaces the earlier one in place.
+void UhdmImporter::emit_initial_driver(const process_stmt* uhdm_process, const RTLIL::SigSpec& lhs,
+                                       const RTLIL::SigSpec& rhs, bool current_from_gen) {
+    std::string sig_name = log_signal(lhs);
+    auto it = initial_signal_assignments.find(sig_name);
+    if (it != initial_signal_assignments.end()) {
+        auto& prev = it->second;
+        // A non-gen-scope driver wins over a gen-scope one — keep the
+        // earlier entry.
+        if (prev.from_generate_scope && !current_from_gen)
+            return;
+        // Replace the prior driver in place.
+        if (prev.init_proc != nullptr) {
+            // Prior is an STa-only init process — modify its action
+            // and the wire's \init attribute.
+            RTLIL::SyncRule* s = prev.init_proc->syncs[0];
+            s->actions[0].second = rhs;
+            if (rhs.is_fully_const() && lhs.is_wire())
+                lhs.as_wire()->attributes[ID::init] = rhs.as_const();
+            else if (lhs.is_wire())
+                lhs.as_wire()->attributes.erase(ID::init);
+        } else if (prev.connect_idx >= 0 &&
+                   prev.connect_idx < (int)module->connections_.size()) {
+            module->connections_[prev.connect_idx].second = rhs;
+        }
+        prev.from_generate_scope = current_from_gen;
+        return;
+    }
+    // First driver for this signal: create a new STa-only init process
+    // for constant RHS, or a continuous assign for non-constant RHS.
+    InitAssignInfo info{nullptr, -1, current_from_gen};
+    if (rhs.is_fully_const()) {
+        if (lhs.is_wire())
+            lhs.as_wire()->attributes[ID::init] = rhs.as_const();
+        RTLIL::Process* p = module->addProcess(NEW_ID);
+        add_src_attribute(p->attributes, uhdm_process);
+        RTLIL::SyncRule* s = new RTLIL::SyncRule();
+        s->type = RTLIL::SyncType::STa;
+        s->actions.push_back(RTLIL::SigSig(lhs, rhs));
+        p->syncs.push_back(s);
+        info.init_proc = p;
+    } else {
+        info.connect_idx = (int)module->connections_.size();
+        module->connect(lhs, rhs);
+    }
+    initial_signal_assignments[sig_name] = info;
+}
+
 // Import initial block using sync approach (handles for loops via import_statement_sync)
 void UhdmImporter::import_initial_sync(const process_stmt* uhdm_process, RTLIL::Process* yosys_proc) {
     uhdm_trace("    Importing initial block (sync approach - has for loops)\n");
@@ -11905,49 +11957,7 @@ void UhdmImporter::import_initial_sync(const process_stmt* uhdm_process, RTLIL::
     // from the last initial block that fired (Verilog ordering semantics).
     bool current_from_gen = !gen_scope_stack.empty();
     auto emit_driver = [&](const RTLIL::SigSpec& lhs, const RTLIL::SigSpec& rhs) {
-        std::string sig_name = log_signal(lhs);
-        auto it = initial_signal_assignments.find(sig_name);
-        if (it != initial_signal_assignments.end()) {
-            auto& prev = it->second;
-            // A non-gen-scope driver wins over a gen-scope one — keep the
-            // earlier entry.
-            if (prev.from_generate_scope && !current_from_gen)
-                return;
-            // Replace the prior driver in place.
-            if (prev.init_proc != nullptr) {
-                // Prior is an STa-only init process — modify its action
-                // and the wire's \init attribute.
-                RTLIL::SyncRule* s = prev.init_proc->syncs[0];
-                s->actions[0].second = rhs;
-                if (rhs.is_fully_const() && lhs.is_wire())
-                    lhs.as_wire()->attributes[ID::init] = rhs.as_const();
-                else if (lhs.is_wire())
-                    lhs.as_wire()->attributes.erase(ID::init);
-            } else if (prev.connect_idx >= 0 &&
-                       prev.connect_idx < (int)module->connections_.size()) {
-                module->connections_[prev.connect_idx].second = rhs;
-            }
-            prev.from_generate_scope = current_from_gen;
-            return;
-        }
-        // First driver for this signal: create a new STa-only init process
-        // for constant RHS, or a continuous assign for non-constant RHS.
-        InitAssignInfo info{nullptr, -1, current_from_gen};
-        if (rhs.is_fully_const()) {
-            if (lhs.is_wire())
-                lhs.as_wire()->attributes[ID::init] = rhs.as_const();
-            RTLIL::Process* p = module->addProcess(NEW_ID);
-            add_src_attribute(p->attributes, uhdm_process);
-            RTLIL::SyncRule* s = new RTLIL::SyncRule();
-            s->type = RTLIL::SyncType::STa;
-            s->actions.push_back(RTLIL::SigSig(lhs, rhs));
-            p->syncs.push_back(s);
-            info.init_proc = p;
-        } else {
-            info.connect_idx = (int)module->connections_.size();
-            module->connect(lhs, rhs);
-        }
-        initial_signal_assignments[sig_name] = info;
+        emit_initial_driver(uhdm_process, lhs, rhs, current_from_gen);
     };
 
     // Constant writes to ONE wire -- whole or slices -- are one init value:
@@ -32423,6 +32433,111 @@ void UhdmImporter::process_reset_block_for_memory(const UHDM::any* reset_stmt, R
 }
 
 // Import initial block using interpreter approach (handles block-local variable declarations)
+// Does an initial block compute every value it writes from constants alone?
+// It may read parameters, its own loop variables and locals, and signals it
+// has itself written -- but no other signal: the interpreter reads an
+// unwritten module signal as 0, so `c = a` would come out as a constant 0.
+// Shapes not listed below count as a read of something else.
+bool UhdmImporter::initial_reads_only_own_values(const any* stmt) {
+    std::set<std::string> written;
+    std::function<bool(const any*)> rd;   // an expression
+    std::function<bool(const any*)> st;   // a statement
+    auto note_lhs = [&](const any* l) {
+        while (l) {
+            if (!l->VpiName().empty()) { written.insert(std::string(l->VpiName())); return; }
+            break;
+        }
+    };
+    rd = [&](const any* e) -> bool {
+        if (!e) return true;
+        switch (e->UhdmType()) {
+            case uhdmconstant: return true;
+            case uhdmparameter: case uhdmenum_const: return true;
+            case uhdmref_obj: {
+                auto r = any_cast<const ref_obj*>(e);
+                if (const any* act = r->Actual_group())
+                    if (act->UhdmType() == uhdmparameter || act->UhdmType() == uhdmenum_const ||
+                        act->UhdmType() == uhdmconstant)
+                        return true;
+                return written.count(std::string(r->VpiName())) > 0;
+            }
+            case uhdmoperation: {
+                auto op = any_cast<const operation*>(e);
+                if (op->Operands())
+                    for (auto o : *op->Operands())
+                        if (!rd(o)) return false;
+                return true;
+            }
+            case uhdmbit_select: {
+                auto b = any_cast<const bit_select*>(e);
+                return written.count(std::string(b->VpiName())) > 0 && rd(b->VpiIndex());
+            }
+            case uhdmpart_select: {
+                auto ps = any_cast<const part_select*>(e);
+                return written.count(std::string(ps->VpiName())) > 0 && rd(ps->Left_range()) &&
+                       rd(ps->Right_range());
+            }
+            case uhdmsys_func_call: {
+                auto fc = any_cast<const sys_func_call*>(e);
+                if (fc->Tf_call_args())
+                    for (auto a : *fc->Tf_call_args())
+                        if (!rd(a)) return false;
+                return true;
+            }
+            default: return false;
+        }
+    };
+    st = [&](const any* s) -> bool {
+        if (!s) return true;
+        switch (s->VpiType()) {
+            case vpiBegin:
+            case vpiNamedBegin: {
+                if (auto ss = begin_block_stmts(s))
+                    for (auto c : *ss)
+                        if (!st(c)) return false;
+                return true;
+            }
+            case vpiAssignment: {
+                auto a = any_cast<const assignment*>(s);
+                if (!rd(a->Rhs())) return false;
+                if (auto l = a->Lhs()) {
+                    if (l->UhdmType() == uhdmbit_select && !rd(any_cast<const bit_select*>(l)->VpiIndex()))
+                        return false;
+                    note_lhs(l);
+                }
+                return true;
+            }
+            case vpiFor: {
+                auto f = any_cast<const for_stmt*>(s);
+                auto init = [&](const any* i) -> bool {
+                    if (!i) return true;
+                    if (i->VpiType() == vpiAssignment) {
+                        auto a = any_cast<const assignment*>(i);
+                        if (!rd(a->Rhs())) return false;
+                        note_lhs(a->Lhs());
+                        return true;
+                    }
+                    return false;
+                };
+                if (f->VpiForInitStmts())
+                    for (auto i : *f->VpiForInitStmts())
+                        if (!init(i)) return false;
+                if (!init(f->VpiForInitStmt())) return false;
+                if (!rd(f->VpiCondition())) return false;
+                if (f->VpiForIncStmts())
+                    for (auto i : *f->VpiForIncStmts())
+                        if (!st(i)) return false;
+                if (f->VpiForIncStmt() && !st(f->VpiForIncStmt())) return false;
+                return st(f->VpiStmt());
+            }
+            case vpiOperation:   // `i++` as a statement
+                return rd(s);
+            default: return false;
+        }
+    };
+    return st(stmt);
+}
+
 void UhdmImporter::import_initial_interpreted(const process_stmt* uhdm_process, RTLIL::Process* yosys_proc) {
     interp_ce_.reset();   // the netlist changed since the last block
     uhdm_trace("    Importing initial block (interpreter approach - has block-local variables or for-loops)\n");
@@ -32559,12 +32674,60 @@ void UhdmImporter::import_initial_interpreted(const process_stmt* uhdm_process, 
             uhdm_trace("      Initial bit assignment: %s = %s\n",
                 log_signal(bi.first), log_signal(bi.second));
     }
+    // read_verilog keeps an initial value as `sync init` only for a signal
+    // some always block writes; any other signal it drives with the value
+    // (genrtlil's ignoreThisSignalsInInitial).  The sync path does the same
+    // through emit_initial_driver; this path only ever emitted `sync init`, so
+    // a block that also needed the interpreter (an init loop) left `initial c
+    // = 200;` as a bare \init on an undriven wire -- c read x, and so did a
+    // memory its loop filled, which got no $meminit (#2520).  A block with a
+    // timing control, or one the interpreter could not evaluate exactly,
+    // keeps the old lowering.
+    const bool drive_values = !is_vhdl_source(uhdm_process) && !interp_taint_ && !interp_budget_exceeded_ &&
+                              uhdm_process->Stmt() && !stmt_has_timing_in_loop(uhdm_process->Stmt(), true) &&
+                              initial_reads_only_own_values(uhdm_process->Stmt());
+    auto driven_by_connection = [&](RTLIL::Wire* w) {
+        for (auto& conn : module->connections())
+            for (auto& ch : conn.first.chunks())
+                if (ch.wire == w) return true;
+        return false;
+    };
+    if (drive_values) {
+        int prio = 0;
+        for (auto& [name, vals] : arrays) {
+            RTLIL::IdString mid = resolve_mem_id(name);
+            if (!module->memories.count(mid)) continue;
+            RTLIL::Memory* mem = module->memories.at(mid);
+            auto wit = interp_written_elems_.find(name);
+            if (wit == interp_written_elems_.end() || mem->width > 64 || interp_wide_vars_.count(name) ||
+                interp_undef_vars_.count(name))
+                continue;
+            for (int64_t idx : wit->second) {
+                if (idx < mem->start_offset || idx >= mem->start_offset + mem->size || idx >= (int64_t)vals.size())
+                    continue;
+                RTLIL::Cell* cell = module->addCell(
+                    stringf("$meminit%s$%lld", ustr(mid).c_str(), (long long)idx), ID($meminit_v2));
+                cell->setParam(ID::MEMID, RTLIL::Const(ustr(mid)));
+                cell->setParam(ID::ABITS, RTLIL::Const(32));
+                cell->setParam(ID::WIDTH, RTLIL::Const(mem->width));
+                cell->setParam(ID::WORDS, RTLIL::Const(1));
+                cell->setParam(ID::PRIORITY, RTLIL::Const(prio++));
+                cell->setPort(ID::ADDR, RTLIL::Const((int)idx, 32));
+                cell->setPort(ID::DATA, RTLIL::Const((int64_t)vals[idx], mem->width));
+                cell->setPort(ID::EN, RTLIL::Const(RTLIL::State::S1, mem->width));
+            }
+        }
+    }
     for (auto& [wire, name_val] : wire_to_value) {
         auto& [name, value] = name_val;
         RTLIL::Const const_val((int32_t)value, wire->width);
         RTLIL::SigSpec lhs(wire);
         RTLIL::SigSpec rhs(const_val);
-        sync_init->actions.push_back(RTLIL::SigSig(lhs, rhs));
+        if (drive_values && wire->width <= 32 && !interp_wide_vars_.count(name) && !interp_undef_vars_.count(name) &&
+            !driven_by_connection(wire))
+            emit_initial_driver(uhdm_process, lhs, rhs, !gen_scope_stack.empty());
+        else
+            sync_init->actions.push_back(RTLIL::SigSig(lhs, rhs));
         // Store computed init value for cross-process resolution
         interpreter_init_values[wire] = const_val;
         if (mode_debug) {
