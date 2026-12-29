@@ -1,0 +1,13 @@
+# nvc 1.23.1, one clock edge per step: rst = 1 -> q0 = q1 = q2 = 10101,
+# r0 = r1 = 010; rst = 0, en = 0 holds; en = 1, d = 0110 -> q0 = 00110,
+# q1 = q2 = 10110, r0 = 010, r1 = 011; the ascending tu reads as ta (u0, u1).  Without the fix the element writes had
+# no flip-flop and q read `rst ? 10101 : x` (#2518).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_loop_elem_slice_ff
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+select -assert-count 0 t:$dlatch
+sat -verify -seq 2 -prove-skip 1 -set-at 1 rst 1 -set-at 1 en 0 -prove q0 5'b10101 -prove q2 5'b10101 -prove r1 3'b010 -prove u0 3'b010 -prove u1 3'b010
+sat -verify -seq 3 -prove-skip 2 -set-at 1 rst 1 -set-at 1 en 0 -set-at 2 rst 0 -set-at 2 en 0 -prove q0 5'b10101 -prove q1 5'b10101 -prove r0 3'b010 -prove u1 3'b010
+sat -verify -seq 4 -prove-skip 3 -set-at 1 rst 1 -set-at 1 en 0 -set-at 2 rst 0 -set-at 2 en 0 -set-at 3 rst 0 -set-at 3 en 1 -set-at 3 d 4'b0110 -prove q0 5'b00110 -prove q1 5'b10110 -prove q2 5'b10110 -prove r0 3'b010 -prove r1 3'b011 -prove u0 3'b010 -prove u1 3'b011
