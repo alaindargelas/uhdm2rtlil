@@ -2421,6 +2421,7 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
             // Get LHS info
             std::string lhs_name;
             bool is_bit_select = false;
+            const bit_select* lhs_bit_select = nullptr;
             int bit_index = 0;
             // Array-aware LHS info: when the bit_select / var_select target is
             // an unpacked array_var (e.g. function-local `reg [3:0] state[4]`),
@@ -2609,6 +2610,7 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     const bit_select* bs = any_cast<const bit_select*>(assign->Lhs());
                     lhs_name = std::string(bs->VpiName());
                     is_bit_select = true;
+                    lhs_bit_select = bs;
                     if (bs->VpiIndex()) {
                         RTLIL::Const idx_val = evaluate_single_operand(bs->VpiIndex(), local_vars);
                         bit_index = idx_val.as_int();
@@ -2989,8 +2991,16 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     // Bit-select assignment: update specific bit of the variable
                     if (local_vars.count(lhs_name)) {
                         RTLIL::Const& target = local_vars[lhs_name];
-                        if (bit_index >= 0 && bit_index < target.size()) {
-                            target.set(bit_index, rhs_value.is_fully_zero() ? RTLIL::S0 : RTLIL::S1);
+                        int sel_w = 1, bi = bit_index;
+                        if (lhs_bit_select)
+                            bi = feval_local_bit_index(lhs_bit_select, lhs_name, bit_index, target.size(),
+                                                       local_vars, sel_w);
+                        if (sel_w > 1) {
+                            if (bi >= 0 && bi + sel_w <= target.size() && rhs_value.size() > 0)
+                                for (int b = 0; b < sel_w; b++)
+                                    target.set(bi + b, b < rhs_value.size() ? rhs_value[b] : RTLIL::S0);
+                        } else if (bi >= 0 && bi < target.size()) {
+                            target.set(bi, rhs_value.is_fully_zero() ? RTLIL::S0 : RTLIL::S1);
                         }
                     } else {
                         // lhs_name is not a function-local variable — it's a module-level
@@ -3447,6 +3457,73 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
 
 // Helper to evaluate operations with constant values
 // Helper: evaluate a single operand in compile-time context
+// The bit of a plain (non-array) function local that `nm(idx)` / `nm[idx]`
+// selects, through the local's declared range: an ascending `[0:N-1]` /
+// VHDL `(1 to N)` keeps its LEFT element at the MSB.  `sel_w` becomes 8 for
+// a character of a constrained VHDL string.  Shared by the evaluator's read
+// and its write: the write took the index as a bit number, so
+// `y(2) := '1'` on `y : bit_vector(1 to 3)` set the MSB (NvcRegress func17).
+int UhdmImporter::feval_local_bit_index(const UHDM::bit_select* bs, const std::string& nm, int idx,
+                                int target_size, const std::map<std::string, RTLIL::Const>& local_vars,
+                                int& sel_w) {
+    const UHDM::ref_typespec* rt = nullptr;
+    if (auto e = dynamic_cast<const UHDM::expr*>(bs->Actual_group()))
+        rt = e->Typespec();
+    else if (auto io = dynamic_cast<const UHDM::io_decl*>(bs->Actual_group()))
+        rt = io->Typespec();
+    // An UNCONSTRAINED vector formal takes the range its actual gave
+    // it (vhdl_local_ranges_, #2360): `p(i)` with p bound to the
+    // literal "1101" is `0 to 3`, so p(0) is the MSB.  Its type has
+    // no range, and the index was taken as a bit number.
+    bool range_done = false;
+    if (auto vr = vhdl_local_ranges_.find(nm); vr != vhdl_local_ranges_.end() &&
+        target_size == std::abs(vr->second.first - vr->second.second) + 1 &&
+        (!rt || !rt->Actual_typespec() || is_unconstrained_vector_ts(rt->Actual_typespec()))) {
+        int l = vr->second.first, r = vr->second.second;
+        idx = (l <= r) ? (r - idx) : (idx - r);
+        range_done = true;
+    }
+    if (const UHDM::any* a = (rt && !range_done) ? rt->Actual_typespec() : nullptr) {
+        // A constrained VHDL string LOCAL (`v : string(1 to 3)`) is
+        // kept as a literal lays it out, its LEFT character at the
+        // MSB: `v(i)` is a character, 8 bits (nvc issue852).
+        if (auto sts = dynamic_cast<const UHDM::string_typespec*>(a);
+            sts && sts->Ranges() && sts->Ranges()->size() == 1 &&
+            sts->Ranges()->at(0)->Left_expr() && sts->Ranges()->at(0)->Right_expr()) {
+            auto r0 = sts->Ranges()->at(0);
+            int l = evaluate_single_operand(r0->Left_expr(), local_vars).as_int();
+            int r = evaluate_single_operand(r0->Right_expr(), local_vars).as_int();
+            if ((std::abs(l - r) + 1) * 8 == target_size) {
+                idx = (l <= r ? r - idx : idx - r) * 8;
+                sel_w = 8;
+            }
+        } else if (a->UhdmType() == uhdmlogic_typespec || a->UhdmType() == uhdmbit_typespec) {
+            // (a VHDL bit_vector local is a bit_typespec: `y : bit_vector(1
+            // to x'length)`, whose bounds read the formal in local_vars)
+            const VectorOfrange* rg = a->UhdmType() == uhdmlogic_typespec
+                                          ? any_cast<const UHDM::logic_typespec*>(a)->Ranges()
+                                          : any_cast<const UHDM::bit_typespec*>(a)->Ranges();
+            if (rg && rg->size() == 1) {
+                auto r0 = rg->at(0);
+                if (r0->Left_expr() && r0->Right_expr()) {
+                    RTLIL::Const lc = evaluate_single_operand(r0->Left_expr(), local_vars);
+                    RTLIL::Const rc = evaluate_single_operand(r0->Right_expr(), local_vars);
+                    int l = lc.as_int(), r = rc.as_int();
+                    if (a->UhdmType() == uhdmbit_typespec &&
+                        (!lc.size() || !rc.size() || !lc.is_fully_def() || !rc.is_fully_def() ||
+                         std::abs(l - r) + 1 != target_size))
+                        return idx;   // unknown bounds: as before
+                    if (l <= r)      // ascending [l:r]: SV idx → bit r-idx
+                        idx = r - idx;
+                    else             // descending [l:r]: SV idx → bit idx-r
+                        idx = idx - r;
+                }
+            }
+        }
+    }
+    return idx;
+}
+
 RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
                                                     const std::map<std::string, RTLIL::Const>& local_vars) {
     if (!operand) return RTLIL::Const();
@@ -3584,53 +3661,8 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
             RTLIL::Const idx_v = evaluate_single_operand(bs->VpiIndex(), local_vars);
             int idx = idx_v.as_int();
             const RTLIL::Const& target = local_vars.at(nm);
-            const UHDM::ref_typespec* rt = nullptr;
-            if (auto e = dynamic_cast<const UHDM::expr*>(bs->Actual_group()))
-                rt = e->Typespec();
-            else if (auto io = dynamic_cast<const UHDM::io_decl*>(bs->Actual_group()))
-                rt = io->Typespec();
             int sel_w = 1;
-            // An UNCONSTRAINED vector formal takes the range its actual gave
-            // it (vhdl_local_ranges_, #2360): `p(i)` with p bound to the
-            // literal "1101" is `0 to 3`, so p(0) is the MSB.  Its type has
-            // no range, and the index was taken as a bit number.
-            bool range_done = false;
-            if (auto vr = vhdl_local_ranges_.find(nm); vr != vhdl_local_ranges_.end() &&
-                (int)target.size() == std::abs(vr->second.first - vr->second.second) + 1 &&
-                (!rt || !rt->Actual_typespec() || is_unconstrained_vector_ts(rt->Actual_typespec()))) {
-                int l = vr->second.first, r = vr->second.second;
-                idx = (l <= r) ? (r - idx) : (idx - r);
-                range_done = true;
-            }
-            if (const UHDM::any* a = (rt && !range_done) ? rt->Actual_typespec() : nullptr) {
-                // A constrained VHDL string LOCAL (`v : string(1 to 3)`) is
-                // kept as a literal lays it out, its LEFT character at the
-                // MSB: `v(i)` is a character, 8 bits (nvc issue852).
-                if (auto sts = dynamic_cast<const UHDM::string_typespec*>(a);
-                    sts && sts->Ranges() && sts->Ranges()->size() == 1 &&
-                    sts->Ranges()->at(0)->Left_expr() && sts->Ranges()->at(0)->Right_expr()) {
-                    auto r0 = sts->Ranges()->at(0);
-                    int l = evaluate_single_operand(r0->Left_expr(), local_vars).as_int();
-                    int r = evaluate_single_operand(r0->Right_expr(), local_vars).as_int();
-                    if ((std::abs(l - r) + 1) * 8 == target.size()) {
-                        idx = (l <= r ? r - idx : idx - r) * 8;
-                        sel_w = 8;
-                    }
-                } else if (a->UhdmType() == uhdmlogic_typespec) {
-                    auto lt = any_cast<const UHDM::logic_typespec*>(a);
-                    if (lt->Ranges() && lt->Ranges()->size() == 1) {
-                        auto r0 = lt->Ranges()->at(0);
-                        if (r0->Left_expr() && r0->Right_expr()) {
-                            int l = evaluate_single_operand(r0->Left_expr(), local_vars).as_int();
-                            int r = evaluate_single_operand(r0->Right_expr(), local_vars).as_int();
-                            if (l <= r)      // ascending [l:r]: SV idx → bit r-idx
-                                idx = r - idx;
-                            else             // descending [l:r]: SV idx → bit idx-r
-                                idx = idx - r;
-                        }
-                    }
-                }
-            }
+            idx = feval_local_bit_index(bs, nm, idx, target.size(), local_vars, sel_w);
             if (sel_w > 1) {
                 if (idx >= 0 && idx + sel_w <= target.size())
                     val = target.extract(idx, sel_w);
