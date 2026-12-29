@@ -22781,6 +22781,29 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
             return true;
         }
     }
+    // A SLICE of an ELEMENT (`w2(0)(3 downto 0)` with `w2` an array of
+    // std_logic_vector(4 downto 0)): a var_select of the array, its element
+    // index, then the slice.  Measured as its base, `x'length` of the formal
+    // it is bound to read w2's 2 elements, and the formal kept only 2 bits
+    // (#2517).  The slice gives the bounds, the element's range the
+    // direction (LRM 8.5).
+    if (auto vs = dynamic_cast<const var_select*>(prefix);
+        vs && is_vhdl_source(vs) && vs->Exprs() && vs->Exprs()->size() == 2)
+        if (auto ps = dynamic_cast<const part_select*>(vs->Exprs()->back());
+            ps && ps->Left_range() && ps->Right_range()) {
+            int el = 0, er = 0;
+            if (!vhdl_actual_elem_range(vs->Actual_group(), el, er)) return false;
+            bool sf = force_const_fold;
+            force_const_fold = true;
+            RTLIL::SigSpec l = import_expression(ps->Left_range());
+            RTLIL::SigSpec r = import_expression(ps->Right_range());
+            force_const_fold = sf;
+            if (!l.is_fully_const() || !r.is_fully_const() || !l.size() || !r.size()) return false;
+            left = l.as_const().as_int(true);
+            right = r.as_const().as_int(true);
+            attribute_prefix_dir_ = el < er ? 1 : el > er ? -1 : 0;
+            return true;
+        }
     // A POSITIONAL aggregate qualified by an unconstrained array type
     // (`t_array'(c, a)`, `t_array is array (natural range <>) of integer`):
     // its range starts at the index subtype's left bound, ascending (LRM
