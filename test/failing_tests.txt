@@ -529,9 +529,3 @@ unpacked_2d_dyn_inner_write
 # (test_slang_equiv.ys) and the Verilator co-sim pass, and the structural
 # check is the gate.
 net_decl_init_external_driver
-
-# Surelog folds a signed sized literal as unsigned until the pin brings in
-# Surelog #4977: `.P(12'shFFE)` reads 4094, not -2, so u1 differs from
-# read_verilog.  The bump that brings #4977 in removes this entry; the
-# $paramod key that keeps u1 and u4 apart is already in.
-paramod_signed_override

@@ -152,10 +152,3 @@ func_local_accumulator_in_ff
 # Verilator (read_slang cannot read them, or agrees with our defect): each
 # divergence is the read_uhdm defect, expected until its fix lands.
 lrm_operators_unsigned
-
-# Co-sim row of paramod_signed_override (failing_tests.txt): Surelog folds a
-# signed sized literal as unsigned until the pin brings in Surelog #4977
-# (chipsalliance/Surelog#4982), so `.P(12'shFFE)` reads 4094, not -2, and u1
-# diverges from the behavioural RTL.  The pin bump that brings #4977 in
-# removes this entry together with the failing_tests.txt one.
-paramod_signed_override
