@@ -1,0 +1,25 @@
+==== checkrtl report ====
+
+Clocks: 1 domain, 27 flip-flop bits
+  clk                          27 flip-flop bits (27 on the clock itself)
+
+Resets: 0 asynchronous, 1 synchronous
+  rst                          27 flip-flop bits (synchronous, active high)
+
+Violations: 4
+
+  stuck: a register that only ever gets one constant, or its own value
+    1. vhdl_loop_elem_slice_ff.ta[0] [2]  [constant]  dut.vhd:21.10-21.12
+        the register only ever gets the constant 1'b0
+    2. vhdl_loop_elem_slice_ff.ta[1] [2]  [constant]  dut.vhd:21.10-21.12
+        the register only ever gets the constant 1'b0
+    3. vhdl_loop_elem_slice_ff.tu[0] [2]  [constant]  dut.vhd:22.10-22.12
+        the register only ever gets the constant 1'b0
+    4. vhdl_loop_elem_slice_ff.tu[1] [2]  [constant]  dut.vhd:22.10-22.12
+        the register only ever gets the constant 1'b0
+
+Summary
+  rule           violations   waived
+  stuck                   4        0
+  total                   4        0
+==== end of checkrtl report ====

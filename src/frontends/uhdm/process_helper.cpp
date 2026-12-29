@@ -1952,15 +1952,21 @@ void UhdmImporter::extract_assigned_signals(const any* stmt, std::vector<Assigne
             if (auto body = for_loop->VpiStmt()) {
                 // The loop variable is a per-iteration constant for the body
                 // scan (see the expanded-array element registration above).
+                // A VHDL loop (`for i in 0 to 2 loop`) has its init in the
+                // SINGLE form, VpiForInitStmt().  Not read, `tbl(i)(4) <= ..`
+                // was taken for a dynamic element write and registered
+                // nothing, so the element lost its flip-flops (#2518).
                 std::vector<std::string> added_lv;
+                auto add_lv = [&](const any* s0) {
+                    if (!s0 || s0->VpiType() != vpiAssignment) return;
+                    auto ia = any_cast<const assignment*>(s0);
+                    if (!ia || !ia->Lhs()) return;
+                    std::string nm = std::string(ia->Lhs()->VpiName());
+                    if (!nm.empty() && scan_loop_vars_.insert(nm).second) added_lv.push_back(nm);
+                };
                 if (for_loop->VpiForInitStmts())
-                    for (auto s0 : *for_loop->VpiForInitStmts()) {
-                        if (s0->VpiType() != vpiAssignment) continue;
-                        auto ia = any_cast<const assignment*>(s0);
-                        if (!ia || !ia->Lhs()) continue;
-                        std::string nm = std::string(ia->Lhs()->VpiName());
-                        if (!nm.empty() && scan_loop_vars_.insert(nm).second) added_lv.push_back(nm);
-                    }
+                    for (auto s0 : *for_loop->VpiForInitStmts()) add_lv(s0);
+                add_lv(for_loop->VpiForInitStmt());
                 std::vector<AssignedSignal> body_signals;
                 extract_assigned_signals(body, body_signals);
                 for (auto& nm : added_lv) scan_loop_vars_.erase(nm);
