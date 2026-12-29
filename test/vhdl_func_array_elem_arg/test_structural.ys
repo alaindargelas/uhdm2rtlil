@@ -1,0 +1,12 @@
+# nvc 1.23.1 with d = C9: qg = 00110110, qa = qc = 10011100 at radr = 10,
+# ln = 8; after two clock edges m(1) = m(0) = C9, so q = 11001001 at sel = 1,
+# and qa = 00110110 at radr = 01.  A formal bound to an element read the
+# array's length, so f(m(0)) kept 2 bits (#2521).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_array_elem_arg
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -seq 1 -set d 8'hC9 -set radr 2'b10 -prove qg 8'b00110110 -prove qa 8'b10011100 -prove qc 8'b10011100 -prove ln 8
+sat -verify -seq 1 -set d 8'hC9 -set radr 2'b01 -prove qa 8'b00110110
+sat -verify -seq 3 -prove-skip 2 -set d 8'hC9 -set sel 1 -prove q 8'hC9
