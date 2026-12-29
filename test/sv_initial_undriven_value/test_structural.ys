@@ -1,0 +1,12 @@
+# read_verilog keeps an initial value as an init only on a signal a process
+# writes, and drives every other signal with it: k = 200, k2 = 201,
+# m0 = mem[2] = 3, mr = mem[ra] = ra + 1 before the first clock edge (mem[0]
+# is also written on clk), and k4 = ~a (the always_comb).  Without the fix k
+# and k2 were undriven and m0, mr read x (#2520).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top sv_initial_undriven_value
+proc; flatten; memory
+opt; check -assert
+sat -verify -seq 1 -set a 8'h0F -set ra 2'd0 -prove k 8'd200 -prove k2 8'd201 -prove k4 8'hF0 -prove m0 4'd3
+sat -verify -seq 1 -set ra 2'd3 -prove mr 4'd4
+sat -verify -seq 1 -set ra 2'd1 -prove mr 4'd2
