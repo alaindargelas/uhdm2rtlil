@@ -4201,7 +4201,8 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
         break;
     }
 
-    case uhdmwhile_stmt: {
+    case uhdmwhile_stmt:
+    case uhdmforever_stmt: {
         // `while (c) body` in an inlined function: a bounded nest of guarded
         // iterations, `if (c) { body; if (c) { body; ... } }`, as the comb
         // path does (import_cond_loop_comb).  NESTED, not guarded in
@@ -4214,10 +4215,14 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
         // rest of the body and the later iterations run under `c = 0`.  An
         // exit deeper down, a `next` or a `return` end the nest through
         // their flags instead.
-        const while_stmt* ws = any_cast<const while_stmt*>(stmt);
-        if (!ws || !ws->VpiCondition() || !ws->VpiStmt()) break;
-        const any* body = ws->VpiStmt();
-        int bound = while_static_bound(ws->VpiCondition());
+        // A bare VHDL `loop` (forever_stmt) is `while true`: it ends only by
+        // an exit or a return.  It had no case either and was dropped
+        // without a word (NvcRegress issue367).
+        const while_stmt* ws = dynamic_cast<const while_stmt*>(stmt);
+        const forever_stmt* fv = dynamic_cast<const forever_stmt*>(stmt);
+        const any* body = ws ? ws->VpiStmt() : fv ? fv->VpiStmt() : nullptr;
+        if ((ws && !ws->VpiCondition()) || !body) break;
+        int bound = ws ? while_static_bound(ws->VpiCondition()) : 0;
         const int kCap = 256;
         const bool unbounded = bound <= 0;
         if (unbounded || bound > kCap) bound = kCap;
@@ -4264,7 +4269,7 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                           const std::function<void(RTLIL::CaseRule*, RTLIL::Wire*)>& inner) {
             RTLIL::SwitchRule* sw = new RTLIL::SwitchRule;
             sw->signal = sel;
-            add_src_attribute(sw->attributes, ws);
+            add_src_attribute(sw->attributes, stmt);
             cr->switches.push_back(sw);
             std::map<std::string, RTLIL::SigSpec> pre_map = input_mapping;
             RTLIL::CaseRule* tc = new RTLIL::CaseRule;
@@ -4278,7 +4283,7 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                 int wi = incr_autoidx();
                 w = module->addWire(RTLIL::escape_id(stringf("$%d\\%s.$result$%d",
                     wi, func_call_context.c_str(), wi)), rw->width);
-                add_src_attribute(w->attributes, ws);
+                add_src_attribute(w->attributes, stmt);
                 tc->actions.push_back(RTLIL::SigSig(rw, w));
             }
             inner(tc, w);
@@ -4294,7 +4299,7 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
                     RTLIL::escape_id(stringf("$%s$wphi_%s_%d", func_call_context.c_str(),
                                              pm.first.c_str(), incr_autoidx())),
                     pm.second.size());
-                add_src_attribute(join->attributes, ws);
+                add_src_attribute(join->attributes, stmt);
                 tc->actions.push_back(RTLIL::SigSig(join, ci2->second));
                 dc->actions.push_back(RTLIL::SigSig(join, pm.second));
                 input_mapping[pm.first] = RTLIL::SigSpec(join);
@@ -4339,13 +4344,15 @@ void UhdmImporter::process_stmt_to_case(const any* stmt, RTLIL::CaseRule* case_r
             }
             if (left <= 0) {
                 if (unbounded && !cap_warned) {
-                    log_warning("while loop at line %d in function %s has no static bound; "
-                                "unrolled %d iterations\n", ws->VpiLineNo(), func_name.c_str(), kCap);
+                    log_warning("%s loop at line %d in function %s has no static bound; "
+                                "unrolled %d iterations\n", ws ? "while" : "bare", stmt->VpiLineNo(),
+                                func_name.c_str(), kCap);
                     cap_warned = true;
                 }
                 return;
             }
-            RTLIL::SigSpec cond = as_bit(import_func_if_condition(ws->VpiCondition(), input_mapping));
+            RTLIL::SigSpec cond = ws ? as_bit(import_func_if_condition(ws->VpiCondition(), input_mapping))
+                                     : RTLIL::SigSpec(RTLIL::State::S1);
             if (cond.is_fully_const() && cond.is_fully_zero()) return;
             if (!stop.empty()) {
                 RTLIL::SigSpec ns = module->Not(NEW_ID, stop);

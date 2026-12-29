@@ -20467,6 +20467,14 @@ RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::P
             // X (NvcRegress case14).  std_logic stays X ('U').
             // Not one sized by a formal (`r : unsigned(w - 1 downto 0)`):
             // measuring its type reads `w` against the module (#2491).
+            if (v && !v->Expr() && is_vhdl_source(v) && v->Typespec()) {
+                RTLIL::SigSpec fl = vhdl_formal_sized_int_left(v->Typespec()->Actual_typespec(),
+                                                               get_width(var, current_instance), func_mapping);
+                if (!fl.empty()) {
+                    func_mapping[var_name] = fl;
+                    continue;
+                }
+            }
             if (v && !v->Expr() && is_vhdl_source(v) && v->Typespec() &&
                 vhdl_typespec_sized_by_formal(v->Typespec()->Actual_typespec()))
                 continue;

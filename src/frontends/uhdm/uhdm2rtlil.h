@@ -3272,6 +3272,8 @@ struct UhdmImporter {
     // offset and width in the local's flat value.  False for other shapes.
     bool vhdl_local_aoa_vector_select(const UHDM::var_select* vs,
                                       const std::map<std::string, RTLIL::Const>& local_vars, int& off, int& w);
+    RTLIL::SigSpec vhdl_formal_sized_int_left(const UHDM::typespec* ts, int width,
+                                              std::map<std::string, RTLIL::SigSpec>& mapping);
     int feval_local_bit_index(const UHDM::bit_select* bs, const std::string& nm, int idx, int target_size,
                               const std::map<std::string, RTLIL::Const>& local_vars, int& sel_w);
     // Helper to evaluate a single operand in compile-time context
