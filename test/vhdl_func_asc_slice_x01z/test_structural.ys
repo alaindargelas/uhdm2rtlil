@@ -1,0 +1,11 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_asc_slice_x01z
+proc
+flatten
+opt
+check -assert
+select -assert-count 0 w:i
+# Values from nvc 1.23.1.
+sat -set a 4'b0000 -prove y 8'b00011000 -prove z 4'b0110 -verify
+sat -set a 4'b1010 -prove y 8'b10110010 -prove z 4'b1100 -verify
+sat -set a 4'b0111 -prove y 8'b01101111 -prove z 4'b0001 -verify

@@ -659,8 +659,18 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
             // Everything here is a value: fold, never build cells.
             const bool saved_fcf = force_const_fold;
             force_const_fold = true;
+            const int xf0 = feval_x_folds_;
             RTLIL::SigSpec result = import_expression(any_cast<const UHDM::expr*>(expr), &var_values);
             force_const_fold = saved_fcf;
+            // A compile-time evaluation that gave up (#2305) hands back X
+            // bits, a constant to this fold: read as 0, `not (to_hstring(v)
+            // = "F8")` held and the run-once process drove its check FALSE
+            // (GhdlSynthCob img03).  Its value is unknown.
+            if (feval_x_folds_ > xf0) {
+                interp_fallback(expr, "a call whose compile-time evaluation meets an operation read_uhdm "
+                                      "does not model");
+                return 0;
+            }
             if (result.is_fully_const()) {
                 // A SIGNED result (std_logic_arith SHR of a SIGNED, numeric_std
                 // on SIGNED) is a value, as a SIGNED variable is (#2481).
