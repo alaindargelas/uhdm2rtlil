@@ -1,0 +1,11 @@
+# nvc 1.23.1: din = 1011, sel = 0: c0 = 1011, c1 = 11, c3 = 1011, ca = 1011,
+# cp = 1011, yl = 3, yr = 1, yla = 2, yra = 4, yn = 4; din = 0110, sel = 1:
+# c0 = 0110, c1 = 10, c3 = 1100.  Without the fix c0 was 0011: the formal kept
+# 2 bits, w2's element count (#2517).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_elem_slice_arg
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set din 4'b1011 -set sel 0 -prove c0 4'b1011 -prove c1 2'b11 -prove c3 4'b1011 -prove ca 4'b1011 -prove cp 4'b1011 -prove yl 3 -prove yr 1 -prove yla 2 -prove yra 4 -prove yn 4
+sat -verify -set din 4'b0110 -set sel 1 -prove c0 4'b0110 -prove c1 2'b10 -prove c3 4'b1100 -prove ca 4'b0110 -prove cp 4'b0110
