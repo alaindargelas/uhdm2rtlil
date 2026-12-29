@@ -1318,6 +1318,22 @@ Test: packed_inner_index_oor
     neighbouring bit, so the RTL side of the co-sim is the one off the LRM.
     read_uhdm's values are proven by test_structural.ys.
 
+Test: packed_inner_dim_oob_read
+    chipsalliance/uhdm2rtlil#2512.  A dynamic index outside an inner packed
+    dimension (`t[i][j][3]` at j = 3 on `logic [1:0][2:0][3:0]`) names no
+    element, so the read is X (LRM 7.4.6).  Verilator is 2-state and
+    linearises the index into the neighbouring element, so the co-sim differs
+    exactly on the out-of-range inputs.  read_uhdm is proven X-exact against
+    read_slang by test_slang_equiv.ys, and its values by test_structural.ys;
+    the same reads with every index forced in range co-simulate with 0
+    mismatches.
+
+Test: packed_inner_dim_oob_const
+    chipsalliance/uhdm2rtlil#2512, YosysHQ/yosys#6597.  A constant index
+    outside an inner packed dimension (`t[i][3][3]`) makes the read X (LRM
+    7.4.6); Verilator, like read_verilog, linearises it into the flat vector.
+    read_uhdm's values are proven by test_structural.ys.
+
 Test: func_default_arg_outer_scope
     MikePopoloski/slang#2147.  IEEE 1800-2023 13.5.3: a default argument "shall
     be evaluated in the scope containing the subroutine declaration", so

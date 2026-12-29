@@ -500,6 +500,11 @@ real_param_logand
 # index (`a[0][5]` on `logic [1:0][3:0]`) into the neighbouring element; LRM
 # 7.4.5 / 11.5.1 make the write a no-op and the read X.
 packed_inner_index_oor
+# The same read_verilog linearisation on a READ with a constant inner index
+# beside a dynamic one (`t[i][3][3]` on `logic [1:0][2:0][3:0]`): read_verilog
+# reads bit 15, read_uhdm X (chipsalliance/uhdm2rtlil#2512).  The dynamic
+# forms are proven X-exact against read_slang in packed_inner_dim_oob_read.
+packed_inner_dim_oob_const
 # YosysHQ/yosys#6550: read_verilog widens `a + 1'b1` in a non-first index of a
 # 2-D unpacked array, so it carries into the next row instead of wrapping.
 mem2d_nonfirst_index_sum
