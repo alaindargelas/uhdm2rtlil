@@ -1,0 +1,7 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc; flatten; opt
+sat -verify -enable_undef -set-def-inputs -set t 24'h3ef -set i 0 -prove y1 1'bx
+sat -verify -enable_undef -set-def-inputs -set t 24'h3ef -set i 0 -prove y2 1'bx
+sat -verify -enable_undef -set-def-inputs -set t 24'h3ef -set i 0 -prove y3 4'bxxxx
+sat -verify -enable_undef -set-def-inputs -set t 24'h3ef -set i 0 -prove y4 1'b1

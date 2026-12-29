@@ -1,0 +1,23 @@
+# X-exact against slang: miter -ignore_gold_x both ways under -enable_undef
+# gives the same value wherever both are defined and X in the same places.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+flatten; proc; opt_clean
+rename dut uhdm
+design -stash uhdm
+read_slang dut.sv --top dut
+hierarchy -check -top dut
+flatten; proc; opt_clean
+rename dut slang
+design -stash slang
+design -copy-from uhdm -as uhdm uhdm
+design -copy-from slang -as slang slang
+miter -equiv -flatten -ignore_gold_x -make_outputs uhdm slang m1
+hierarchy -top m1
+sat -verify -prove trigger 0 -enable_undef -set-def-inputs m1
+design -reset
+design -copy-from uhdm -as uhdm uhdm
+design -copy-from slang -as slang slang
+miter -equiv -flatten -ignore_gold_x -make_outputs slang uhdm m2
+hierarchy -top m2
+sat -verify -prove trigger 0 -enable_undef -set-def-inputs m2
