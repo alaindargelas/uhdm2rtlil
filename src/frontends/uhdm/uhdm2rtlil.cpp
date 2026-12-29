@@ -597,6 +597,39 @@ bool UhdmImporter::string_default_never_elaborated(const module_inst* module_def
 // x-defaulted params the same, colliding cell type).  Preserve x/z states
 // instead, LSB-aligned and zero-padded, so the name is well-formed and the
 // instance/definition encodings stay consistent.
+std::string UhdmImporter::paramod_vpi_value(const UHDM::constant* c) {
+    std::string value(c->VpiValue());
+    const int size = c->VpiSize();
+    if (size <= 0 || size > 64) return value;
+    const std::string_view deco = c->VpiDecompile();
+    const size_t q = deco.find('\'');
+    if (q == std::string_view::npos || q == 0 || q + 1 >= deco.size() ||
+        (deco[q + 1] != 's' && deco[q + 1] != 'S'))
+        return value;
+    const size_t colon = value.find(':');
+    if (colon == std::string::npos) return value;
+    const std::string kind = value.substr(0, colon);
+    const std::string digits = value.substr(colon + 1);
+    int base = 0;
+    if (kind == "BIN") base = 2;
+    else if (kind == "OCT") base = 8;
+    else if (kind == "HEX") base = 16;
+    else if (kind == "DEC") base = 10;
+    if (base == 0 || digits.empty() ||
+        digits.find_first_of("xXzZ?") != std::string::npos)
+        return value;
+    uint64_t bits = 0;
+    try {
+        bits = std::stoull(digits, nullptr, base);
+    } catch (...) {
+        return value;
+    }
+    if (size < 64) bits &= (uint64_t(1) << size) - 1;
+    if (!((bits >> (size - 1)) & 1)) return value;
+    if (size < 64) bits |= ~((uint64_t(1) << size) - 1);
+    return "INT:" + std::to_string(static_cast<int64_t>(bits));
+}
+
 std::string UhdmImporter::param_signature_value(const RTLIL::Const& c) {
     if (c.size() <= 32) return std::to_string(c.as_int());
     return std::to_string(c.size()) + "'" + c.as_string();
@@ -869,7 +902,7 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
                             
                             if (!param_name.empty()) {
                                 if (auto const_val = dynamic_cast<const constant*>(param_assign->Rhs())) {
-                                    std::string val_str = std::string(const_val->VpiValue());
+                                    std::string val_str = paramod_vpi_value(const_val);
                                     size_t colon_pos = val_str.find(':');
                                     std::string value_type = "";
                                     if (colon_pos != std::string::npos) {
@@ -2977,7 +3010,7 @@ void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool 
                             // Use VpiDecompile which contains the actual value
                             val_str = const_val->VpiDecompile();
                         } else {
-                            val_str = std::string(const_val->VpiValue());
+                            val_str = paramod_vpi_value(const_val);
                         }
                         
                         // If val_str is empty, try to use import_expression
@@ -6061,7 +6094,7 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                 if (!param_name.empty()) {
                     if (auto const_val = dynamic_cast<const constant*>(param_assign->Rhs())) {
                         // Get the actual integer value
-                        std::string val_str = std::string(const_val->VpiValue());
+                        std::string val_str = paramod_vpi_value(const_val);
                         
                         // Parse value from format like "UINT:8", "INT:8", or "STRING:text"
                         size_t colon_pos = val_str.find(':');

@@ -3307,6 +3307,13 @@ struct UhdmImporter {
     std::string encode_param_bits32(const std::string& value_type,
                                     const std::string& val_str);
 
+    // The VpiValue a $paramod name is built from.  A signed sized literal
+    // whose sign bit is set (`12'shFFE`) names its signed value, `INT:-2`:
+    // by its bits alone it named the same module as `12'hFFE` (4094), and an
+    // instance of one read the other's body.  Any other constant keeps its
+    // VpiValue, so no other name changes.
+    static std::string paramod_vpi_value(const UHDM::constant* c);
+
     // A FOLDED parameter value in the two forms the $paramod naming uses: the
     // hierarchy-signature token and the `=...` suffix of the RTLIL module name.
     // A value of <= 32 bits keeps the historical encodings (decimal / `s32'`).

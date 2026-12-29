@@ -4537,7 +4537,7 @@ void UhdmImporter::import_instance(const module_inst* uhdm_inst) {
 
             if (auto rhs = param->Rhs()) {
                 if (auto const_val = dynamic_cast<const constant*>(rhs)) {
-                    std::string val_str = std::string(const_val->VpiValue());
+                    std::string val_str = paramod_vpi_value(const_val);
 
                     // Parse value from format like "UINT:5", "INT:5"
                     size_t colon_pos = val_str.find(':');
