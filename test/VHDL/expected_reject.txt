@@ -1120,6 +1120,7 @@ NvcUnit/parse/error3.vhd PA0207@error3.vhd:77 nvc test/test_parse.c test_error3 
 NvcUnit/parse/error5.vhd EL0528@error5.vhd:2 nvc 1.23.1: design unit NOTHERE not found in library WORK (a unit that exists nowhere)
 NvcUnit/parse/error6.vhd PA0207@error6.vhd:15 nvc 1.23.1: unexpected end of file while parsing package declaration, expecting end (NvcUnit/parse/error6.vhd:15)
 NvcUnit/parse/error7.vhd PA0207@error7.vhd:18 nvc 1.23.1: FOO already declared in this region (NvcUnit/parse/error7.vhd:4)
+NvcUnit/parse/error8.vhd UH0725@error8.vhd:33 nvc 1.23.1: record type REC has no field named ID (NvcUnit/parse/error8.vhd:33)
 NvcUnit/parse/expr.vhd PA0207@expr.vhd:38 nvc 1.23.1: unexpected + while parsing primary, expecting one of (, integer, real, null, identifier, string, bit string or new (NvcUnit/parse/expr.vhd:37)
 NvcUnit/parse/extended.vhd PA0207@extended.vhd:12 nvc 1.23.1: unexpected error while parsing signal declaration, expecting one of , or : (NvcUnit/parse/extended.vhd:12)
 NvcUnit/parse/fuzzing.vhd PA0207@fuzzing.vhd:10 nvc 1.23.1: no visible declaration for T_WORD (NvcUnit/parse/fuzzing.vhd:3)
