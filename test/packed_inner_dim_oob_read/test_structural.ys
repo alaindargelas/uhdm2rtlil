@@ -1,0 +1,11 @@
+# The issue's values: t = 24'h3ef, so t[1][0][3] (bit 15) is 0.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc; flatten; opt
+sat -verify -enable_undef -set-def-inputs -set t 24'h3ef -set i 0 -set j 3 -prove y1 1'bx
+sat -verify -enable_undef -set-def-inputs -set t 24'h3ef -set i 1 -set j 3 -prove y1 1'bx
+sat -verify -enable_undef -set-def-inputs -set t 24'h3ef -set i 0 -set j 1 -prove y1 1'b1
+sat -verify -enable_undef -set-def-inputs -set t 24'h3ef -set i 0 -set j 3 -prove y2 4'bxxxx
+sat -verify -enable_undef -set-def-inputs -set t 24'h3ef -set k 4 -prove y3 1'bx
+sat -verify -enable_undef -set-def-inputs -set b 12'h5a5 -set j 0 -prove y7 4'bxxxx
+sat -verify -enable_undef -set-def-inputs -set t 24'h3ef -set si -1 -prove y11 1'bx
