@@ -1,0 +1,9 @@
+# k is reset to 2 at each entry: r is 2 + a after every edge, and only r is
+# a flop.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -top dut
+proc
+opt_clean
+select -assert-count 1 t:$dff
+select -assert-count 0 a:init
+sat -seq 3 -set-init-zero -set a 3 -prove-skip 1 -prove r 5 -verify
