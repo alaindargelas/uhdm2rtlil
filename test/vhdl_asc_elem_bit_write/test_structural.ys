@@ -1,0 +1,13 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_asc_elem_bit_write
+proc
+flatten
+opt
+check -assert
+# Values from nvc 1.23.1 (a vector reads left to right, MSB first).
+# The design holds flops, so every proof runs sequentially; the registers
+# are proven one clock later (-prove-skip 1).
+sat -seq 1 -set e 1 -set d 2'b10 -prove r2 3'b110 -prove b0 1 -prove s0 2'b10 -verify
+sat -seq 1 -set e 0 -set d 2'b01 -prove r2 3'b001 -prove b0 0 -prove s0 2'b01 -verify
+sat -seq 2 -prove-skip 1 -set-init-zero -set e 1 -set d 2'b10 -prove r0 3'b110 -prove r1 3'b110 -verify
+sat -seq 2 -prove-skip 1 -set-init-zero -set e 0 -set d 2'b01 -prove r0 3'b001 -prove r1 3'b001 -verify

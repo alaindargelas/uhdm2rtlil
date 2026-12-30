@@ -7839,7 +7839,11 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                 // Map a DECLARED bit position within the element to a 0-based
                 // extract offset; -1 when out of the declared range.
                 auto map_elem_bit = [&](int di) -> int {
-                    if (elem_dhi < elem_dlo || elem_dlo == 0)
+                    // A range from 0 is already 0-based only when it
+                    // DESCENDS: in an ascending element (`(0 to 2)`, `[0:3]`)
+                    // index 0 is the LEFT bit, at the top (#2519: `ta(0)(0)
+                    // <= '0'` wrote the rightmost bit).
+                    if (elem_dhi < elem_dlo || (elem_dlo == 0 && elem_ddesc))
                         return di;  // no declared range info / already 0-based
                     if (di < elem_dlo || di > elem_dhi) return -1;
                     return elem_ddesc ? (di - elem_dlo) : (elem_dhi - di);
