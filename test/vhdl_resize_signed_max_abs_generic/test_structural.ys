@@ -1,0 +1,10 @@
+# Every size is 10, sign-extended (nvc: s = 3C -> 3FC, s = 05 -> 005).
+# Without the fix abs(W - 1) built cells, read_uhdm warned "resize: size
+# argument is not a constant" and z1 / z3 / z5 were zero-extended (03C).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_resize_signed_max_abs_generic
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set s 6'h3C -prove z1 10'h3FC -prove z2 10'h3FC -prove z3 10'h3FC -prove z4 10'h3FC -prove z5 10'h3FC
+sat -verify -set s 6'h05 -prove z1 10'h005 -prove z2 10'h005 -prove z3 10'h005 -prove z4 10'h005 -prove z5 10'h005

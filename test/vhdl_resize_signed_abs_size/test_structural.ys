@@ -1,0 +1,10 @@
+# resize(signed(k), abs(7 - 0) + 9) is 16 bits, sign-extended (nvc 1.23.1:
+# k = BD -> FFBD, k = 3C -> 003C).  Without the fix abs(..) built cells, the
+# size was not constant and y2 / y3 were zero-extended (00BD).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_resize_signed_abs_size
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set k 8'hBD -prove y1 16'hFFBD -prove y2 16'hFFBD -prove y3 16'hFFBD
+sat -verify -set k 8'h3C -prove y1 16'h003C -prove y2 16'h003C -prove y3 16'h003C
