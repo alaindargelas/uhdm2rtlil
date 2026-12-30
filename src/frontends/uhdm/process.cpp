@@ -32542,6 +32542,11 @@ void UhdmImporter::import_initial_interpreted(const process_stmt* uhdm_process, 
     interp_ce_.reset();   // the netlist changed since the last block
     uhdm_trace("    Importing initial block (interpreter approach - has block-local variables or for-loops)\n");
     interp_fallback_on_ = is_vhdl_source(uhdm_process);
+    struct SvInitialScope {
+        bool& f; bool saved;
+        SvInitialScope(bool& flag, bool on) : f(flag), saved(flag) { f = on; }
+        ~SvInitialScope() { f = saved; }
+    } sv_initial_scope(interp_sv_initial_, !is_vhdl_source(uhdm_process));
 
     // Create the "sync always" rule (empty, required by proc pass)
     RTLIL::SyncRule* sync_always = new RTLIL::SyncRule();
@@ -32561,9 +32566,24 @@ void UhdmImporter::import_initial_interpreted(const process_stmt* uhdm_process, 
     interp_written_elems_.clear();
     bool break_flag = false, continue_flag = false;
 
+    interp_unheld_.clear();
     if (auto stmt = uhdm_process->Stmt()) {
         interpret_statement(stmt, variables, arrays, break_flag, continue_flag);
     }
+    // A signal whose write the interpreter could not hold is no value of
+    // the block: it is refused if the design reads it (#2538).
+    for (auto& [nm, u] : interp_unheld_) {
+        RTLIL::Wire* w = nullptr;
+        std::string gs = get_current_gen_scope();
+        if (!gs.empty()) w = module->wire(RTLIL::escape_id(gs + "." + nm));
+        if (!w) w = module->wire(RTLIL::escape_id(nm));
+        if (w)
+            sim_only_values_.push_back({module, w->name.str(),
+                stringf("an initial block's write to '%s' is an assignment target (UHDM type %s) the "
+                        "interpreter cannot hold", nm.c_str(), u.second.c_str()),
+                u.first, "#2538", true});
+    }
+    interp_unheld_.clear();
 
     // For each variable that maps to a module-level signal, create an init action.
     // Use wire_to_value map to deduplicate: if multiple interpreter variables alias the

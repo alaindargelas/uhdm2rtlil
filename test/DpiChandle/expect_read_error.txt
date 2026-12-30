@@ -1,0 +1,1 @@
+an initial block reads 'ch', whose write at .* is an assignment target \(UHDM type chandle_var\) the interpreter cannot hold \(#2538\)

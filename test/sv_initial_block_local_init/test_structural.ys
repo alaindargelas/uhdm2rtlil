@@ -1,0 +1,9 @@
+# Each initial block's value is its block-local's initializer plus the
+# arithmetic: ys = 2 + 1, ya = 5 + 1, yi = 9 - 1, yc = 40 + 2.  Without the
+# fix the initializers were dropped and ys, ya, yi, yc were 1, 1, 15, 0
+# (#2538).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top sv_initial_block_local_init
+proc; flatten
+opt; check -assert
+sat -verify -prove ys 4'd3 -prove ya 4'd6 -prove yi 4'd8 -prove yc 8'd42

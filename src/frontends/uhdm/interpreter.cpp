@@ -168,6 +168,10 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
     if (!expr) return 0;
     
     int expr_type = expr->UhdmType();
+    if (interp_sv_initial_ && !interp_unheld_.empty() &&
+        (expr_type == uhdmref_obj || expr_type == uhdmbit_select || expr_type == uhdmpart_select ||
+         expr_type == uhdmindexed_part_select))
+        interp_refuse_unheld_read(expr, std::string(expr->VpiName()));
     
     switch (expr_type) {
         case uhdmconstant: {
@@ -1004,6 +1008,20 @@ void UhdmImporter::interpret_statement(const any* stmt,
                     // For-loop variable declarations (e.g. `for (int x = ...)`
                     // or `integer`/`byte`/`shortint`/`longint`).
                     lhs_name = std::string(any_cast<const UHDM::variables*>(assign->Lhs())->VpiName());
+                } else if ((lhs_type == uhdmlogic_var || lhs_type == uhdmbit_var) &&
+                           !is_vhdl_source(assign)) {
+                    // A block-local's declaration initializer (`logic [3:0]
+                    // k = 4'd2;`): Surelog hands it over as an assignment
+                    // at the head of the block whose LHS is the variable
+                    // itself.  It was dropped, so the variable read 0
+                    // (#2538).  The interpreter's values are 64-bit.
+                    auto lv = any_cast<const UHDM::variables*>(assign->Lhs());
+                    const int w = get_width(lv, current_instance);
+                    if (w > 64)
+                        log_error("%s: the %d-bit variable '%s' is initialized in an initial block the "
+                                  "interpreter runs; its values are at most 64 bits (#2538)\n",
+                                  get_src_attribute(assign).c_str(), w, std::string(lv->VpiName()).c_str());
+                    lhs_name = std::string(lv->VpiName());
                 } else if (lhs_type == uhdmhier_path) {
                     // Hierarchical path (e.g., gen.x)
                     const hier_path* hp = any_cast<const hier_path*>(assign->Lhs());
@@ -1019,6 +1037,25 @@ void UhdmImporter::interpret_statement(const any* stmt,
 
                 if (lhs_name.empty()) {
                     // The write is dropped: whatever it targets is unknown.
+                    // In a SystemVerilog initial block the values are the
+                    // drivers: a write it cannot hold is refused when
+                    // something reads its target -- later in the block, or
+                    // the design (check_sim_only_writes) -- and is only a
+                    // warning otherwise (#2538).
+                    if (interp_sv_initial_) {
+                        const std::string tn(assign->Lhs()->VpiName());
+                        const std::string kind = UHDM::UhdmName(assign->Lhs()->UhdmType());
+                        const std::string at = get_src_attribute(assign);
+                        if (tn.empty())
+                            log_error("%s: an initial block writes a value through an assignment target "
+                                      "(UHDM type %s) the interpreter cannot resolve (#2538)\n",
+                                      at.c_str(), kind.c_str());
+                        log_warning("%s: an initial block writes '%s', an assignment target (UHDM type %s) the "
+                                    "interpreter cannot hold; nothing may read it (#2538)\n",
+                                    at.c_str(), tn.c_str(), kind.c_str());
+                        interp_unheld_[tn] = {at, kind};
+                        variables.erase(tn);
+                    }
                     interp_fallback(assign->Lhs(), stringf("an assignment target of kind %d", lhs_type));
                     interp_commit();
                 }
@@ -1035,6 +1072,14 @@ void UhdmImporter::interpret_statement(const any* stmt,
                 }
                 interp_taint_ = saved_taint;
                 if (!is_array) interp_undef_vars_.erase(lhs_name);
+                if (interp_sv_initial_ && !lhs_name.empty() && interp_unheld_.count(lhs_name)) {
+                    // A whole new value makes the target known again; an
+                    // element write or a compound one reads what was lost.
+                    const int aop = assign->VpiOpType();
+                    if (is_array || (aop != 82 && aop != 0))
+                        interp_refuse_unheld_read(assign->Lhs(), lhs_name);
+                    interp_unheld_.erase(lhs_name);
+                }
                 if (!lhs_name.empty()) {
                     // Handle compound assignments (+=, -=, *=, etc.)
                     // vpiOpType 82 = simple assignment, 0 = unset
@@ -1180,12 +1225,14 @@ void UhdmImporter::interpret_statement(const any* stmt,
                     if (break_flag || continue_flag) break;
                 }
             }
-            // Restore scoping
+            // Restore scoping.  A block-local whose write was not held
+            // leaves with its scope: nothing outside reads it (#2538).
             for (auto& [name, saved] : saved_vars) {
                 if (saved.first)
                     variables[name] = saved.second;
                 else
                     variables.erase(name);
+                interp_unheld_.erase(name);
             }
             break;
         }
@@ -1241,6 +1288,18 @@ void UhdmImporter::interpret_statement(const any* stmt,
             if (!block_name.empty() && named_block->Variables()) {
                 for (auto var : *named_block->Variables()) {
                     std::string name = std::string(var->VpiName());
+                    // `blk.x` is readable from outside the block: an x the
+                    // interpreter could not hold is refused if the design
+                    // reads that wire (#2538).
+                    if (auto u = interp_unheld_.find(name); u != interp_unheld_.end() && module) {
+                        if (RTLIL::Wire* hw = module->wire(RTLIL::escape_id(block_name + "." + name)))
+                            sim_only_values_.push_back({module, hw->name.str(),
+                                stringf("an initial block's write to '%s.%s' is an assignment target (UHDM "
+                                        "type %s) the interpreter cannot hold", block_name.c_str(),
+                                        name.c_str(), u->second.second.c_str()),
+                                u->second.first, "#2538", true});
+                        continue;
+                    }
                     if (variables.count(name)) {
                         int w = get_width(var, current_instance);
                         int64_t v = variables[name];
@@ -1252,12 +1311,14 @@ void UhdmImporter::interpret_statement(const any* stmt,
                     }
                 }
             }
-            // Restore scoping
+            // Restore scoping.  A block-local whose write was not held
+            // leaves with its scope: nothing outside reads it (#2538).
             for (auto& [name, saved] : saved_vars) {
                 if (saved.first)
                     variables[name] = saved.second;
                 else
                     variables.erase(name);
+                interp_unheld_.erase(name);
             }
             break;
         }
