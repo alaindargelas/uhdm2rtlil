@@ -5101,6 +5101,41 @@ RTLIL::Const UhdmImporter::evaluate_recursive_function_call(const func_call* fc,
     refuse_vhdl_real_call(fc);
     
     const function* func_def = fc->Function();
+    // The PREDEFINED `maximum` / `minimum` of a scalar type (std.standard,
+    // VHDL-2008): Surelog binds no function to them -- or, with a negated
+    // literal actual (`maximum(-3, -9)`), numeric_std's MAXIMUM (UNSIGNED,
+    // NATURAL), which an INTEGER actual cannot match (Surelog#4951).  Unevaluated, the call was
+    // empty and `resize(unsigned(x), maximum(8, 4))` in a function folded at
+    // compile time read NEW_SIZE as x (#2505).  Two INTEGER operands,
+    // compared signed.
+    std::function<bool(const any*)> int_like = [&](const any* a) -> bool {
+        if (vhdl_integer_typed(a)) return true;
+        if (auto c = dynamic_cast<const func_call*>(a); c && c->Tf_call_args() && c->Tf_call_args()->size() == 2) {
+            std::string n(c->VpiName());
+            std::transform(n.begin(), n.end(), n.begin(), ::tolower);
+            if (n != "maximum" && n != "minimum") return false;
+            if (c->Function() && !is_ieee_subprogram(c->Function())) return false;
+            return int_like((*c->Tf_call_args())[0]) && int_like((*c->Tf_call_args())[1]);
+        }
+        return false;
+    };
+    if (is_vhdl_source(fc) && (!func_def || is_ieee_subprogram(func_def)) && int_like(fc)) {
+        std::string fname(fc->VpiName());
+        std::transform(fname.begin(), fname.end(), fname.begin(), ::tolower);
+        RTLIL::Const v[2];
+        for (int i = 0; i < 2; i++) {
+            const any* a = (*fc->Tf_call_args())[i];
+            v[i] = a->VpiType() == vpiFuncCall
+                       ? evaluate_recursive_function_call(any_cast<const func_call*>(a), parent_vars)
+                       : a->VpiType() == vpiOperation
+                             ? evaluate_operation_const(any_cast<const operation*>(a), parent_vars)
+                             : evaluate_single_operand(a, parent_vars);
+            if (v[i].size() == 0 || !v[i].is_fully_def()) return RTLIL::Const();
+        }
+        const int64_t a0 = const_as_int64(v[0]), a1 = const_as_int64(v[1]);
+        const bool first = fname == "maximum" ? a0 >= a1 : a0 <= a1;
+        return first ? v[0] : v[1];
+    }
     if (!func_def) {
         log_warning("Function definition not found for recursive call\n");
         return RTLIL::Const();
@@ -7971,6 +8006,18 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                             nv = import_expression(se, const_formals.empty() ? nullptr : &const_formals);
                             force_const_fold = sf;
                             fk = nv.size() > 0 && nv.is_fully_const() && nv.is_fully_def();
+                        }
+                        // Wider than 64 bits only by its extension: the
+                        // predefined `maximum(10, 8)` is one bit wider than
+                        // its INTEGER operands (#2209), and refused here the
+                        // return took x's 8 bits -- `resize(signed(x), n)`
+                        // with n = maximum(10, 8) lost its sign extension
+                        // (#2500).
+                        if (fk && nv.size() > 64) {
+                            bool ext = true;
+                            for (int i = 64; i < nv.size(); i++)
+                                if (nv[i] != nv[63]) { ext = false; break; }
+                            if (ext) nv = nv.extract(0, 64);
                         }
                         if (fk && nv.size() > 0 && nv.size() <= 64) {
                             int64_t n = nv.as_const().as_int(true);

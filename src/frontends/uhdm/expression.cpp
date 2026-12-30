@@ -19471,6 +19471,17 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             if (operands.size() == 1) {
                 RTLIL::SigSpec a = operands[0];
                 if (!operands_all_signed(uhdm_op) || a.size() == 0) return a;
+                // A constant operand folds: `resize(signed(x), abs(7 - 0) + 9)`
+                // built a $neg / $mux, the size was not a constant and the
+                // resize fell back to the bare 8-bit value -- zero-extended by
+                // the assignment (#2499).
+                if (a.is_fully_const() && a.is_fully_def()) {
+                    RTLIL::Const c = a.as_const();
+                    if (c[c.size() - 1] == RTLIL::State::S1)
+                        c = RTLIL::const_neg(c, RTLIL::Const(), true, false, c.size());
+                    c.flags |= RTLIL::CONST_FLAG_SIGNED;
+                    return RTLIL::SigSpec(c);
+                }
                 RTLIL::SigSpec neg = module->Neg(NEW_ID, a, true);
                 neg.extend_u0(a.size());
                 neg = neg.extract(0, a.size());
