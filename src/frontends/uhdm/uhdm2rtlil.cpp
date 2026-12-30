@@ -5563,6 +5563,40 @@ void UhdmImporter::check_sim_only_writes() {
                        log_id(v.mod->name));
             continue;
         }
+        // An unknown reference (#2533) in a module copy nothing instantiates
+        // is the definition view of a parameterised module, whose paramod
+        // copies resolve the name; one whose wire the read drives after all
+        // (a VHDL per-activation temp threaded through it) is no unknown.
+        if (v.issue == "#2533") {
+            if (orphan_copy(v.mod)) continue;
+            bool driven = false;
+            for (auto& c : v.mod->connections())
+                for (auto& b : c.first) driven |= b.wire == wire;
+            for (auto c : v.mod->cells())
+                for (auto& [port, sig] : c->connections()) {
+                    // A child's port drives the actual when the child's
+                    // definition declares it an output (or is not known).
+                    bool out = c->known() ? c->output(port) : true;
+                    if (!c->known())
+                        if (RTLIL::Module* def = design->module(c->type))
+                            if (RTLIL::Wire* pw = def->wire(port)) out = pw->port_output;
+                    if (out)
+                        for (auto& b : sig) driven |= b.wire == wire;
+                }
+            std::function<void(const RTLIL::CaseRule*)> walk = [&](const RTLIL::CaseRule* cs) {
+                for (auto& a : cs->actions)
+                    for (auto& b : a.first) driven |= b.wire == wire;
+                for (auto sw : cs->switches)
+                    for (auto c : sw->cases) walk(c);
+            };
+            for (auto& [pn, proc] : v.mod->processes) {
+                walk(&proc->root_case);
+                for (auto sy : proc->syncs)
+                    for (auto& a : sy->actions)
+                        for (auto& b : a.first) driven |= b.wire == wire;
+            }
+            if (driven) continue;
+        }
         if (!live(v.mod, xfold).count(wire)) continue;
         if (xfold)
             log_error("%s: %s, and the design reads it (%s)\n", v.src.c_str(), v.construct.c_str(), v.issue.c_str());
