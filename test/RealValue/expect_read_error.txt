@@ -1,0 +1,1 @@
+an initial block reads 'b', whose write at .* is an assignment target \(UHDM type real_var\) the interpreter cannot hold \(#2538\)

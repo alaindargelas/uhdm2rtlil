@@ -1,0 +1,1 @@
+an initial block's write to 'x' is an assignment target \(UHDM type part_select\) the interpreter cannot hold, and the design reads it \(#2538\)

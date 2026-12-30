@@ -1363,6 +1363,21 @@ struct UhdmImporter {
     // assignment target it cannot resolve).  It falls back to 0 and warns; a
     // VHDL run-once process is refused instead (see import_process).
     bool interp_fallback_on_ = false;
+    // #2538: set while a SystemVerilog initial block runs through the
+    // interpreter, whose values become the block's drivers: a write the
+    // interpreter cannot resolve is refused by name rather than dropped.
+    bool interp_sv_initial_ = false;
+    // Targets whose last write the interpreter could not hold (name ->
+    // source, UHDM type): a read of one is refused, an unread one is only a
+    // warning (#2538).
+    std::map<std::string, std::pair<std::string, std::string>> interp_unheld_;
+    void interp_refuse_unheld_read(const UHDM::any* at, const std::string& name) {
+        auto u = interp_unheld_.find(name);
+        if (u == interp_unheld_.end()) return;
+        log_error("%s: an initial block reads '%s', whose write at %s is an assignment target (UHDM type %s) "
+                  "the interpreter cannot hold (#2538)\n",
+                  get_src_attribute(at).c_str(), name.c_str(), u->second.first.c_str(), u->second.second.c_str());
+    }
     std::string interp_fallback_;
     pool<std::string> interp_undef_vars_;   // VHDL locals with no known T'left, unwritten
     dict<std::string, int> interp_wide_vars_;  // VHDL locals over 64 bits: no value here
