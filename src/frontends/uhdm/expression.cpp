@@ -22895,6 +22895,29 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
                     }
                 }
             }
+    // A bit-string / string LITERAL qualified by an unconstrained vector
+    // type (`unsigned'(x"F8")`): indexed like a positional aggregate, from
+    // the index subtype's left bound (NATURAL: 0), ascending (LRM 9.3.2).
+    // Measured as 7 downto 0, `x(x'high)` of the formal bound to it read
+    // the MSB, not the LSB (#2501).
+    if (auto q = dynamic_cast<const operation*>(prefix);
+        q && is_vhdl_source(q) && q->VpiOpType() == vpiCastOp && q->Operands() &&
+        q->Operands()->size() == 1 && q->Typespec() && q->Typespec()->Actual_typespec())
+        if (auto c = dynamic_cast<const constant*>((*q->Operands())[0]); c && c->VpiSize() > 0) {
+            const typespec* qt = q->Typespec()->Actual_typespec();
+            const VectorOfrange* qr = nullptr;
+            if (auto lt = dynamic_cast<const logic_typespec*>(qt)) qr = lt->Ranges();
+            else if (auto bt = dynamic_cast<const bit_typespec*>(qt)) qr = bt->Ranges();
+            else qt = nullptr;
+            const int ct = c->VpiConstType();
+            if (qt && (!qr || qr->empty()) &&
+                (ct == vpiBinaryConst || ct == vpiHexConst || ct == vpiOctConst || ct == vpiStringConst)) {
+                left = 0;
+                right = c->VpiSize() - 1;
+                attribute_prefix_dir_ = 1;
+                return true;
+            }
+        }
     const any* pre = prefix;
     if (auto r = dynamic_cast<const ref_obj*>(pre))
         if (r->Actual_group()) pre = r->Actual_group();
