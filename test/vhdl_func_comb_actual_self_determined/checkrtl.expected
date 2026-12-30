@@ -1,0 +1,17 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 1
+
+  xsource: an `x` assigned to a signal that can reach an output or a register
+    1. vhdl_func_comb_actual_self_determined.y0  [cell]  dut.vhd:51.9-51.11
+        it is computed by an operator with a constant `x` operand
+
+Summary
+  rule           violations   waived
+  xsource                 1        0
+  total                   1        0
+==== end of checkrtl report ====
