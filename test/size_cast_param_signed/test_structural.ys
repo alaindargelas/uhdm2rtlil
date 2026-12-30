@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top size_cast_param_signed
+proc
+opt
+check -assert
+# Values from Verilator 5.054 (#2525, #2527).
+sat -set s 4'b1100 -set a 8'd255 -prove z1 10'b1111111100 -prove z2 10'b1111111100 -prove z3 10'b1111111100 -prove e 10'd63 -prove f 10'd78 -verify
+sat -set s 4'b0101 -set a 8'd200 -prove z1 10'd5 -prove z2 10'd5 -prove z3 10'd5 -prove e 10'd8 -prove f 10'd16 -verify
