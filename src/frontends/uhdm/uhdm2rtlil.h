@@ -1598,6 +1598,8 @@ struct UhdmImporter {
     // Declare one function-local variable (block- or function-scope): compute
     // its storage width, register unpacked / packed element geometry.
     int declare_function_local(const UHDM::any* var, std::map<std::string, RTLIL::Const>& scope_vars);
+    RTLIL::State sv_local_seed_state(const UHDM::any* var);
+    bool feval_decl_range(const UHDM::any* obj, int& left, int& right);
     // Declared width of each block-local variable, so a whole-variable
     // assignment is sized to the DECLARATION (`reg [3:0] v; v = 0;` stays 4
     // bits, not the 64-bit literal).  Cleared per-call.
