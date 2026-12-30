@@ -1,0 +1,20 @@
+# #2529: compile-time folds of functions over partly written locals.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -top dut
+proc; flatten; opt
+design -save folded
+# Every written bit, by value: `+:` / `-:` writes and reads, a [23:8] local,
+# an ascending [0:15] formal, a 2-state local's unwritten bits (0).
+sat -set i 0 -prove lo 8'hcd -prove o2 16'h1234 -prove o3 8'ha0 -verify
+sat -set i 16'hffff -prove o2 16'hedcb -prove o3 8'h5f -verify
+# The bits part() never writes are X (a 4-state local's start value), not 0:
+# fixed to 0 and to 1 they give both values.
+setundef -zero
+sat -set i 0 -prove o1 16'h00cd -verify
+design -load folded
+setundef -one
+sat -set i 0 -prove o1 16'hffcd -verify
+# The same function with a signal argument (inlined, not folded) agrees.
+design -load folded
+setundef -one
+sat -set i 16'h12ab -prove oi 16'hffab -verify

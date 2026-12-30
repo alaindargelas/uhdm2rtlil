@@ -1132,7 +1132,7 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
             // tbl [0:3];` after its `input` items) are declared like
             // block-scope ones: storage width and element geometry.
             int width = declare_function_local(var, local_vars);
-            local_vars[var_name] = RTLIL::Const(0, width);
+            local_vars[var_name] = RTLIL::Const(sv_local_seed_state(var), width);
             // #2420: a VHDL local with no initialiser starts at its type's
             // implicit value (LRM 6.4.2.3, as a signal does): 'U' for
             // std_ulogic and its vectors -- an X here, which the evaluator
@@ -1663,6 +1663,47 @@ static bool case_const_matches(const case_stmt* cs, const RTLIL::Const& sel, con
 // through here, `reg [63:0] tbl [0:3];` after an `input` declaration was
 // never declared at all -- every `tbl[i]` was a one-bit write and an empty
 // read.
+// The declared range of a function local or formal (`logic [15:8] r`,
+// `input logic [0:7] x`), for mapping a select's indices to bit offsets.
+// Its bounds may be module constants, folded as the importer folds them.
+bool UhdmImporter::feval_decl_range(const UHDM::any* obj, int& left, int& right) {
+    const UHDM::ref_typespec* rts = nullptr;
+    if (auto e = dynamic_cast<const UHDM::expr*>(obj)) rts = e->Typespec();
+    else if (auto io = dynamic_cast<const UHDM::io_decl*>(obj)) rts = io->Typespec();
+    const UHDM::typespec* at = rts ? rts->Actual_typespec() : nullptr;
+    auto lt = dynamic_cast<const UHDM::logic_typespec*>(at);
+    if (!lt || lt->Elem_typespec() || !lt->Ranges() || lt->Ranges()->size() != 1) return false;
+    auto r0 = (*lt->Ranges())[0];
+    if (!r0->Left_expr() || !r0->Right_expr()) return false;
+    bool saved_fcf = force_const_fold;
+    force_const_fold = true;
+    RTLIL::SigSpec dl = import_expression(any_cast<const expr*>(r0->Left_expr()));
+    RTLIL::SigSpec dr = import_expression(any_cast<const expr*>(r0->Right_expr()));
+    force_const_fold = saved_fcf;
+    if (!dl.is_fully_const() || !dr.is_fully_const() || !dl.is_fully_def() || !dr.is_fully_def()) return false;
+    left = dl.as_const().as_int(true);
+    right = dr.as_const().as_int(true);
+    return true;
+}
+
+// The value a SystemVerilog function local holds before its first write
+// (LRM 6.8, table 6-7): X for a 4-state variable (`logic`, `reg`,
+// `integer`), 0 for a 2-state one.  The evaluator seeded every local with 0,
+// so a local the body only partly writes folded its other bits to 0 where the
+// call reads them X (#2529).  VHDL locals have their own defaults
+// (vhdl_default_value) and keep the 0 seed here.
+RTLIL::State UhdmImporter::sv_local_seed_state(const UHDM::any* var) {
+    if (!var || is_vhdl_source(var)) return RTLIL::State::S0;
+    if (auto v = dynamic_cast<const UHDM::variables*>(var); v && v->Expr()) return RTLIL::State::S0;
+    switch (var->UhdmType()) {
+    case uhdmlogic_var:
+    case uhdminteger_var:
+        return RTLIL::State::Sx;
+    default:
+        return RTLIL::State::S0;
+    }
+}
+
 int UhdmImporter::declare_function_local(const UHDM::any* var,
                                          std::map<std::string, RTLIL::Const>& scope_vars) {
     std::string var_name = std::string(var->VpiName());
@@ -2626,6 +2667,41 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                         // write; drop the statement (pre-existing behaviour).
                         lhs_name.clear();
                     }
+                } else if (lhs_type == vpiIndexedPartSelect) {
+                    // `r[b +: w] = ...` / `r[b -: w] = ...` on a function
+                    // local (#2529).  It had no branch: the write was dropped
+                    // without a word and the fold returned the local's seed.
+                    // The select's indices are the local's declared ones,
+                    // mapped to bit offsets through its range; a base or a
+                    // width the evaluator cannot compute gives the fold up.
+                    const indexed_part_select* ips = any_cast<const indexed_part_select*>(assign->Lhs());
+                    lhs_name = std::string(ips->VpiName());
+                    RTLIL::Const bval = ips->Base_expr()
+                        ? evaluate_single_operand(any_cast<const expr*>(ips->Base_expr()), local_vars) : RTLIL::Const();
+                    RTLIL::Const wval = ips->Width_expr()
+                        ? evaluate_single_operand(any_cast<const expr*>(ips->Width_expr()), local_vars) : RTLIL::Const();
+                    if (lhs_name.empty() || !bval.size() || !wval.size() || !bval.is_fully_def() ||
+                        !wval.is_fully_def() || wval.as_int() <= 0 || is_vhdl_source(ips)) {
+                        if (feval_active_) feval_unsupported_ = true;
+                        lhs_name.clear();
+                    } else {
+                        const int b = bval.as_int(true), w = wval.as_int();
+                        const bool neg = ips->VpiIndexedPartSelectType() == vpiNegIndexed;
+                        int lo = neg ? b - w + 1 : b, hi = neg ? b : b + w - 1;
+                        if (!local_vars.count(lhs_name) && ips->Actual_group()) {
+                            int vw = get_width(ips->Actual_group(), current_instance);
+                            if (vw > 0) local_vars[lhs_name] = RTLIL::Const(RTLIL::State::Sx, vw);
+                        }
+                        // The declared range: `[15:8]` puts index 8 at bit 0,
+                        // `[0:15]` puts index 15 there.
+                        int pos_lo = lo, l0 = 0, r0 = 0;
+                        if (feval_decl_range(ips->Actual_group(), l0, r0) &&
+                            std::abs(l0 - r0) + 1 == (int)local_vars[lhs_name].size())
+                            pos_lo = l0 >= r0 ? lo - std::min(l0, r0) : std::max(l0, r0) - hi;
+                        lhs_is_range = true;
+                        lhs_range_offset = pos_lo;
+                        lhs_range_width = w;
+                    }
                 } else if (lhs_type == vpiBitSelect) {
                     const bit_select* bs = any_cast<const bit_select*>(assign->Lhs());
                     lhs_name = std::string(bs->VpiName());
@@ -3156,8 +3232,8 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                     std::string var_name = std::string(var->VpiName());
                     int width = declare_function_local(var, block_vars);
 
-                    // Initialize the local variable to 0
-                    block_vars[var_name] = RTLIL::Const(0, width);
+                    // A 4-state local starts at X, a 2-state one at 0.
+                    block_vars[var_name] = RTLIL::Const(sv_local_seed_state(var), width);
                     local_only_vars.insert(var_name);
                     if (width > 0) local_declared_widths[var_name] = width;
                     uhdm_trace("    Declared local variable %s in block scope (width=%d, shadows outer scope)\n",
@@ -4085,6 +4161,38 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
             !(module && module->parameter_default_values.count(uid(RTLIL::escape_id(nm))))) {
             const_eval_hit_signal_ = true;   // a select of a SIGNAL (see vpiBitSelect)
             uhdm_trace("    const-eval touched a signal (%s)\n", nm.c_str());
+        }
+    } else if (operand->VpiType() == vpiIndexedPartSelect && !is_vhdl_source(operand) &&
+               local_vars.count(std::string(operand->VpiName()))) {
+        // `x[b +: w]` / `x[b -: w]` of a local or formal (#2529): it read as
+        // nothing, so the assignment it fed kept the target's old bits.  The
+        // indices are the declared ones; a bit outside the range reads X.
+        const indexed_part_select* ips = any_cast<const indexed_part_select*>(operand);
+        const std::string nm = std::string(ips->VpiName());
+        RTLIL::Const bval = ips->Base_expr()
+            ? evaluate_single_operand(any_cast<const expr*>(ips->Base_expr()), local_vars) : RTLIL::Const();
+        RTLIL::Const wval = ips->Width_expr()
+            ? evaluate_single_operand(any_cast<const expr*>(ips->Width_expr()), local_vars) : RTLIL::Const();
+        if (bval.size() && wval.size() && bval.is_fully_def() && wval.is_fully_def() && wval.as_int() > 0) {
+            const RTLIL::Const& target = local_vars.at(nm);
+            const int b = bval.as_int(true), w = wval.as_int();
+            const bool neg = ips->VpiIndexedPartSelectType() == vpiNegIndexed;
+            const int lo = neg ? b - w + 1 : b;
+            int l0 = 0, r0 = 0;
+            const bool have_decl = feval_decl_range(ips->Actual_group(), l0, r0) &&
+                                   std::abs(l0 - r0) + 1 == (int)target.size();
+            std::vector<RTLIL::State> bits;
+            // Collected LSB first: the select's lowest bit position first.
+            for (int k = 0; k < w; k++) {
+                int pos = lo + k;
+                if (have_decl)
+                    pos = l0 >= r0 ? lo + k - std::min(l0, r0)
+                                   : std::max(l0, r0) - (lo + w - 1 - k);
+                bits.push_back(pos >= 0 && pos < target.size() ? target[pos] : RTLIL::Sx);
+            }
+            val = RTLIL::Const(bits);
+        } else if (feval_active_) {
+            feval_unsupported_ = true;
         }
     } else if (operand->VpiType() == vpiHierPath) {
         // Struct-member read of a local variable in a compile-time expression:
