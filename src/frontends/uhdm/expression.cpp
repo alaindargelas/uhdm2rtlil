@@ -19076,7 +19076,23 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                             // means a 32-bit cast — handled by the
                             // `get_width_from_typespec` fallthrough below).
                             const int_typespec* its = any_cast<const int_typespec*>(ts);
-                            if (!its->VpiName().empty()) {
+                            // `(W)'(x)`: a size cast whose size is a
+                            // PARENTHESIZED expression (LRM 6.24.1) is an
+                            // int_typespec carrying that expression as its
+                            // Cast_to_expr.  It was read as `int'(x)`, 32
+                            // bits, and x was not truncated (#2527).
+                            if (its->Cast_to_expr()) {
+                                RTLIL::SigSpec ws = import_expression(
+                                    its->Cast_to_expr(), input_mapping);
+                                if (ws.is_fully_const() && ws.is_fully_def()) {
+                                    int w = ws.as_const().as_int();
+                                    if (w > 0) {
+                                        target_width = w;
+                                        is_size_cast = true;
+                                    }
+                                }
+                            }
+                            if (target_width <= 0 && !its->VpiName().empty()) {
                                 std::string val_str = std::string(its->VpiValue());
                                 if (!val_str.empty()) {
                                     RTLIL::Const width_const =
@@ -19209,6 +19225,18 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                             }
                             int w = get_width_from_typespec(ts, current_instance);
                             if (w > 0) target_width = w;
+                        }
+                        // `W'(s)` with a PARAMETER size reaches us as an
+                        // UNNAMED, ranged logic_typespec: no SystemVerilog
+                        // cast names an anonymous ranged type, so it is a
+                        // size cast and keeps the operand's signedness.  It
+                        // took the typespec's (unsigned) and a signed
+                        // operand was zero-extended (#2525).
+                        if (!is_size_cast && !is_vhdl_source(uhdm_op) &&
+                            ts->UhdmType() == uhdmlogic_typespec && ts->VpiName().empty()) {
+                            auto lts = any_cast<const logic_typespec*>(ts);
+                            if (lts->Ranges() && lts->Ranges()->size() == 1 && !lts->Elem_typespec())
+                                is_size_cast = true;
                         }
                         target_signed = is_typespec_signed(ts);
                         // Size casts: preserve OPERAND signedness (LRM
