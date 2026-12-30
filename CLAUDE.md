@@ -680,6 +680,18 @@ broken in a different way:
     `\RippleCarryAdder` lives in its `$paramod` copies, so the plain module is
     undriven at read time yet still used by `hierarchy`.  Still broken.
 
+**A reference read_uhdm cannot resolve is refused when the design reads it**
+(#2533).  import_ref_obj's last resort fabricates an undriven wire for an
+unknown name ("Reference to unknown signal"), which read every use as X with
+only a warning.  Most callers are benign -- the definition view of a
+parameterised module whose paramod copies resolve the name, a measurement
+that reads nothing, a VHDL per-activation temp threaded through the wire --
+so the fallback only records the wire (`sim_only_values_`, issue `#2533`),
+and check_sim_only_writes refuses the read at the end when the wire is still
+undriven, its module is instantiated (or a top), and a sink reads it
+(test/unknown_ref_paramod_child_refused; err_undeclared_identifier and
+err_package_import_export are refusals for the same reason).
+
 If slang parity is wanted, do it AFTER `hierarchy` (yosys's
 `setundef -undriven -undef` already does exactly this), never in the frontend.
 ### Net-Declaration Initialisers Live Only on the ELABORATED Instance

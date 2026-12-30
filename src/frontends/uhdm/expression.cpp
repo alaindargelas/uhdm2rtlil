@@ -20033,6 +20033,7 @@ bool UhdmImporter::ref_names_a_visible_type(const std::string& nm,
 }
 
 RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM::scope* inst, const std::map<std::string, RTLIL::SigSpec>* input_mapping) {
+    bool unknown_signal_ref = false;  // #2533: set where the warning is printed
     if (!vhdl_edge_guards_.empty() && uhdm_ref && uhdm_ref->Actual_group() &&
         vhdl_edge_guards_.count(uhdm_ref->Actual_group()))
         log_error("%s:%d: the GUARD of a guarded block whose guard expression is a clock edge is read as a "
@@ -21407,6 +21408,15 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
             if (mode_debug)
                 uhdm_trace("    ref_obj '%s' names a TYPE, not a signal\n",
                     ref_name.c_str());
+        } else if (uhdm_ref->Actual_group() &&
+                   (uhdm_ref->Actual_group()->UhdmType() == uhdmproperty_decl ||
+                    uhdm_ref->Actual_group()->UhdmType() == uhdmsequence_decl)) {
+            // `assert property (p_name)` names a PROPERTY (or sequence)
+            // declaration, not a signal: no value to refuse (#2533; CVA6
+            // hpdcache_ctrl's prop_core_req_size_max).
+            if (mode_debug)
+                uhdm_trace("    ref_obj '%s' names a property / sequence declaration\n",
+                    ref_name.c_str());
         } else if (ref_names_an_enclosing_loop_var(ref_name, uhdm_ref)) {
             if (mode_debug)
                 uhdm_trace("    ref_obj '%s' is an enclosing for-loop variable; "
@@ -21414,6 +21424,7 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
         } else {
             refuse_vhdl_package_shared_variable(uhdm_ref->Actual_group(), uhdm_ref);
             log_warning("Reference to unknown signal: %s\n", ref_name.c_str());
+            unknown_signal_ref = true;
         }
     }
     // A VHDL process variable that is a per-activation temp (written before
@@ -21428,6 +21439,17 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
             if (vw > 1 && vw <= 65536) fabricated_width = vw;
         }
     RTLIL::SigSpec wire_sig = create_wire(wire_name, fabricated_width);
+    // The fabricated wire has no driver: whatever reads it reads X.  Most of
+    // its callers are benign -- the definition-view pass of a module whose
+    // paramod copies resolve the name, a measurement that reads nothing, a
+    // VHDL per-activation temp the process then writes through this wire --
+    // so the read is refused only at the end, by check_sim_only_writes, when
+    // the wire is still undriven and the design reads it (#2533).
+    if (unknown_signal_ref && module && wire_sig.is_wire())
+        sim_only_values_.push_back({module, wire_sig.as_wire()->name.str(),
+                                    stringf("reference to unknown signal '%s' (no declaration read_uhdm "
+                                            "resolves; it reads as an undriven, X wire)", ref_name.c_str()),
+                                    get_src_attribute(uhdm_ref), "#2533", true});
     
     // Add to name_map with both hierarchical and simple names for future lookups
     if (!gen_scope.empty() && module) {
