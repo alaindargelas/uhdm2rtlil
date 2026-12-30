@@ -2980,7 +2980,8 @@ struct UhdmImporter {
     RTLIL::SigSpec import_xmr_read(const UHDM::hier_path* uhdm_hier);
     const UHDM::module_inst* top_module_named(const std::string& name) const;
     void resolve_upward_refs();
-    int xmr_leaf_width(const std::vector<std::string>& names, size_t first);
+    int xmr_leaf_width(const std::vector<std::string>& names, size_t first, const UHDM::any** leaf_scope = nullptr);
+    void refuse_xmr_to_imported_name(const std::vector<std::string>& names, size_t first);
     RTLIL::SigSpec import_hier_path(const UHDM::hier_path* uhdm_hier, const UHDM::scope* inst = nullptr, const std::map<std::string, RTLIL::SigSpec>* input_mapping = nullptr);
     // `PARAM[idx].field` where PARAM is an unpacked array of structs.  Empty
     // SigSpec when this is not that shape, so callers can fall through.

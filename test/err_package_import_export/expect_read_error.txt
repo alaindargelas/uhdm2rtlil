@@ -1,1 +1,1 @@
-reference to unknown signal 'epie_a::NOPE' .*#2533
+hierarchical reference 'u_sub.pv': 'pv' is declared in package 'epie_a' and only imported by epie_sub

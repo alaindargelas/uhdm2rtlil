@@ -10,6 +10,8 @@
 
 #include "uhdm2rtlil.h"
 #include <cstring>
+#include <map>
+#include <tuple>
 #include <uhdm/func_call.h>
 #include <uhdm/function.h>
 #include <uhdm/logic_typespec.h>
@@ -5884,12 +5886,35 @@ void UhdmImporter::import_sv_package_variables(const module_inst* m) {
     if (!m || !uhdm_design || !uhdm_design->GetSerializer()) return;
     if (!sv_pkg_var_uses_built_) {
         sv_pkg_var_uses_built_ = true;
+        // Before chipsalliance/Surelog#4996 a reference bound to the
+        // importer's COPY, declared where the package declares the variable:
+        // that copy stands for the package's variable.
+        std::map<std::tuple<std::string, int, int, std::string>, const UHDM::any*> pkg_decl;
+        for (auto pkgs : {uhdm_design->TopPackages(), uhdm_design->AllPackages()}) {
+            if (!pkgs) continue;
+            for (auto p : *pkgs) {
+                auto add = [&](auto* vec) {
+                    if (vec)
+                        for (auto x : *vec)
+                            pkg_decl.emplace(std::make_tuple(std::string(x->VpiFile()), x->VpiLineNo(),
+                                                             x->VpiColumnNo(), std::string(x->VpiName())), x);
+                };
+                add(p->Variables());
+                add(p->Nets());
+            }
+        }
         auto note = [&](BaseClass* o) {
             auto r = dynamic_cast<const UHDM::ref_obj*>(static_cast<const UHDM::any*>(o));
             if (!r) return;
             const UHDM::any* a = r->Actual_group();
             if (!a || !(dynamic_cast<const UHDM::variables*>(a) || dynamic_cast<const UHDM::nets*>(a)))
                 return;
+            if (a->VpiParent() && a->VpiParent()->UhdmType() != uhdmpackage) {
+                auto it = pkg_decl.find(std::make_tuple(std::string(a->VpiFile()), a->VpiLineNo(),
+                                                        a->VpiColumnNo(), std::string(a->VpiName())));
+                if (it == pkg_decl.end()) return;
+                a = it->second;
+            }
             if (!a->VpiParent() || a->VpiParent()->UhdmType() != uhdmpackage || is_vhdl_source(a)) return;
             bool via_port = false, written = false;
             const UHDM::any* child = r;
@@ -5958,12 +5983,12 @@ void UhdmImporter::import_sv_package_variables(const module_inst* m) {
         } else if (auto v = dynamic_cast<const UHDM::variables*>(obj)) {
             if (!mm->Variables()) mm->Variables(s->MakeVariablesVec());
             mm->Variables()->push_back(const_cast<UHDM::variables*>(v));
-            init = v->Expr();
+            // A variable's initializer is imported with the variable.
         } else {
             continue;
         }
-        // Read only: the initializer drives it, as the net declaration
-        // assignment of the copy did.
+        // A net read only: the initializer drives it, as the net
+        // declaration assignment of the copy did.
         if (!use.written && init) {
             cont_assign* ca = s->MakeCont_assign();
             ca->VpiParent(mm);
@@ -8671,9 +8696,28 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                                var->UhdmType() == uhdmbyte_var ||
                                var->UhdmType() == uhdmshort_int_var ||
                                var->UhdmType() == uhdmlong_int_var) {
-                        // Built-in signed types: integer, int, byte, shortint, longint
-                        wire->is_signed = true;
-                        uhdm_trace("UHDM: Variable '%s' is built-in signed type, setting is_signed=true\n", var_name.c_str());
+                        // Built-in signed types: integer, int, byte, shortint,
+                        // longint -- unless declared `unsigned` (`int unsigned`,
+                        // LRM 6.11.3), whose typespec Surelog writes without
+                        // vpiSigned (a plain `int` has vpiSigned:1).
+                        bool declared_unsigned = false;
+                        // A VHDL integer is signed; its typespec has no vpiSigned.
+                        const UHDM::typespec* at = nullptr;
+                        if (auto v = dynamic_cast<const UHDM::variables*>(var); v && !is_vhdl_source(v))
+                            if (auto rt = v->Typespec()) at = rt->Actual_typespec();
+                        if (auto it = dynamic_cast<const UHDM::int_typespec*>(at))
+                            declared_unsigned = !it->VpiSigned();
+                        else if (auto gt = dynamic_cast<const UHDM::integer_typespec*>(at))
+                            declared_unsigned = !gt->VpiSigned();
+                        else if (auto bt = dynamic_cast<const UHDM::byte_typespec*>(at))
+                            declared_unsigned = !bt->VpiSigned();
+                        else if (auto st = dynamic_cast<const UHDM::short_int_typespec*>(at))
+                            declared_unsigned = !st->VpiSigned();
+                        else if (auto lt = dynamic_cast<const UHDM::long_int_typespec*>(at))
+                            declared_unsigned = !lt->VpiSigned();
+                        wire->is_signed = !declared_unsigned;
+                        uhdm_trace("UHDM: Variable '%s' is built-in %s type\n", var_name.c_str(),
+                                   declared_unsigned ? "unsigned" : "signed");
                         // Defer initial expression to second pass
                         if (auto v = dynamic_cast<const UHDM::variables*>(var)) {
                             if (v->Expr()) {

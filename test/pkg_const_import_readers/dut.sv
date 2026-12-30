@@ -9,18 +9,20 @@ package pci_pkg;
   int unsigned seed = 5;
 endpackage
 
-import pci_pkg::*;
-
+// Each reader reads every bit of each name, so a copy of the name (a
+// Surelog without #4996) is read in full too.
 module pci_rd_a (input logic [7:0] d, output logic [7:0] q, output logic [3:0] op);
-  assign q = d ^ k;
-  assign op = CTL_NOP[4:1];
+  import pci_pkg::*;
+  assign q = d ^ k ^ seed[7:0] ^ seed[15:8] ^ seed[23:16] ^ seed[31:24];
+  assign op = CTL_NOP[4:1] ^ {3'b000, CTL_NOP[0]};
 endmodule
 
 module pci_rd_b (input logic [7:0] d, output logic [7:0] q, output logic en,
                  output logic [7:0] s);
+  import pci_pkg::*;
   assign q = d + k + LP;
-  assign en = CTL_NOP[0];
-  assign s = seed[7:0];
+  assign en = CTL_NOP[0] ^ (^CTL_NOP[4:1]);
+  assign s = seed[7:0] + seed[15:8] + seed[23:16] + seed[31:24];
 endmodule
 
 module pkg_const_import_readers (
