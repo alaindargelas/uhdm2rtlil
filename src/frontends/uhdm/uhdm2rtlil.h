@@ -946,6 +946,17 @@ struct UhdmImporter {
     std::map<const UHDM::nets*, std::set<std::string>> pkg_signal_users_;
     bool pkg_signal_users_built_ = false;
     void import_package_signals(const UHDM::module_inst* m);
+    // SystemVerilog VARIABLES and nets declared in a package
+    // (import_sv_package_variables): the definitions that reference each,
+    // and whether any of them writes it.
+    struct SvPkgVarUse {
+        std::set<std::string> users;
+        bool written = false;
+    };
+    std::map<const UHDM::any*, SvPkgVarUse> sv_pkg_var_uses_;
+    bool sv_pkg_var_uses_built_ = false;
+    std::vector<std::pair<std::string, std::string>> sv_pkg_var_aliases_;
+    void import_sv_package_variables(const UHDM::module_inst* m);
     // The elaborated instance whose CHILD CELLS import_module_hierarchy is
     // creating.  A port actual is imported there with `current_instance`
     // null (the body import has returned), so a type-parameter typespec met

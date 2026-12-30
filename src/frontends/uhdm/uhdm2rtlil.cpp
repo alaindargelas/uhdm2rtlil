@@ -5868,6 +5868,129 @@ void UhdmImporter::import_package_signals(const module_inst* m) {
     }
 }
 
+// A SYSTEMVERILOG VARIABLE OR NET DECLARED IN A PACKAGE (`package pkg; logic
+// [7:0] shared; const ctl_t CTL_ILL = '{...}; endpackage`) is one object that
+// every importer shares (LRM 26.3).  Surelog references it as the package's
+// own object (chipsalliance/Surelog#4996); before that it gave each importer
+// a copy with the initializer as a net declaration assignment.  It belongs
+// to no module, so a reference found no wire and read an undriven 1-bit
+// wire (#2533).  What read_uhdm builds of it:
+//  * read only (a package constant, `const` or not): a signal of each
+//    module that reads it, driven by its initializer -- what the copy was;
+//  * written, by ONE instance of ONE module: a signal of that module;
+//  * written, and used by several modules or instances: one variable across
+//    the hierarchy, which read_uhdm does not build -- refused by name.
+void UhdmImporter::import_sv_package_variables(const module_inst* m) {
+    if (!m || !uhdm_design || !uhdm_design->GetSerializer()) return;
+    if (!sv_pkg_var_uses_built_) {
+        sv_pkg_var_uses_built_ = true;
+        auto note = [&](BaseClass* o) {
+            auto r = dynamic_cast<const UHDM::ref_obj*>(static_cast<const UHDM::any*>(o));
+            if (!r) return;
+            const UHDM::any* a = r->Actual_group();
+            if (!a || !(dynamic_cast<const UHDM::variables*>(a) || dynamic_cast<const UHDM::nets*>(a)))
+                return;
+            if (!a->VpiParent() || a->VpiParent()->UhdmType() != uhdmpackage || is_vhdl_source(a)) return;
+            bool via_port = false, written = false;
+            const UHDM::any* child = r;
+            for (const UHDM::any* p = r->VpiParent(); p; child = p, p = p->VpiParent()) {
+                if (auto as = dynamic_cast<const UHDM::assignment*>(p)) {
+                    if (as->Lhs() == child) written = true;
+                } else if (auto ca = dynamic_cast<const UHDM::cont_assign*>(p)) {
+                    if (ca->Lhs() == child) written = true;
+                } else if (auto pt = dynamic_cast<const UHDM::port*>(p)) {
+                    // An actual of a child's port: written through an
+                    // output, and it belongs to the module ABOVE the child.
+                    if (pt->High_conn() == child && pt->VpiDirection() != vpiInput) written = true;
+                    via_port = true;
+                } else if (p->UhdmType() == uhdmmodule_inst) {
+                    if (via_port) { via_port = false; continue; }
+                    auto& use = sv_pkg_var_uses_[a];
+                    use.users.insert(std::string(any_cast<const module_inst*>(p)->VpiDefName()));
+                    use.written |= written;
+                    return;
+                } else if (p->UhdmType() == uhdminterface_inst || p->UhdmType() == uhdmpackage ||
+                           p->UhdmType() == uhdmclass_defn || p->UhdmType() == uhdmprogram) {
+                    return;
+                }
+            }
+        };
+        Serializer* s = uhdm_design->GetSerializer();
+        for (auto t : {uhdmref_obj, uhdmbit_select, uhdmpart_select, uhdmindexed_part_select, uhdmvar_select})
+            s->ForEachObject(t, note);
+    }
+    if (sv_pkg_var_uses_.empty()) return;
+    build_elab_index();
+    const std::string def(m->VpiDefName());
+    Serializer* s = uhdm_design->GetSerializer();
+    auto mm = const_cast<module_inst*>(m);
+    for (auto& [obj, use] : sv_pkg_var_uses_) {
+        if (!use.users.count(def)) continue;
+        std::string name(obj->VpiName());
+        std::string pkg(obj->VpiParent()->VpiName());
+        auto eit = elab_insts_by_def_.find(def);
+        size_t ninst = eit == elab_insts_by_def_.end() ? 0 : eit->second.size();
+        if (use.written && (use.users.size() > 1 || ninst > 1)) {
+            std::string who;
+            for (auto& u : use.users) who += (who.empty() ? "" : ", ") + (u.rfind("work@", 0) == 0 ? u.substr(5) : u);
+            log_error("variable '%s' declared in package '%s' is written and used by %s%s: a package variable is "
+                      "ONE variable shared by every user, which read_uhdm does not build\n",
+                      name.c_str(), pkg.c_str(), who.c_str(),
+                      use.users.size() > 1 ? "" : stringf(" (%zu instances)", ninst).c_str());
+        }
+        // The module's own declaration of the name, or one already added.
+        bool have = false;
+        if (mm->Nets())
+            for (auto x : *mm->Nets()) have |= x->VpiName() == obj->VpiName();
+        if (mm->Variables())
+            for (auto x : *mm->Variables()) have |= x->VpiName() == obj->VpiName();
+        if (mm->Array_nets())
+            for (auto x : *mm->Array_nets()) have |= x->VpiName() == obj->VpiName();
+        if (have) continue;
+        const UHDM::expr* init = nullptr;
+        if (auto an = dynamic_cast<const UHDM::array_net*>(obj)) {
+            if (!mm->Array_nets()) mm->Array_nets(s->MakeArray_netVec());
+            mm->Array_nets()->push_back(const_cast<array_net*>(an));
+        } else if (auto n = dynamic_cast<const UHDM::net*>(obj)) {
+            if (!mm->Nets()) mm->Nets(s->MakeNetVec());
+            mm->Nets()->push_back(const_cast<UHDM::net*>(n));
+            init = n->Expr();
+        } else if (auto v = dynamic_cast<const UHDM::variables*>(obj)) {
+            if (!mm->Variables()) mm->Variables(s->MakeVariablesVec());
+            mm->Variables()->push_back(const_cast<UHDM::variables*>(v));
+            init = v->Expr();
+        } else {
+            continue;
+        }
+        // Read only: the initializer drives it, as the net declaration
+        // assignment of the copy did.
+        if (!use.written && init) {
+            cont_assign* ca = s->MakeCont_assign();
+            ca->VpiParent(mm);
+            ca->VpiNetDeclAssign(true);
+            ca->VpiFile(obj->VpiFile());
+            ca->VpiLineNo(obj->VpiLineNo());
+            ca->VpiColumnNo(obj->VpiColumnNo());
+            ca->VpiEndLineNo(obj->VpiEndLineNo());
+            ca->VpiEndColumnNo(obj->VpiEndColumnNo());
+            ref_obj* lhs = s->MakeRef_obj();
+            lhs->VpiName(name);
+            lhs->VpiParent(ca);
+            lhs->Actual_group(const_cast<UHDM::any*>(obj));
+            lhs->VpiFile(obj->VpiFile());
+            lhs->VpiLineNo(obj->VpiLineNo());
+            lhs->VpiColumnNo(obj->VpiColumnNo());
+            ca->Lhs(lhs);
+            ca->Rhs(const_cast<UHDM::expr*>(init));
+            if (!mm->Cont_assigns()) mm->Cont_assigns(s->MakeCont_assignVec());
+            mm->Cont_assigns()->push_back(ca);
+        }
+        sv_pkg_var_aliases_.push_back({pkg + "::" + name, name});
+        uhdm_trace("UHDM: package variable %s::%s imported as a signal of %s%s\n", pkg.c_str(), name.c_str(),
+                   def.c_str(), !use.written && init ? ", driven by its initializer" : "");
+    }
+}
+
 const module_inst* UhdmImporter::find_elab_instance(const module_inst* def) {
     if (!def) return nullptr;
     build_elab_index();
@@ -7377,6 +7500,10 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
     std::vector<std::pair<const UHDM::any*, RTLIL::Wire*>> vars_with_init_expr;
 
     import_vhdl_shared_protected(uhdm_module);
+    // SystemVerilog variables and nets declared in a package join the
+    // module's own before they are imported.
+    import_sv_package_variables(uhdm_module);
+
     if (uhdm_module->Variables()) {
         uhdm_trace("UHDM: Found %d variables to import\n", (int)uhdm_module->Variables()->size());
         
@@ -9522,6 +9649,11 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
         }
     }
     
+    // `pkg::shared` names the package variable imported above.
+    for (auto& [qual, local] : sv_pkg_var_aliases_)
+        if (!name_map.count(qual) && name_map.count(local)) name_map[qual] = name_map[local];
+    sv_pkg_var_aliases_.clear();
+
         // Import continuous assignments
     std::set<const UHDM::cont_assign*> imported_cont_assigns;
     VectorOfcont_assign module_cont_assigns;
