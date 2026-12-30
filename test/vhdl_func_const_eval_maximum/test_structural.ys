@@ -1,0 +1,11 @@
+# nvc 1.23.1: y1 = 00000101, y2 = 111010, y3 = 1111111001, y4 = -8;
+# a = -7: y5 = -3, y6 = -7, y7 = -3; a = 9: y5 = -3, y6 = 5, y7 = 9.
+# Without the fix the folded calls' maximum / minimum was empty, NEW_SIZE
+# read x and read_uhdm refused the design (#2305).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_const_eval_maximum
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a -7 -prove y1 8'b00000101 -prove y2 6'b111010 -prove y3 10'b1111111001 -prove y4 -8 -prove y5 -3 -prove y6 -7 -prove y7 -3
+sat -verify -set a 9 -prove y5 -3 -prove y6 5 -prove y7 9

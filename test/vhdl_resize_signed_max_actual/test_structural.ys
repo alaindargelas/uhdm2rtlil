@@ -1,0 +1,11 @@
+# sx(x, maximum(10, 8)) = resize(signed(x), 10) (nvc 1.23.1: a = CF ->
+# 1111001111, a = 4F -> 0001001111).  Without the fix the 65-bit predefined
+# maximum() was refused as sx's return width, which fell back to x's 8 bits:
+# y1 = 0011001111.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_resize_signed_max_actual
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set a 8'hCF -prove y1 10'b1111001111 -prove y2 10'b1111001111
+sat -verify -set a 8'h4F -prove y1 10'b0001001111 -prove y2 10'b0001001111
