@@ -1,0 +1,27 @@
+# s against resize(c, 4) + k through inlined unsigned-returning functions (#2540), equivalent to GHDL's synthesis.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_comb_actual_self_determined
+proc; flatten; opt_clean
+check -assert
+rename vhdl_func_comb_actual_self_determined gate
+design -stash gate
+read_verilog -sv ghdl_ref.v
+hierarchy -check -top vhdl_func_comb_actual_self_determined
+proc; flatten; opt_clean
+rename vhdl_func_comb_actual_self_determined gold
+design -stash gold
+design -copy-from gold -as gold gold
+design -copy-from gate -as gate gate
+rename -hide gold/w:* gold/i:* gold/o:* %u %d
+rename -hide gate/w:* gate/i:* gate/o:* %u %d
+equiv_make gold gate equiv
+hierarchy -top equiv
+equiv_simple
+equiv_status -assert
+design -reset
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_comb_actual_self_determined
+proc; flatten; opt
+sat -verify -set s 4 -set c 3 -prove y0 1'1 -prove y1 1'0 -prove y2 1'1
+sat -verify -set s 7 -set c 3 -prove y0 1'0 -prove y1 1'1 -prove y2 1'0
+sat -verify -set s 0 -set c 3 -prove y0 1'0 -prove y1 1'0 -prove y2 1'0

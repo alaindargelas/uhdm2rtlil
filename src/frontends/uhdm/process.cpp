@@ -20222,9 +20222,16 @@ RTLIL::SigSpec UhdmImporter::import_func_call_comb(const func_call* fc, RTLIL::P
                 const UHDM::any* formal = nullptr;
                 if (func_def->Io_decls() && arg_values.size() < func_def->Io_decls()->size())
                     formal = (*func_def->Io_decls())[arg_values.size()];
+                // A VHDL actual is SELF-determined, as on the expression-level
+                // path (#2485): imported at the call site's context width,
+                // `bit0(eq(s, resize(a, 4) + b))` built the sum at bit0's ONE
+                // bit, and the unconstrained formal took that bit (#2540).
+                const int saved_arg_ctx = expression_context_width;
+                if (is_vhdl_source(fc)) expression_context_width = 0;
                 RTLIL::SigSpec arg_val = vhdl_array_aggregate_actual(arg_expr, formal, &current_comb_values);
                 if (arg_val.empty())
                     arg_val = import_expression(arg_expr, &current_comb_values);
+                expression_context_width = saved_arg_ctx;
                 arg_values.push_back(arg_val);
                 arg_exprs.push_back(arg_expr);
             }
