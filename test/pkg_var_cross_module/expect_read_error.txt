@@ -1,0 +1,1 @@
+variable 'shared' declared in package 'pkg' is written and used by rd, wr: a package variable is ONE variable shared by every user
