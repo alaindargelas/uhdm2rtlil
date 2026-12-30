@@ -11118,6 +11118,42 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
                         uhdm_trace("UHDM: initial value of %s not constant\n", wire_name.c_str());
                 }
             }
+            // A SystemVerilog static block local's declaration initializer
+            // (`static logic [3:0] k = 4'd2;` in an always_ff) runs ONCE,
+            // before any process starts (IEEE 1800-2017 6.21): the register's
+            // init, as for a VHDL process variable.  Surelog hands it over as
+            // an assignment STATEMENT at the head of the block whose LHS is
+            // the variable itself; imported as a statement its LHS was
+            // unsupported and the value was dropped (#2534).  The statement
+            // is then skipped by the body.  A non-constant initializer would
+            // be the value of its operands at time 0, which read_uhdm does
+            // not model: refused by name.
+            if (static_only && !is_vhdl_source(v) && stmt &&
+                (stmt->VpiType() == vpiBegin || stmt->VpiType() == vpiNamedBegin))
+                if (auto stmts = begin_block_stmts(stmt))
+                    for (auto bs : *stmts) {
+                        auto as = dynamic_cast<const UHDM::assignment*>(bs);
+                        if (!as || !as->Lhs() || !dynamic_cast<const UHDM::variables*>(as->Lhs()) ||
+                            std::string(as->Lhs()->VpiName()) != vname)
+                            continue;
+                        auto ie = dynamic_cast<const UHDM::expr*>(as->Rhs());
+                        if (!ie) continue;
+                        int saved_ctx = expression_context_width;
+                        expression_context_width = w;
+                        RTLIL::SigSpec iv = import_expression(ie);
+                        expression_context_width = saved_ctx;
+                        if (!iv.is_fully_const() || iv.size() == 0)
+                            log_error("%s: the initializer of static block variable '%s' is not a constant: "
+                                      "it is evaluated once, at time 0, which read_uhdm does not model (#2534)\n",
+                                      get_src_attribute(as).c_str(), vname.c_str());
+                        if (iv.size() > w) iv = iv.extract(0, w);
+                        iv.extend_u0(w, wire->is_signed);
+                        wire->attributes[ID::init] = iv.as_const();
+                        static_decl_init_stmts_.insert(bs);
+                        uhdm_trace("UHDM: static block-local %s: initial value %s\n", vname.c_str(),
+                                   log_signal(iv));
+                        break;
+                    }
             // A VHDL process variable the process READS but never WRITES
             // (`variable n : integer := 7;`, #2328): its initial value is its
             // only value.  It was imported as an undriven wire.
@@ -16104,6 +16140,8 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
     if (!uhdm_stmt)
         return;
     
+    // A static local's declaration initializer is its init (#2534).
+    if (static_decl_init_stmts_.count(uhdm_stmt)) return;
     int stmt_type = uhdm_stmt->VpiType();
     uhdm_trace("    import_statement_comb(Process*): type=%d\n", stmt_type);
     
@@ -30229,6 +30267,7 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::CaseRule* 
         ActiveCase(UhdmImporter& i, RTLIL::CaseRule* c) : i_(i), saved_(i.active_comb_case_) { i_.active_comb_case_ = c; }
         ~ActiveCase() { i_.active_comb_case_ = saved_; }
     } _active_case(*this, case_rule);
+    if (static_decl_init_stmts_.count(uhdm_stmt)) return;  // #2534
     
     int stmt_type = uhdm_stmt->VpiType();
     

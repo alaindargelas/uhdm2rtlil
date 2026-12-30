@@ -2403,6 +2403,9 @@ struct UhdmImporter {
     std::map<std::pair<const RTLIL::Module*, std::string>, int> static_local_mem_epoch_;
     // The process body whose static locals import_always_ff promoted first.
     const UHDM::any* early_promoted_stmt_ = nullptr;
+    // Declaration initializers of promoted static block locals, taken as
+    // their wires' \init and skipped as statements (#2534).
+    std::set<const UHDM::any*> static_decl_init_stmts_;
     const UHDM::any* early_body_ = nullptr;   // the body read_before_write() scans
     const UHDM::any* vhdl_split_full_body_ = nullptr;  // a split VHDL process's whole block (#2027)
     // The block-local promotion scope shared by the halves of a split VHDL

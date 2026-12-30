@@ -1,0 +1,8 @@
+# k is a register whose init is 2, and r takes k + a at the first edge.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -top dut
+proc
+opt_clean
+select -assert-count 1 w:k a:init=4'b0010 %i
+sat -seq 2 -set-init-zero -set a 3 -prove-skip 1 -prove r 5 -verify
+sat -seq 3 -set-init-zero -set a 3 -prove-skip 2 -prove r 8 -verify

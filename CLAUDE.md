@@ -1882,6 +1882,13 @@ paths builds a register set.  Three rules keep that from overreaching:
   $meminit_v2.  A SystemVerilog `logic [3:0] rom [0:3] = '{...}` inside the
   block arrives as an assignment STATEMENT, not an `Expr()`, and is not
   supported yet (whole-array assignment);
+* a promoted SCALAR's declaration initializer (`static logic [3:0] k =
+  4'd2;`) is its `\init`: Surelog hands it over as an assignment STATEMENT at
+  the head of the block whose LHS is the variable itself, which the body
+  dropped as an unsupported LHS (#2534).  The statement is skipped; a
+  non-constant initializer is refused by name.  An AUTOMATIC local is never
+  promoted, so its initializer stays a per-entry assignment
+  (test/static_block_local_init, test/automatic_block_local_init);
 * the memory-write path promotes the remaining locals in the SAME epoch
   (`early_promoted_stmt_`), or every static local got a second, undriven
   `<name>$2` wire (sincos).
