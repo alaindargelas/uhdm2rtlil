@@ -1,0 +1,14 @@
+# nvc 1.23.1: n = B, d = 96 -> yl FF, yh 00, ym 00, yi FF, yd FF;
+# n = 1 -> FC FC FC FC CB; n = 9, d = 16 -> FF 00 00 FF 00.  Without the
+# fix unsigned'(x"F8") was measured 7 downto 0, so x'high and
+# x'length - 1 read the MSB (yh, ym: FF, not 00).  (The package body's
+# x(x'left) read 0 before Surelog bound its x to the call's io_decl,
+# chipsalliance/Surelog#4946; yl / yi keep that covered.)
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_pkg_func_formal_attr_elem
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set n 4'hB -set d 8'h96 -prove yl 8'hFF -prove yh 8'h00 -prove ym 8'h00 -prove yi 8'hFF -prove yd 8'hFF
+sat -verify -set n 4'h1 -set d 8'h96 -prove yl 8'hFC -prove yh 8'hFC -prove ym 8'hFC -prove yi 8'hFC -prove yd 8'hCB
+sat -verify -set n 4'h9 -set d 8'h16 -prove yl 8'hFF -prove yh 8'h00 -prove ym 8'h00 -prove yi 8'hFF -prove yd 8'h00
