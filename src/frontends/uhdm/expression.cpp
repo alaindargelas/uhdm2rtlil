@@ -27972,7 +27972,8 @@ RTLIL::SigSpec UhdmImporter::import_child_param_read(
 // instance tree from current_instance: child instances and generate-scope
 // arrays by name (with their index), then the leaf net or variable.  0 if
 // not found.
-int UhdmImporter::xmr_leaf_width(const std::vector<std::string>& names, size_t first) {
+int UhdmImporter::xmr_leaf_width(const std::vector<std::string>& names, size_t first,
+                                 const UHDM::any** leaf_scope) {
     const UHDM::any* sc = current_instance;
     for (size_t k = first; sc && k < names.size(); k++) {
         const std::string& n = names[k];
@@ -27990,6 +27991,7 @@ int UhdmImporter::xmr_leaf_width(const std::vector<std::string>& names, size_t f
             }
         };
         if (last) {
+            if (leaf_scope) *leaf_scope = sc;
             auto pick = [&](const UHDM::any* o) -> int {
                 return o ? get_width(o, current_instance) : 0;
             };
@@ -28012,6 +28014,71 @@ int UhdmImporter::xmr_leaf_width(const std::vector<std::string>& names, size_t f
         sc = next;
     }
     return 0;
+}
+
+// `u_sub.pv`, where u_sub's module only IMPORTS pv from a package: an
+// imported name is not a member of the instance (LRM 26.3), so the path
+// names nothing.  Before chipsalliance/Surelog#4996 the instance held a
+// copy of pv, never driven, and the path read it; with #4996 there is no
+// copy and Surelog reports the path (UH0725), which became a 1-bit reader
+// of the 4-bit variable.  Either way a wrong value: refused by name.
+void UhdmImporter::refuse_xmr_to_imported_name(const std::vector<std::string>& names, size_t first) {
+    if (!uhdm_design || names.size() < first + 2) return;
+    const UHDM::any* sc = nullptr;
+    xmr_leaf_width(names, first, &sc);
+    auto mi = dynamic_cast<const UHDM::module_inst*>(sc);
+    uhdm_trace("    XMR %s.%s: leaf scope %s\n", names[first].c_str(), names.back().c_str(),
+               mi ? std::string(mi->VpiDefName()).c_str() : "(none)");
+    if (!mi) return;
+    const std::string& n = names.back();
+    // The package variable of that name the module imports, if any: it
+    // reads it (a reference bound to the package's object, Surelog #4996),
+    // or it holds the copy Surelog made before #4996 (declared where the
+    // package declares it).
+    const std::string def(mi->VpiDefName());
+    const UHDM::any* pvar = nullptr;
+    auto same_decl = [](const UHDM::any* x, const UHDM::any* y) {
+        return x->VpiFile() == y->VpiFile() && x->VpiLineNo() == y->VpiLineNo() &&
+               x->VpiColumnNo() == y->VpiColumnNo();
+    };
+    auto scan_pkg = [&](auto* vec) {
+        if (vec)
+            for (auto x : *vec)
+                if (!pvar && std::string(x->VpiName()) == n) pvar = x;
+    };
+    bool imported = false, own = false;
+    for (auto& [obj, use] : sv_pkg_var_uses_)
+        if (std::string(obj->VpiName()) == n && use.users.count(def)) {
+            pvar = obj;
+            imported = true;
+        }
+    for (auto pkgs : {uhdm_design->TopPackages(), uhdm_design->AllPackages()})
+        if (pkgs)
+            for (auto p : *pkgs) {
+                if (pvar) break;
+                scan_pkg(p->Variables());
+                scan_pkg(p->Nets());
+            }
+    if (!pvar || is_vhdl_source(pvar)) return;
+    auto scan_mod = [&](auto* vec) {
+        if (vec)
+            for (auto x : *vec) {
+                if (std::string(x->VpiName()) != n) continue;
+                if (x->VpiParent() && x->VpiParent()->UhdmType() == uhdmpackage) imported = true;
+                else if (same_decl(x, pvar)) imported = true;
+                else own = true;
+            }
+    };
+    scan_mod(mi->Nets());
+    scan_mod(mi->Variables());
+    scan_mod(mi->Array_nets());
+    if (own || !imported) return;
+    std::string path;
+    for (size_t k = first; k < names.size(); k++) path += (k > first ? "." : "") + names[k];
+    log_error("hierarchical reference '%s': '%s' is declared in package '%s' and only imported by %s; an "
+              "imported name is not a member of the instance (IEEE 1800-2017 26.3)\n",
+              path.c_str(), n.c_str(), std::string(pvar->VpiParent()->VpiName()).c_str(),
+              def.rfind("work@", 0) == 0 ? def.substr(5).c_str() : def.c_str());
 }
 
 const UHDM::module_inst* UhdmImporter::top_module_named(const std::string& name) const {
@@ -28128,6 +28195,7 @@ RTLIL::SigSpec UhdmImporter::import_xmr_read(const hier_path* uhdm_hier) {
             RTLIL::escape_id(names[0]) == module->name.str() && !module->cell(RTLIL::escape_id(names[0])))
             first = 1;
         if (all_ref && names.size() - first >= 2) {
+            refuse_xmr_to_imported_name(names, first);
             std::string inst = names[first];
             std::string sig;
             for (size_t k = first + 1; k < names.size(); k++) {
