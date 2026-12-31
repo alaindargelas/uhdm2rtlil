@@ -1982,6 +1982,10 @@ struct UhdmImporter {
     void drop_init_procs_driven_by_instances();
     // VHDL modules, for tie_undriven_vhdl_inits() (#2132).
     std::set<RTLIL::Module*> vhdl_modules_;
+    // SystemVerilog wires whose declaration initialiser is an \init, not a
+    // driver (an unpacked array variable `t a = '{default: 5}`, #2559):
+    // tie_undriven_vhdl_inits ties the bits nothing writes to it.
+    std::map<RTLIL::Module*, std::set<RTLIL::IdString>> sv_init_tie_wires_;
     void stamp_vhdl_array_element_inits(const UHDM::module_inst* m);
     // The implicit initial value of a VHDL object of type `ts` (LRM
     // 6.4.2.3: T'left of every scalar), `width` bits laid out as the reader
@@ -1992,6 +1996,12 @@ struct UhdmImporter {
     // its power-up value X).
     void stamp_vhdl_implicit_inits(const UHDM::module_inst* m);
     void tie_undriven_vhdl_inits();
+    // An SV variable's declaration initialiser: an \init, tied at the end
+    // on the bits nothing writes (#2559).
+    void note_sv_var_init(RTLIL::Wire* w, RTLIL::SigSpec v);
+    // The constant initialiser of an unpacked array variable, one element
+    // per declared index from the LOW one up; empty when it is not constant.
+    std::vector<RTLIL::SigSpec> array_var_init_elems(const UHDM::array_var* av, int left, int right, int ew);
     // Per-module comb signals PROVEN write-before-read on every path of
     // their always_comb (definite-assignment prescan) — their held value is
     // never observed in-process, so threading-mux fallback legs reading the
