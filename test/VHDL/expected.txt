@@ -89,6 +89,7 @@ GhdlGna/gna/issue2185/avm_memory.vhd read-fail avm_memory.vhd:7: generic 'g_addr
 GhdlGna/gna/issue2185/avm_pause.vhd read-fail avm_pause.vhd:13: generic 'g_pause' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<va
 GhdlGna/gna/issue2185/tb_avm_arbit.vhd read-fail avm_master.vhd:111: the resolved signal 'data_exp_o' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of 
 GhdlGna/gna/issue2201/test.vhdl read-fail test.vhdl:144: the resolved signal 'arr_r' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#221
+GhdlGna/gna/issue2215/e.vhdl read-fail e.vhdl:29.21-29.27: the attribute 'left, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
 GhdlGna/gna/issue233/repro.vhdl read-fail repro.vhdl:40: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 GhdlGna/gna/issue2337/repro2_tb.vhdl read-fail repro2_tb.vhdl:20: a select of VHDL constant 'test_values', whose unconstrained array type was not given its value's index range, is not supported (#2430)
 GhdlGna/gna/issue2337/repro_tb.vhdl read-fail repro_tb.vhdl:26: a select of VHDL constant 'test_values', whose unconstrained array type was not given its value's index range, is not supported (#2430)
@@ -403,6 +404,8 @@ GhdlSynth/synth/mem02/dpram8.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clo
 GhdlSynth/synth/mem02/tb_dpram8.vhdl read-fail dpram8.vhdl:25: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/synth179/repro2.vhdl read-fail repro2.vhdl:22: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynth/synth/synth180/bitbang.vhdl read-fail bitbang.vhdl:84: the resolved signal 'active_reg' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of the
+GhdlSynth/synth/types01/float01.vhdl read-fail float01.vhdl:12.17-12.29: the attribute 'high, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
+GhdlSynth/synth/types01/float02.vhdl read-fail float02.vhdl:12.17-12.28: the attribute 'low, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
 GhdlSynthCob/synth/err01/err_elab01.cob.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynthCob/synth/err01/err_elab02.cob.vhdl read-fail Could not find wire 'mem' for bit select
 GhdlSynthCob/synth/err01/err_elab03.cob.vhdl read-fail err_elab03.cob.vhdl:12: the value of 'dft' is not a constant read_uhdm can compute, and the design reads it (#2313)
@@ -529,6 +532,7 @@ GhdlVests/vhdl-93/ashenden/compliant/ch_19_tb-src.vhd read-fail ch_19_source-b.v
 GhdlVests/vhdl-93/ashenden/compliant/ch_19_tb.vhd read-fail ch_19_source-b.vhd:44: 'random_info' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as i
 GhdlVests/vhdl-93/ashenden/compliant/ch_20_fg_20_16.vhd read-fail ch_20_fg_20_16.vhd:49.20-52.14: a VHDL process that loops on a 'wait' (an implicit state machine) is not supported: read_uhdm would drop the loop (#2489)
 GhdlVests/vhdl-93/ashenden/compliant/ch_21_fg_21_06.vhd read-fail ch_21_fg_21_06.vhd:55.7-65.16: a VHDL process that loops on a 'wait' (an implicit state machine) is not supported: read_uhdm would drop the loop (#2489)
+GhdlVests/vhdl-93/ashenden/non_compliant/ch_02_ch_02_01.vhd read-fail ch_02_ch_02_01.vhd:590.12-590.30: the attribute 'left, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
 GhdlVests/vhdl-93/billowitch/compliant/tc113.vhd read-fail tc113.vhd:44: port 'p28' connects 'p28', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc114.vhd read-fail tc114.vhd:44: port 'p28' connects 'p28', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc117.vhd read-fail tc117.vhd:44: port 'p28' connects 'p28', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -547,6 +551,7 @@ GhdlVests/vhdl-93/billowitch/compliant/tc2980.vhd read-fail tc2980.vhd:50: the r
 GhdlVests/vhdl-93/billowitch/compliant/tc3046.vhd read-fail tc3046.vhd:42: 'sr' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc3077.vhd read-fail tc3077.vhd:42: port 'f3' connects 'f3', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc3123.vhd read-fail tc3123.vhd:47: port 'socket_p6' connects 'socket_p6', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
+GhdlVests/vhdl-93/billowitch/compliant/tc314.vhd read-fail tc314.vhd:39.16-39.23: the attribute 'left, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
 GhdlVests/vhdl-93/billowitch/compliant/tc3153.vhd read-fail tc3153.vhd:52.18-52.21: reference to unknown signal 'sig__driver0' (no declaration read_uhdm resolves; it reads as an undriven, X wire), and the design reads it
 GhdlVests/vhdl-93/billowitch/compliant/tc3154.vhd read-fail tc3154.vhd:48.13-48.16: reference to unknown signal 'sig__driver0' (no declaration read_uhdm resolves; it reads as an undriven, X wire), and the design reads it
 GhdlVests/vhdl-93/billowitch/compliant/tc3155.vhd read-fail tc3155.vhd:49.16-49.19: reference to unknown signal 'sig__driver0' (no declaration read_uhdm resolves; it reads as an undriven, X wire), and the design reads it
@@ -554,6 +559,12 @@ GhdlVests/vhdl-93/billowitch/compliant/tc3156.vhd read-fail tc3156.vhd:52.18-52.
 GhdlVests/vhdl-93/billowitch/compliant/tc3157.vhd read-fail tc3157.vhd:45.10-45.13: reference to unknown signal 'sig__driver0' (no declaration read_uhdm resolves; it reads as an undriven, X wire), and the design reads it
 GhdlVests/vhdl-93/billowitch/compliant/tc3158.vhd read-fail tc3158.vhd:48.10-48.13: reference to unknown signal 'sig__driver0' (no declaration read_uhdm resolves; it reads as an undriven, X wire), and the design reads it
 GhdlVests/vhdl-93/billowitch/compliant/tc3159.vhd read-fail tc3159.vhd:51.12-51.15: reference to unknown signal 'sig__driver0' (no declaration read_uhdm resolves; it reads as an undriven, X wire), and the design reads it
+GhdlVests/vhdl-93/billowitch/compliant/tc3165.vhd read-fail tc3165.vhd:42.20-42.28: the attribute 'left, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
+GhdlVests/vhdl-93/billowitch/compliant/tc3166.vhd read-fail tc3166.vhd:42.20-42.28: the attribute 'left, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
+GhdlVests/vhdl-93/billowitch/compliant/tc3169.vhd read-fail tc3169.vhd:42.20-42.29: the attribute 'right, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
+GhdlVests/vhdl-93/billowitch/compliant/tc3170.vhd read-fail tc3170.vhd:42.20-42.29: the attribute 'right, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
+GhdlVests/vhdl-93/billowitch/compliant/tc3173.vhd read-fail tc3173.vhd:40.19-40.27: the attribute 'high, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
+GhdlVests/vhdl-93/billowitch/compliant/tc3177.vhd read-fail tc3177.vhd:40.19-40.26: the attribute 'low, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
 GhdlVests/vhdl-93/billowitch/compliant/tc411.vhd read-fail tc411.vhd:86: call of 'scalar_complex' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc417.vhd read-fail tc417.vhd:80: 's1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVests/vhdl-93/billowitch/compliant/tc425.vhd read-fail tc425.vhd:81: 's1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
@@ -631,6 +642,7 @@ GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc253.vhd read-fail 
 GhdlVests/vhdl-93/billowitch/non_compliant/analyzer_failure/tc780.vhd read-fail tc780.vhd:44: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 GhdlVests/vhdl-93/billowitch/non_compliant/simulator_failure/tc77.vhd read-fail tc77.vhd:40: the resolved signal 's' has 6 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 GhdlVests/vhdl-93/billowitch/non_compliant/simulator_failure/tc78.vhd read-fail tc78.vhd:40: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
+GhdlVests/vhdl-93/clifton-labs/compliant/functional/attributes/type/base/simple-integer-test.vhdl read-fail simple-integer-test.vhdl:9.9-9.24: the attribute 'left, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
 GhdlVests/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_std_logic_resolution_function.vhdl read-fail test_std_logic_resolution_function.vhdl:10: the resolved signal 'result' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, an
 GhdlVests/vhdl-93/clifton-labs/compliant/functional/types/integer-types/resolved-integer-type.vhdl read-fail resolved-integer-type.vhdl:31: the resolved signal 'common' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep 
 GhdlVestsCob/vhdl-93/ashenden/compliant/ap_a_fg_a_09.cob.vhd read-fail ap_a_fg_a_09.cob.vhd:56: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
@@ -762,6 +774,8 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc2496.cob.vhd read-fail tc2496.cob.vh
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2513.cob.vhd read-fail tc2513.cob.vhd:46: 'k2' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#231
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2531.cob.vhd read-fail tc2531.cob.vhd:46: 'k2' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#231
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2547.cob.vhd read-fail tc2547.cob.vhd:43: 'i' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc2562.cob.vhd read-fail tc2562.cob.vhd:54: an expression of kind 2032: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2562.cob.vhd:44.3-58.23
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc2563.cob.vhd read-fail tc2563.cob.vhd:48: operation 6215: run-once VHDL process: the interpreter cannot compute it (#2383), at tc2563.cob.vhd:44.3-58.23
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2705.cob.vhd read-fail tc2705.cob.vhd:49.19-49.22: the REAL value 0.000000 (as Surelog gives it) is not a value read_uhdm computes exactly at compile time, and the design reads what i
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2718.cob.vhd read-fail tc2718.cob.vhd:45: 'total_time' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as intege
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc2861.cob.vhd read-fail tc2861.cob.vhd:43: 'total_time' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as intege
@@ -778,6 +792,14 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc311.cob.vhd read-fail tc311.cob.vhd:
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc312.cob.vhd read-fail tc312.cob.vhd:48: 'v3' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc3123.cob.vhd read-fail tc3123.cob.vhd:50: port 'socket_p6' connects 'socket_p6', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#231
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc313.cob.vhd read-fail tc313.cob.vhd:44: 'k1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc314.cob.vhd read-fail tc314.cob.vhd:45.16-45.23: the attribute 'left, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3162.cob.vhd read-fail tc3162.cob.vhd:58.24-58.35: the attribute 'left, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3165.cob.vhd read-fail tc3165.cob.vhd:48.20-48.28: the attribute 'left, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3166.cob.vhd read-fail tc3166.cob.vhd:48.20-48.28: the attribute 'left, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3169.cob.vhd read-fail tc3169.cob.vhd:48.20-48.29: the attribute 'right, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3170.cob.vhd read-fail tc3170.cob.vhd:48.20-48.29: the attribute 'right, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3173.cob.vhd read-fail tc3173.cob.vhd:46.19-46.27: the attribute 'high, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
+GhdlVestsCob/vhdl-93/billowitch/compliant/tc3177.cob.vhd read-fail tc3177.cob.vhd:46.19-46.26: the attribute 'low, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc320.cob.vhd read-fail tc320.cob.vhd:48: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc326.cob.vhd read-fail tc326.cob.vhd:53: 'k' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc417.cob.vhd read-fail tc417.cob.vhd:65: port 's1' connects 's1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -816,6 +838,7 @@ GhdlVestsCob/vhdl-93/billowitch/compliant/tc90.cob.vhd read-fail tc90.cob.vhd:12
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc920.cob.vhd read-fail tc920.cob.vhd:35: port 'y' connects 'y', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc968.cob.vhd read-fail tc968.cob.vhd:55: 's1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlVestsCob/vhdl-93/billowitch/compliant/tc969.cob.vhd read-fail tc969.cob.vhd:55: 's1' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
+GhdlVestsCob/vhdl-93/billowitch/disputed/tc1158.cob.vhd read-fail tc1158.cob.vhd:57.8-57.21: the attribute 'left, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
 GhdlVestsCob/vhdl-93/billowitch/disputed/tc3124.cob.vhd read-fail tc3124.cob.vhd:50: port 'socket_p6' connects 'socket_p6', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#231
 GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1016.cob.vhd read-fail tc1016.cob.vhd:52.14-52.17: reference to unknown signal 'f' (no declaration read_uhdm resolves; it reads as an undriven, X wire), and the design reads it (#2533
 GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1427.cob.vhd read-fail tc1427.cob.vhd:36: port 'k' connects 'k', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
@@ -831,6 +854,7 @@ GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1898.cob.vhd re
 GhdlVestsCob/vhdl-93/billowitch/non_compliant/analyzer_failure/tc1899.cob.vhd read-fail tc1899.cob.vhd:43: generic 'bus_width' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=
 GhdlVestsCob/vhdl-93/billowitch/non_compliant/simulator_failure/tc77.cob.vhd read-fail tc77.cob.vhd:50: the resolved signal 's' has 6 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 GhdlVestsCob/vhdl-93/billowitch/non_compliant/simulator_failure/tc78.cob.vhd read-fail tc78.cob.vhd:50: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
+GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/attributes/type/base/simple-integer-test.cob.vhdl read-fail simple-integer-test.cob.vhdl:15.10-15.25: the attribute 'left, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_std_logic_resolution_function.cob.vhdl read-fail test_std_logic_resolution_function.cob.vhdl:20: the resolved signal 'result' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/std_logic_1164/test_std_logic_type.cob.vhdl read-fail test_std_logic_type.cob.vhdl:57.13-57.28: 'image of a value known only at run time (a string whose length depends on the value) is simulation-only state, but th
 GhdlVestsCob/vhdl-93/clifton-labs/compliant/functional/types/simple-subtypes.cob.vhdl read-fail simple-subtypes.cob.vhdl:38: 'k6' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as inte
@@ -861,6 +885,7 @@ NvcRegress/regress/conv21.vhd read-fail conv21.vhd:39.16-39.18: the block signal
 NvcRegress/regress/conv3.vhd read-fail conv3.vhd:3: port 'i1' connects 'i1', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcRegress/regress/cover20.vhd read-fail cover20.vhd:6: generic 'g_val' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>)
 NvcRegress/regress/cover5.vhd read-fail cover5.vhd:8: generic 'g_val' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>),
+NvcRegress/regress/default2.vhd read-fail default2.vhd:10.23-10.32: the attribute 'left, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
 NvcRegress/regress/driver10.vhd read-fail driver10.vhd:34: the resolved signal 't' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 NvcRegress/regress/driver11.vhd read-fail driver11.vhd:5: the resolved signal 'y' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 NvcRegress/regress/driver13.vhd read-fail driver13.vhd:47: the resolved signal 's' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
@@ -909,6 +934,7 @@ NvcRegress/regress/mixed2.vhd read-fail mixed2.vhd:22.16-22.25: a comparison wit
 NvcRegress/regress/open1.vhd read-fail open1.vhd:6: the resolved signal 'x' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 NvcRegress/regress/predef6.vhd read-fail predef6.vhd:20: call of 'to_string' with a REAL argument #1: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegress/regress/range1.vhd read-fail range1.vhd:53: slice 'big_range(+'range)': the range of '+' is not known here
+NvcRegress/regress/real6.vhd read-fail real6.vhd:42.20-42.29: the attribute 'right, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
 NvcRegress/regress/record17.vhd read-fail record17.vhd:13: 's' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegress/regress/record31.vhd read-fail record31.vhd:38: the resolved signal 'r' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 NvcRegress/regress/seqblock2.vhd read-fail seqblock2.vhd:24: the resolved signal 'x' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211
@@ -1010,6 +1036,7 @@ NvcRegressCob/regress/predef6.cob.vhd read-fail predef6.cob.vhd:6: port 'r' conn
 NvcRegressCob/regress/real1.cob.vhd read-fail real1.cob.vhd:23: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegressCob/regress/real2.cob.vhd read-fail real2.cob.vhd:19: 'a' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegressCob/regress/real5.cob.vhd read-fail real5.cob.vhd:21: 'v' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
+NvcRegressCob/regress/real6.cob.vhd read-fail real6.cob.vhd:48.20-48.29: the attribute 'right, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
 NvcRegressCob/regress/stdenv4.cob.vhd read-fail stdenv4.cob.vhd:32: call of 'seconds_to_time' with the REAL formal 'real_val': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegressCob/regress/stdenv5.cob.vhd read-fail stdenv5.cob.vhd:46: call of 'epoch' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegressCob/regress/synopsys2.cob.vhd read-fail synopsys2.cob.vhd:77: a slice that does not fold to a constant: run-once VHDL process: the interpreter cannot compute it (#2383), at synopsys2.cob.vhd:66.5-97.1
