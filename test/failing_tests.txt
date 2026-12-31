@@ -529,3 +529,26 @@ unpacked_2d_dyn_inner_write
 # (test_slang_equiv.ys) and the Verilator co-sim pass, and the structural
 # check is the gate.
 net_decl_init_external_driver
+
+# --- Yosys 0.72's read_verilog is the wrong reference (2026-12-31) ---
+# 0.71 -> 0.72 regressed read_verilog on a member of an ELEMENT of a packed
+# struct array (`nxt[0].phase`, `cam_in[i].valid`) and on a hierarchical name
+# into a named generate block (`$bits(blk4.z)`): each is "implicitly declared"
+# as a fresh 1-bit wire (verilog_path.log), so the golden netlist is wrong and
+# equiv_induct fails.  read_uhdm is unchanged and right: the Verilator co-sim of
+# the RTL passes on all three, the read_slang miter proves
+# comb_elem_field_write_inflight_read, and named_genblk_cascade reads 7/2/3/5
+# where read_verilog 0.72 gives 1.  Remove the
+# entries once a Yosys release resolves the names again.
+comb_elem_field_write_inflight_read
+hierpath_packed_elem_field_partsel
+named_genblk_cascade
+
+# --- yosys#6401: 0.72's read_verilog is now RIGHT and read_uhdm is not ---
+# `signed_union'(a)` on a `union packed signed` must be SIGNED (Icarus,
+# read_slang, and since 0.72 read_verilog: 64'hFFFF_FFFF_FFFF_FFAC).  The test
+# used to prove only because read_verilog 0.71 zero-extended too.  UHDM's
+# union_typespec has no signedness property, so Surelog cannot record `packed
+# signed` and read_uhdm zero-extends (also in slang_miter_expected_fail.txt and
+# the co-sim baseline).  Needs vpiSigned on union_typespec in UHDM + Surelog.
+yosys_issue_6401_union_signed_cast

@@ -1423,3 +1423,13 @@ Test: vhdl_shift_negative_amount
     is what `ghdl -r` and read_uhdm give; nvc folds the CONSTANT forms right
     (NvcUnit shift2's checks).  test_structural.ys proves six points from
     ghdl -r on every output; the co-sim's ror / rol / sll / srl agree.
+
+Test: sle_tb
+    New in Yosys 0.72 (tests/arch/microchip/sle_tb.v): a self-checking
+    SIMULATION testbench of the Microchip SLE register cell, with no ports
+    and `#` delays.  Its own runner (sle_sim.sh) compiles it with
+    techlibs/microchip/cells_sim.v; the co-sim builds its netlist from the
+    testbench alone, where `SLE` has no definition, and read_uhdm refuses the
+    undefined module (it is not a black box unless -allow-undefined-modules
+    is given).  A harness limitation, not a frontend divergence: there is no
+    DUT with ports to compare.

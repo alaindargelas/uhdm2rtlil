@@ -6,21 +6,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is a Yosys frontend that converts SystemVerilog to RTLIL (Register Transfer Level Intermediate Language) via UHDM (Universal Hardware Data Model). The workflow is: SystemVerilog → Surelog → UHDM → UHDM Frontend → RTLIL → Yosys synthesis.
 
-The Yosys submodule is pinned at **YosysHQ tag v0.71 + one fork patch**
-(`third_party/yosys`, tracking alainmarcel/yosys branch
-`v0.71-proc-dlatch-memo`): the proc_dlatch memoization of the
-find_mux_feedback/find_mux_constant DAG walks, which are exponential on
-shared mux subtrees without it (CVA6 cva6_tlb).  The patch is STILL not
-upstreamed as of v0.71 (proposed as YosysHQ/yosys#6521) — when YosysHQ merges it, repoint `.gitmodules` to
-https://github.com/YosysHQ/yosys.git.  **Rebasing it onto a new tag is a real
-merge, not a fast-forward:** v0.70 added `active_bits` cycle detection (and v0.71 `$bwmux` handling) to the
+The Yosys submodule is pinned at **YosysHQ tag v0.72 + one fork commit**
+(`third_party/yosys`, tracking alainmarcel/yosys branch `v0.72-sv-elab`): it
+keeps the vendored sv-elab (yosys-slang) gitlink at 14669ead, newer than the
+2026-11-09 release v0.72 vendors.  The proc_dlatch memoization of the
+find_mux_feedback/find_mux_constant DAG walks (exponential on shared mux
+subtrees without it, CVA6 cva6_tlb) is UPSTREAM since v0.72 (YosysHQ/yosys#6521,
+merged 2026-11-20).  When a later tag vendors a yosys-slang at or past
+14669ead, repoint `.gitmodules` to
+https://github.com/YosysHQ/yosys.git.  (History: up to v0.71 the fork carried
+the memo patch itself, and **rebasing it onto a new tag was a real merge, not
+a fast-forward:** v0.70 added `active_bits` cycle detection (and v0.71 `$bwmux` handling) to the
 same two functions (`enter_mux_bit()` hard-errors on a logic loop, with
 `active_bits.erase()` on the way out), so keep BOTH — the memo lookup must stay
 BEFORE `enter_mux_bit` (a memo hit then neither skips the erase nor masks a real
 loop, because a bit on the active stack has not been memoized yet) and the
 erase must stay on every exit path.  The shared `feedback_memo` is safe because
 each `_rec` recurses only into itself, `make_inner` calls neither, and each
-top-level wrapper clears it.  v0.70 requires **C++20**
+top-level wrapper clears it.)  v0.70 requires **C++20**
 (kernel/yosys_common.h hard-errors otherwise), so the plugin's
 `CMAKE_CXX_STANDARD` is 20.  (v0.70 is the latest stable release as of
 2026-10-14; Yosys has no "stable" branch — releases are tags.  0.69 → 0.70 removes only `read_xaiger2`, which this project never
