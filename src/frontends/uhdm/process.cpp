@@ -11193,6 +11193,19 @@ void UhdmImporter::create_block_local_wires(const UHDM::any* stmt, bool static_o
                         wire->attributes[ID::init] = iv.as_const();
                     } else if (mode_debug)
                         uhdm_trace("UHDM: initial value of %s not constant\n", wire_name.c_str());
+                } else if (v->Typespec() && v->Typespec()->Actual_typespec()) {
+                    // None: a ranged integer starts at T'left (`variable v :
+                    // integer range 3 to 9;` is 3 before its first write,
+                    // #2570), as an unwritten one reads below.  The plain
+                    // integer's bound depends on the standard: left alone.
+                    auto nts = dynamic_cast<const UHDM::int_typespec*>(v->Typespec()->Actual_typespec());
+                    int l = 0, r = 0;
+                    if (nts && nts->Ranges() && !nts->Ranges()->empty() && attribute_prefix_range(nts, l, r)) {
+                        RTLIL::SigSpec iv(RTLIL::Const(l, 32));
+                        iv.extend_u0(w, true);
+                        if (iv.size() > w) iv = iv.extract(0, w);
+                        wire->attributes[ID::init] = iv.as_const();
+                    }
                 }
             }
             // A SystemVerilog static block local's declaration initializer

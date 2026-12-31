@@ -5311,7 +5311,19 @@ void UhdmImporter::stamp_vhdl_implicit_inits(const module_inst* m) {
         const UHDM::typespec* ts = rt->Actual_typespec();
         if (RTLIL::Wire* w = module->wire(uid(RTLIL::escape_id(name)))) {
             RTLIL::Const v;
-            if (vhdl_implicit_default(ts, w->width, v)) stamp(w, v);
+            if (vhdl_implicit_default(ts, w->width, v)) {
+                stamp(w, v);
+                // A REGISTER starts at it too: `signal s : integer range 1
+                // to 2;` written in a clocked process is 1 before its first
+                // load, an out port as well (#2570).  The stamp is only a
+                // tie for the bits nothing drives, so a flop had no initial
+                // value and read 0.  A ranged integer only: the plain
+                // integer's \init comes from Surelog's own vpiExpr.
+                auto alias = ts->UhdmType() == UHDM::uhdmlogic_typespec ? ts->Typedef_alias() : nullptr;
+                auto it = alias ? dynamic_cast<const UHDM::int_typespec*>(alias->Actual_typespec()) : nullptr;
+                if (it && it->Ranges() && !it->Ranges()->empty() && !w->port_input && v.is_fully_def())
+                    vhdl_implicit_reg_candidates_.push_back({module->name, w->name, v});
+            }
         }
         // An array signal's per-element wires `name[i]`.
         if (auto at = dynamic_cast<const UHDM::array_typespec*>(ts)) {
@@ -11110,6 +11122,25 @@ void UhdmImporter::finalize_two_state_ties()
         else w->attributes[uid("\\uhdm_vhdl_implicit_init")] = value;
     }
     vhdl_init_attr_candidates_.clear();
+    for (auto& [mod_name, wire_name, value] : vhdl_implicit_reg_candidates_) {
+        RTLIL::Module* mod = design->module(mod_name);
+        if (!mod || mod->get_blackbox_attribute()) continue;
+        RTLIL::Wire* w = mod->wire(wire_name);
+        if (!w || value.size() != w->width || w->attributes.count(ID::init)) continue;
+        bool registered = false;
+        for (auto& pr : mod->processes) {
+            for (auto sync : pr.second->syncs) {
+                if (sync->type == RTLIL::STa || sync->type == RTLIL::STi || sync->type == RTLIL::STg)
+                    continue;
+                for (auto& act : sync->actions)
+                    for (auto& ch : act.first.chunks())
+                        if (ch.wire == w) registered = true;
+            }
+            if (registered) break;
+        }
+        if (registered) w->attributes[ID::init] = value;
+    }
+    vhdl_implicit_reg_candidates_.clear();
 }
 
 void UhdmImporter::expand_interfaces() {
