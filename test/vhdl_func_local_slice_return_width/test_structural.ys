@@ -1,0 +1,5 @@
+# Expected values from nvc 1.23.1 (--std=2008).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_func_local_slice_return_width
+proc; flatten; opt
+sat -verify -prove len_c 5 -prove len_d 5 -prove eq_c 1 -prove eq_d 1
