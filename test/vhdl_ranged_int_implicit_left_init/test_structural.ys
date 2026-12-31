@@ -1,0 +1,11 @@
+# Expected values from nvc 1.23.1 (--std=2008).  Each register holds until
+# en = '1'.  Step 1 is power-up: o_port = 9, o_sig = 1, o_var = 3 (T'left).
+# An edge with en = '1' and d = '1' loads o_port = 5 and o_sig = 2, while
+# o_var takes v's value from before that edge, its own T'left 3; one edge
+# later o_var = 8.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_ranged_int_implicit_left_init
+proc; flatten; opt
+sat -verify -seq 1 -set en 0 -prove o_port 9 -prove o_sig 1 -prove o_var 3
+sat -verify -seq 3 -prove-skip 2 -set-at 1 en 0 -set-at 2 en 1 -set-at 2 d 1 -prove o_port 5 -prove o_sig 2 -prove o_var 3
+sat -verify -seq 4 -prove-skip 3 -set-at 1 en 0 -set-at 2 en 1 -set-at 2 d 1 -set-at 3 en 0 -prove o_var 8 -prove o_port 5

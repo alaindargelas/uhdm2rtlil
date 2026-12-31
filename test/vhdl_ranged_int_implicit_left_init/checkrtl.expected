@@ -1,0 +1,21 @@
+==== checkrtl report ====
+
+Clocks: 1 domain, 42 flip-flop bits
+  clk                          42 flip-flop bits (42 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   42 flip-flop bits
+
+Violations: 2
+
+  stuck: a register that only ever gets one constant, or its own value
+    1. vhdl_ranged_int_implicit_left_init.o_port [1]  [constant]  dut.vhd:12.9-12.15
+        the register only ever gets the constant 1'b0
+    2. vhdl_ranged_int_implicit_left_init.v [31:4]  [constant]  dut.vhd:26.14-26.15
+        the register only ever gets one constant
+
+Summary
+  rule           violations   waived
+  stuck                   2        0
+  total                   2        0
+==== end of checkrtl report ====
