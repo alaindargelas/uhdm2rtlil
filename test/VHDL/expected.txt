@@ -989,6 +989,7 @@ NvcRegressCob/regress/file1.cob.vhd read-fail file1.cob.vhd:54.17-54.28: a call 
 NvcRegressCob/regress/file12.cob.vhd read-fail file12.cob.vhd:43.17-43.29: a call of the file operation 'file_mode' (its value is the simulator's file state, at run time) is simulation-only state, but the de
 NvcRegressCob/regress/file3.cob.vhd read-fail file3.cob.vhd:41.13-41.26: a call of the file operation 'endfile' (its value is the simulator's file state, at run time) is simulation-only state, but the desig
 NvcRegressCob/regress/file7.cob.vhd read-fail file7.cob.vhd:40.25-40.40: a call of the file operation 'endfile' (its value is the simulator's file state, at run time) is simulation-only state, but the desig
+NvcRegressCob/regress/genpack14.cob.vhd read-fail genpack14.cob.vhd:42.9-42.16: run-once VHDL process: a procedure call the interpreter cannot run writes its variables, at genpack14.cob.vhd:38.5-47.17
 NvcRegressCob/regress/gensub6.cob.vhd read-fail gensub6.cob.vhd:42: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#231
 NvcRegressCob/regress/guard4.cob.vhd read-fail guard4.cob.vhd:15.9-19.18: the for loop over 'i' in function 'resolved' has a bound read_uhdm cannot unroll (a run-time value wider than 8 bits, or a shape it d
 NvcRegressCob/regress/ieee1.cob.vhd read-fail ieee1.cob.vhd:26: the element select 'a(...)': run-once VHDL process: the interpreter cannot compute it (#2383), at ieee1.cob.vhd:19.5-34.17

@@ -9152,9 +9152,18 @@ void UhdmImporter::import_vhdl_run_once(const UHDM::process_stmt* uhdm_process, 
     size_t conns_before = module->connections().size();
     auto interp_inits_before = interpreter_init_values;
 
+    interp_fallback_proc_call_ = nullptr;
     import_initial(uhdm_process, yosys_proc);
     if (vhdl_once_would_refuse()) {
         const std::string why = !interp_fallback_.empty() ? interp_fallback_ : interp_taint_reason_;
+        // The combinational lowering "from its initial values" does not see
+        // what a procedure call writes into the process's variables: tc163's
+        // `P1(r => x)` then read x's initial value.
+        if (interp_fallback_proc_call_)
+            log_error("%s: run-once VHDL process: a procedure call the interpreter cannot run writes "
+                      "its variables, at %s\n",
+                      get_src_attribute(interp_fallback_proc_call_).c_str(),
+                      get_src_attribute(uhdm_process).c_str());
         std::vector<RTLIL::Cell*> added;
         for (auto c : module->cells())
             if (!cells_before.count(c)) added.push_back(c);
@@ -9406,6 +9415,24 @@ bool UhdmImporter::vhdl_process_reads_signal(const UHDM::any* body, bool pure_re
             return all(any_cast<const UHDM::sys_func_call*>(n)->Tf_call_args());
         case UHDM::uhdmsys_task_call:
             return all(any_cast<const UHDM::sys_task_call*>(n)->Tf_call_args());
+        // A call of a procedure declared in a PACKAGE that declares no
+        // signal and no shared variable: its body can name nothing but its
+        // formals and the package's constants and subprograms, so the call
+        // reads only its actuals (`P1(r => x)`).  Only under
+        // `pure_reads_args`, like a pure function: a process carrying state
+        // in a variable is then run once (`c2 <= x = 1; P1(r => x)` read x's
+        // FINAL value in the combinational lowering).
+        case UHDM::uhdmtask_call: {
+            auto c = any_cast<const UHDM::task_call*>(n);
+            auto tk = c->Task();
+            // (with a body: std.env's `finish` is a bare declaration)
+            if (!pure_reads_args || !tk || !is_vhdl_source(tk) || !tk->Stmt()) return true;
+            auto pk = dynamic_cast<const UHDM::package*>(tk->VpiParent());
+            if (!pk || (pk->Nets() && !pk->Nets()->empty()) || (pk->Array_nets() && !pk->Array_nets()->empty()) ||
+                (pk->Variables() && !pk->Variables()->empty()))
+                return true;
+            return all(c->Tf_call_args());
+        }
         default:
             return true;
         }
@@ -10527,6 +10554,30 @@ static bool read_before_write(const any* st, const std::string& name, bool& writ
             return local_reads_name(any_cast<const immediate_assert*>(st)->Expr(), name);
         case uhdmsys_func_call:      // `$display` (a VHDL `report`): reads its arguments
             return local_reads_name(st, name);
+        // A VHDL procedure call reads its `in` / `inout` actuals and writes
+        // its `out` / `inout` ones.  Read as unknown, `comp (5, 2 + 3, ok);
+        // if not ok` made `ok` look like state (GhdlGna issue199) and moved
+        // the process off the combinational lowering, which inlines the call
+        // correctly.  VHDL only: the SystemVerilog static-local promotion
+        // keeps treating a task call as unknown.
+        case uhdmtask_call: {
+            auto tc = any_cast<const task_call*>(st);
+            auto t = tc->Task();
+            if (!is_vhdl_source(st) || !t || !t->Io_decls() || !tc->Tf_call_args() ||
+                t->Io_decls()->size() != tc->Tf_call_args()->size())
+                return true;
+            bool writes = false;
+            for (size_t i = 0; i < t->Io_decls()->size(); i++) {
+                const int dir = (*t->Io_decls())[i]->VpiDirection();
+                const any* a = (*tc->Tf_call_args())[i];
+                if (dir != vpiOutput && local_reads_name(a, name)) return true;   // in / inout
+                if ((dir == vpiOutput || dir == vpiInout) && a && a->UhdmType() == uhdmref_obj &&
+                    std::string(a->VpiName()) == name)
+                    writes = true;
+            }
+            if (writes) written = true;
+            return false;
+        }
         default:
             return true;   // unknown: keep the state
     }
