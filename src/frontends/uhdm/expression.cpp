@@ -13992,7 +13992,7 @@ bool UhdmImporter::vhdl_array_ordering_elems(const any* e, int& ew, bool& sgn,
     return !out.empty();
 }
 
-// The predefined ordering of two BIT_VECTORs of DIFFERENT lengths (`"00" <
+// The predefined relations of two BIT_VECTORs or STD_LOGIC_VECTORs of DIFFERENT lengths (`"00" <
 // y` on `y : bit_vector(1 to 3)`, nvc operator3): lexicographic from the
 // left element, a proper prefix ordering first.  Compared as unsigned
 // numbers, the shorter one was zero-extended at the left and "00" < "000"
@@ -14003,21 +14003,47 @@ bool UhdmImporter::vhdl_bit_vector_ordering(const operation* op,
                                             const std::map<std::string, RTLIL::SigSpec>* input_mapping,
                                             RTLIL::SigSpec& out) {
     auto& ops = *op->Operands();
+    // Surelog keeps the elaborated packages in TopPackages (AllPackages is
+    // empty after elaboration); check both.
+    auto numeric_overload = [&](const char* pkg) {
+        if (!uhdm_design) return false;
+        for (auto lst : {uhdm_design->AllPackages(), uhdm_design->TopPackages()}) {
+            if (!lst) continue;
+            for (auto p : *lst) {
+                std::string n(p->VpiName());
+                auto at = n.find('@');
+                if (at != std::string::npos) n = n.substr(at + 1);
+                for (auto& c : n) c = (char)std::tolower((unsigned char)c);
+                if (n == pkg) return true;
+            }
+        }
+        return false;
+    };
     auto bv_object = [&](const any* e) {
         auto ref = dynamic_cast<const ref_obj*>(e);
         if (!ref || ref->VpiType() != vpiRefObj) return false;
         const ref_typespec* rt = nullptr;
         if (auto x = dynamic_cast<const expr*>(ref->Actual_group())) rt = x->Typespec();
         else if (auto io = dynamic_cast<const io_decl*>(ref->Actual_group())) rt = io->Typespec();
-        auto bt = rt ? dynamic_cast<const bit_typespec*>(rt->Actual_typespec()) : nullptr;
-        if (!bt || !bt->VpiVector()) return false;
+        if (!rt || !rt->Actual_typespec()) return false;
         std::string nm(rt->VpiName());
         for (auto& c : nm) c = (char)std::tolower((unsigned char)c);
-        return nm == "bit_vector";
+        if (auto bt = dynamic_cast<const bit_typespec*>(rt->Actual_typespec()))
+            return bt->VpiVector() && nm == "bit_vector" && !numeric_overload("numeric_bit_unsigned");
+        // std_logic_vector too (#2563), unless a package that makes its
+        // relational operators numeric is in the design.  The UHDM model
+        // keeps no use clause and binds no operator overload, so a package
+        // anywhere in the design keeps the old numeric reading.
+        if (dynamic_cast<const logic_typespec*>(rt->Actual_typespec()))
+            return (nm == "std_logic_vector" || nm == "std_ulogic_vector") &&
+                   !numeric_overload("std_logic_unsigned") && !numeric_overload("std_logic_signed") &&
+                   !numeric_overload("numeric_std_unsigned");
+        return false;
     };
     auto bv_literal = [&](const any* e) {
         auto c = dynamic_cast<const constant*>(e);
-        return c && (c->VpiConstType() == vpiBinaryConst);
+        return c && (c->VpiConstType() == vpiBinaryConst || c->VpiConstType() == vpiHexConst ||
+                     c->VpiConstType() == vpiOctConst);
     };
     for (int k = 0; k < 2; k++)
         if (!bv_object(ops[k]) && !bv_literal(ops[k])) return false;
@@ -14029,10 +14055,15 @@ bool UhdmImporter::vhdl_bit_vector_ordering(const operation* op,
     expression_context_width = saved_ctx;
     const int na = a.size(), nb = b.size();
     if (na == 0 || nb == 0 || na == nb) return false;
+    const int t = op->VpiOpType();
+    // Arrays of different lengths are never equal (LRM 9.2.3).
+    if (t == vpiEqOp || t == vpiNeqOp) {
+        out = RTLIL::SigSpec(t == vpiNeqOp ? RTLIL::State::S1 : RTLIL::State::S0);
+        return true;
+    }
     const int m = std::min(na, nb);
     RTLIL::SigSpec pa = a.extract(na - m, m), pb = b.extract(nb - m, m);   // the left m elements
     RTLIL::SigSpec eq = module->Eq(NEW_ID, pa, pb);
-    const int t = op->VpiOpType();
     const bool len_ok = t == vpiLtOp ? na < nb : t == vpiLeOp ? na <= nb : t == vpiGtOp ? na > nb : na >= nb;
     RTLIL::SigSpec strict = (t == vpiLtOp || t == vpiLeOp) ? module->Lt(NEW_ID, pa, pb) : module->Gt(NEW_ID, pa, pb);
     out = len_ok ? module->Or(NEW_ID, strict, eq) : strict;
@@ -14331,6 +14362,12 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
         is_vhdl_source(uhdm_op) && uhdm_op->Operands() && uhdm_op->Operands()->size() == 2) {
         RTLIL::SigSpec lex;
         if (vhdl_array_ordering(uhdm_op, input_mapping, lex)) return lex;
+        if (vhdl_bit_vector_ordering(uhdm_op, input_mapping, lex)) return lex;
+    }
+    // ... and `=` / `/=` of two such arrays of different lengths (#2563).
+    if ((op_type == vpiEqOp || op_type == vpiNeqOp) && is_vhdl_source(uhdm_op) && uhdm_op->Operands() &&
+        uhdm_op->Operands()->size() == 2) {
+        RTLIL::SigSpec lex;
         if (vhdl_bit_vector_ordering(uhdm_op, input_mapping, lex)) return lex;
     }
     // `v = ((1, 2), (3, 4))` / `v(2 to 3) /= ((55, 666), (5, 6))` with `v` a
