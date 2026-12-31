@@ -22107,9 +22107,9 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
                 // INDICES of the declared range -- index i is bit r - i of an
                 // ascending range and bit i - r of a descending one, r its
                 // right bound.  Taken as bit offsets they fell off the end and
-                // read X (#2274).
-                if (is_vhdl_source(uhdm_part) && p->Typespec() && uhdm_part->Left_range() &&
-                    uhdm_part->Right_range()) {
+                // read X (#2274).  A SystemVerilog parameter the same way:
+                // `u[5:7]` of `localparam logic [4:7] u` read 3'x (#2554).
+                if (p->Typespec() && uhdm_part->Left_range() && uhdm_part->Right_range()) {
                     const typespec* pts = p->Typespec()->Actual_typespec();
                     const VectorOfrange* prs = nullptr;
                     if (auto lt = dynamic_cast<const logic_typespec*>(pts)) prs = lt->Ranges();
