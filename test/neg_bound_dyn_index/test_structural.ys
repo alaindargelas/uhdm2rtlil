@@ -1,0 +1,10 @@
+# Expected values from Verilator 5.054, at in-range indices only (c = 3'b110:
+# c[-1] = 1, c[0] = 1, c[1] = 0; d = 4'b1011 over [1:-2]; p = 16'h5a3c over
+# [-2:1]).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc; flatten; opt
+sat -verify -set c 3'b110 -set d 4'b1011 -set p 16'h5a3c -set k 2'b11 -set u 2'd1 -prove y 1'b1 -prove y2 1'b1 -prove y3 1'b1 -prove yd 1'b1 -prove yu 1'b1 -prove yp 4'ha
+sat -verify -set c 3'b110 -set d 4'b1011 -set p 16'h5a3c -set k 2'b00 -set u 2'd2 -prove y 1'b1 -prove y3 1'b1 -prove yd 1'b0 -prove yu 1'b0 -prove yp 4'h3
+sat -verify -set c 3'b110 -set d 4'b1011 -set p 16'h5a3c -set k 2'b01 -prove y 1'b0 -prove y3 1'b0 -prove yd 1'b1 -prove yp 4'hc
+sat -verify -set c 3'b110 -set d 4'b1011 -set p 16'h5a3c -set k 2'b10 -prove yd 1'b1 -prove yp 4'h5
