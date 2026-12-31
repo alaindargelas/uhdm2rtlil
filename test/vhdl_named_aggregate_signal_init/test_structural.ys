@@ -1,0 +1,9 @@
+# Expected values from nvc 1.23.1 (--std=2008), each vector written from
+# its LEFT index: before the first edge y19 = 1, y20 = 0, ka = "00010000",
+# kd = "01000010", kr = "01110000", kb = "010000", vo = "0100"; after it,
+# with d = '1', y19 = y20 = 0 and vo = "1001".
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_named_aggregate_signal_init
+proc; flatten; opt
+sat -verify -seq 1 -set d 1 -prove y19 1 -prove y20 0 -prove ka 8'b00010000 -prove kd 8'b01000010 -prove kr 8'b01110000 -prove kb 6'b010000
+sat -verify -seq 2 -prove-skip 1 -set d 1 -prove y19 0 -prove y20 0 -prove vo 4'b1001
