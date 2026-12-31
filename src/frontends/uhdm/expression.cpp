@@ -12043,6 +12043,17 @@ void UhdmImporter::equality_extend_operands(const operation* uhdm_op,
         lhs.extend_u0(rhs.size(), both_signed || (lhs.is_fully_const() && folded_arith(e0)));
 }
 
+// The widest NON-CONSTANT operand of a context-determined `+ - *`: the
+// result is sized max(context, this).  A constant operand is left out on
+// purpose: the context already counts an unsized literal at 32 bits (LRM
+// 5.7.1), and the literal itself comes from Surelog at 64.
+static int nonconst_operand_width(const std::vector<RTLIL::SigSpec>& operands) {
+    int w = 0;
+    for (auto& o : operands)
+        if (!o.is_fully_const()) w = std::max(w, o.size());
+    return w;
+}
+
 // Self-determined width of an operand for context sizing (LRM 11.6.1): an
 // UNSIZED literal is 32 bits (LRM 5.7.1) even though Surelog stores it at 64,
 // a sized literal is its size, anything else its self-determined width.
@@ -18206,10 +18217,7 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 if (vhdl_w > 0) {
                     result_width = vhdl_w;
                 } else if (expression_context_width > 0 && !vhdl_mixed) {
-                    int nonconst_w = 0;
-                    for (auto& o : operands)
-                        if (!o.is_fully_const()) nonconst_w = std::max(nonconst_w, o.size());
-                    result_width = std::max(expression_context_width, nonconst_w);
+                    result_width = std::max(expression_context_width, nonconst_operand_width(operands));
                 }
                 RTLIL::SigSpec result = module->addWire(NEW_ID, result_width);
 
@@ -18297,8 +18305,11 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 // numeric_std's "-": its widest vector operand (#2182).
                 if (int vhdl_w = vhdl_mixed ? -1 : vhdl_numeric_arith_width(uhdm_op, operands); vhdl_w > 0)
                     result_width = vhdl_w;
-                else if (expression_context_width > result_width && !vhdl_mixed)
-                    result_width = expression_context_width;
+                // In context, as the vpiAddOp branch: a constant operand
+                // does not widen it (`ra >= fs - 1` built a 64-bit difference
+                // that never wrapped at 32 bits, #2549).
+                else if (expression_context_width > 0 && !vhdl_mixed)
+                    result_width = std::max(expression_context_width, nonconst_operand_width(operands));
                 RTLIL::SigSpec result = module->addWire(NEW_ID, result_width);
 
                 // SV §11.8.1: signed subtract only when BOTH operands are signed;
@@ -18393,11 +18404,14 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 // the LHS is wider than max(L,R) but the context didn't
                 // reach this path (e.g., M[0]<=rA*rB before mem-write
                 // context propagation, or non-assignment expressions).
+                // A CONSTANT operand does not widen it: in context, an
+                // unsized literal is already counted at its 32 bits (LRM
+                // 5.7.1), and the 64 Surelog stores it at built
+                // `ra >= fs - ll*8` as a 64-bit product and difference that
+                // never wrapped (#2549).  The vpiAddOp branch's rule.
                 int result_width;
                 if (expression_context_width > 0) {
-                    result_width = std::max(operands[0].size(), operands[1].size());
-                    if (expression_context_width > result_width)
-                        result_width = expression_context_width;
+                    result_width = std::max(expression_context_width, nonconst_operand_width(operands));
                 } else {
                     result_width = operands[0].size() + operands[1].size();
                 }
