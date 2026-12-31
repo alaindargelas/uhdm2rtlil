@@ -17152,14 +17152,15 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
             auto e1 = any_cast<const expr*>(uops[1]);
             ops_all_signed = e0 && e1 && is_expr_signed(e0) && is_expr_signed(e1);
         }
-        // A VHDL relational operand's signedness is its TYPE's, never the
-        // context's: an else arm of a conditional expression of BOOLEANs
-        // (`true when m = 0 else y = a + b + 1`) is no reason to compare
-        // unsigned (#2329).
-        if ((ctx_unsigned_entry && !is_vhdl_source(uhdm_op)) || !ops_all_signed)
-            expression_context_unsigned = true;
-        else if (is_vhdl_source(uhdm_op))
-            expression_context_unsigned = false;
+        // A relational operand's signedness is the operands' own, never the
+        // context's (LRM 11.8.2: the operands are sized and signed among
+        // themselves; the 1-bit result is what the context sees).  A VHDL
+        // else arm of a conditional expression of BOOLEANs (`true when m = 0
+        // else y = a + b + 1`) is no reason to compare unsigned (#2329), and
+        // neither is a SystemVerilog `sel ? 1'b1 : (int'(s) == int'(a) + 1)`,
+        // whose unsigned ?: zero-extended int'(a) inside the signed sum
+        // (#2555).
+        expression_context_unsigned = !ops_all_signed;
     }
     // Arithmetic / bitwise binary operators are context-determined (LRM
     // 11.6.1, Table 11-21): every operand is evaluated at the width of the
