@@ -1,0 +1,8 @@
+# Expected values from nvc 1.23.1 (--std=2008).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_array_rel_unequal_len
+proc; flatten; opt
+sat -verify -set a 8'h07 -set b 4'b0111 -set c 8'h07 -set bv 4'b1010 -set bw 6'b101000 -prove y_eq 0 -prove y_ne 1 -prove y_lt 1 -prove y_le 1 -prove y_gt 0 -prove y_ge 0 -prove y_eq8 1 -prove y_lt8 0 -prove y_bv_eq 0 -prove y_bv_lt 1 -prove y_u_eq 1 -prove y_u_lt 0
+sat -verify -set a 8'h70 -set b 4'b0111 -set c 8'h71 -set bv 4'b1010 -set bw 6'b001010 -prove y_eq 0 -prove y_ne 1 -prove y_lt 0 -prove y_le 0 -prove y_gt 1 -prove y_ge 1 -prove y_eq8 0 -prove y_lt8 1 -prove y_bv_eq 0 -prove y_bv_lt 0 -prove y_u_eq 0 -prove y_u_lt 0
+sat -verify -set a 8'h60 -set b 4'b0111 -set c 8'h60 -set bv 4'b0000 -set bw 6'b000000 -prove y_eq 0 -prove y_ne 1 -prove y_lt 1 -prove y_le 1 -prove y_gt 0 -prove y_ge 0 -prove y_eq8 1 -prove y_lt8 0 -prove y_bv_eq 0 -prove y_bv_lt 1 -prove y_u_eq 0 -prove y_u_lt 0
+sat -verify -set a 8'h00 -set b 4'b0000 -set c 8'h00 -set bv 4'b1111 -set bw 6'b111100 -prove y_eq 0 -prove y_ne 1 -prove y_lt 0 -prove y_le 0 -prove y_gt 1 -prove y_ge 1 -prove y_eq8 1 -prove y_lt8 0 -prove y_bv_eq 0 -prove y_bv_lt 1 -prove y_u_eq 1 -prove y_u_lt 0
