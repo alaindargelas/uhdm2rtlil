@@ -385,8 +385,18 @@ bool UhdmImporter::is_expr_signed(const UHDM::expr* e) {
         if (nm == "$unsigned") return false;
     }
     // A record FIELD (`rq.lhs` with `lhs : signed(3 downto 0)`): the
-    // member's declared type (#2134).
+    // member's declared type (#2134).  A SystemVerilog struct member the
+    // same way (LRM 7.2.1): `logic signed [3:0] lhs` of a packed struct
+    // read unsigned, so 6'(rq.lhs) zero-extended -8 (#2553).
     if (auto hp = any_cast<const UHDM::hier_path*>(e)) {
+        if (!is_vhdl_source(hp) && hp->Path_elems() && !hp->Path_elems()->empty()) {
+            const UHDM::any* last = hp->Path_elems()->back();
+            if (last->VpiType() == vpiRefObj)
+                if (auto tm = dynamic_cast<const UHDM::typespec_member*>(
+                        any_cast<const UHDM::ref_obj*>(last)->Actual_group()))
+                    if (tm->Typespec() && tm->Typespec()->Actual_typespec())
+                        return is_typespec_signed(tm->Typespec()->Actual_typespec());
+        }
         if (is_vhdl_source(hp) && hp->Path_elems() && !hp->Path_elems()->empty()) {
             const UHDM::any* last = hp->Path_elems()->back();
             if (last->VpiType() == vpiRefObj)
