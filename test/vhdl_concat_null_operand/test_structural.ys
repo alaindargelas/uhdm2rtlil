@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_concat_null_operand
+proc
+flatten
+opt
+# Expected values from nvc 1.23.1: every _mid / _two_null output is a & b.
+sat -set a 6'h20 -set b 22'h007fda -prove y_fn_mid 28'h8007fda -prove y_const_mid 28'h8007fda -prove y_resize_mid 28'h8007fda -prove y_sig_mid 28'h8007fda -prove y_two_null 28'h8007fda -prove y_fn_left 28'h0007fda -prove y_const_left 28'h0007fda -prove y_const_right 28'h0000020 -prove y_fn_right 7'h20 -verify
+sat -set a 6'h2d -set b 22'h2abcde -prove y_fn_mid 28'hb6abcde -prove y_const_mid 28'hb6abcde -prove y_resize_mid 28'hb6abcde -prove y_sig_mid 28'hb6abcde -prove y_two_null 28'hb6abcde -prove y_fn_left 28'h02abcde -prove y_const_left 28'h02abcde -prove y_const_right 28'h000002d -prove y_fn_right 7'h2d -verify
