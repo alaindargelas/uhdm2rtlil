@@ -1,0 +1,11 @@
+# Expected values from Verilator 5.054.  fs - ll*8 = 111 - 1256 wraps to
+# 32'hFFFFFB87 (at 64 bits it is 64'hFFFFFFFFFFFFFB87, above every ra);
+# fs - 1 with fs = 0 is 32'hFFFFFFFF; fs + ll*8 = 32'hFFFFFF00 + 32'h100
+# wraps to 0.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc; opt_clean
+sat -verify -set ra 32'hFFFFFBCD -set fs 32'd111 -set ll 8'd157 -prove y_ge 1'b1 -prove y_lt 1'b0 -prove y_swap 1'b1 -prove y_eq 1'b0 -prove y_lmul 1'b1 -prove y_proc 1'b1 -prove d 32'hFFFFFB87
+sat -verify -set ra 32'hFFFFFB87 -set fs 32'd111 -set ll 8'd157 -prove y_eq 1'b1 -prove y_ge 1'b1
+sat -verify -set ra 32'hFFFFFFFF -set fs 32'd0 -set ll 8'd0 -prove y_sub1 1'b1
+sat -verify -set ra 32'h00000010 -set fs 32'hFFFFFF00 -set ll 8'h20 -prove y_add 1'b1 -prove y_ge 1'b0 -prove y_lt 1'b1
