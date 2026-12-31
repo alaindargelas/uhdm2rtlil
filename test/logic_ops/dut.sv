@@ -5,8 +5,8 @@ module logic_ops
 );
     assign B1 =  in[0] & in[1];
     assign B2 =  in[0] | in[1];
-    assign B3 =  in[0] ~& in[1];
-    assign B4 =  in[0] ~| in[1];
+    assign B3 =  ~(in[0] & in[1]);
+    assign B4 =  ~(in[0] | in[1]);
     assign B5 =  in[0] ^ in[1];
     assign B6 =  in[0] ~^ in[1];
     assign B7 =  ~in[0];
