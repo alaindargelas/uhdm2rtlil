@@ -1,0 +1,10 @@
+# nvc: a = (2, -1), b = (3, -2) and a = (-128, 127), b = (127, -127).
+# Without the fix each element read unsigned: resize(-1 * 1, 16) was 00FF,
+# a(1) < 0 false, shift_right(-1, 1) 007F.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_signed_elem_array_arith
+proc; flatten
+delete t:$check t:$print t:$assert
+opt; check -assert
+sat -verify -set ai 16'h02FF -set bi 16'h03FE -set ix 1'b1 -prove m1 16'hFFFF -prove m2 16'hFFFF -prove m3 16'hFFFF -prove m4 16'hFFFE -prove m5 16'hFFFA -prove m6 16'hFFFB -prove m7 16'h0005 -prove m8 16'hFFFE -prove m9 16'hFFFF -prove d1 16'h0000 -prove a1 16'h0001 -prove h1 16'hFFFF -prove v1 16'hFFFF -prove c 6'b111011
+sat -verify -set ai 16'h807F -set bi 16'h7F81 -set ix 1'b0 -prove m1 16'h007F -prove m2 16'h007F -prove m3 16'h007F -prove m4 16'hC080 -prove m5 16'hC0FF -prove m6 16'hFFFB -prove m7 16'hFD85 -prove m8 16'hFF81 -prove m9 16'hFF80 -prove d1 16'h003F -prove a1 16'h007F -prove h1 16'h003F -prove v1 16'h007F -prove c 6'b101100
