@@ -23694,7 +23694,7 @@ RTLIL::SigSpec UhdmImporter::import_bit_select(const bit_select* uhdm_bit, const
 // elements, 216-bit rows).  Falls back to `elem_w` whenever the outer count
 // does not divide the base, so a sub-slice base can never be misread.
 static int packed_row_width(int total, int elem_w, int outer_l, int outer_r) {
-    if (outer_l < 0 || outer_r < 0 || elem_w <= 0 || total <= 0)
+    if (outer_l == INT_MIN || outer_r == INT_MIN || elem_w <= 0 || total <= 0)
         return elem_w;
     int n = std::abs(outer_l - outer_r) + 1;
     if (n <= 1 || total % n != 0)
@@ -25677,7 +25677,10 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
     // single bit (synlig#581's orv64 PTW reproducer reads `parts[i]`
     // with constant `i` inside a static-unrolled loop).
     int packed_elem_w = 1;
-    int packed_outer_l = -1, packed_outer_r = -1;
+    // INT_MIN: no declared outer range known.  (Was -1, which is also a
+    // legal bound: `logic [-1:1] c` was taken as having no range, and its
+    // dynamic select shifted by the raw index, #2556.)
+    int packed_outer_l = INT_MIN, packed_outer_r = INT_MIN;
     if (wire && wire->attributes.count(uid(RTLIL::escape_id("packed_elem_width")))) {
         packed_elem_w = wire->attributes.at(uid(RTLIL::escape_id("packed_elem_width"))).as_int();
         packed_outer_l = wire->attributes.at(uid(RTLIL::escape_id("packed_outer_left"))).as_int();
@@ -26089,7 +26092,7 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
             int outer_hi = std::max(packed_outer_l, packed_outer_r);
             // Ascending [0:N] puts element `low` at the MSBs (fpnew's
             // `pipe[1]` on `logic [0:1][2:0][31:0]` is the LSB half).
-            bool asc = (packed_outer_l >= 0 && packed_outer_r >= 0 &&
+            bool asc = (packed_outer_l != INT_MIN && packed_outer_r != INT_MIN &&
                         packed_outer_l < packed_outer_r);
             int slot = asc ? (outer_hi - idx) : (idx - outer_lo);
             int off = slot * row_w;
@@ -26378,7 +26381,7 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
     // `bit_vector(0 to 3)` (a bit_typespec, which none of the lookups above
     // read) is an `upto` wire, and `x(k)` shifted from bit 0 -- `x(0)` read
     // the RIGHTMOST element (std_logic_vector, a logic_typespec, was right).
-    if (element_width <= 1 && outer_left < 0 && outer_right < 0 && wire &&
+    if (element_width <= 1 && outer_left == INT_MIN && outer_right == INT_MIN && wire &&
         (wire->upto || wire->start_offset > 0) && base.size() == wire->width) {
         int lo = wire->start_offset, hi = wire->start_offset + wire->width - 1;
         outer_left = wire->upto ? lo : hi;
@@ -26412,9 +26415,11 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
             aw = std::max(32, index.size() + ewb + 1);
         }
         RTLIL::SigSpec index32 = index;
-        index32.extend_u0(aw);
+        // A SIGNED index is sign-extended (`p[k]` with k = -1 into a
+        // `[-1:0]` array, #2556).
+        index32.extend_u0(aw, uhdm_bit->VpiIndex() && is_expr_signed(any_cast<const expr*>(uhdm_bit->VpiIndex())));
 
-        if (outer_left >= 0 && outer_right >= 0 && outer_left < outer_right) {
+        if (outer_left != INT_MIN && outer_right != INT_MIN && outer_left < outer_right) {
             // Reversed range [0:N] - need $sub(right, ix) then $mul by element_width
             RTLIL::Wire* sub_wire = module->addWire(NEW_ID, aw);
             std::string sub_name = generate_cell_name(uhdm_bit, "sub");
@@ -26449,7 +26454,7 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
             // [E:W] link bundles) is rebased first: `p_i[sel]` took sel as a
             // zero-based slot, so sel = W read element E and sel = E fell off
             // the end.  The 1-bit-element branch below already did this.
-            int outer_low = (outer_left >= 0 && outer_right >= 0) ? std::min(outer_left, outer_right) : 0;
+            int outer_low = (outer_left != INT_MIN && outer_right != INT_MIN) ? std::min(outer_left, outer_right) : 0;
             if (outer_low != 0) {
                 RTLIL::Wire* reb_wire = module->addWire(NEW_ID, aw);
                 RTLIL::Cell* reb_cell = module->addCell(NEW_ID, ID($sub));
@@ -26479,7 +26484,7 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
 
             shift_amount = RTLIL::SigSpec(mul_wire);
         }
-    } else if (outer_left >= 0 && outer_right >= 0 &&
+    } else if (outer_left != INT_MIN && outer_right != INT_MIN &&
                (outer_left < outer_right || std::min(outer_left, outer_right) != 0)) {
         // A vector declared with an ASCENDING (`logic [8:15] xa`) or a
         // NON-ZERO-LSB (`logic [15:8]`) range: the dynamic index is in the
@@ -26487,8 +26492,10 @@ RTLIL::SigSpec UhdmImporter::import_bit_select_inner(const bit_select* uhdm_bit,
         // `xa[8 + ai]` shifted the 8-bit wire by 8+ai and returned X (constant
         // selects on such vectors were already mapped, #697).  Ascending:
         // position = right - idx; descending: idx - low.
+        // A SIGNED index (`c[k]` with `logic signed [1:0] k` into
+        // `logic [-1:1] c`) is sign-extended: k = -1 is index -1, not 3.
         RTLIL::SigSpec index32 = index;
-        index32.extend_u0(32);
+        index32.extend_u0(32, uhdm_bit->VpiIndex() && is_expr_signed(any_cast<const expr*>(uhdm_bit->VpiIndex())));
         if (outer_left < outer_right)
             shift_amount = module->Sub(NEW_ID, RTLIL::SigSpec(RTLIL::Const(outer_right, 32)), index32);
         else
