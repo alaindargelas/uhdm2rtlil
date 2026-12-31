@@ -1482,7 +1482,15 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
     check_xfold_package_consts();
     check_sim_only_writes();
     // After it: a testbench's time-wait refusal is the more basic one (#2572).
-    if (!shared_multi_writer_refusals_.empty()) log_error("%s\n", shared_multi_writer_refusals_.front().c_str());
+    for (auto& [mod, mems, msg] : shared_multi_writer_refusals_) {
+        bool live = false;
+        for (auto dm : design->modules()) live |= dm == mod;
+        bool ram = false;
+        if (live)
+            for (auto& mn : mems) ram |= mod->memories.count(mn) > 0;
+        if (live && !ram) log_error("%s\n", msg.c_str());
+    }
+    shared_multi_writer_refusals_.clear();
     raise_vhdl_mv_refusal();
     uhdm_trace("UHDM: Finished import_design\n");
     log_flush();
@@ -11689,27 +11697,15 @@ void UhdmImporter::import_vhdl_shared_protected(const module_inst* m) {
 // bug18810's live-value table, written from two clock domains).  Refused by
 // name -- unless it is a MEMORY, which takes one write port per process (a
 // true dual-port RAM, #2036).  Only writes directly in a process are
-// counted: one in a subprogram is not attributed.  Raised at the end of the
-// import, after the simulation-only refusals.
+// counted: one in a subprogram is not attributed.  An elaborated generate
+// scope's shared variables likewise, with its own processes.  Raised at the
+// end of the import, after the simulation-only refusals.
 void UhdmImporter::refuse_vhdl_shared_multi_writer(const module_inst* m) {
-    if (!m || !m->Variables() || !m->Process() || !is_vhdl_source(m)) return;
-    // By NAME: an instance's variables and the actuals of its processes'
-    // writes may be different copies of one object.
-    std::map<std::string, std::vector<const UHDM::process_stmt*>> writers;
-    std::map<std::string, const UHDM::any*> decl;
-    for (auto var : *m->Variables())
-        if (var->UhdmType() != uhdmclass_var && is_vhdl_source(var) && var->VpiParent() &&
-            var->VpiParent()->UhdmType() == uhdmmodule_inst)
-            writers[std::string(var->VpiName())], decl[std::string(var->VpiName())] = var;
-    if (writers.empty()) return;
+    if (!m || !is_vhdl_source(m)) return;
     struct Writes : public UHDM::UhdmListener {
         std::set<std::string> hit;
-        static const UHDM::any* root(const UHDM::any* l) {
-            // bit_select, part_select, var_select are ref_objs.
-            if (auto r = dynamic_cast<const UHDM::ref_obj*>(l)) return r->Actual_group();
-            return nullptr;
-        }
         const UHDM::any* proc = nullptr;
+        const UHDM::any* scope = nullptr;
         void enterAssignment(const UHDM::assignment* const a) override {
             // The listener follows references out of the process (into a
             // variable's declaration, another process): only an assignment
@@ -11718,34 +11714,68 @@ void UhdmImporter::refuse_vhdl_shared_multi_writer(const module_inst* m) {
             while (p && !dynamic_cast<const UHDM::process_stmt*>(p) && !dynamic_cast<const UHDM::task_func*>(p))
                 p = p->VpiParent();
             if (p != proc) return;
-            if (auto t = root(a->Lhs()))
-                if (t->VpiParent() && t->VpiParent()->UhdmType() == uhdmmodule_inst &&
-                    dynamic_cast<const UHDM::variables*>(t))
-                    hit.insert(std::string(t->VpiName()));
+            // bit_select, part_select, var_select are ref_objs.
+            auto r = dynamic_cast<const UHDM::ref_obj*>(a->Lhs());
+            const UHDM::any* t = r ? r->Actual_group() : nullptr;
+            if (t && dynamic_cast<const UHDM::variables*>(t) && t->VpiParent() &&
+                t->VpiParent()->UhdmType() == scope->UhdmType())
+                hit.insert(std::string(t->VpiName()));
         }
         void enterFunction(const UHDM::function* const o) override { visited.insert(o); }
         void enterTask(const UHDM::task* const o) override { visited.insert(o); }
     };
-    for (auto p : *m->Process()) {
-        Writes w;
-        w.proc = p;
-        w.listenAny(p);
-        for (auto t : w.hit)
-            if (auto it = writers.find(t); it != writers.end()) it->second.push_back(p);
-    }
-    for (auto& [name, ps] : writers) {
-        if (ps.size() < 2) continue;
-        // A MEMORY is fine: one write port per process (a true dual-port
-        // RAM, vhdl_shared_var_dpram, #2036).
-        if (module && module->memories.count(uid(RTLIL::escape_id(name)))) continue;
-        const UHDM::any* var = decl.at(name);
-        shared_multi_writer_refusals_.push_back(stringf(
-            "%s: shared variable '%s' is written by %d processes (lines %d and %d): read_uhdm makes "
-            "a variable the state of the one process that writes it and does not model concurrent "
-            "writers; not supported (#2572)",
-            get_src_attribute(var).c_str(), std::string(var->VpiName()).c_str(),
-            (int)ps.size(), ps[0]->VpiLineNo(), ps[1]->VpiLineNo()));
-    }
+    // One scope: the architecture, or an ELABORATED generate scope (its
+    // objects are imported as `<gen>.<name>`).  Its shared variables, and
+    // the processes of the same scope that write them.
+    std::function<void(const UHDM::any*, const UHDM::VectorOfvariables*, const UHDM::VectorOfprocess_stmt*,
+                       const UHDM::VectorOfgen_scope_array*, const std::string&, int)>
+        scan = [&](const UHDM::any* scope, const UHDM::VectorOfvariables* vars,
+                   const UHDM::VectorOfprocess_stmt* procs, const UHDM::VectorOfgen_scope_array* gsas,
+                   const std::string& pfx, int depth) {
+        if (vars && procs) {
+            // By NAME: an instance's variables and the actuals of its
+            // processes' writes may be different copies of one object.
+            std::map<std::string, std::vector<const UHDM::process_stmt*>> writers;
+            std::map<std::string, const UHDM::any*> decl;
+            for (auto var : *vars)
+                if (var->UhdmType() != uhdmclass_var && is_vhdl_source(var) && var->VpiParent() &&
+                    var->VpiParent()->UhdmType() == scope->UhdmType())
+                    writers[std::string(var->VpiName())], decl[std::string(var->VpiName())] = var;
+            if (!writers.empty())
+                for (auto p : *procs) {
+                    Writes w;
+                    w.proc = p;
+                    w.scope = scope;
+                    w.listenAny(p);
+                    for (auto t : w.hit)
+                        if (auto it = writers.find(t); it != writers.end()) it->second.push_back(p);
+                }
+            for (auto& [name, ps] : writers) {
+                if (ps.size() < 2) continue;
+                // A MEMORY is fine: one write port per process (a true
+                // dual-port RAM, vhdl_shared_var_dpram, #2036).  A generate
+                // scope's memory exists only once the scope is imported:
+                // decided when the refusal is raised.
+                const UHDM::any* var = decl.at(name);
+                shared_multi_writer_refusals_.emplace_back(module,
+                    std::vector<RTLIL::IdString>{uid(RTLIL::escape_id(pfx + name)), uid(RTLIL::escape_id(name))},
+                    stringf(
+                    "%s: shared variable '%s' is written by %d processes (lines %d and %d): read_uhdm makes "
+                    "a variable the state of the one process that writes it and does not model concurrent "
+                    "writers; not supported (#2572)",
+                    get_src_attribute(var).c_str(), std::string(var->VpiName()).c_str(),
+                    (int)ps.size(), ps[0]->VpiLineNo(), ps[1]->VpiLineNo()));
+            }
+        }
+        if (!gsas || depth > 16) return;
+        for (auto gsa : *gsas) {
+            if (!gsa->Gen_scopes()) continue;
+            std::string nm(gsa->VpiName());
+            for (auto gs : *gsa->Gen_scopes())
+                scan(gs, gs->Variables(), gs->Process(), gs->Gen_scope_arrays(), pfx + nm + ".", depth + 1);
+        }
+    };
+    scan(m, m->Variables(), m->Process(), m->Gen_scope_arrays(), "", 0);
 }
 
 YOSYS_NAMESPACE_END
