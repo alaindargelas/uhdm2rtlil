@@ -36,6 +36,9 @@ GhdlGna/gna/bug15966/fail.vhd read-fail fail.vhd:14: the resolved signal 'row_ou
 GhdlGna/gna/bug15993/cells.vhdl read-fail cells.vhdl:17: generic 'n' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<value>), an
 GhdlGna/gna/bug15993/testbench.vhdl read-fail cells.vhdl:27: the resolved signal 'carry' has 5 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#221
 GhdlGna/gna/bug15993/testbench_15993.vhdl read-fail cells.vhdl:27: the resolved signal 'carry' has 5 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#221
+GhdlGna/gna/bug18810/BENCH_OISC_SUBLEQ.vhd read-fail DMEM.vhd:169.18-169.22: shared variable 'alvt' is written by 2 processes (lines 181 and 190): read_uhdm makes a variable the state of the one process that write
+GhdlGna/gna/bug18810/DMEM.vhd read-fail DMEM.vhd:169.18-169.22: shared variable 'alvt' is written by 2 processes (lines 181 and 190): read_uhdm makes a variable the state of the one process that write
+GhdlGna/gna/bug18810/OISC_SUBLEQ.vhd read-fail DMEM.vhd:169.18-169.22: shared variable 'alvt' is written by 2 processes (lines 181 and 190): read_uhdm makes a variable the state of the one process that write
 GhdlGna/gna/bug23165/mwe2/mwe.vhd read-fail mwe.vhd:17: the resolved signal 'sigf' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 GhdlGna/gna/bug23165/mwe_failing/mwe.vhd read-fail counter.vhd:19: the resolved signal 'ctl_cnt' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#
 GhdlGna/gna/bug24064/pp_fir_filter.vhd read-fail pp_fir_filter.vhd:152: the value of 'taps_rom' comes from a compile-time evaluation of function 'load_sinc_rom' that read_uhdm cannot complete (an operation it 
@@ -208,6 +211,9 @@ GhdlGnaCob/gna/bug15993/cells.cob.vhdl read-fail cells.cob.vhdl:20: generic 'n' 
 GhdlGnaCob/gna/bug15993/testbench.cob.vhdl read-fail cells.vhdl:27: the resolved signal 'carry' has 5 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#221
 GhdlGnaCob/gna/bug15993/testbench_15993.cob.vhdl read-fail cells.vhdl:27: the resolved signal 'carry' has 5 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#221
 GhdlGnaCob/gna/bug18659/crash.cob.vhd read-fail crash.cob.vhd:33: the initial value of variable 'var_array': run-once VHDL process: the interpreter cannot compute it (#2383), at crash.cob.vhd:29.5-34.17
+GhdlGnaCob/gna/bug18810/BENCH_OISC_SUBLEQ.cob.vhd read-fail DMEM.vhd:169.18-169.22: shared variable 'alvt' is written by 2 processes (lines 181 and 190): read_uhdm makes a variable the state of the one process that write
+GhdlGnaCob/gna/bug18810/DMEM.cob.vhd read-fail DMEM.cob.vhd:175.18-175.22: shared variable 'alvt' is written by 2 processes (lines 187 and 196): read_uhdm makes a variable the state of the one process that w
+GhdlGnaCob/gna/bug18810/OISC_SUBLEQ.cob.vhd read-fail DMEM.vhd:169.18-169.22: shared variable 'alvt' is written by 2 processes (lines 181 and 190): read_uhdm makes a variable the state of the one process that write
 GhdlGnaCob/gna/bug20771/20771.cob.vhd read-fail 20771.cob.vhd:29.7-33.16: a VHDL loop with no iteration scheme in a combinational process is not supported: read_uhdm would drop it (#2489)
 GhdlGnaCob/gna/bug23165/mwe_failing/mwe.cob.vhd read-fail counter.vhd:19: the resolved signal 'ctl_cnt' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#
 GhdlGnaCob/gna/issue1063/matching.cob.vhdl read-fail matching.cob.vhdl:15: the value of 'ceq11' is not a constant read_uhdm can compute, and the design reads it (#2313)
@@ -1032,6 +1038,7 @@ NvcRegressCob/regress/real1.cob.vhd read-fail real1.cob.vhd:23: 'r' is of a type
 NvcRegressCob/regress/real2.cob.vhd read-fail real2.cob.vhd:19: 'a' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegressCob/regress/real5.cob.vhd read-fail real5.cob.vhd:21: 'v' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313)
 NvcRegressCob/regress/real6.cob.vhd read-fail real6.cob.vhd:48.20-48.29: the attribute 'right, which read_uhdm does not evaluate here, and the design reads it (unsupported attribute)
+NvcRegressCob/regress/shared3.cob.vhd read-fail shared3.cob.vhd:10.21-10.22: shared variable 'x' is written by 2 processes (lines 16 and 26): read_uhdm makes a variable the state of the one process that write
 NvcRegressCob/regress/stdenv4.cob.vhd read-fail stdenv4.cob.vhd:32: call of 'seconds_to_time' with the REAL formal 'real_val': read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegressCob/regress/stdenv5.cob.vhd read-fail stdenv5.cob.vhd:46: call of 'epoch' returns a REAL: read_uhdm has no real arithmetic, and would read the value as an integer (#2313)
 NvcRegressCob/regress/synopsys2.cob.vhd read-fail synopsys2.cob.vhd:77: a slice that does not fold to a constant: run-once VHDL process: the interpreter cannot compute it (#2383), at synopsys2.cob.vhd:66.5-97.1

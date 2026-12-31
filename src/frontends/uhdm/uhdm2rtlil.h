@@ -1591,6 +1591,9 @@ struct UhdmImporter {
     std::map<std::string, std::set<std::string>> shared_protected_users_;
     bool shared_protected_users_built_ = false;
     void import_vhdl_shared_protected(const UHDM::module_inst* m);
+    void refuse_vhdl_shared_multi_writer(const UHDM::module_inst* m);
+    // Raised after check_sim_only_writes: a time-wait refusal says more (#2572).
+    std::vector<std::string> shared_multi_writer_refusals_;
     void check_sim_only_writes();
     // Constant an inlined function's SSA / local wire was assigned, read in
     // its place while a while loop is unrolled (#2149): the condition folds
