@@ -4148,9 +4148,20 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
                     force_const_fold = saved_fcf;
                     if (dl.is_fully_const() && dr.is_fully_const()) {
                         dli = dl.as_const().as_int(); dri = dr.as_const().as_int();
+                        // An ASCENDING range maps even when zero-based:
+                        // element 0 of `std_logic_vector(0 to 15)` is the
+                        // MSB (as import_part_select has it, #2383).
                         have_decl = (std::abs(dli - dri) + 1 == target.size()) &&
-                                    std::min(dli, dri) != 0;
+                                    (std::min(dli, dri) != 0 || dli < dri);
                     }
+                } else if (dynamic_cast<const UHDM::io_decl*>(ag) && feval_decl_range(ag, dli, dri)) {
+                    // A FORMAL of a constrained type (VHDL `x : asc_t`, 0 to
+                    // 15; SV `input logic [0:15] x`) holds the actual in the
+                    // formal's range: x(0 to 3) is its four LEFTMOST
+                    // elements.  Taken as bit offsets, f(x"1234") folded to
+                    // x"4123" (#2551).
+                    have_decl = std::abs(dli - dri) + 1 == target.size() &&
+                                (std::min(dli, dri) != 0 || dli < dri);
                 }
             }
             std::vector<RTLIL::State> bits;
@@ -4161,11 +4172,12 @@ RTLIL::Const UhdmImporter::evaluate_single_operand(const any* operand,
                                        : (std::max(dli, dri) - b);  // ascending  [lo:hi]
                 bits.push_back((pos >= 0 && pos < target.size()) ? target[pos] : RTLIL::S0);
             }
-            // A slice of an ASCENDING VHDL local (`padded_value(5 to 8)` of
+            // A slice of an ASCENDING local (`padded_value(5 to 8)` of
             // `std_ulogic_vector(1 to 8)`) holds its LEFT element, the lowest
             // index, at the MSB, as the local does; collected lowest first it
-            // came out reversed ("1000" read "0001": to_hstring, img03).
-            if (have_decl && dli < dri && is_vhdl_source(ps)) std::reverse(bits.begin(), bits.end());
+            // came out reversed ("1000" read "0001": to_hstring, img03).  The
+            // same holds for a SystemVerilog `[0:15]` formal or local.
+            if (have_decl && dli < dri) std::reverse(bits.begin(), bits.end());
             val = RTLIL::Const(bits);
         }
         if (!local_vars.count(nm) &&
