@@ -1,7 +1,7 @@
 /*
  * The uhdm2rtlil version: `yosys_plugin_version()` and the
  * `uhdm2rtlil_version` command, which prints one line,
- *     uhdm2rtlil v0.71.7
+ *     uhdm2rtlil v0.71.8
  * for a tool that wants to report the plugin's release (sv-tests' runner
  * banner).  `yosys -V` is the HOST's version and says nothing about the
  * plugin; yosys itself never calls yosys_plugin_version().
@@ -20,8 +20,8 @@ struct Uhdm2RtlilVersionPass : public Pass {
         log("    uhdm2rtlil_version\n");
         log("\n");
         log("Print the version of the uhdm2rtlil plugin, one line:\n");
-        log("    uhdm2rtlil v0.71.7\n");
-        log("on a release commit, `uhdm2rtlil v0.71.6-204-g<hash>` after one.\n");
+        log("    uhdm2rtlil v0.71.8\n");
+        log("on a release commit, `uhdm2rtlil v0.71.7-103-g<hash>` after one.\n");
         log("\n");
     }
     void execute(std::vector<std::string> args, RTLIL::Design* design) override {
