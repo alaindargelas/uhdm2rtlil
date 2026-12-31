@@ -1287,7 +1287,13 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
             uhdm_trace("    Declared local variable %s in function scope (width=%d)\n",
                 var_name.c_str(), width);
             if (auto v = dynamic_cast<const UHDM::variables*>(var)) {
-                if (v->Expr()) {
+                // A VHDL local of a NULL range (`variable r : unsigned(n - 1
+                // downto 0) := (others => '0')` with n = 0) has no element
+                // for its initialiser to give a value: the aggregate, sized
+                // by no target, came out one '0' bit, and `return r` handed
+                // that bit to a concatenation (#2550).
+                const bool null_local = is_vhdl_source(v) && width == 0 && vhdl_local_null_.count(var_name);
+                if (v->Expr() && !null_local) {
                     // A VHDL `(others => (others => '1'))` fills the whole
                     // local with one bit; the evaluator has no target width
                     // for an aggregate and left it 0 (#2124).
@@ -1426,6 +1432,12 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
     if (local_vars.count(func_name)) {
         RTLIL::Const result = local_vars[func_name];
         if (ret_unconstrained && (int)result.size() > ret_width) ret_width = result.size();
+        // ... and one that returns a local of a NULL range is a null array:
+        // no bit.  Widened to the type's one bit, `a & rep(0) & b` held a
+        // '0' between a and b (#2550).
+        if (ret_unconstrained && is_vhdl_source(func_def) && result.size() == 0 &&
+            !fn_returned_local_.empty() && fn_vhdl_null.count(fn_returned_local_))
+            ret_width = 0;
         // ... and an unconstrained ARRAY of composite elements is exactly
         // as wide as the value returned: measured from the return
         // expression at its operands' widths (`int_vector'(a, b) & c` with
