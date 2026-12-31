@@ -15743,6 +15743,26 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                         if (auto pp = dynamic_cast<const UHDM::parameter*>(pa->Lhs()))
                             if (pp->Typespec()) ats2 = pp->Typespec()->Actual_typespec();
                 }
+                // ...and a SIGNAL / variable's initial value (`signal q :
+                // std_logic_vector(0 to 21) := (19 => '1', others => '0')`)
+                // on the declared object itself, whose Expr() is the
+                // pattern.  Without it the value-width guess put the 1 at
+                // bit 1 whatever the index (#2560, GhdlGna issue50 fsm_15).
+                if (any_key && !ats2 && is_vhdl_source(uhdm_op) && uhdm_op->VpiParent())
+                    if (auto oe = dynamic_cast<const UHDM::expr*>(uhdm_op->VpiParent());
+                        oe && (dynamic_cast<const UHDM::nets*>(oe) || dynamic_cast<const UHDM::variables*>(oe)) &&
+                        oe->Typespec() && oe->Typespec()->Actual_typespec()) {
+                        const UHDM::any* init_expr = nullptr;
+                        if (auto on = dynamic_cast<const UHDM::nets*>(oe)) init_expr = on->Expr();
+                        else if (auto ov = dynamic_cast<const UHDM::variables*>(oe)) init_expr = ov->Expr();
+                        // Vectors only: an ARRAY signal's keyed aggregate
+                        // (`mem : rom_t := (0 => x"1", ...)`) already reads
+                        // element by element elsewhere (vhdl_signal_var_init).
+                        auto ots = oe->Typespec()->Actual_typespec();
+                        if (init_expr == uhdm_op && (dynamic_cast<const UHDM::logic_typespec*>(ots) ||
+                                                     dynamic_cast<const UHDM::bit_typespec*>(ots)))
+                            ats2 = ots;
+                    }
                 const UHDM::array_typespec* arr_ts = ats2 ? dynamic_cast<const UHDM::array_typespec*>(ats2) : nullptr;
                 // A VHDL `bit_vector` target is a bit_typespec: keyed the same
                 // way.  Read by the generic loop instead, each element was

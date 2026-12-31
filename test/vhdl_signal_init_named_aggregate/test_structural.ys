@@ -1,0 +1,10 @@
+# #2560: proved from the netlist's own init (sat -seq honours \init).
+# Values from nvc on the source: at time 0 q(19) = '1', q(20) = '0',
+# k(19) = '1', k(18) = '0'; after one edge with d = '0' q(19) and k(19)
+# are '0' and vo = old v(5) = '1'.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_signal_init_named_aggregate
+proc; opt_clean
+check -assert
+sat -seq 1 -set-init-undef -prove y 1'1 -prove y20 1'0 -prove z 1'1 -prove z18 1'0 -verify
+sat -seq 2 -prove-skip 1 -set-init-undef -set d 1'0 -prove y 1'0 -prove z 1'0 -prove vo 1'1 -verify
