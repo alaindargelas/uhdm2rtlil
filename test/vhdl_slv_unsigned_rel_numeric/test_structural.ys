@@ -1,0 +1,7 @@
+# Expected values from nvc 1.23.1 (--std=2008).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_slv_unsigned_rel_numeric
+proc; flatten; opt
+sat -verify -set a 8'h07 -set b 4'b0111 -prove y_eq 1 -prove y_lt 0
+sat -verify -set a 8'h06 -set b 4'b0111 -prove y_eq 0 -prove y_lt 1
+sat -verify -set a 8'h17 -set b 4'b0111 -prove y_eq 0 -prove y_lt 0
