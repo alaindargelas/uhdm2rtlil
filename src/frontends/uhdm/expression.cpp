@@ -9920,7 +9920,19 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     const int w = v.size();
                     if (w == 0 || k.empty()) return RTLIL::SigSpec();
                     bool sgn = false;
-                    {
+                    // The overload Surelog bound says it: ARG of the SIGNED
+                    // SHIFT_RIGHT is SIGNED.  The argument's own typespec is
+                    // not there for `e(1)` of an array of a signed subtype,
+                    // whose shift_right came out logical (#2544).
+                    const io_decl* f0 = func_def && func_def->Io_decls() && !func_def->Io_decls()->empty()
+                                            ? func_def->Io_decls()->at(0) : nullptr;
+                    const typespec* f0ts = f0 && f0->Typespec() ? f0->Typespec()->Actual_typespec() : nullptr;
+                    if (f0ts) {
+                        std::string tn(f0ts->VpiName());
+                        for (auto& ch : tn) ch = (char)std::tolower((unsigned char)ch);
+                        auto lt = dynamic_cast<const logic_typespec*>(f0ts);
+                        sgn = tn == "signed" || tn == "unresolved_signed" || (lt && lt->VpiSigned());
+                    } else {
                         const any* e = a0;
                         if (e->UhdmType() == uhdmfunc_call) {
                             std::string cn(any_cast<const func_call*>(e)->VpiName());

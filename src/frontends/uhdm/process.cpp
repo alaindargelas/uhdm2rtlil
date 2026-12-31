@@ -157,7 +157,10 @@ bool UhdmImporter::is_expr_signed(const UHDM::expr* e) {
     // (cva6_fifo_v3 wrap compare) sign-extended 1'b1 to -1 and folded to -2.
     // VHDL has no such rule: `iv(1)` of an integer_vector is an INTEGER, as
     // signed as the element type.  Read as unsigned, `iv(1) = n` zero-extended
-    // a narrow negative n (#2191).
+    // a narrow negative n (#2191).  Likewise `e(1)` of an array of SIGNED
+    // (`array (natural range <>) of d_t`, `subtype d_t is signed(7 downto
+    // 0)`): a SIGNED value.  Read as unsigned, `e(1) * c(1)` was an unsigned
+    // product, and resize(-1 * 1, 8) gave 0x7F (#2544).
     if (e->VpiType() == vpiBitSelect && is_vhdl_source(e))
         if (auto ag = any_cast<const UHDM::bit_select*>(e)->Actual_group()) {
             const UHDM::ref_typespec* rt = nullptr;
@@ -168,7 +171,8 @@ bool UhdmImporter::is_expr_signed(const UHDM::expr* e) {
             if (auto at = rt ? dynamic_cast<const UHDM::array_typespec*>(rt->Actual_typespec()) : nullptr)
                 if (at->Elem_typespec())
                     if (auto et = at->Elem_typespec()->Actual_typespec())
-                        if (et->UhdmType() == uhdmint_typespec || et->UhdmType() == uhdminteger_typespec)
+                        if (et->UhdmType() == uhdmint_typespec || et->UhdmType() == uhdminteger_typespec ||
+                            et->UhdmType() == uhdmlogic_typespec)
                             return is_typespec_signed(et);
         }
     // SV selects of an UNPACKED array (#2316).  A select naming a whole
