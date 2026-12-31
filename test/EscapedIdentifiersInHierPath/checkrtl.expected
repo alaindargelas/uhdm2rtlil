@@ -17,7 +17,7 @@ Violations: 3
         wire is driven but never used (32 bits); driven by: constant in connect \uct_obj = 9999
 
   xsource: an `x` assigned to a signal that can reach an output or a register
-    1. top.o2 [0]  [constant]  dut.sv:16.44-16.46
+    1. top.o2 [31:0]  [constant]  dut.sv:16.44-16.46
         it is assigned the constant `x`
 
 Summary
