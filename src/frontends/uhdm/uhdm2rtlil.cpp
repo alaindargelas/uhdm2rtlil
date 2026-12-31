@@ -5640,8 +5640,72 @@ void UhdmImporter::check_sim_only_writes() {
     sim_only_values_.clear();
 }
 
+static bool pattern_item_key(const UHDM::any* item, bool& is_default, long& index);
+
+void UhdmImporter::note_sv_var_init(RTLIL::Wire* w, RTLIL::SigSpec v) {
+    if (!w || !v.is_fully_const()) return;
+    if (v.size() < w->width) v.extend_u0(w->width);
+    else if (v.size() > w->width) v = v.extract(0, w->width);
+    w->attributes[ID::init] = v.as_const();
+    sv_init_tie_wires_[module].insert(w->name);
+}
+
+std::vector<RTLIL::SigSpec> UhdmImporter::array_var_init_elems(const UHDM::array_var* av, int left, int right, int ew) {
+    std::vector<RTLIL::SigSpec> out;
+    auto op = dynamic_cast<const UHDM::operation*>(av ? av->Expr() : nullptr);
+    if (!op || ew <= 0 ||
+        (op->VpiOpType() != vpiAssignmentPatternOp && op->VpiOpType() != vpiMultiAssignmentPatternOp))
+        return out;
+    const int n = std::abs(left - right) + 1, low = std::min(left, right);
+    const bool asc = left < right;
+    // Item by item at the ELEMENT width: the array's own typespec may not
+    // measure it (an anonymous `logic [7:0] bv [2]` reads as one bit).
+    std::vector<RTLIL::SigSpec> slot(n);   // by declared index - low
+    RTLIL::SigSpec defval;
+    int pos = 0;
+    auto value = [&](const UHDM::any* e) -> RTLIL::SigSpec {
+        auto ex = dynamic_cast<const UHDM::expr*>(e);
+        if (!ex) return RTLIL::SigSpec();
+        int saved_w = expression_context_width;
+        expression_context_width = ew;
+        RTLIL::SigSpec v = import_expression(ex);
+        expression_context_width = saved_w;
+        if (!v.is_fully_const()) return RTLIL::SigSpec();
+        if (v.size() < ew) v.extend_u0(ew, is_expr_signed(ex));
+        else if (v.size() > ew) v = v.extract(0, ew);
+        return v;
+    };
+    for (auto item : pattern_items(op)) {
+        bool isdef = false; long k = 0;
+        if (pattern_item_key(item, isdef, k)) {
+            auto tp = any_cast<const UHDM::tagged_pattern*>(item);
+            RTLIL::SigSpec v = value(tp->Pattern());
+            if (v.empty()) return out;
+            if (isdef) defval = v;
+            else if (k >= low && k < low + n) slot[k - low] = v;
+        } else {
+            RTLIL::SigSpec v = value(item);
+            if (v.empty() || pos >= n) return out;
+            int idx = asc ? left + pos : left - pos;
+            slot[idx - low] = v;
+            pos++;
+        }
+    }
+    for (int i = 0; i < n; i++) {
+        if (slot[i].empty()) slot[i] = defval;
+        if (slot[i].empty()) return std::vector<RTLIL::SigSpec>();
+    }
+    return slot;
+}
+
 void UhdmImporter::tie_undriven_vhdl_inits() {
-    for (RTLIL::Module* mod : vhdl_modules_) {
+    std::set<RTLIL::Module*> mods = vhdl_modules_;
+    for (auto& [m, ws] : sv_init_tie_wires_) mods.insert(m);
+    for (RTLIL::Module* mod : mods) {
+        // In a SystemVerilog module only the wires listed in
+        // sv_init_tie_wires_: its other \init wires keep their meaning.
+        const std::set<RTLIL::IdString>* only = nullptr;
+        if (!vhdl_modules_.count(mod)) only = &sv_init_tie_wires_.at(mod);
         bool live = false;
         for (auto dm : design->modules()) live |= dm == mod;
         if (!live) continue;
@@ -5676,7 +5740,7 @@ void UhdmImporter::tie_undriven_vhdl_inits() {
         std::vector<RTLIL::Wire*> cand;
         for (auto w : mod->wires())
             if ((w->attributes.count(ID::init) || w->attributes.count(implicit_attr)) && !w->port_input &&
-                ustr(w->name)[0] == '\\')
+                ustr(w->name)[0] == '\\' && (!only || only->count(w->name)))
                 cand.push_back(w);
         int tied = 0;
         pool<RTLIL::SigBit> done;
@@ -7872,6 +7936,33 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                             }
                         }
                     }
+
+                    // The declaration initialiser (`logic [7:0] bv [2] =
+                    // '{default: 8'h3c}`) was never applied to these element
+                    // wires: an element a process writes started undefined and
+                    // one nothing writes read undriven (#2559).
+                    if (array_var->Expr()) {
+                        const UHDM::range* r0 = nullptr;
+                        if (array_var->Ranges() && !array_var->Ranges()->empty()) r0 = (*array_var->Ranges())[0];
+                        else if (array_var->Typespec())
+                            if (auto ats = dynamic_cast<const UHDM::array_typespec*>(array_var->Typespec()->Actual_typespec()))
+                                if (ats->Ranges() && !ats->Ranges()->empty()) r0 = (*ats->Ranges())[0];
+                        if (r0 && r0->Left_expr() && r0->Right_expr()) {
+                            RTLIL::SigSpec l = import_expression(r0->Left_expr());
+                            RTLIL::SigSpec r = import_expression(r0->Right_expr());
+                            if (l.is_fully_const() && r.is_fully_const()) {
+                                int li = l.as_const().as_int(), ri = r.as_const().as_int();
+                                int low = std::min(li, ri);
+                                RTLIL::Wire* w0 = module->wire(uid(RTLIL::escape_id(array_name + "[" + std::to_string(low) + "]")));
+                                std::vector<RTLIL::SigSpec> iv =
+                                    w0 ? array_var_init_elems(array_var, li, ri, w0->width) : std::vector<RTLIL::SigSpec>();
+                                for (int i = 0; i < (int)iv.size(); i++)
+                                    note_sv_var_init(module->wire(uid(RTLIL::escape_id(array_name + "[" + std::to_string(low + i) + "]"))), iv[i]);
+                                if (!iv.empty())
+                                    uhdm_trace("UHDM: array '%s' elements take its initialiser\n", array_name.c_str());
+                            }
+                        }
+                    }
                 } else {
                     // Pure unpacked array (no packed dims).  When the array is
                     // ONLY accessed by bit-select (`ml1[i]`, `ml1[1] = ...`),
@@ -8014,8 +8105,9 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                                                 cs.extend_u0(element_width);
                                             else if (cs.size() > element_width)
                                                 cs = cs.extract(0, element_width);
-                                            module->connect(
-                                                RTLIL::SigSpec(element_wires[wire_i]), cs);
+                                            // An initial value, not a driver: a
+                                            // process may write the element (#2559).
+                                            note_sv_var_init(element_wires[wire_i], cs);
                                         }
                                     }
                                 }
@@ -8222,7 +8314,12 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                                                 for (int i = n1 - 1; i >= 0; i--) rv.append(v.extract(i * ew, ew));
                                                 v = rv;
                                             }
-                                            module->connect(RTLIL::SigSpec(wire), v);
+                                            // The initialiser of a VARIABLE is its initial
+                                            // value, not a driver: connected, it fought the
+                                            // always_ff writing one element and the write
+                                            // was lost (#2559).  An \init, and the bits
+                                            // nothing writes are tied to it at the end.
+                                            note_sv_var_init(wire, v);
                                             uhdm_trace("UHDM: typedef'd array '%s' initialised from its pattern (%d bits)\n",
                                                        array_name.c_str(), v.size());
                                         }
@@ -10906,6 +11003,10 @@ void UhdmImporter::finalize_two_state_ties()
         // ... nor one declared WITHOUT an initial value: it holds its type's
         // implicit one, integer'left for an integer, not 0 (#2170).
         if (w->attributes.count(uid("\\uhdm_vhdl_implicit_init"))) continue;
+        // ... nor one with a declaration initialiser (`int ro [2] =
+        // '{default: -3}`): tie_undriven_vhdl_inits ties it to that (#2559).
+        if (auto it = sv_init_tie_wires_.find(mod); it != sv_init_tie_wires_.end() && it->second.count(w->name))
+            continue;
         bool in_user_cell = false;
         for (auto* cell : mod->cells()) {
             if (yosys_celltypes.cell_known(cell->type)) continue;   // `$paramod\\...` is a user cell

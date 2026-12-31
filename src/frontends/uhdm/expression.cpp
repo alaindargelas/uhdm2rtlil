@@ -15157,7 +15157,7 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 if (!ats && expression_context_typespec && expression_context_width > 0 &&
                     (expression_context_typespec->UhdmType() == uhdmlogic_typespec ||
                      expression_context_typespec->UhdmType() == uhdmpacked_array_typespec ||
-                     (expression_context_typespec->UhdmType() == uhdmarray_typespec && is_vhdl_source(uhdm_op))) &&
+                     expression_context_typespec->UhdmType() == uhdmarray_typespec) &&
                     get_width_from_typespec(expression_context_typespec, inst) == expression_context_width)
                     ats = expression_context_typespec;
                 if (ats) {
@@ -15170,6 +15170,26 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                         vat->Elem_typespec()->Actual_typespec()) {
                         int w = get_width_from_typespec(vat->Elem_typespec()->Actual_typespec(), inst);
                         if (w > 1 && tw > 0 && tw % w == 0) { ew = w; fill_elem_ts = vat->Elem_typespec()->Actual_typespec(); fill_arr_ts = vat; }
+                    }
+                    // An SV UNPACKED array (`int a [0:1] = '{default: 5}`):
+                    // each element is the value, not each bit -- replicated
+                    // bitwise, 5 made every bit 1 (#2559).  Only an integral
+                    // non-aggregate element: a struct or array element takes
+                    // the default member- or element-wise (LRM 10.9.1).
+                    if (auto vat = dynamic_cast<const UHDM::array_typespec*>(ats);
+                        vat && !is_vhdl_source(uhdm_op) && vat->Elem_typespec() &&
+                        vat->Elem_typespec()->Actual_typespec()) {
+                        const UHDM::typespec* et = vat->Elem_typespec()->Actual_typespec();
+                        bool scalar_elem = et->UhdmType() == uhdmint_typespec || et->UhdmType() == uhdminteger_typespec ||
+                                           et->UhdmType() == uhdmbyte_typespec || et->UhdmType() == uhdmshort_int_typespec ||
+                                           et->UhdmType() == uhdmlong_int_typespec || et->UhdmType() == uhdmenum_typespec ||
+                                           et->UhdmType() == uhdmlogic_typespec || et->UhdmType() == uhdmbit_typespec;
+                        if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(et); lt && lt->Ranges() && lt->Ranges()->size() > 1)
+                            scalar_elem = false;
+                        if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(et); bt && bt->Ranges() && bt->Ranges()->size() > 1)
+                            scalar_elem = false;
+                        int w = scalar_elem ? get_width_from_typespec(et, inst) : 0;
+                        if (w > 1 && tw > 0 && tw % w == 0) ew = w;
                     }
                     if (auto pt = dynamic_cast<const UHDM::packed_array_typespec*>(ats)) {
                         if (pt->Elem_typespec() && pt->Elem_typespec()->Actual_typespec()) {
