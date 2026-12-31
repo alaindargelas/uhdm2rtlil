@@ -1,0 +1,8 @@
+# Expected values from Verilator 5.054: before the first edge q = nq = 1,
+# r = nr = 4'he, s = 4'h6, t = nt = 1, u = 4'h5; after it, with d = 0 and
+# e = 3, q = nq = 0, r = nr = 3, s = 4'hc, t = nt = 1.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc; flatten; opt
+sat -verify -seq 1 -set d 0 -set e 3 -prove q 1 -prove r 4'he -prove s 4'h6 -prove t 1 -prove u 4'h5 -prove nq 1 -prove nr 4'he -prove nt 1
+sat -verify -seq 2 -prove-skip 1 -set d 0 -set e 3 -prove q 0 -prove r 4'h3 -prove s 4'hc -prove t 1 -prove u 4'h5 -prove nq 0 -prove nr 4'h3 -prove nt 1
