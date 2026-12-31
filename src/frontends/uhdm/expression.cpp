@@ -18875,15 +18875,54 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 // padding, OpenTitan Earlgrey): a ZERO-count replication inside a
                 // larger concatenation is legal and contributes no bits (LRM
                 // 11.4.12.1).  It is the one empty operand not worth a warning.
+                std::vector<bool> vhdl_null_const(operands.size(), false);
                 auto zero_repl = [&](size_t i) -> bool {
+                    if (i < vhdl_null_const.size() && vhdl_null_const[i]) return true;
                     if (!uhdm_op->Operands() || i >= uhdm_op->Operands()->size()) return false;
                     auto o = dynamic_cast<const UHDM::operation*>((*uhdm_op->Operands())[i]);
                     if (o && o->VpiOpType() == vpiMultiConcatOp) return true;
                     // ... and a VHDL object of a NULL range: no bits (#2307).
                     auto r = dynamic_cast<const UHDM::ref_obj*>((*uhdm_op->Operands())[i]);
-                    return r && r->Actual_group() && is_vhdl_source(r) &&
-                           get_width(r->Actual_group(), current_instance) == 0;
+                    if (r && r->Actual_group() && is_vhdl_source(r) &&
+                        get_width(r->Actual_group(), current_instance) == 0)
+                        return true;
+                    // ... and a VHDL function call: an empty result is the
+                    // null array it returned (#2550).
+                    auto fc = dynamic_cast<const UHDM::func_call*>((*uhdm_op->Operands())[i]);
+                    return fc && is_vhdl_source(fc) && operands[i].size() == 0;
                 };
+                // A null CONSTANT operand (`constant z : unsigned(N - 1
+                // downto 0) := (others => '0')` with N = 0) has a value of no
+                // bit, but the aggregate initialising it, sized by no
+                // target, gave the constant one '0' bit: `a & z & b` read
+                // a 0 between a and b, and its target lost a's top bit
+                // (#2550).  Its declared range is the null one.
+                if (is_vhdl_source(uhdm_op) && uhdm_op->Operands())
+                    for (size_t i = 0; i < operands.size() && i < uhdm_op->Operands()->size(); i++) {
+                        auto r = dynamic_cast<const UHDM::ref_obj*>((*uhdm_op->Operands())[i]);
+                        auto prm = r ? dynamic_cast<const UHDM::parameter*>(r->Actual_group()) : nullptr;
+                        if (!prm || operands[i].size() == 0 || !prm->Typespec()) continue;
+                        const UHDM::typespec* pts = prm->Typespec()->Actual_typespec();
+                        const UHDM::VectorOfrange* rgs = nullptr;
+                        if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(pts)) rgs = lt->Ranges();
+                        else if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(pts)) rgs = bt->Ranges();
+                        else if (auto at = dynamic_cast<const UHDM::array_typespec*>(pts)) rgs = at->Ranges();
+                        if (!rgs || rgs->size() != 1 || !(*rgs)[0]->Left_expr() || !(*rgs)[0]->Right_expr())
+                            continue;
+                        const bool sf = force_const_fold;
+                        force_const_fold = true;
+                        RTLIL::SigSpec l = import_expression((*rgs)[0]->Left_expr());
+                        RTLIL::SigSpec rr = import_expression((*rgs)[0]->Right_expr());
+                        force_const_fold = sf;
+                        if (l.size() && rr.size() && l.is_fully_const() && rr.is_fully_const() && l.is_fully_def() &&
+                            rr.is_fully_def() &&
+                            vhdl_null_range((*rgs)[0], const_as_int64(l.as_const()), const_as_int64(rr.as_const()))) {
+                            uhdm_trace("UHDM: concatenation operand %zu is the null constant %s: no bit\n", i,
+                                       std::string(prm->VpiName()).c_str());
+                            operands[i] = RTLIL::SigSpec();
+                            vhdl_null_const[i] = true;
+                        }
+                    }
                 // VHDL `a & b` assigned to a signal or variable of an ARRAY
                 // type (elements other than bits): an array value keeps its
                 // LEFT element at the low end, so the left operand goes there
