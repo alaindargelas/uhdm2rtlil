@@ -1,0 +1,6 @@
+# Expected values from Verilator 5.054.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc; flatten; opt
+sat -verify -set i 16'ha5c3 -prove y1 16'ha5c3 -prove y2 16'ha5c3 -prove y3 16'hb7f7
+sat -verify -set i 16'h0000 -prove y1 16'h0000 -prove y2 16'h0000 -prove y3 16'h1234

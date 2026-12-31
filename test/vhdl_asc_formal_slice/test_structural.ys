@@ -1,0 +1,8 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_asc_formal_slice
+proc
+flatten
+opt
+# Expected values from nvc 1.23.1.
+sat -set i 16'h1234 -prove y_port 16'h1234 -prove y_const 16'h1234 -prove y_direct 16'h3412 -prove y_asc_actual 16'h1234 -prove y_whole 16'h1234 -prove y_mid 16'h1234 -prove y_bit 1'b0 -prove y_local 16'h1234 -prove y_local_const 16'h1234 -verify
+sat -set i 16'ha5c3 -prove y_port 16'ha5c3 -prove y_const 16'h1234 -prove y_direct 16'hc3a5 -prove y_asc_actual 16'ha5c3 -prove y_whole 16'ha5c3 -prove y_mid 16'ha5c3 -prove y_bit 1'b1 -prove y_local 16'ha5c3 -prove y_local_const 16'h1234 -verify
