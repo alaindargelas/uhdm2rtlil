@@ -1593,7 +1593,8 @@ struct UhdmImporter {
     void import_vhdl_shared_protected(const UHDM::module_inst* m);
     void refuse_vhdl_shared_multi_writer(const UHDM::module_inst* m);
     // Raised after check_sim_only_writes: a time-wait refusal says more (#2572).
-    std::vector<std::string> shared_multi_writer_refusals_;
+    // (module, the memory names that would make it a RAM, message).
+    std::vector<std::tuple<RTLIL::Module*, std::vector<RTLIL::IdString>, std::string>> shared_multi_writer_refusals_;
     void check_sim_only_writes();
     // Constant an inlined function's SSA / local wire was assigned, read in
     // its place while a while loop is unrolled (#2149): the condition folds
