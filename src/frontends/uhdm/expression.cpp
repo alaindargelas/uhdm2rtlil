@@ -15113,7 +15113,7 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                         v = defval;
                     if (mw > 0) {
                         if (v.size() < mw)
-                            v.extend_u0(mw, vhdl_signed_elem(uhdm_op, nt != named_tags.end() ? nt->second
+                            v.extend_u0(mw, pattern_member_signed(uhdm_op, nt != named_tags.end() ? nt->second
                                                                                   : any_cast<const expr*>(deftp->Pattern()), v));
                         else if (v.size() > mw) v = v.extract(0, mw);
                     }
@@ -15949,7 +15949,7 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                         RTLIL::SigSpec v = import_expression(e, input_mapping);
                         expression_context_typespec = saved_ts;
                         expression_context_width = saved_ctx;
-                        if (mw[i] > 0) { if (v.size() > mw[i]) v = v.extract(0, mw[i]); else if (v.size() < mw[i]) v.extend_u0(mw[i], vhdl_signed_elem(uhdm_op, e, v)); }
+                        if (mw[i] > 0) { if (v.size() > mw[i]) v = v.extract(0, mw[i]); else if (v.size() < mw[i]) v.extend_u0(mw[i], pattern_member_signed(uhdm_op, e, v)); }
                         return v;
                     };
                     int pos = 0;
@@ -16101,7 +16101,8 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 expression_context_width = saved_ctx;
                 if (field_w > 0) {
                     if (val.size() > field_w) val = val.extract(0, field_w);
-                    else if (val.size() < field_w) val.extend_u0(field_w, vhdl_signed_elem(uhdm_op, field_expr, val));
+                    // An SV member sign-extends a signed value (#2558).
+                    else if (val.size() < field_w) val.extend_u0(field_w, pattern_member_signed(uhdm_op, field_expr, val));
                 }
                 if (mode_debug)
                     uhdm_trace("UHDM: AssignmentPatternOp field size=%d\n", val.size());
@@ -23898,6 +23899,12 @@ RTLIL::SigSpec UhdmImporter::vhdl_array_param_slice(const part_select* ps, const
 bool UhdmImporter::vhdl_signed_elem(const UHDM::any* pattern, const UHDM::expr* e, const RTLIL::SigSpec& v) {
     if (!pattern || !is_vhdl_source(pattern)) return false;
     if (v.is_wire() && v.as_wire()->is_signed) return true;
+    return e && is_expr_signed(e);
+}
+
+bool UhdmImporter::pattern_member_signed(const UHDM::any* pattern, const UHDM::expr* e, const RTLIL::SigSpec& v) {
+    if (!pattern) return false;
+    if (is_vhdl_source(pattern)) return vhdl_signed_elem(pattern, e, v);
     return e && is_expr_signed(e);
 }
 

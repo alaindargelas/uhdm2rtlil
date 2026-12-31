@@ -3003,6 +3003,10 @@ struct UhdmImporter {
     RTLIL::SigSpec map_to_temp_wire(RTLIL::SigSpec sig);
     RTLIL::SigSpec fold_vhdl_array_aggregate(const UHDM::expr* e, const UHDM::typespec* ts);
     bool vhdl_signed_elem(const UHDM::any* pattern, const UHDM::expr* e, const RTLIL::SigSpec& v);
+    // ... and for a STRUCT member in either language: in SystemVerilog the
+    // member is an assignment-like context, so a signed value narrower than
+    // it sign-extends (`'{x: a}` with `logic signed [10:0] a`, an int x).
+    bool pattern_member_signed(const UHDM::any* pattern, const UHDM::expr* e, const RTLIL::SigSpec& v);
     RTLIL::SigSpec vhdl_array_const_signal_layout(const UHDM::ref_obj* ro, const RTLIL::SigSpec& v);
     RTLIL::SigSpec vhdl_array_param_slice(const UHDM::part_select* ps, const RTLIL::SigSpec& base);
     RTLIL::SigSpec vhdl_array_var_slice(const UHDM::part_select* ps, const RTLIL::SigSpec& base,
