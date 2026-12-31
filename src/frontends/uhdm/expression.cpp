@@ -15309,7 +15309,49 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                 // dividing it evenly, it is already element-typed, so take its
                 // width as the element width.  Constant fills (`'{default: 0}`,
                 // `'{default: 1}`) keep the bitwise semantics they need.
-                if (ew == 1 && !defval.is_fully_const() && defval.size() > 1 &&
+                // ...but not when the target is KNOWN to be a plain vector
+                // of one-bit elements (one range, no element type): each bit
+                // is then V cast to one bit, its LSB (LRM 10.9.1), and
+                // `'{default: a[1:0]}` on `logic [3:0]` is {4{a[0]}} (#2546).
+                auto one_bit_elems = [](const UHDM::typespec* t) {
+                    if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(t))
+                        return lt->Ranges() && lt->Ranges()->size() == 1 && !lt->Elem_typespec();
+                    if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(t))
+                        return bt->Ranges() && bt->Ranges()->size() == 1;
+                    return false;
+                };
+                bool known_bit_elems = ats && one_bit_elems(ats);
+                // A PROCEDURAL target's type is on its LHS (the pattern has
+                // none).  It is used here only when it measures exactly the
+                // fill (the whole-object trap the ats comment describes): a
+                // plain vector has one-bit elements, and a multi-range
+                // `logic [3:0][7:0]` has elements of its inner ranges, which
+                // the value-width guess below cannot see when the value was
+                // imported at the target's width (`'{default: s ? w : ~w}`
+                // filled bit 0 of the 32-bit mux).
+                if (!ats && ew == 1 && tw > 0 && !is_vhdl_source(uhdm_op))
+                    if (auto lts = dynamic_cast<const UHDM::logic_typespec*>(assignment_lhs_typespec(uhdm_op));
+                        lts && lts->Ranges() && get_width_from_typespec(lts, inst) == tw) {
+                        if (one_bit_elems(lts)) known_bit_elems = true;
+                        else if (lts->Ranges()->size() >= 2) {
+                            int iw = 1;
+                            for (size_t ri = 1; ri < lts->Ranges()->size() && iw > 0; ri++) {
+                                auto rn = (*lts->Ranges())[ri];
+                                RTLIL::SigSpec il = import_expression(rn->Left_expr(), input_mapping);
+                                RTLIL::SigSpec ir = import_expression(rn->Right_expr(), input_mapping);
+                                if (il.is_fully_const() && ir.is_fully_const())
+                                    iw *= std::abs(il.as_const().as_int() - ir.as_const().as_int()) + 1;
+                                else
+                                    iw = 0;
+                            }
+                            if (lts->Elem_typespec() && lts->Elem_typespec()->Actual_typespec() && iw > 0) {
+                                int lw = get_width_from_typespec(lts->Elem_typespec()->Actual_typespec(), inst);
+                                iw = lw > 0 ? iw * lw : 0;
+                            }
+                            if (iw > 1 && tw % iw == 0) ew = iw;
+                        }
+                    }
+                if (ew == 1 && !known_bit_elems && !defval.is_fully_const() && defval.size() > 1 &&
                     tw > defval.size() && tw % defval.size() == 0)
                     ew = defval.size();
                 // A STRUCT-TYPED default replicates as a whole element even
@@ -15815,8 +15857,11 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                             // LEFT index at the MSB whatever its direction:
                             // `(1 => x, others => '0')` is "0x00".  Laid out
                             // like an unpacked array it came out mirrored
-                            // (#2297).
-                            const bool left_msb = vec_ts && is_vhdl_source(uhdm_op);
+                            // (#2297).  A SystemVerilog packed vector too
+                            // (LRM 7.4.1: the LEFT index of `[0:3]` is the
+                            // most significant element): `'{0: a, default:
+                            // 0}` put `a` in the low bits (#2545).
+                            const bool left_msb = vec_ts != nullptr;
                             for (int p = 0; p < n; p++) {
                                 int q = (for_param || left_msb) ? (n - 1 - p) : (asc ? p : (n - 1 - p));
                                 RTLIL::SigSpec v = set[q] ? slot[q] : (have_def ? defval : RTLIL::SigSpec(RTLIL::State::Sx, ew));
