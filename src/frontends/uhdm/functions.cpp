@@ -7791,6 +7791,29 @@ int UhdmImporter::vhdl_unconstrained_return_width(const UHDM::function* f,
                         if (n * elem <= 65536) return int(n * elem);
                         break;
                     }
+                    // ... or of a function-LOCAL variable (`variable v :
+                    // bit_vector(i'length-1 downto 0); return v(l-1 downto
+                    // 0)`, #2571): its elements, one bit for a vector.  The
+                    // result took the argument's width, and a deferred
+                    // constant `f(X"1F", 5)` read 8 bits for 5.
+                    if (f->Variables())
+                        for (auto lv : *f->Variables()) {
+                            if (std::string_view(lv->VpiName()) != sname) continue;
+                            const UHDM::typespec* lts = lv->Typespec() ? lv->Typespec()->Actual_typespec() : nullptr;
+                            int elem = -1;
+                            if (auto at = dynamic_cast<const UHDM::array_typespec*>(lts)) {
+                                const UHDM::typespec* ets = at->Elem_typespec() ? at->Elem_typespec()->Actual_typespec() : nullptr;
+                                if (ets && !is_unconstrained_vector_ts(ets)) elem = get_width_from_typespec(ets, current_instance);
+                            } else if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(lts); lt && lt->Ranges() && lt->Ranges()->size() == 1) {
+                                elem = 1;
+                            } else if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(lts); bt && bt->Ranges() && bt->Ranges()->size() == 1) {
+                                elem = 1;
+                            }
+                            if (elem <= 0) break;
+                            const int64_t n = std::abs(lb.as_const().as_int(true) - rb.as_const().as_int(true)) + 1;
+                            if (n * elem <= 65536) return int(n * elem);
+                            break;
+                        }
                 }
             }
             if (auto r = dynamic_cast<const UHDM::ref_obj*>(e)) {
