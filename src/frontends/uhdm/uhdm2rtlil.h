@@ -1363,6 +1363,9 @@ struct UhdmImporter {
     // assignment target it cannot resolve).  It falls back to 0 and warns; a
     // VHDL run-once process is refused instead (see import_process).
     bool interp_fallback_on_ = false;
+    // A procedure call the interpreter could not run: the combinational
+    // fallback drops what the call writes, so the run-once process is refused.
+    const UHDM::any* interp_fallback_proc_call_ = nullptr;
     // #2538: set while a SystemVerilog initial block runs through the
     // interpreter, whose values become the block's drivers: a write the
     // interpreter cannot resolve is refused by name rather than dropped.

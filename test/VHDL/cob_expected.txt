@@ -6,8 +6,6 @@ GhdlGnaCob/gna/bug0115/repro1.cob.vhdl fails check_6
 GhdlGnaCob/gna/bug018/repro.cob.vhdl fails check_1
 GhdlGnaCob/gna/bug018/repro1.cob.vhdl fails check_1
 GhdlGnaCob/gna/bug02/repro.cob.vhdl vacuous combinational loop
-GhdlGnaCob/gna/bug02/repro2.cob.vhdl vacuous combinational loop
-GhdlGnaCob/gna/bug02/repro3.cob.vhdl vacuous combinational loop
 GhdlGnaCob/gna/bug20255/test.cob.vhd fails check_1
 GhdlGnaCob/gna/extname01/repro.cob.vhdl fails check_1
 GhdlGnaCob/gna/issue1051/psi_common_i2c_master_tb.cob.vhd error Cell port psi_common_i2c_master_tb.i_dut.i2csda is driving constant bits: 1'1 <= \i_dut.i2csda
@@ -120,7 +118,6 @@ NvcRegressCob/regress/concat6.cob.vhd fails check_3 check_4 check_8 check_9 chec
 NvcRegressCob/regress/ename18.cob.vhd fails check_1 check_2
 NvcRegressCob/regress/genpack1.cob.vhd fails check_3
 NvcRegressCob/regress/genpack12.cob.vhd fails check_2 check_3 check_5 check_6
-NvcRegressCob/regress/genpack14.cob.vhd vacuous combinational loop
 NvcRegressCob/regress/ieee17.cob.vhd fails check_1
 NvcRegressCob/regress/issue109.cob.vhd fails check_1
 NvcRegressCob/regress/issue121.cob.vhd fails check_1 check_2 check_3 check_4

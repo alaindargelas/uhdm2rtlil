@@ -1641,6 +1641,119 @@ void UhdmImporter::interpret_statement(const any* stmt,
             break;
         }
 
+        // A VHDL call of a procedure declared in a PACKAGE (whose body can
+        // name only its formals and the package's constants): the body runs
+        // in a frame of its own, each formal bound to its actual's value --
+        // Surelog hands the arguments over in formal order, a default
+        // already filled in -- and each `out` / `inout` formal is copied back
+        // to its actual.  INTEGER formals only, whose actuals are plain
+        // variables; any other shape is a fallback, as the call was before
+        // (`P1(r => x)` with `r := p / 3`, GhdlVests tc163).
+        case uhdmtask_call: {
+            auto tc = any_cast<const task_call*>(stmt);
+            auto tk = tc->Task();
+            auto pk = tk ? dynamic_cast<const UHDM::package*>(tk->VpiParent()) : nullptr;
+            const VectorOfany* args = tc->Tf_call_args();
+            // The body must be PLAIN: no local declaration (a local's
+            // initializer is not run here -- NvcRegress issue122's `variable
+            // bar : natural := nested_function`) and no call (a generic
+            // package instance's `plus (l, val)` folded wrong, genpack14):
+            // assignments and control flow over operators, names and
+            // constants only.
+            std::set<std::string> formal_names;
+            if (tk && tk->Io_decls())
+                for (auto io : *tk->Io_decls()) formal_names.insert(std::string(io->VpiName()));
+            std::function<bool(const any*, int)> plain = [&](const any* n, int d) -> bool {
+                if (!n) return true;
+                if (d > 64) return false;
+                if (auto sc = dynamic_cast<const UHDM::scope*>(n); sc && sc->Variables() && !sc->Variables()->empty())
+                    return false;
+                switch (n->UhdmType()) {
+                    case uhdmconstant: case uhdmnull_stmt:
+                        return true;
+                    // A name must be a FORMAL: anything else (a generic of a
+                    // package instance, genpack14's `val`) is not in the
+                    // frame and would read 0.
+                    case uhdmref_obj:
+                        return formal_names.count(std::string(n->VpiName())) > 0;
+                    case uhdmoperation: {
+                        auto o = any_cast<const operation*>(n);
+                        if (o->Operands())
+                            for (auto x : *o->Operands()) if (!plain(x, d + 1)) return false;
+                        return true;
+                    }
+                    case uhdmassignment: {
+                        auto a = any_cast<const assignment*>(n);
+                        return a->Lhs() && a->Lhs()->UhdmType() == uhdmref_obj && plain(a->Lhs(), d + 1) &&
+                               plain(a->Rhs(), d + 1);
+                    }
+                    case uhdmbegin: case uhdmnamed_begin: {
+                        const VectorOfany* st = n->UhdmType() == uhdmbegin ? any_cast<const begin*>(n)->Stmts()
+                                                                          : any_cast<const named_begin*>(n)->Stmts();
+                        if (st) for (auto x : *st) if (!plain(x, d + 1)) return false;
+                        return true;
+                    }
+                    case uhdmif_stmt: {
+                        auto f = any_cast<const if_stmt*>(n);
+                        return plain(f->VpiCondition(), d + 1) && plain(f->VpiStmt(), d + 1);
+                    }
+                    case uhdmif_else: {
+                        auto f = any_cast<const if_else*>(n);
+                        return plain(f->VpiCondition(), d + 1) && plain(f->VpiStmt(), d + 1) &&
+                               plain(f->VpiElseStmt(), d + 1);
+                    }
+                    default:
+                        return false;
+                }
+            };
+            bool ok = is_vhdl_source(stmt) && pk && tk->Stmt() && tk->Io_decls() && args &&
+                      args->size() == tk->Io_decls()->size() &&
+                      !(tk->Variables() && !tk->Variables()->empty()) && plain(tk->Stmt(), 0);
+            std::map<std::string, int64_t> frame;
+            std::vector<std::pair<std::string, std::string>> copy_back;   // formal, actual
+            for (size_t i = 0; ok && i < tk->Io_decls()->size(); i++) {
+                auto io = (*tk->Io_decls())[i];
+                const UHDM::typespec* ts = io->Typespec() ? io->Typespec()->Actual_typespec() : nullptr;
+                if (!ts || (ts->UhdmType() != uhdmint_typespec && ts->UhdmType() != uhdminteger_typespec)) {
+                    ok = false;
+                    break;
+                }
+                const std::string fn(io->VpiName());
+                const int dir = io->VpiDirection();
+                auto a = (*args)[i];
+                if (dir == vpiOutput || dir == vpiInout) {
+                    auto r = dynamic_cast<const ref_obj*>(a);
+                    if (!r || r->UhdmType() != uhdmref_obj || !variables.count(std::string(r->VpiName()))) {
+                        ok = false;
+                        break;
+                    }
+                    copy_back.push_back({fn, std::string(r->VpiName())});
+                }
+                if (dir != vpiOutput)
+                    frame[fn] = evaluate_expression(any_cast<const expr*>(a), variables, arrays);
+            }
+            if (!ok) {
+                if (interp_fallback_on_) {
+                    // Only a call that can WRITE something here (an out /
+                    // inout formal): std.env's `finish` writes nothing.
+                    bool writes = false;
+                    if (tk && tk->Io_decls())
+                        for (auto io : *tk->Io_decls())
+                            if (io->VpiDirection() == vpiOutput || io->VpiDirection() == vpiInout) writes = true;
+                    if (writes && !interp_fallback_proc_call_) interp_fallback_proc_call_ = stmt;
+                    interp_fallback(stmt, stringf("a statement of kind %d", stmt_type));
+                    interp_commit();
+                }
+                break;
+            }
+            std::map<std::string, std::vector<int64_t>> frame_arrays;
+            bool bf = false, cf = false;
+            interpret_statement(tk->Stmt(), frame, frame_arrays, bf, cf);
+            for (auto& [fn, an] : copy_back)
+                if (frame.count(fn)) variables[an] = frame[fn];
+            break;
+        }
+
         default:
             if (mode_debug) {
                 uhdm_trace("        Unsupported statement type %d\n", stmt_type);

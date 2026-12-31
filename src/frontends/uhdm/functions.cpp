@@ -4612,7 +4612,11 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
     // only set bit is 63, saw 0 and never entered the loop, and every
     // 58-bit `lfsr_mask_state[j-1] ^ state_val` lost its upper 26 bits.
     // Narrow (<= 32-bit) operands keep the historical signed `int`
-    // comparison so `integer` loop guards (`i >= 0`) still terminate.
+    // comparison so `integer` loop guards (`i >= 0`) still terminate, and a
+    // narrow SIGNED operand pair is read sign-extended: `signed(a) <
+    // signed(b)` over two 5-bit formals compared 28 with 1 for "11100" (-4),
+    // so a folded call of such a function returned the unsigned answer
+    // (#2557, GhdlSynth issue1310).
     auto max_width = [&]() -> int {
         int w = 1;
         for (auto& v : operand_values) w = std::max(w, v.size());
@@ -4719,7 +4723,7 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
         case vpiLeOp:  // <=
             if (operand_values.size() >= 2) {
                 if (!narrow()) return wide_compare(RTLIL::const_le);
-                bool result = operand_values[0].as_int() <= operand_values[1].as_int();
+                bool result = operand_values[0].as_int(opnds_signed) <= operand_values[1].as_int(opnds_signed);
                 return RTLIL::Const(result ? 1 : 0, 1);
             }
             break;
@@ -4727,7 +4731,7 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
         case vpiLtOp:  // <
             if (operand_values.size() >= 2) {
                 if (!narrow()) return wide_compare(RTLIL::const_lt);
-                bool result = operand_values[0].as_int() < operand_values[1].as_int();
+                bool result = operand_values[0].as_int(opnds_signed) < operand_values[1].as_int(opnds_signed);
                 return RTLIL::Const(result ? 1 : 0, 1);
             }
             break;
@@ -4735,7 +4739,7 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
         case vpiGeOp:  // >=
             if (operand_values.size() >= 2) {
                 if (!narrow()) return wide_compare(RTLIL::const_ge);
-                bool result = operand_values[0].as_int() >= operand_values[1].as_int();
+                bool result = operand_values[0].as_int(opnds_signed) >= operand_values[1].as_int(opnds_signed);
                 return RTLIL::Const(result ? 1 : 0, 1);
             }
             break;
@@ -4743,7 +4747,7 @@ RTLIL::Const UhdmImporter::evaluate_operation_const(const operation* op,
         case vpiGtOp:  // >
             if (operand_values.size() >= 2) {
                 if (!narrow()) return wide_compare(RTLIL::const_gt);
-                bool result = operand_values[0].as_int() > operand_values[1].as_int();
+                bool result = operand_values[0].as_int(opnds_signed) > operand_values[1].as_int(opnds_signed);
                 return RTLIL::Const(result ? 1 : 0, 1);
             }
             break;
