@@ -19517,6 +19517,19 @@ RTLIL::SigSpec UhdmImporter::import_operation(const operation* uhdm_op, const UH
                     if (!src_signed_known && !src_signed && operand.is_wire())
                         src_signed = operand.as_wire()->is_signed;
 
+                    // `4'($signed(2'b10))`: $signed wraps its argument in a
+                    // signed wire, so a constant reached the cast as a wire
+                    // and the cast built a $pos -- a variable initialised
+                    // with it got a driver instead of its \init (#2565).
+                    // The wire's constant driver is the value.
+                    if (!operand.is_fully_const() && operand.is_wire() && src_signed_known &&
+                        uhdm_op->Operands()->at(0)->VpiType() == vpiSysFuncCall)
+                        for (auto& conn : module->connections())
+                            if (conn.first == operand) {
+                                if (conn.second.is_fully_const()) operand = conn.second;
+                                break;
+                            }
+
                     if (operand.is_fully_const()) {
                         RTLIL::Const const_val = operand.as_const();
                         if (const_val.size() < target_width) {
