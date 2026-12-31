@@ -6,8 +6,8 @@ module top
 );
     assign out_1 =  in[0] & in[1];
     assign out_2 =  in[0] | in[1];
-    assign out_3 =  in[0] ~& in[1];
-    assign out_4 =  in[0] ~| in[1];
+    assign out_3 =  ~(in[0] & in[1]);
+    assign out_4 =  ~(in[0] | in[1]);
     assign out_5 =  in[0] ^ in[1];
     assign out_6 =  in[0] ~^ in[1];
     assign out_7 =  in[0] ^~ in[1];
