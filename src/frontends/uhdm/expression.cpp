@@ -31449,6 +31449,40 @@ RTLIL::SigSpec UhdmImporter::import_hier_path(const hier_path* uhdm_hier, const 
                         int pr = flat->attributes.at(uid(pr_id)).as_int();
                         low = std::min(pl, pr);
                         ea_asc = pl < pr;
+                    } else if (ew > 0) {
+                        // A module VARIABLE or net (`pipe_t m`, pipe_t =
+                        // `el_t [0:2]`) has no such attributes: its declared
+                        // outer range is on the object, or on its packed
+                        // array type.  Without it an ASCENDING array read
+                        // m[i].val from element 2 - i, the mirror of where
+                        // its writes land (#2561).
+                        const UHDM::any* ag = bs0->Actual_group();
+                        const UHDM::VectorOfrange* prs = nullptr;
+                        if (auto pav = dynamic_cast<const UHDM::packed_array_var*>(ag)) prs = pav->Ranges();
+                        else if (auto pan = dynamic_cast<const UHDM::packed_array_net*>(ag)) prs = pan->Ranges();
+                        if (!prs || prs->empty()) {
+                            const UHDM::ref_typespec* rt = nullptr;
+                            if (auto v = dynamic_cast<const UHDM::variables*>(ag)) rt = v->Typespec();
+                            else if (auto nt = dynamic_cast<const UHDM::net*>(ag)) rt = nt->Typespec();
+                            if (auto pt = rt ? dynamic_cast<const UHDM::packed_array_typespec*>(rt->Actual_typespec())
+                                             : nullptr)
+                                prs = pt->Ranges();
+                        }
+                        if (prs && prs->size() == 1 && (*prs)[0]->Left_expr() && (*prs)[0]->Right_expr()) {
+                            const bool sf = force_const_fold;
+                            force_const_fold = true;
+                            RTLIL::SigSpec l = import_expression((*prs)[0]->Left_expr());
+                            RTLIL::SigSpec r = import_expression((*prs)[0]->Right_expr());
+                            force_const_fold = sf;
+                            if (l.size() && r.size() && l.is_fully_const() && r.is_fully_const() &&
+                                l.is_fully_def() && r.is_fully_def()) {
+                                const int pl = l.as_const().as_int(true), pr = r.as_const().as_int(true);
+                                if (std::abs(pl - pr) + 1 == flat->width / ew) {
+                                    low = std::min(pl, pr);
+                                    ea_asc = pl < pr;
+                                }
+                            }
+                        }
                     }
                 }
             }
