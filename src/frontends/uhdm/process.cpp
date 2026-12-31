@@ -9325,6 +9325,18 @@ bool UhdmImporter::vhdl_process_reads_signal(const UHDM::any* body, bool pure_re
                 return true;
             return all(c->Tf_call_args());
         }
+        // A RANGE attribute (`p'length`, `x'left`, `t'range'high`) reads an
+        // object's BOUNDS, which are static, not its value; its dimension
+        // argument is read.  Any other attribute ('event, 'last_value, a
+        // run-time 'image) still counts.
+        case UHDM::uhdmattribute_name: {
+            auto an = any_cast<const UHDM::attribute_name*>(n);
+            const std::string_view a = an->VpiName();
+            if (a != "length" && a != "left" && a != "right" && a != "high" && a != "low" &&
+                a != "ascending" && a != "range" && a != "reverse_range")
+                return true;
+            return all(an->Arguments());
+        }
         case UHDM::uhdmassignment: {
             auto a = any_cast<const UHDM::assignment*>(n);
             const UHDM::any* l = a->Lhs();
@@ -17917,6 +17929,33 @@ void UhdmImporter::import_tf_call_comb(const UHDM::tf_call* tc,
                         unconstrained_formal_range_[io] = {l, r};
                     }
                 }
+                // An unconstrained STRING formal (`constant p : in string`)
+                // takes the actual's range in CHARACTERS: `p'length` of
+                // `proc1("Testing", l)` imported as nothing, refused since
+                // (vests tc1422).  A string is indexed from 1 ascending
+                // unless the actual says otherwise.
+                if (auto sts = dynamic_cast<const string_typespec*>(io->Typespec()->Actual_typespec());
+                    sts && (!sts->Ranges() || sts->Ranges()->empty())) {
+                    const any* act = (*args)[arg_idx];
+                    int aw = 0;
+                    if (auto ae = dynamic_cast<const expr*>(act)) {
+                        RTLIL::SigSpec probe = mapped_select_actual(ae);
+                        if (probe.empty()) probe = import_expression(ae, outer_mapping);
+                        aw = probe.size();
+                    }
+                    if (aw > 0 && aw % 8 == 0) {
+                        width = aw;
+                        const int n = aw / 8;
+                        int l = 1, r = n, al, ar;
+                        unconstrained_formal_dir_.erase(io);
+                        if (attribute_prefix_range(act, al, ar) && std::abs(al - ar) + 1 == n) {
+                            l = al;
+                            r = ar;
+                            if (attribute_prefix_dir_) unconstrained_formal_dir_[io] = attribute_prefix_dir_;
+                        }
+                        unconstrained_formal_range_[io] = {l, r};
+                    }
+                }
             }
             // A VHDL formal of an UNCONSTRAINED ARRAY type (`constant tuser :
             // tuser_array_t` with `std_logic_array_t(open)(...)`) takes its
@@ -20978,6 +21017,8 @@ void UhdmImporter::inline_func_body_comb(const any* stmt, RTLIL::Process* proc,
                     // the select's low-end bit offset and dyn_w its width.
                     RTLIL::SigSpec dyn_off;
                     int dyn_w = -1;
+                    // The select's imported bounds, for a write dropped below.
+                    RTLIL::SigSpec sel_bounds;
                     if (lhs_expr->VpiType() == vpiIndexedPartSelect) {
                         // `local[k*W +: W] = …` — same class as the plain
                         // part-select below; without it the write was dropped
@@ -20994,6 +21035,8 @@ void UhdmImporter::inline_func_body_comb(const any* stmt, RTLIL::Process* proc,
                         expression_context_width = saved_ictx;
                         RTLIL::SigSpec w = import_expression(
                             any_cast<const expr*>(ips->Width_expr()), &func_mapping);
+                        sel_bounds.append(b);
+                        sel_bounds.append(w);
                         if (b.is_fully_const() && w.is_fully_const()) {
                             int o = b.as_const().as_int();
                             int wd = w.as_const().as_int();
@@ -21020,6 +21063,8 @@ void UhdmImporter::inline_func_body_comb(const any* stmt, RTLIL::Process* proc,
                             any_cast<const expr*>(ps->Left_range()), &func_mapping);
                         RTLIL::SigSpec r = import_expression(
                             any_cast<const expr*>(ps->Right_range()), &func_mapping);
+                        sel_bounds.append(l);
+                        sel_bounds.append(r);
                         if (l.is_fully_const() && r.is_fully_const()) {
                             int li = l.as_const().as_int(), ri = r.as_const().as_int();
                             sel_off = std::min(li, ri);
@@ -21034,6 +21079,7 @@ void UhdmImporter::inline_func_body_comb(const any* stmt, RTLIL::Process* proc,
                         RTLIL::SigSpec ix =
                             import_expression(bs->VpiIndex(), &func_mapping);
                         expression_context_width = saved_ictx;
+                        sel_bounds.append(ix);
                         // An ELEMENT of a packed array of a typedef
                         // (`function w64_t [7:0] f; f[i] = <64 bits>`,
                         // prim_sha2_pkg::compress_multi_256, issue #1925):
@@ -21147,6 +21193,27 @@ void UhdmImporter::inline_func_body_comb(const any* stmt, RTLIL::Process* proc,
                         uhdm_trace("      inline_func_body_comb: %s[%d+:%d] = %s\n",
                             base.c_str(), sel_off, sel_w, log_signal(r2).c_str());
                     } else if (!base.empty()) {
+                        // A write whose value or bounds come from
+                        // simulation-only state (`v_result(1 to v_width) :=
+                        // v_line.all`, `v_width := v_line'length`; NvcRegress
+                        // array14) leaves the target unknown: it becomes a
+                        // placeholder of that state, which the read refuses
+                        // when the design reads it.  Dropped, the target kept
+                        // its old value and the read passed.
+                        const SimOnlyValue* so = nullptr;
+                        for (RTLIL::SigSpec sig : {rhs, sel_bounds})
+                            for (auto& c : sig.chunks())
+                                if (c.wire && !so)
+                                    for (auto& v : sim_only_values_)
+                                        if (v.mod == module && v.wire == c.wire->name.str()) { so = &v; break; }
+                        auto fit2 = func_mapping.find(base);
+                        if (so && fit2 != func_mapping.end() && fit2->second.size() > 0) {
+                            const SimOnlyValue v = *so;
+                            func_mapping[base] = sim_only_placeholder(fit2->second.size(), v.construct,
+                                                                      lhs_expr, v.issue, v.wrong_value);
+                            uhdm_trace("      inline_func_body_comb: %s = sim-only placeholder (dynamic write of %s)\n",
+                                       base.c_str(), v.construct.c_str());
+                        } else
                         log_warning(
                             "inline_func_body_comb: dropped part/bit-select "
                             "write to '%s' (dynamic or out-of-range select)\n",

@@ -1,0 +1,1 @@
+is simulation-only state, but the design reads the value it computes \(#2248\)

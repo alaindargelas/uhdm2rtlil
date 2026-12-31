@@ -4997,6 +4997,50 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
         // something the fold then uses (`mc : rec(prefix(1 to
         // prefix'length), ...)`, nvc issue852): the fold is not a constant.
         if (feval_active_) feval_unsupported_ = true;
+        // In a VHDL design, an attribute nothing above answers imported as
+        // an EMPTY value, and a comparison with it was a silent constant
+        // (`abc'left = 0.0` of a REAL subtype Surelog drops, Surelog #5015;
+        // `HEAD'low` of an access object; `i11'base'left` -- 18 vests Cob
+        // checks read FALSE beside a passing read).  An X placeholder,
+        // refused by name if the design reads it, as a run-time 'image is
+        // (#2190).  An attribute of an access object is simulation-only
+        // state (#2248).
+        if (module && !feval_active_ && vhdl_param_import_depth_ == 0 && is_vhdl_source(uhdm_expr)) {
+            auto an = any_cast<const attribute_name*>(uhdm_expr);
+            const std::string a(an->VpiName());
+            const UHDM::any* pact = nullptr;
+            if (auto pr = dynamic_cast<const ref_obj*>(an->Prefix())) pact = pr->Actual_group();
+            if (vhdl_access_object(pact))
+                return sim_only_placeholder(a == "ascending" ? 1 : kVhdlIntegerWidth,
+                                            "the attribute '" + a + " of an access object", an);
+            // Only the shapes known to reach here with a VALUE nothing else
+            // computes: an empty result is also how a caller learns to try
+            // another route (a flop's `clk'event`, a generic type's 'high),
+            // so a blanket refusal moved 155 correct sweep cases.
+            //  * a scalar attribute of a REAL type or object (Surelog #5015
+            //    hands a REAL subtype over as its base real_typespec);
+            //  * an attribute of `T'base` (Surelog #5016: a subtype has no
+            //    link to its base type).
+            static const std::set<std::string> scalar_attrs = {"left", "right", "high", "low", "ascending"};
+            bool known_wrong = false;
+            if (scalar_attrs.count(a)) {
+                const UHDM::any* pre = an->Prefix();
+                if (auto pa = dynamic_cast<const attribute_name*>(pre); pa && std::string_view(pa->VpiName()) == "base")
+                    known_wrong = true;
+                const UHDM::typespec* pts = nullptr;
+                if (auto rt = dynamic_cast<const ref_typespec*>(pre)) pts = rt->Actual_typespec();
+                else if (pact) {
+                    if (auto t = dynamic_cast<const UHDM::typespec*>(pact)) pts = t;
+                    else if (auto e = dynamic_cast<const UHDM::expr*>(pact); e && e->Typespec())
+                        pts = e->Typespec()->Actual_typespec();
+                }
+                if (pts && pts->UhdmType() == uhdmreal_typespec) known_wrong = true;
+            }
+            if (known_wrong)
+                return sim_only_placeholder(a == "ascending" ? 1 : kVhdlIntegerWidth,
+                                            "the attribute '" + a + ", which read_uhdm does not evaluate here", an,
+                                            "unsupported attribute", /*wrong_value=*/true);
+        }
         return RTLIL::SigSpec();
     }
 
@@ -23311,8 +23355,23 @@ RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an,
     if (attr != "left" && attr != "right" && attr != "low" && attr != "high" &&
         attr != "length" && attr != "ascending")
         return RTLIL::SigSpec();
-    attribute_prefix_dim_ = dim;
-    if (!attribute_prefix_range(an->Prefix(), l, r)) {
+    // An attribute of a RANGE (`t'range'left`, `x'reverse_range(2)'high`)
+    // is the attribute of the object the range is taken of, in the
+    // dimension the range names -- reversed for 'reverse_range.  Unanswered,
+    // it imported as nothing and `t'range'left = 0` was a silent FALSE
+    // (vests simple-range-attribute).
+    const any* range_of = an->Prefix();
+    int range_dim = dim;
+    bool reversed = false;
+    if (auto ra = dynamic_cast<const attribute_name*>(range_of);
+        ra && ra->Prefix() && dim == 1 && is_vhdl_source(an) &&
+        (std::string_view(ra->VpiName()) == "range" || std::string_view(ra->VpiName()) == "reverse_range")) {
+        reversed = std::string_view(ra->VpiName()) == "reverse_range";
+        range_dim = vhdl_attr_dimension(ra);
+        range_of = ra->Prefix();
+    }
+    attribute_prefix_dim_ = range_dim;
+    if (!attribute_prefix_range(range_of, l, r)) {
         // A dimension past the first that is not known: answering
         // dimension 1 (or nothing, read as 0) was a silent wrong value.
         if (module && dim != 1 && is_vhdl_source(an))
@@ -23331,6 +23390,10 @@ RTLIL::SigSpec UhdmImporter::import_attribute_name(const attribute_name* an,
     // The direction, when the range carries one: a VHDL NULL range (`40
     // to 25`, `2 downto 5`) has no elements, its 'low its left bound when
     // ascending (#2307).
+    if (reversed) {
+        std::swap(l, r);
+        attribute_prefix_dir_ = -attribute_prefix_dir_;
+    }
     const bool asc = attribute_prefix_dir_ ? attribute_prefix_dir_ > 0 : l < r;
     const bool null_range = attribute_prefix_dir_ && (asc ? l > r : l < r);
     if (attr == "ascending") return RTLIL::SigSpec(asc ? RTLIL::State::S1 : RTLIL::State::S0);

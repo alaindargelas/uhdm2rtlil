@@ -177,6 +177,7 @@ NvcRegressCob/regress/reflect4.cob.vhd access reflect4.cob.vhd:45.17-45.28: the 
 NvcRegressCob/regress/shared1.cob.vhd shared-variable shared1.cob.vhd:49.9-49.16: shared variable 'pglobal' declared in package 'p' is one object shared by every process that uses it, which read_uhdm does not build (#2256)
 NvcRegressCob/regress/signal19.cob.vhd time-wait signal19.cob.vhd:18.5-24.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'o' it writes (#2249)
 NvcRegressCob/regress/signal21.cob.vhd time-wait signal21.cob.vhd:17.5-33.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'x' it writes (#2249)
+NvcRegressCob/regress/textio1.cob.vhd access textio1.cob.vhd:22.17-22.25: the attribute 'length of an access object is simulation-only state, but the design reads the value it computes (#2248)
 NvcRegressCob/regress/wait21.cob.vhd time-wait wait21.cob.vhd:60.5-66.17: a process that waits for a time ('wait for'), which only a simulator can run, but the design reads the signal 'ctl' it writes (#2249)
 NvcUnit/elab/toplevel5.vhd NO-TOP generic-without-default: issue926: generics g : integer, type t have no default
 NvcUnit/perf/bigcase.vhd stimulus-unroll UHDM: Exception in process import: process too large to import: more than 1000000 statements after unrolling loops and inlining calls (correct refusal: a testbench stimulus loop past the unroll bound)

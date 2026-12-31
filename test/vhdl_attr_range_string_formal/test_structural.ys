@@ -1,0 +1,11 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_attr_range_string_formal
+proc
+flatten
+delete t:$check t:$print t:$assert
+opt
+check -assert
+# Every attribute and both checks hold (ghdl -r), so y = a.
+sat -set a 16'b0000000000000000 -prove y 16'b0000000000000000 -verify
+sat -set a 16'b1011010011100101 -prove y 16'b1011010011100101 -verify
+sat -set a 16'b0100101100011010 -prove y 16'b0100101100011010 -verify
