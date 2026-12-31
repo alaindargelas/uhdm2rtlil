@@ -1,0 +1,8 @@
+# Expected values from Verilator 5.054: before the first edge dout = d0 = 5,
+# b0 = b1 = 8'h3c, r0 = r1 = -3, pv = {1, 2, 3}, kv = {6, 9, 6}; the clocked
+# elements then follow din / bin and the others keep their initial values.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc; flatten; opt
+sat -verify -seq 1 -set din 7 -set bin 8'h81 -prove dout 5 -prove d0 5 -prove b0 8'h3c -prove b1 8'h3c -prove r0 32'hfffffffd -prove r1 32'hfffffffd -prove p0 4'h1 -prove p1 4'h2 -prove p2 4'h3 -prove k0 4'h6 -prove k1 4'h9 -prove k2 4'h6
+sat -verify -seq 2 -prove-skip 1 -set din 7 -set bin 8'h81 -prove dout 7 -prove d0 5 -prove b0 8'h81 -prove b1 8'h3c -prove r0 32'hfffffffd -prove r1 32'hfffffffd -prove p0 4'h1 -prove p1 4'h2 -prove p2 4'h1 -prove k0 4'h6 -prove k1 4'h8 -prove k2 4'h6
