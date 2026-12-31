@@ -6591,9 +6591,40 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
         // to the value.  Once per module: every instance of it shares the body.
         if (uhdm_module->Variables() && modules_from_definition_.count(modname) &&
             sv_instance_inits_done_.insert(modname).second) {
+            // A CONSTANT expression, not only a literal: a cast or a
+            // constant system function of literals and parameters
+            // (`logic ff = 1'($unsigned(1'b1));`, #2565).  Nothing that
+            // reads a signal: importing it here would build logic.
+            std::function<bool(const UHDM::any*)> const_tree = [&](const UHDM::any* e) -> bool {
+                if (!e) return false;
+                switch (e->UhdmType()) {
+                case uhdmconstant: return true;
+                case uhdmoperation: {
+                    auto op = static_cast<const UHDM::operation*>(e);
+                    if (!op->Operands() || op->Operands()->empty()) return false;
+                    for (auto o : *op->Operands())
+                        if (!const_tree(o)) return false;
+                    return true;
+                }
+                case uhdmsys_func_call: {
+                    auto sf = static_cast<const UHDM::sys_func_call*>(e);
+                    std::string n(sf->VpiName());
+                    if (n != "$unsigned" && n != "$signed" && n != "$clog2") return false;
+                    if (!sf->Tf_call_args() || sf->Tf_call_args()->empty()) return false;
+                    for (auto a : *sf->Tf_call_args())
+                        if (!const_tree(a)) return false;
+                    return true;
+                }
+                case uhdmref_obj: {
+                    auto act = static_cast<const UHDM::ref_obj*>(e)->Actual_group();
+                    return act && (act->UhdmType() == uhdmparameter || act->UhdmType() == uhdmenum_const);
+                }
+                default: return false;
+                }
+            };
             for (auto var : *uhdm_module->Variables()) {
-                auto ce = dynamic_cast<const UHDM::constant*>(var->Expr());
-                if (!ce) continue;
+                auto ce = dynamic_cast<const UHDM::expr*>(var->Expr());
+                if (!ce || !const_tree(ce)) continue;
                 RTLIL::Wire* w = existing_mod->wire(RTLIL::escape_id(std::string(var->VpiName())));
                 if (!w || w->port_input || w->attributes.count(ID::init)) continue;
                 int saved_ctx = expression_context_width;
