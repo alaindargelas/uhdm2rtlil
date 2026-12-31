@@ -1,0 +1,25 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 5
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. dut.bt [3:0]  [unused]  dut.sv:26.8-26.10
+        wire is driven but never used (4 bits); driven by: constant in connect \bt = { \c 4'0000 }
+    2. dut.o [5:0]  [unused]  dut.sv:25.11-25.12
+        wire is driven but never used (6 bits); driven by: constant in connect \o = { \rq 2'01 }
+    3. dut.ra [3:0]  [unused]  dut.sv:24.15-24.17
+        wire is never used (4 bits) [same net as \a [0], \o [6] and 3 more]
+    4. dut.ra [11:8]  [unused]  dut.sv:24.15-24.17
+        wire is never used (4 bits) [same net as \b [0], \o [2] and 3 more]
+    5. dut.sq [3:0]  [unused]  dut.sv:23.10-23.12
+        wire is never used (4 bits) [same net as \b [0], \o [2] and 3 more]
+
+Summary
+  rule           violations   waived
+  unused                  5        0
+  total                   5        0
+==== end of checkrtl report ====
