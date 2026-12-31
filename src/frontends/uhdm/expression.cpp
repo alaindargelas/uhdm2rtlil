@@ -22654,6 +22654,17 @@ RTLIL::SigSpec UhdmImporter::import_part_select(const part_select* uhdm_part, co
             if (auto ag = uhdm_part->Actual_group()) {
                 if (auto v = dynamic_cast<const UHDM::variables*>(ag)) rts2 = v->Typespec();
                 else if (auto n = dynamic_cast<const UHDM::net*>(ag)) rts2 = n->Typespec();
+                // A FORMAL of a constrained type (`x : asc_t`, asc_t 0 to
+                // 15): its value comes from the actual, whatever the actual's
+                // own range, laid out in the formal's range.  Without its
+                // declared range, x(0 to 3) took bits [3:0], the RIGHTMOST
+                // four elements, where element 0 of an ascending range is
+                // the MSB: f(x"1234") read x"4123" (#2551).  An
+                // unconstrained formal's typespec has no range: it is
+                // sized by its actual (unconstrained_formal_range_).
+                else if (auto io = dynamic_cast<const UHDM::io_decl*>(ag);
+                         io && !unconstrained_formal_range_.count(io))
+                    rts2 = io->Typespec();
             }
             const UHDM::typespec* at2 = rts2 ? rts2->Actual_typespec() : nullptr;
             const UHDM::VectorOfrange* rgs = nullptr;
