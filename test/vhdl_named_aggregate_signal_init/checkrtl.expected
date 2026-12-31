@@ -1,0 +1,20 @@
+==== checkrtl report ====
+
+Clocks: 1 domain, 26 flip-flop bits
+  clk                          26 flip-flop bits (26 on the clock itself)
+
+Resets: 0 asynchronous, 0 synchronous
+  (no reset)                   26 flip-flop bits
+
+Violations: 1
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. vhdl_named_aggregate_signal_init.q [0]  [unused]  dut.vhd:16.10-16.11
+        wire is driven but never used (1 bit); driven by: process assignment target in clocked
+        process $proc$dut.vhd:22$N
+
+Summary
+  rule           violations   waived
+  unused                  1        0
+  total                   1        0
+==== end of checkrtl report ====
