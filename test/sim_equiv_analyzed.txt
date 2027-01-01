@@ -985,6 +985,20 @@ Test: yosys_issue_6307_oor_mem2reg_write
     stimulus the RTL shows z0 = 7 whenever a = 4 (rtl=0x7 nl=0x1).
     CONFIRMED ARTIFACT: Verilator-vs-LRM on an out-of-range write.
 
+Test: issue_6597_read_verilog_sv_a_write_to
+    sv-yosys-issues row (YosysHQ/yosys#6597, chipsalliance/uhdm2rtlil#2592):
+    `a = 8'h00; a[0][5] = 1'b1;` on `logic [1:0][3:0] a` writes bit 5 of the
+    4-bit element a[0], an index out of its range.  IEEE 1800-2023 7.4.6 makes
+    a write with an invalid index a no-op (and 11.5.1 an out-of-range
+    bit-select read X), so w = 8'h00.  read_uhdm gives 8'h00, and so does
+    read_slang once its -Windex-oob error (why the row has no reference) is
+    lowered: `read_slang -Wno-index-oob` proves w == 0.  Verilator 5.054 masks
+    the index to 5 & 3 = 1 (SELRANGE warning) and writes a[0][1], w = 8'h02;
+    read_verilog writes the neighbouring element's bit, w = 8'h20 (the issue
+    itself).  The same write is pinned by packed_inner_index_oor's
+    test_structural.ys.  CONFIRMED ARTIFACT: Verilator-vs-LRM on an
+    out-of-range write.
+
 Test: issue_1990_dynamic_bit_write_with_signed_expression
     sv-yosys-issues row (YosysHQ/yosys#1990): `dout[n^1 +: 1] = din[n]` with a
     SIGNED 5-bit `n` indexes a 32-bit vector out of range whenever n < 0.  The
