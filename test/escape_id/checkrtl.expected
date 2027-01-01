@@ -4,12 +4,25 @@ Clocks: 0 domains, 0 flip-flop bits
 
 Resets: 0 asynchronous, 0 synchronous
 
-Violations: 0
+Violations: 5
+
+  undriven: a signal that is read but has no driver
+    1. 1dff.q  [undriven]  dut.sv:4.1-4.2
+        output port has no driver (1 bit)
+    2. 1dff.q~  [undriven]  dut.sv:5.1-5.9
+        output port has no driver (1 bit)
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. 1dff.cl$k  [unused]  dut.sv:7.1-7.5
+        input port is never used (1 bit)
+    2. 1dff.d  [unused]  dut.sv:6.1-6.2
+        input port is never used (1 bit)
+    3. 1dff.reset*  [unused]  dut.sv:8.1-8.13
+        input port is never used (1 bit)
 
 Summary
   rule           violations   waived
-  total                   0        0
-  no violation of: cdc, cdcbus, clkdata, clkgate, combloop, connspec, dead, depth, fsm, initonly,
-  latch, looppath, multidriven, portwidth, power, rdc, reconv, rstsync, stuck, tristate, undriven,
-  unused, xsource
+  undriven                2        0
+  unused                  3        0
+  total                   5        0
 ==== end of checkrtl report ====
