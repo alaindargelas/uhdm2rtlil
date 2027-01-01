@@ -206,6 +206,7 @@ std::vector<std::unique_ptr<Check>> all_checks();
 std::unique_ptr<Check> make_connectivity_check(); // undriven, initonly, unused
 std::unique_ptr<Check> make_comb_loop_check();    // combloop
 std::unique_ptr<Check> make_multi_driver_check(); // multidriven
+std::unique_ptr<Check> make_input_driven_check(); // inputdriven
 std::unique_ptr<Check> make_latch_check();        // latch
 std::unique_ptr<Check> make_xsource_check();      // xsource
 std::unique_ptr<Check> make_stuck_check();        // stuck

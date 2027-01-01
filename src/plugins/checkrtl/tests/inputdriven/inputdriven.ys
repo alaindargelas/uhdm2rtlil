@@ -1,0 +1,19 @@
+# 2 input ports driven inside their module (a latch on din[3:0], an instance
+# output on a); none on inout ports, a tri-state buffer or a read input.
+# through the UHDM frontend (run_tests.sh replaces @UHDM@)
+read_uhdm @UHDM@
+hierarchy -check -top top
+proc
+checkrtl -rule inputdriven -expect inputdriven 2
+design -reset
+# and through read_verilog
+read_verilog -sv inputdriven.sv
+hierarchy -check -top top
+proc
+checkrtl -rule inputdriven -expect inputdriven 2
+design -reset
+# Not a default rule: a plain run does not report it.
+read_verilog -sv inputdriven.sv
+hierarchy -check -top top
+proc
+checkrtl -expect inputdriven 0
