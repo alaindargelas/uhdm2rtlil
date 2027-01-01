@@ -140,6 +140,17 @@ bool vhdl_real_source_literal(const UHDM::constant* c, double& out) {
     return true;
 }
 
+
+// The bounds of a REAL type or subtype (#5019): `subtype rs is real range 20.0
+// downto 0.0` and `type ft is range -1.5 to 2.5` carry their range; a subtype
+// with none (`subtype r2 is rs`) takes its alias's, and the predefined REAL,
+// with no range of its own, is the whole double range, ascending (what GHDL
+// and nvc give `real'right`).  False when a bound is not computed exactly.
+static const UHDM::typespec* real_alias_of(const UHDM::typespec* ts) {
+    auto rt = dynamic_cast<const UHDM::real_typespec*>(ts);
+    return rt ? ts_of(rt->Typedef_alias()) : nullptr;
+}
+
 bool is_integral(double d) { return std::isfinite(d) && std::floor(d) == d; }
 
 // |a - b| is too small for an approximate operand to decide.
@@ -387,6 +398,46 @@ bool UhdmImporter::vhdl_real_eval(const UHDM::any* e, VhdlRealValue& out, int de
             out.i = r;
             return true;
         }
+        case uhdmattribute_name: {
+            // 'left / 'right / 'high / 'low of a REAL type or subtype.
+            auto an = any_cast<const UHDM::attribute_name*>(e);
+            const std::string a(an->VpiName());
+            if (a != "left" && a != "right" && a != "high" && a != "low") return false;
+            if (an->Arguments() && !an->Arguments()->empty()) return false;
+            auto prt = dynamic_cast<const UHDM::ref_typespec*>(an->Prefix());
+            const UHDM::typespec* ts = ts_of(prt);
+            if (!is_real_ts(ts)) return false;
+            VhdlRealValue l, r;
+            for (int hop = 0; ts && hop < 16; hop++, ts = real_alias_of(ts)) {
+                auto rt = dynamic_cast<const UHDM::real_typespec*>(ts);
+                if (!rt) return false;
+                if (rt->Ranges() && !rt->Ranges()->empty()) {
+                    if (rt->Ranges()->size() != 1) return false;
+                    const UHDM::range* rg = (*rt->Ranges())[0];
+                    if (!vhdl_real_eval(rg->Left_expr(), l, depth + 1) || !as_real(l)) return false;
+                    if (!vhdl_real_eval(rg->Right_expr(), r, depth + 1) || !as_real(r)) return false;
+                    break;
+                }
+                if (!real_alias_of(ts)) {
+                    // the predefined REAL: no range, no alias
+                    std::string n(ts->VpiName());
+                    std::transform(n.begin(), n.end(), n.begin(), ::tolower);
+                    if (n != "real") return false;
+                    l.d = -std::numeric_limits<double>::max();
+                    r.d = std::numeric_limits<double>::max();
+                    l.is_real = r.is_real = true;
+                    break;
+                }
+            }
+            if (!l.is_real || !r.is_real) return false;
+            const bool asc = l.d < r.d;   // as the integer attributes read it
+            out.is_real = true;
+            out.approx = l.approx || r.approx;
+            out.d = a == "left" ? l.d : a == "right" ? r.d
+                  : a == "high" ? (asc ? r.d : l.d) : (asc ? l.d : r.d);
+            vhdl_real_saw_real_ = true;
+            return true;
+        }
         case uhdmfunc_call: {
             // ieee.math_real, by its declaration (a use clause or a selected
             // name `ieee.math_real.ceil` bind the same function).
@@ -479,6 +530,10 @@ static bool vhdl_real_tree_rec(const UHDM::any* e, int d) {
         case uhdmref_obj: {
             auto p = dynamic_cast<const UHDM::parameter*>(any_cast<const UHDM::ref_obj*>(e)->Actual_group());
             return p && is_real_ts(ts_of(p->Typespec()));
+        }
+        case uhdmattribute_name: {
+            auto an = any_cast<const UHDM::attribute_name*>(e);
+            return is_real_ts(ts_of(dynamic_cast<const UHDM::ref_typespec*>(an->Prefix())));
         }
         case uhdmfunc_call: {
             auto f = any_cast<const UHDM::func_call*>(e)->Function();

@@ -5017,8 +5017,9 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
             // computes: an empty result is also how a caller learns to try
             // another route (a flop's `clk'event`, a generic type's 'high),
             // so a blanket refusal moved 155 correct sweep cases.
-            //  * a scalar attribute of a REAL type or object (Surelog #5015
-            //    hands a REAL subtype over as its base real_typespec);
+            //  * a scalar attribute of a REAL type or object that
+            //    vhdl_real_fold could not compute exactly (a subtype's
+            //    range is read there since Surelog #5015);
             //  * an attribute of `T'base` (Surelog #5016: a subtype has no
             //    link to its base type).
             static const std::set<std::string> scalar_attrs = {"left", "right", "high", "low", "ascending"};
