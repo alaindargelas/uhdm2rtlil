@@ -149,6 +149,7 @@ CVA6_TRAP=0
 on_exit() {
     local rc=$?
     dump_results_file 2>/dev/null || true
+    [ -n "${CVA6_RESULTS:-}" ] && rm -f "$CVA6_RESULTS"
     if [ "$rc" -eq 0 ] && [ "$CVA6_TRAP" -eq 1 ] && [ "$CVA6_FAILED" -eq 1 ]; then
         echo ""
         echo "❌ TEST SUITE FAILED - CVA6 module equivalence regressions"
@@ -169,6 +170,10 @@ run_cva6_suite() {
     # without this every shard would re-run all 146 of them.
     local sargs=()
     [ "$SHARD_TOT" -gt 0 ] && sargs+=(--shard "$SHARD_IDX/$SHARD_TOT")
+    # This invocation's verdicts, in a file of its own: shards run in
+    # parallel share cva6_equiv/work, so its .results is not this shard's.
+    CVA6_RESULTS=$(mktemp "${TMPDIR:-/tmp}/cva6_results.XXXXXX")
+    sargs+=(--results "$CVA6_RESULTS")
     if [ -n "$SPECIFIC_TEST" ]; then
         "$script" ${sargs+"${sargs[@]}"} "$SPECIFIC_TEST"
     else
@@ -176,9 +181,25 @@ run_cva6_suite() {
     fi
 }
 
+# This invocation's CVA6 verdicts as `cva6 KIND MOD GOT WANT` lines of the
+# results file.
+dump_cva6_lines() {
+    [ -n "${CVA6_RESULTS:-}" ] && [ -f "$CVA6_RESULTS" ] || return 0
+    while read -r kind mod got want; do
+        [ -n "$kind" ] && printf 'cva6 %s %s %s %s\n' "$kind" "$mod" "$got" "${want:-$got}"
+    done < "$CVA6_RESULTS"
+}
+
 if [ "$CVA6_ONLY" = true ]; then
     run_cva6_suite
-    exit $?
+    rc=$?
+    # The EXIT trap's dump_results_file is defined further down, past this
+    # exit, so --cva6 writes its results file here.
+    if [ -n "$RESULTS_FILE" ]; then
+        dump_cva6_lines > "$RESULTS_FILE"
+        echo "wrote $RESULTS_FILE"
+    fi
+    exit $rc
 fi
 # NOTE: for a full run the CVA6 stage runs LAST (just before the summary), not
 # here.  It is by far the slowest stage — 146 modules, each its own Surelog
@@ -1449,12 +1470,11 @@ dump_results_file() {
             eval "for _x in \"\${${arr}[@]}\"; do [ -n \"\$_x\" ] && printf 'list %s %s\n' \"$arr\" \"\$_x\"; done"
         done
         # The CVA6 stage keeps its own per-module verdicts.  Only report them
-        # when the stage actually ran in THIS invocation — otherwise a stale
-        # work/.results from an earlier run leaks into a --no-cva6 report.
-        if [ "$RUN_CVA6" = true ] && [ -f "$SCRIPT_DIR/cva6_equiv/work/.results" ]; then
-            while read -r kind mod got want; do
-                [ -n "$kind" ] && printf 'cva6 %s %s %s %s\n' "$kind" "$mod" "$got" "${want:-$got}"
-            done < "$SCRIPT_DIR/cva6_equiv/work/.results"
+        # when the stage actually ran in THIS invocation (CVA6_RESULTS, the
+        # file it wrote): a stale work/.results of an earlier run must not
+        # leak into a --no-cva6 report, nor another shard's into this one.
+        if [ "$RUN_CVA6" = true ]; then
+            dump_cva6_lines
         fi
     } > "$RESULTS_FILE"
     echo "wrote $RESULTS_FILE"

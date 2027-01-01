@@ -49,9 +49,13 @@ fi
 # Materialise the flist with real paths (regenerated each run; not committed).
 FLIST="$WORKROOT/cva6.f"
 mkdir -p "$WORKROOT"
+# Written aside and renamed: shards run in parallel (run_all_tests.sh
+# --shard) share this file, and one shard's `>` must not truncate it under
+# another's surelog.
 sed -e "s|__CVA6_RTL__|$RTL|g" \
     -e "s|${DEFAULT_CONFIG}_config_pkg.sv|${CONFIG}_config_pkg.sv|" \
-    "$HERE/cva6.flist" > "$FLIST"
+    "$HERE/cva6.flist" > "$FLIST.$$"
+mv -f "$FLIST.$$" "$FLIST"
 # adjudicate.py reads these: it must co-simulate the SAME flavour, out of the
 # same work root, or a flavour's co-sim would rebuild the default's RTL.
 export CVA6_FLIST="$FLIST"
@@ -87,6 +91,10 @@ if [ -n "$SHARD" ]; then
   mods=(${sel+"${sel[@]}"})
   echo "shard $idx/$tot: ${#mods[@]} modules"
 fi
+# This run's verdicts.  Each shard has its own file: shards in parallel share
+# WORKROOT, and one file truncated by each and appended to by all mixed their
+# verdicts and counts.
+RESULTS="$WORKROOT/.results${SHARD:+.$idx-of-$tot}"
 
 # Each module is an independent surelog+SAT run, so fan them out; a serial pass
 # over the whole of CVA6 would take many hours and this suite is part of the
@@ -109,7 +117,7 @@ run_one() {
   if [ -z "${FULL_SWEEP:-}" ] && [ -z "${TIMEOUT:-}" ] &&
      [ "$tmo" -gt "${LONG_BUDGET_S:-900}" ]; then
     printf "  ⊘  %-34s long-budget (%ss) — skipped locally, nightly covers it (FULL_SWEEP=1 to include)\n" "$mod" "$tmo"
-    echo "SKIP $mod long" >> "$WORKROOT/.results"; return 0
+    echo "SKIP $mod long" >> "$RESULTS"; return 0
   fi
   # `dead` = the module cannot be elaborated at THIS configuration, so there is
   # nothing to measure and it must not count against coverage.  Not a harness
@@ -118,11 +126,11 @@ run_one() {
   # wt_dcache instead.  Skipped outright rather than burning a surelog+SAT run.
   if [ "$want" = dead ]; then
     printf "  ⊘  %-34s not instantiable at this config — excluded\n" "$mod"
-    echo "SKIP $mod dead" >> "$WORKROOT/.results"; return 0
+    echo "SKIP $mod dead" >> "$RESULTS"; return 0
   fi
   wrap="$HERE/wrappers/wrapper_$mod.sv"
   if [ ! -f "$wrap" ]; then
-    echo "  ?? $mod — no wrapper"; echo "SKIP $mod" >> "$WORKROOT/.results"; return 0
+    echo "  ?? $mod — no wrapper"; echo "SKIP $mod" >> "$RESULTS"; return 0
   fi
   work="$WORKROOT/$mod"; mkdir -p "$work"; pushd "$work" >/dev/null
   top="${mod}_equiv"
@@ -139,7 +147,7 @@ run_one() {
   fi
   if [ ! -f slpp_all/surelog.uhdm ]; then
     echo "  ?? $mod — surelog produced no UHDM (see $work/surelog.log)"
-    echo "SKIP $mod" >> "$WORKROOT/.results"; popd >/dev/null; return 0
+    echo "SKIP $mod" >> "$RESULTS"; popd >/dev/null; return 0
   fi
 
   # Assertions are not hardware, and this flow compares hardware.  Both sides
@@ -189,24 +197,21 @@ EOF
   # `ulimit -c 0`: the kill aborts, and apport would otherwise capture a
   # core of the whole capped address space -- gigabytes, on a VM already
   # near its RAM limit.
+  # cap_run / cap_budget (cap_run.sh) tell a kill at the cap -- whatever the
+  # message, or none, and before the SAT pass too -- from a crash.
   if [ -n "${MEM_LIMIT_KB:-}" ]; then
-    timeout -k 10 "$tmo" bash -c       "ulimit -Sv $MEM_LIMIT_KB; ulimit -c 0; exec \"$YOSYS\" -m \"$PLUGIN\" miter.ys"       > miter.log 2>&1
+    cap_run vmpeak.txt "$tmo" "$YOSYS" -m "$PLUGIN" miter.ys > miter.log 2>&1
+    rc=$?
+    peak=$(cat vmpeak.txt 2>/dev/null)
+    if cap_budget "$rc" miter.log "$peak"; then
+      # Named, so that a real crash near the cap stays visible.
+      printf "  ⓘ  %-34s killed at the memory cap (exit %s, VmPeak %s of %s kB, rule: %s) — a budget outcome\n" \
+          "$mod" "$rc" "${peak:-?}" "$MEM_LIMIT_KB" "$CAP_RULE"
+      rc=124  # memory-limit kill = budget outcome
+    fi
   else
     timeout -k 10 "$tmo" "$YOSYS" -m "$PLUGIN" miter.ys > miter.log 2>&1
-  fi
-  rc=$?
-  if [ -n "${MEM_LIMIT_KB:-}" ] && [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ] &&
-     grep -qiE "bad_alloc|out of memory|failed to allocate" miter.log; then
-    rc=124  # memory-limit kill = budget outcome
-  fi
-  # The same kill without the C++ runtime's message (the abort can land before
-  # `what(): std::bad_alloc` is flushed): SIGABRT (134) under the cap, the SAT
-  # stage reached and no yosys ERROR line, is a budget outcome too -- CI
-  # reported cva6_icache as "yosys CRASHED" while the local run of the same
-  # miter printed the bad_alloc and was folded into `timeout`.
-  if [ -n "${MEM_LIMIT_KB:-}" ] && [ "$rc" -eq 134 ] &&
-     ! grep -q "^ERROR:" miter.log && grep -q "Executing SAT pass" miter.log; then
-    rc=124
+    rc=$?
   fi
   cex=$(grep -c "model found: FAIL" miter.log 2>/dev/null); cex=${cex:-0}
   if [ "$rc" -eq 0 ]; then                     got=proven
@@ -238,38 +243,41 @@ EOF
   # flagged so the manifest can be tightened.
   if [ "$got" = "$want" ]; then
     printf "  ✅ %-34s %s (seq=%s)\n" "$mod" "$got" "$seq"
-    echo "OK $mod $got" >> "$WORKROOT/.results"
+    echo "OK $mod $got" >> "$RESULTS"
   elif [ "$got" = cex ]; then
     printf "  ❌ %-34s NEW COUNTEREXAMPLE (want=%s) — see %s\n" "$mod" "$want" "work/$mod/miter.log"
-    echo "BAD $mod $got $want" >> "$WORKROOT/.results"
+    echo "BAD $mod $got $want" >> "$RESULTS"
   elif [ "$got" = crash ] && [ "$want" != crash ]; then
     printf "  ❌ %-34s yosys CRASHED (want=%s) — see %s\n" "$mod" "$want" "work/$mod/miter.log"
-    echo "BAD $mod $got $want" >> "$WORKROOT/.results"
+    echo "BAD $mod $got $want" >> "$RESULTS"
   elif [ "$got" = error ] && [ "$want" != error ]; then
     printf "  ❌ %-34s yosys ERROR (want=%s) — see %s\n" "$mod" "$want" "work/$mod/miter.log"
-    echo "BAD $mod $got $want" >> "$WORKROOT/.results"
+    echo "BAD $mod $got $want" >> "$RESULTS"
   elif [ "$got" = elabfail ] && [ "$want" = proven ]; then
     printf "  ❌ %-34s no longer elaborates (want=proven) — see %s\n" "$mod" "work/$mod/miter.log"
-    echo "BAD $mod $got $want" >> "$WORKROOT/.results"
+    echo "BAD $mod $got $want" >> "$RESULTS"
   elif [ "$got" = proven ]; then
     printf "  ⬆  %-34s now PROVEN (manifest says %s) — promote it\n" "$mod" "$want"
-    echo "PROMOTE $mod $got $want" >> "$WORKROOT/.results"
+    echo "PROMOTE $mod $got $want" >> "$RESULTS"
   else
     printf "  ⚠  %-34s %s (want=%s) — inconclusive, not a failure\n" "$mod" "$got" "$want"
-    echo "SOFT $mod $got $want" >> "$WORKROOT/.results"
+    echo "SOFT $mod $got $want" >> "$RESULTS"
   fi
 }
 export -f run_one
-export HERE ROOT YOSYS PLUGIN SURELOG RTL LIST WORKROOT FLIST SEQ TIMEOUT
+# shellcheck source=cap_run.sh
+. "$HERE/cap_run.sh"
+export -f cap_run cap_budget
+export HERE ROOT YOSYS PLUGIN SURELOG RTL LIST WORKROOT FLIST SEQ TIMEOUT RESULTS
 
-: > "$WORKROOT/.results"
+: > "$RESULTS"
 printf '%s\n' "${mods[@]}" | xargs -P "$JOBS" -I{} bash -c 'run_one {}'
 
-pass=$(grep -c '^OK '      "$WORKROOT/.results" 2>/dev/null || true); pass=${pass:-0}
-fail=$(grep -c '^BAD '     "$WORKROOT/.results" 2>/dev/null || true); fail=${fail:-0}
-skip=$(grep -c '^SKIP '    "$WORKROOT/.results" 2>/dev/null || true); skip=${skip:-0}
-prom=$(grep -c '^PROMOTE ' "$WORKROOT/.results" 2>/dev/null || true); prom=${prom:-0}
-soft=$(grep -c '^SOFT '    "$WORKROOT/.results" 2>/dev/null || true); soft=${soft:-0}
+pass=$(grep -c '^OK '      "$RESULTS" 2>/dev/null || true); pass=${pass:-0}
+fail=$(grep -c '^BAD '     "$RESULTS" 2>/dev/null || true); fail=${fail:-0}
+skip=$(grep -c '^SKIP '    "$RESULTS" 2>/dev/null || true); skip=${skip:-0}
+prom=$(grep -c '^PROMOTE ' "$RESULTS" 2>/dev/null || true); prom=${prom:-0}
+soft=$(grep -c '^SOFT '    "$RESULTS" 2>/dev/null || true); soft=${soft:-0}
 echo ""
 echo "CVA6 module equivalence: $pass as expected, $fail regressions, $prom newly proven, $soft inconclusive, $skip skipped (jobs=$JOBS)"
 
@@ -290,17 +298,17 @@ if [ "$cov_total" -gt 0 ]; then
   echo ""
 fi
 if [ "$prom" -gt 0 ]; then
-  echo "Newly proven (tighten cva6_modules.txt): $(awk '$1=="PROMOTE"{printf "%s ", $2}' "$WORKROOT/.results")"
+  echo "Newly proven (tighten cva6_modules.txt): $(awk '$1=="PROMOTE"{printf "%s ", $2}' "$RESULTS")"
 fi
 if [ "$soft" -gt 0 ]; then
-  echo "Inconclusive (SAT budget, not a bug): $(awk '$1=="SOFT"{printf "%s ", $2}' "$WORKROOT/.results")"
+  echo "Inconclusive (SAT budget, not a bug): $(awk '$1=="SOFT"{printf "%s ", $2}' "$RESULTS")"
 fi
 if [ -n "$RESULTS_OUT" ]; then
-  cp "$WORKROOT/.results" "$RESULTS_OUT"
+  cp "$RESULTS" "$RESULTS_OUT"
   echo "wrote $RESULTS_OUT"
 fi
 if [ "$fail" -gt 0 ]; then
-  echo "REGRESSIONS: $(awk '$1=="BAD"{printf "%s(got=%s want=%s) ", $2,$3,$4}' "$WORKROOT/.results")"
+  echo "REGRESSIONS: $(awk '$1=="BAD"{printf "%s(got=%s want=%s) ", $2,$3,$4}' "$RESULTS")"
   exit 1
 fi
 exit 0
