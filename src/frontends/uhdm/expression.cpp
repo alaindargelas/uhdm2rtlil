@@ -23401,6 +23401,22 @@ bool UhdmImporter::attribute_prefix_range(const any* prefix, int& left, int& rig
                 v = import_expression(re);
         force_const_fold = sf;
         if (!v.is_fully_const() || v.size() == 0) return false;
+        // A VECTOR constant valued by a CALL (`c : bit_vector := f(X"1F",
+        // 5)`, f returning `v(l-1 downto 0)`) takes its value's index range
+        // (LRM 5.3.2.2), which the evaluator measured on the slice the body
+        // returned -- not 0 to n-1 ascending (#2573).  Surelog folds an
+        // architecture constant's attributes itself; a package deferred
+        // constant's reach here.
+        if (unconstrained_vector) {
+            const any* src = vhdl_deferred_const_rhs(dynamic_cast<const parameter*>(pre));
+            if (!src && pre->VpiParent() && pre->VpiParent()->UhdmType() == uhdmparam_assign)
+                src = any_cast<const param_assign*>(pre->VpiParent())->Rhs();
+            int dir = 0;
+            if (vhdl_call_vec_result_range(src, v.size(), left, right, dir)) {
+                attribute_prefix_dir_ = dir;
+                return true;
+            }
+        }
         if (unconstrained_string) {
             if (v.size() % 8 != 0) return false;
             left = 1;
@@ -24324,6 +24340,13 @@ bool UhdmImporter::scope_param_value(const parameter* p, RTLIL::SigSpec& val, in
             }
         }
     if (val.size() % ew != 0) return false;
+    // A VECTOR constant valued by a call that returns a slice (`c :
+    // bit_vector := f(X"1A", 5)`, f returning `v(l-1 downto 0)`): the
+    // slice's range, 4 downto 0 -- `c(4)` is its LEFT element (#2573).
+    if (!have && ew == 1 && !is_string) {
+        int dir = 0;
+        if (vhdl_call_vec_result_range(rhs, val.size(), left, right, dir)) have = true;
+    }
     if (!have) {
         left = is_string ? 1 : 0;
         // An unconstrained array type (`array (positive range <>) of ...`)
@@ -24367,6 +24390,21 @@ bool UhdmImporter::scope_param_value(const parameter* p, RTLIL::SigSpec& val, in
             }
         right = left + n - 1;
     }
+    return true;
+}
+
+bool UhdmImporter::vhdl_call_vec_result_range(const any* src, int n, int& left, int& right, int& dir) {
+    if (!src || src->UhdmType() != uhdmfunc_call || !is_vhdl_source(src) || n <= 0) return false;
+    last_vhdl_vec_result_range_ = VhdlVecRange();
+    bool sf = force_const_fold;
+    force_const_fold = true;
+    RTLIL::SigSpec v = import_expression(any_cast<const expr*>(src));
+    force_const_fold = sf;
+    const VhdlVecRange vr = last_vhdl_vec_result_range_;
+    if (!vr.ok || !vr.dir || v.size() != n || std::abs(vr.left - vr.right) + 1 != n) return false;
+    left = vr.left;
+    right = vr.right;
+    dir = vr.dir;
     return true;
 }
 

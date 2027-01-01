@@ -2426,6 +2426,16 @@ struct UhdmImporter {
     // its declared range sizes an unconstrained result, also when the return
     // sits in an if / case arm (#2281, UVVM convert_byte_array_to_slv_array).
     std::string fn_returned_local_;
+    // The range of a VECTOR slice the body being evaluated returned (`return
+    // v(l-1 downto 0)` of a local `bit_vector(n downto 0)`): its bounds
+    // against the body's values, its local's direction (#2573) ...
+    struct VhdlVecRange { bool ok = false; int left = 0, right = 0, dir = 0; };
+    VhdlVecRange fn_return_vec_range_;
+    // ... and that of the last outermost call evaluated.
+    VhdlVecRange last_vhdl_vec_result_range_;
+    // The index range of the vector a VHDL call `src` returns, `n` elements
+    // long, when the evaluator measured it on a returned slice (#2573).
+    bool vhdl_call_vec_result_range(const UHDM::any* src, int n, int& left, int& right, int& dir);
     // ... and whether that value is already in the EVALUATOR's layout (the
     // lowest index low): a nested call's unconstrained aggregate result,
     // handed on by `return f(...)` (#2430).
