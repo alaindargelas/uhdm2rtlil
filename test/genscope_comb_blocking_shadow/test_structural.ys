@@ -1,0 +1,11 @@
+# Each scope's `cur` reads its own in-flight value (values from read_slang).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc
+flatten
+opt
+check -assert
+sat -verify -set a 4'd1 -set b 4'd2 -prove m0 4'd1 -prove m1 4'd4 -prove g0 4'd2 -prove g1 4'd3 -prove g2 4'd4
+sat -verify -set a 4'd5 -set b 4'd9 -prove m0 4'd5 -prove m1 4'd8 -prove g0 4'd9 -prove g1 4'd12 -prove g2 4'd13
+sat -verify -set a 4'd15 -set b 4'd0 -prove m0 4'd15 -prove m1 4'd2 -prove g0 4'd0 -prove g1 4'd15 -prove g2 4'd0
+sat -verify -set a 4'd7 -set b 4'd12 -prove m0 4'd7 -prove m1 4'd10 -prove g0 4'd12 -prove g1 4'd11 -prove g2 4'd12

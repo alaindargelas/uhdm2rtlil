@@ -20472,6 +20472,35 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
     // Check if this is a function input parameter
     if (input_mapping) {
         auto it = input_mapping->find(ref_name);
+        bool scoped_key = false;
+        // A variable declared in a GENERATE scope has the wire `genblk1.cur`,
+        // and a blocking write to it in a comb block is recorded under that
+        // name, while the read asks for the bare `cur`.  The miss fell through
+        // to the wire, i.e. the variable's FINAL value: `cur = off; s0 = cur;
+        // cur = cur + 1;` gave s0 = off + 1 (verilog-pcie pcie_tlp_fifo's
+        // segment packer selected one segment twice, #2588).  When the
+        // reference resolves to such a scoped wire, its scoped name is the
+        // ONLY key: falling back to the bare name could hand it the in-flight
+        // value of a same-named variable of an enclosing scope.
+        if (input_mapping == &current_comb_values && current_instance && module) {
+            std::string fn(uhdm_ref->VpiFullName());
+            std::string pfx = std::string(current_instance->VpiFullName()) + ".";
+            if (fn.size() > pfx.size() && fn.compare(0, pfx.size(), pfx) == 0) {
+                std::string rel = fn.substr(pfx.size());
+                // Only a plain scoped NAME ending in the reference's own
+                // name: a ref_obj inside a hier_path carries the whole path
+                // expression (`s.w.strb[b + so - mo].strb.mo`), which is no
+                // identifier at all and must not be interned.
+                const std::string tail = "." + ref_name;
+                if (rel != ref_name && rel.size() > tail.size() &&
+                    rel.compare(rel.size() - tail.size(), tail.size(), tail) == 0 &&
+                    rel.find_first_of(" \t\n\r") == std::string::npos &&
+                    module->wire(uid(RTLIL::escape_id(rel)))) {
+                    it = input_mapping->find(rel);
+                    scoped_key = true;
+                }
+            }
+        }
         // A block-local that HIDES a same-named variable of the enclosing
         // process (a VHDL-2019 sequential block's `variable v : integer`
         // inside a process with its own `v`, #2216) has a renamed wire
@@ -20498,7 +20527,7 @@ RTLIL::SigSpec UhdmImporter::import_ref_obj(const ref_obj* uhdm_ref, const UHDM:
         // comb blocks declare `automatic int idx_base, shift; logic
         // new_index;` — plru_o was wrong from cycle 0).  Retry under the
         // name the bare ref resolves to.
-        if (it == input_mapping->end() && input_mapping == &current_comb_values) {
+        if (it == input_mapping->end() && input_mapping == &current_comb_values && !scoped_key) {
             auto nm = name_map.find(ref_name);
             if (nm != name_map.end() && nm->second) {
                 std::string wn = nm->second->name.str();

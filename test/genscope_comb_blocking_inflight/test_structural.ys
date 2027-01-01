@@ -1,0 +1,12 @@
+# A wrong VALUE, not a wrong shape: without the fix s0 and a0 read the
+# generate-scope variable's final value (off + 1).  Values from read_slang.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc
+flatten
+opt
+check -assert
+sat -verify -set v 2'b11 -set eop 2'b00 -set off 2'd0 -prove s0 2'd0 -prove s1 2'd1 -prove cnt 3'd2 -prove a0 2'd0 -prove a1 2'b10
+sat -verify -set v 2'b11 -set eop 2'b00 -set off 2'd1 -prove s0 2'd1 -prove s1 2'd2 -prove cnt 3'd2 -prove a0 2'd1 -prove a1 2'b01
+sat -verify -set v 2'b11 -set eop 2'b01 -set off 2'd2 -prove s0 2'd2 -prove s1 2'd3 -prove cnt 3'd2 -prove a0 2'd2 -prove a1 2'b00
+sat -verify -set v 2'b10 -set eop 2'b10 -set off 2'd1 -prove s0 2'd1 -prove s1 2'd0 -prove cnt 3'd1 -prove a0 2'd1 -prove a1 2'b00
