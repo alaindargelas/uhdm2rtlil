@@ -1377,6 +1377,7 @@ struct UhdmImporter {
     // loops in `stmt` is provably of that kind; anything not provable is left
     // to the unrolling as before.
     void refuse_provably_infinite_loops(const UHDM::any* stmt);
+    void refuse_infinite_loops_in(const UHDM::any* stmt, const std::string& owner);
     bool loop_var_dead(const UHDM::any* loop, const std::string& name);
     // Names loop_var_dead() found dead, per RTLIL module; their leftover
     // writes and wires are removed by finalize_dead_loop_vars().

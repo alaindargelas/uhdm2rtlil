@@ -2516,6 +2516,9 @@ static bool is_resolved_net_lhs(const UHDM::expr* lhs) {
 }
 
 void UhdmImporter::import_continuous_assign(const cont_assign* uhdm_assign) {
+    // A function called here with a loop its variable's width makes endless
+    // is refused, not unrolled.
+    refuse_provably_infinite_loops(uhdm_assign);
     if (mode_debug)
         log("  Importing continuous assignment\n");
     
