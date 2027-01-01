@@ -1,0 +1,18 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 1
+
+  combloop: a combinational loop: a signal that depends on itself with no register in between
+    1. vhdl_cont_dyn_index_hold.y [3:0]  [combloop]  dut.vhd:9.9-9.10
+        4 combinational loops, one per bit, each through 2 signal bits: \y [0] ->
+        $auto$process.cpp:emit_dynamic_packed_select_write$N [0] -> \y [0]
+
+Summary
+  rule           violations   waived
+  combloop                1        0
+  total                   1        0
+==== end of checkrtl report ====

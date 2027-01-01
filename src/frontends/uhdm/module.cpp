@@ -2818,8 +2818,37 @@ void UhdmImporter::import_continuous_assign(const cont_assign* uhdm_assign) {
             }
         }
     }
-    
-    log("  About to import LHS expression (type=%d, UhdmType=%s)\n", 
+
+    // A VHDL concurrent assignment to an element with a NON-STATIC index
+    // (`y(i) <= d(i);`) is, by IEEE 1076-2019 11.6, the process
+    // `process (i, d) begin y(i) <= d(i); end process;`: element `i` takes
+    // the value and every other element holds its own.  Imported as a plain
+    // connect, the LHS came back as a READ of `y(i)` (a $shiftx temp) and
+    // the connect drove that temp, leaving `y` undriven (#2594).  Lower it
+    // the way the process form is lowered: a read-modify-write of the whole
+    // target, whose untouched bits read the target itself (the hold).
+    if (module && lhs_expr && !is_net_decl_assign && is_vhdl_source(uhdm_assign) &&
+        (lhs_expr->VpiType() == vpiBitSelect || lhs_expr->VpiType() == vpiVarSelect)) {
+        std::map<std::string, RTLIL::SigSpec> saved_ccv;
+        saved_ccv.swap(current_comb_values);
+        const bool saved_ff_body = in_always_ff_body_mode;
+        in_always_ff_body_mode = false;
+        RTLIL::CaseRule cr;
+        bool done = emit_dynamic_packed_select_write(lhs_expr, rhs_expr, nullptr, &cr);
+        in_always_ff_body_mode = saved_ff_body;
+        current_comb_values.swap(saved_ccv);
+        if (done) {
+            for (auto& act : cr.actions) {
+                if (defer_vhdl_resolved_assign(uhdm_assign, act.first, act.second)) continue;
+                connect_target_module(module, act.first)->connect(act.first, act.second);
+            }
+            if (mode_debug)
+                log("  VHDL concurrent non-static-index element write -> hold read-modify-write\n");
+            return;
+        }
+    }
+
+    log("  About to import LHS expression (type=%d, UhdmType=%s)\n",
         lhs_expr ? lhs_expr->VpiType() : -1,
         lhs_expr ? UHDM::UhdmName(lhs_expr->UhdmType()).c_str() : "null");
     RTLIL::SigSpec lhs = import_expression(lhs_expr);
@@ -2888,6 +2917,32 @@ void UhdmImporter::import_continuous_assign(const cont_assign* uhdm_assign) {
         if (mode_debug)
             uhdm_trace("    Zero-width LHS in continuous assignment (no-op) — skipping\n");
         return;
+    }
+    // The LHS must name storage.  A target the LHS import could only READ
+    // (a `$` temp some cell drives -- the $shiftx of a select it could not
+    // lower as a write) would make the connect below drive that value
+    // instead of the signal, and the signal was left undriven without a
+    // word (#2594).  Constant bits are not refused: an out-of-range part of
+    // a select imports as constant bits, and a write to it is a no-op
+    // (IEEE 1800-2017 7.4.6).  VHDL only: in SystemVerilog a non-constant
+    // select in a continuous-assignment target is illegal (IEEE 1800-2017
+    // 10.3.1) and Surelog already reports it.
+    if (is_vhdl_source(uhdm_assign)) {
+        RTLIL::SigSpec bad;
+        pool<RTLIL::Wire*> cand;
+        for (auto& c : lhs.chunks())
+            if (c.wire && !c.wire->name.isPublic() && !c.wire->port_input) cand.insert(c.wire);
+        if (!cand.empty()) {
+            for (auto cell : module->cells())
+                for (auto& conn : cell->connections())
+                    if (cell->output(conn.first))
+                        for (auto& c : conn.second.chunks())
+                            if (c.wire && cand.count(c.wire)) { bad.append(c); cand.erase(c.wire); }
+        }
+        if (!bad.empty())
+            log_error("%s: the target of this continuous assignment could not be imported as a "
+                      "signal to drive (it reads as %s); not assigned.\n",
+                      get_src_attribute(uhdm_assign).c_str(), "a computed value");
     }
     if (rhs.size() == 0) {
         log_warning("Empty RHS in continuous assignment (generate scope: %s)\n", current_gen_scope.c_str());
