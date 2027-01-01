@@ -1,0 +1,5 @@
+# Expected values from nvc 1.23.1 (--std=2008).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_pkg_const_func_result_range
+proc; flatten; opt
+sat -verify -prove asc_c 0 -prove asc_d 0 -prove asc_e 1 -prove left_c 4 -prove left_d 4 -prove left_e 0 -prove right_c 0 -prove b4 1 -prove b0 0 -prove bl 1
