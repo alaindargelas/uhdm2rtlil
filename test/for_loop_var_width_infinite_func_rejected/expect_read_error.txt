@@ -1,0 +1,1 @@
+in function `ones` never ends: loop variable `k` is 3 bits unsigned, so `k < 8` is always true

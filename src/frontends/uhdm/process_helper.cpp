@@ -4475,10 +4475,95 @@ bool loop_body_may_exit(const UHDM::any* body, const UHDM::any* var, std::string
     return found;
 }
 
+// The functions and tasks called under `s` (statements and the expressions
+// in them), each once, in order.  Class methods are not followed.
+void collect_called_subprograms(const UHDM::any* s, std::vector<const UHDM::task_func*>& out,
+                                std::set<const UHDM::any*>& seen) {
+    std::function<void(const UHDM::any*)> expr = [&](const UHDM::any* e) {
+        if (!e) return;
+        auto args = [&](const UHDM::VectorOfany* v) {
+            if (v)
+                for (auto a : *v) expr(a);
+        };
+        switch (e->UhdmType()) {
+            case UHDM::uhdmfunc_call: {
+                auto c = any_cast<const UHDM::func_call*>(e);
+                if (c->Function() && seen.insert(c->Function()).second) out.push_back(c->Function());
+                args(c->Tf_call_args());
+                break;
+            }
+            case UHDM::uhdmtask_call: {
+                auto c = any_cast<const UHDM::task_call*>(e);
+                if (c->Task() && seen.insert(c->Task()).second) out.push_back(c->Task());
+                args(c->Tf_call_args());
+                break;
+            }
+            case UHDM::uhdmsys_func_call: args(any_cast<const UHDM::sys_func_call*>(e)->Tf_call_args()); break;
+            case UHDM::uhdmsys_task_call: args(any_cast<const UHDM::sys_task_call*>(e)->Tf_call_args()); break;
+            case UHDM::uhdmoperation: args(any_cast<const UHDM::operation*>(e)->Operands()); break;
+            case UHDM::uhdmbit_select: expr(any_cast<const UHDM::bit_select*>(e)->VpiIndex()); break;
+            case UHDM::uhdmpart_select: {
+                auto x = any_cast<const UHDM::part_select*>(e);
+                expr(x->Left_range());
+                expr(x->Right_range());
+                break;
+            }
+            case UHDM::uhdmindexed_part_select: {
+                auto x = any_cast<const UHDM::indexed_part_select*>(e);
+                expr(x->Base_expr());
+                expr(x->Width_expr());
+                break;
+            }
+            default: break;
+        }
+    };
+    for_each_stmt(s, [&](const UHDM::any* st) {
+        switch (st->UhdmType()) {
+            case UHDM::uhdmassignment: {
+                auto a = any_cast<const UHDM::assignment*>(st);
+                expr(a->Lhs());
+                expr(a->Rhs());
+                break;
+            }
+            case UHDM::uhdmcont_assign: {
+                auto a = any_cast<const UHDM::cont_assign*>(st);
+                expr(a->Lhs());
+                expr(a->Rhs());
+                break;
+            }
+            case UHDM::uhdmif_stmt: expr(any_cast<const UHDM::if_stmt*>(st)->VpiCondition()); break;
+            case UHDM::uhdmif_else: expr(any_cast<const UHDM::if_else*>(st)->VpiCondition()); break;
+            case UHDM::uhdmcase_stmt: expr(any_cast<const UHDM::case_stmt*>(st)->VpiCondition()); break;
+            case UHDM::uhdmwhile_stmt: expr(any_cast<const UHDM::while_stmt*>(st)->VpiCondition()); break;
+            case UHDM::uhdmdo_while: expr(any_cast<const UHDM::do_while*>(st)->VpiCondition()); break;
+            case UHDM::uhdmrepeat: expr(any_cast<const UHDM::repeat*>(st)->VpiCondition()); break;
+            case UHDM::uhdmfor_stmt: expr(any_cast<const UHDM::for_stmt*>(st)->VpiCondition()); break;
+            case UHDM::uhdmreturn_stmt: expr(any_cast<const UHDM::return_stmt*>(st)->VpiCondition()); break;
+            default: expr(st); break;  // a call as a statement, `k++` ...
+        }
+    });
+}
+
 }  // namespace
 
 void UhdmImporter::refuse_provably_infinite_loops(const UHDM::any* stmt) {
     if (!stmt || is_vhdl_source(stmt)) return;
+    // The loops of `stmt`, then those of every function and task it calls,
+    // and of theirs: a loop in a subprogram body never ends either.
+    std::set<const UHDM::any*> seen;
+    std::vector<std::pair<const UHDM::any*, std::string>> todo = {{stmt, ""}};
+    for (size_t i = 0; i < todo.size(); i++) {
+        std::vector<const UHDM::task_func*> called;
+        collect_called_subprograms(todo[i].first, called, seen);
+        for (auto tf : called)
+            if (tf->Stmt() && !is_vhdl_source(tf))
+                todo.push_back({tf->Stmt(), stringf(" in %s `%s`", tf->UhdmType() == UHDM::uhdmtask ? "task" : "function",
+                                                    std::string(tf->VpiName()).c_str())});
+    }
+    for (auto& t : todo) refuse_infinite_loops_in(t.first, t.second);
+}
+
+void UhdmImporter::refuse_infinite_loops_in(const UHDM::any* stmt, const std::string& owner) {
     std::vector<const UHDM::for_stmt*> loops;
     for_each_stmt(stmt, [&](const UHDM::any* s) {
         if (s->UhdmType() == UHDM::uhdmfor_stmt) loops.push_back(any_cast<const UHDM::for_stmt*>(s));
@@ -4561,6 +4646,7 @@ void UhdmImporter::refuse_provably_infinite_loops(const UHDM::any* stmt) {
         std::string where = fs->VpiFile().empty() ? std::string("")
                                                     : stringf(" at %s:%d", std::string(fs->VpiFile()).c_str(),
                                                               fs->VpiLineNo());
+        where += owner;
         log_error("for loop%s never ends: loop variable `%s` is %d bit%s unsigned, so `%s %s %lld` is always "
                   "true (it wraps at %lld).  Verilator refuses it too (INFINITELOOP).\n",
                   where.c_str(), name.c_str(), w, w == 1 ? "" : "s", name.c_str(), inclusive ? "<=" : "<",
