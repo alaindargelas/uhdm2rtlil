@@ -2749,8 +2749,18 @@ struct UhdmImporter {
     bool level_sensitive_comb_process() const;
     // Staging temp for a per-element array write inside a level-sensitive
     // process; nullptr when there is nothing to stage into.
-    RTLIL::Wire* stage_level_sensitive_elem(RTLIL::Wire* ew,
-                                            const std::string& ename);
+    // Returns the staging bits for [off +: w] of the element; empty when
+    // there is nothing to stage into.  Staged per PROCESS and per bit range
+    // (level_stage_): see the definition.
+    RTLIL::SigSpec stage_level_sensitive_elem(RTLIL::Wire* ew,
+                                              const std::string& ename,
+                                              int off, int w);
+    // per (process, element): the staging bit of each element bit, or an
+    // undriven-marker State::Sx where the process stages nothing yet
+    std::map<std::string, RTLIL::SigSpec> level_stage_;
+    // Is `tw` a staging temp the CURRENT comb process commits (one of its
+    // sync actions reads it)?
+    bool comb_process_commits(const RTLIL::Wire* tw) const;
     RTLIL::SigSpec memwr_size_addr(RTLIL::SigSpec& addr, int aw);
     bool emit_dynamic_unpacked_array_elem_write(
         const std::string& base_name,

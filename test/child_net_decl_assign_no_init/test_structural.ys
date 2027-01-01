@@ -1,0 +1,11 @@
+# Without the fix the child's `wire clobber = 1'b0;` and `wire [1:0] kk =
+# 2'b10;` carry an \init beside their constant driver.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top child_net_decl_assign_no_init
+select -assert-none w:clobber a:init %i
+select -assert-none w:kk a:init %i
+proc
+flatten
+opt
+check -assert
+sat -verify -seq 1 -prove k 2'b10
