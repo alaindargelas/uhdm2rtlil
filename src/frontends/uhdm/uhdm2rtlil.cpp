@@ -1268,8 +1268,22 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
     for (auto m : design->modules())
         for (auto c : m->cells())
             instantiated_defs.insert(def_name_of(c->type.str()));
+    // The design's ONE top is not a black box, even port-only: the module
+    // `-top` names (Surelog then lists only it), or the only module of a
+    // compilation unit that nothing instantiates.  Blackboxed, it could not
+    // be the top at all: `hierarchy -top` / `rename -top` found "No top
+    // module" (#2574).  read_slang keeps it an ordinary module; read_verilog
+    // boxes it.  Several uninstantiated port-only modules (a library of cell
+    // stubs read on its own) list several tops and all stay black boxes.
+    std::string sole_top_def;
+    if (uhdm_design && uhdm_design->TopModules() && uhdm_design->TopModules()->size() == 1) {
+        sole_top_def = std::string(uhdm_design->TopModules()->front()->VpiDefName());
+        if (auto at = sole_top_def.find('@'); at != std::string::npos) sole_top_def = sole_top_def.substr(at + 1);
+    }
     for (auto module : design->modules()) {
         if (defs_with_tf.count(def_name_of(module->name.str()))) continue;
+        const bool sole_top = !sole_top_def.empty() && def_name_of(module->name.str()) == sole_top_def &&
+                              !instantiated_defs.count(sole_top_def);
         bool has_internal_wire = false;
         // A port with an initializer (`output reg [31:0] x = 1`) is content
         // too: read_slang drives it, and a black box would drop the value.
@@ -1361,7 +1375,7 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
         }
         // Only mark as blackbox if the module has ports — a portless empty module
         // (e.g., parameter-only top module) is not a blackbox
-        if (is_empty && !module->ports.empty() && !vhdl_top) {
+        if (is_empty && !module->ports.empty() && !vhdl_top && !sole_top) {
             module->set_bool_attribute(ID::blackbox);
             uhdm_trace("UHDM: Module %s has no implementation, marking as blackbox\n", module->name.str().c_str());
         }
