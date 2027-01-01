@@ -23228,24 +23228,72 @@ bool UhdmImporter::level_sensitive_comb_process() const {
     return sta;
 }
 
-RTLIL::Wire* UhdmImporter::stage_level_sensitive_elem(RTLIL::Wire* ew,
-                                                      const std::string& ename) {
-    if (!ew || !module || !current_comb_process) return nullptr;
+bool UhdmImporter::comb_process_commits(const RTLIL::Wire* tw) const {
+    if (!tw || !current_comb_process) return false;
+    for (auto* sy : current_comb_process->syncs)
+        for (auto& a : sy->actions)
+            for (auto& c : a.second.chunks())
+                if (c.wire == tw) return true;
+    return false;
+}
+
+// Stage a per-element write of a LEVEL-sensitive process through a temp with
+// a hold default and an STa update, the pair proc_dlatch turns into a latch.
+// The temp belongs to THIS process and covers only the bits it writes.  A
+// generate loop of per-bit processes over one element
+//
+//     for (idx = 0; idx < bits; idx++) begin : write
+//       always @(bitclk[idx] or w0_clk or w0_addr or w0_din[idx])
+//         if (bitclk[idx] && w0_clk) array[w0_addr][idx] <= w0_din[idx];
+//
+// (NVDLA's RAMDP_* models) found the FIRST process's `$0\array[k]` by name:
+// the later processes wrote bits of a temp only the first one committed, so
+// those bits were never updated and proc_dlatch's latches drove the written
+// VALUE, the input port w0_din (#2591).  read_verilog stages each process's
+// own bits (`$0\array[k][2:2]`).  A later write of the same process to bits
+// it does not stage yet gets a temp of its own for those bits.
+RTLIL::SigSpec UhdmImporter::stage_level_sensitive_elem(RTLIL::Wire* ew,
+                                                        const std::string& ename,
+                                                        int off, int w) {
+    if (!ew || !module || !current_comb_process || w <= 0 || off < 0 ||
+        off + w > ew->width)
+        return {};
     RTLIL::SyncRule* sta = nullptr;
     for (auto* sy : current_comb_process->syncs)
         if (sy->type == RTLIL::SyncType::STa) { sta = sy; break; }
-    if (!sta) return nullptr;
-    std::string temp_name = "$0\\" + ename;
-    if (RTLIL::Wire* ex = module->wire(temp_name)) return ex;
-    RTLIL::Wire* tw = module->addWire(RTLIL::escape_id(temp_name), ew->width);
-    tw->attributes = ew->attributes;
-    // hold default, then the STa update -- the pair proc_dlatch looks for
-    current_comb_process->root_case.actions.push_back(
-        RTLIL::SigSig(RTLIL::SigSpec(tw), RTLIL::SigSpec(ew)));
-    sta->actions.push_back(RTLIL::SigSig(RTLIL::SigSpec(ew), RTLIL::SigSpec(tw)));
-    uhdm_trace("      staged level-sensitive element write %s through %s\n",
-               ename.c_str(), temp_name.c_str());
-    return tw;
+    if (!sta) return {};
+    // Keyed by NAMES: a process or wire pointer can be reused once an
+    // isolated-fold module is discarded.
+    std::string key = module->name.str() + "|" + current_comb_process->name.str() + "|" + ename;
+    auto it = level_stage_.find(key);
+    if (it == level_stage_.end())
+        it = level_stage_.emplace(key, RTLIL::SigSpec(RTLIL::State::Sx, ew->width)).first;
+    RTLIL::SigSpec& staged = it->second;
+    if (staged.size() != ew->width) staged = RTLIL::SigSpec(RTLIL::State::Sx, ew->width);
+    // A temp per run of bits this process does not stage yet; bits already
+    // staged keep their temp, so nothing emitted earlier is ever rewritten.
+    auto& ra = current_comb_process->root_case.actions;
+    for (int b = off; b < off + w;) {
+        if (staged[b].wire) { b++; continue; }
+        int e = b;
+        while (e < off + w && !staged[e].wire) e++;
+        std::string base = "$0\\" + ename;
+        std::string name = (b == 0 && e == ew->width && !module->wire(base))
+            ? base
+            : base + "[" + std::to_string(e - 1) + ":" + std::to_string(b) + "]$" +
+                  std::to_string(incr_autoidx());
+        RTLIL::Wire* tw = module->addWire(RTLIL::escape_id(name), e - b);
+        tw->attributes = ew->attributes;
+        RTLIL::SigSpec ews = RTLIL::SigSpec(ew).extract(b, e - b);
+        // hold default, then the STa update -- the pair proc_dlatch looks for
+        ra.insert(ra.begin(), RTLIL::SigSig(RTLIL::SigSpec(tw), ews));
+        sta->actions.push_back(RTLIL::SigSig(ews, RTLIL::SigSpec(tw)));
+        staged.replace(b, RTLIL::SigSpec(tw));
+        uhdm_trace("      staged level-sensitive element write %s[%d:%d] through %s\n",
+                   ename.c_str(), e - 1, b, name.c_str());
+        b = e;
+    }
+    return staged.extract(off, w);
 }
 
 bool UhdmImporter::emit_dynamic_unpacked_array_elem_write(
@@ -23563,9 +23611,13 @@ bool UhdmImporter::emit_dynamic_unpacked_array_elem_write(
             // invisible until the row was given a read_verilog oracle, because
             // read_slang cannot lower its netlist for Verilator.
             bool level = level_sensitive_comb_process();
-            if (!tw && level) tw = stage_level_sensitive_elem(ew, ename);
-            RTLIL::SigSpec tgt = tw ? RTLIL::SigSpec(tw) : RTLIL::SigSpec(ew);
-            tgt = tgt.extract(slice_off, slice_w);
+            RTLIL::SigSpec tgt;
+            // A `$0\` temp of the same name that ANOTHER process commits is
+            // not ours to write (stage_level_sensitive_elem, #2591).
+            if (level && !comb_process_commits(tw))
+                tgt = stage_level_sensitive_elem(ew, ename, slice_off, slice_w);
+            if (tgt.empty())
+                tgt = (tw ? RTLIL::SigSpec(tw) : RTLIL::SigSpec(ew)).extract(slice_off, slice_w);
             // The unconditional form below folds every earlier write into
             // `cur`, so an earlier action for the same target inside this
             // case's switches is stale and must go.  The level-sensitive form

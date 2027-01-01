@@ -2496,6 +2496,14 @@ static RTLIL::Module* connect_target_module(RTLIL::Module* fallback,
 // reaches import_continuous_assign as a logic_net too, with vpiNetType vpiReg
 // (and trireg keeps its value like a variable), so the net TYPE is the test.
 static bool is_resolved_net_lhs(const UHDM::expr* lhs) {
+    // A CHILD module's initializer is recovered from its elaborated instance
+    // (find_elab_instance), where the LHS is a ref_obj bound to the net, not
+    // the net itself: NVDLA's RAM models `wire clobber_array = 1'b0;` got an
+    // \init beside the constant and the miter stopped on "Conflicting init
+    // values" (#2591).
+    if (lhs && lhs->UhdmType() == UHDM::uhdmref_obj)
+        if (auto a = static_cast<const UHDM::ref_obj*>(lhs)->Actual_group())
+            if (a->UhdmType() == UHDM::uhdmlogic_net) lhs = static_cast<const UHDM::expr*>(a);
     if (!lhs || lhs->UhdmType() != UHDM::uhdmlogic_net) return false;
     switch (static_cast<const UHDM::logic_net*>(lhs)->VpiNetType()) {
         case vpiWire: case vpiWand: case vpiWor: case vpiTri: case vpiTri0:

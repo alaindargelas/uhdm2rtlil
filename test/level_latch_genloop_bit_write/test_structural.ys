@@ -1,0 +1,11 @@
+# A wrong SHAPE that flattening hides: without the fix, latches of the
+# per-bit processes drive lvl_ram's INPUT port din (Verilator: ASSIGNIN on
+# the unflattened netlist).  Every process must commit its own bits.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top level_latch_genloop_bit_write
+proc
+opt_clean
+select -assert-none w:din %ci1 c:* %i
+select -assert-none w:y %ci1 c:* %i
+select -assert-none w:x %ci1 c:* %i
+check -assert
