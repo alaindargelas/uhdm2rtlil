@@ -2224,7 +2224,10 @@ struct UhdmImporter {
     std::map<RTLIL::Wire*, RTLIL::SyncRule*> decl_init_sta_;
     bool interp_module_value(const std::string& name, int64_t index, int64_t& out);
     void import_symbolic_loop_comb(const UHDM::any* cond_expr, const UHDM::any* body,
-        const UHDM::any* step, RTLIL::CaseRule* case_rule, const UHDM::any* src, int bound);
+        const UHDM::any* step, RTLIL::CaseRule* case_rule, const UHDM::any* src, int bound,
+        RTLIL::SigSpec* still_running = nullptr);
+    bool prove_always_zero(RTLIL::Module* mod, const RTLIL::SigSpec& sig, int max_cells = 200000);
+    bool cond_bounds_loop_var(const UHDM::any* cond, const std::string& var);
     void collapse_composite_async_condition(RTLIL::Process* proc,
         const std::vector<std::pair<RTLIL::SigSpec, bool>>& triggers);
     // Parameter values of the functions being inlined, innermost last:

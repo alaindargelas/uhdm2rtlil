@@ -20,6 +20,8 @@
 #include <uhdm/UhdmListener.h>
 #include "kernel/fmt.h"
 #include "kernel/consteval.h"
+#include "kernel/satgen.h"
+#include "kernel/celltypes.h"
 #include <algorithm>
 #include <functional>
 #include <set>
@@ -16425,7 +16427,16 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
             if (current_comb_process && fl_init->VpiType() == vpiAssignment) {
                 const assignment* ia0 = any_cast<const assignment*>(fl_init);
                 std::string lv = (ia0 && ia0->Lhs()) ? std::string(ia0->Lhs()->VpiName()) : "";
-                if (!lv.empty() && function_body_writes_to(fl_body, lv)) {
+                // A condition that does not BOUND the loop variable (no <,
+                // <=, > or >= on it; sv-elab#157 v2's `for (i = 6; done == 0;
+                // i = i - 1)`, or `j != 4`) has no static iteration list
+                // either: the unroller below reads the bound from that
+                // relation, and without one it logged "Cannot unroll for loop
+                // in comb context (complex bounds)" and DROPPED the loop.  It
+                // takes the same symbolic route, and its end is proven
+                // (below), not assumed.
+                const bool cond_free = !lv.empty() && !cond_bounds_loop_var(fl_cond, lv);
+                if (!lv.empty() && (cond_free || function_body_writes_to(fl_body, lv))) {
                     int bound = while_static_bound(fl_cond);
                     if (bound <= 0 || bound > 256) bound = 256;
                     // The loop variable gets its OWN wire even when the name
@@ -16436,11 +16447,18 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
                     bool had = nm != name_map.end();
                     RTLIL::Wire* prev = had ? nm->second : nullptr;
                     int w = 32;
+                    bool w_known = false;
                     if (auto le = dynamic_cast<const expr*>(ia0->Lhs()))
                         if (le->Typespec()) {
                             int gw = get_width(ia0->Lhs(), current_instance);
-                            if (gw > 0) w = gw;
+                            if (gw > 0) { w = gw; w_known = true; }
                         }
+                    // Of a condition that does not bound the variable: a
+                    // module-level variable (`reg [2:0] i;`) has no typespec
+                    // on its reference; the wire it maps to has the width,
+                    // which sets the 2^w bound below.  The body-writes route
+                    // keeps its 32-bit wire.
+                    if (cond_free && !w_known && had && prev && prev->width > 0) w = prev->width;
                     // A PUBLIC name: the comb in-flight values are looked up
                     // for public wires (as for a block-local `int i`), and an
                     // internal `$` name read back the wire's FINAL value -- a
@@ -16464,10 +16482,23 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
                         else if (v.size() > w) v = v.extract(0, w);
                         emit_comb_assign(RTLIL::SigSpec(vw), v, proc);
                     }
+                    // Of a narrow variable (at most 8 bits) and a constant
+                    // step, one full period of its values: 2^w iterations.
+                    if (cond_free && w <= 8) bound = 1 << w;
+                    RTLIL::SigSpec still;
                     import_symbolic_loop_comb(fl_cond, fl_body, fl_inc, &proc->root_case,
-                                              for_loop, bound);
+                                              for_loop, bound, cond_free ? &still : nullptr);
                     if (had_lv) loop_values[lv] = saved_lv;
                     if (had) name_map[lv] = prev; else name_map.erase(lv);
+                    // Nothing bounds the count: the netlist is the loop only
+                    // if no input keeps it running past `bound` iterations.
+                    // Prove it (SAT over the cone of the run guard), or
+                    // refuse the design by name -- never a truncated loop.
+                    if (cond_free && !prove_always_zero(module, still))
+                        log_error("%s: a combinational `for` loop whose condition does not "
+                                  "bound its variable `%s` is not proven to end within %d "
+                                  "iterations; not unrolled.\n",
+                                  get_src_attribute(for_loop).c_str(), lv.c_str(), bound);
                     break;
                 }
             }
@@ -28880,11 +28911,15 @@ static std::string comb_blocking_base(const RTLIL::SigSpec& target) {
 // and by a `for` whose body writes its own loop variable (sv-elab#157).
 void UhdmImporter::import_symbolic_loop_comb(const any* cond_expr, const any* body,
                                              const any* step, RTLIL::CaseRule* case_rule,
-                                             const any* src, int bound) {
+                                             const any* src, int bound,
+                                             RTLIL::SigSpec* still_running) {
     RTLIL::Process* proc = current_comb_process;
+    if (still_running) *still_running = RTLIL::SigSpec(RTLIL::State::S1);
     if (!proc || !cond_expr || !body) return;
     RTLIL::SigSpec live = RTLIL::SigSpec(RTLIL::State::S1);
-    for (int it = 0; it < bound; it++) {
+    // The guard of the next iteration: live && cond, cond read against the
+    // in-flight values the earlier iterations left.
+    auto next_run = [&]() {
         RTLIL::SigSpec cond = import_expression(any_cast<const expr*>(cond_expr), comb_read_map());
         if (cond.size() > 1) {
             if (cond.is_fully_const())
@@ -28900,7 +28935,12 @@ void UhdmImporter::import_symbolic_loop_comb(const any* cond_expr, const any* bo
             run = live.as_const().as_bool() ? cond : RTLIL::SigSpec(RTLIL::State::S0);
         else
             run = module->And(NEW_ID, live, cond);
-        if (run.is_fully_const() && !run.as_const().as_bool()) break;   // loop exits
+        return run;
+    };
+    bool exited = false;
+    for (int it = 0; it < bound; it++) {
+        RTLIL::SigSpec run = next_run();
+        if (run.is_fully_const() && !run.as_const().as_bool()) { exited = true; break; }   // loop exits
 
         RTLIL::Wire* bw = module->addWire(NEW_ID, 1);
         proc->root_case.actions.push_back(
@@ -28947,6 +28987,78 @@ void UhdmImporter::import_symbolic_loop_comb(const any* cond_expr, const any* bo
         live = (run.is_fully_const() && run.as_const().as_bool())
                    ? nb : module->And(NEW_ID, run, nb);
     }
+    // Whether an iteration past `bound` would still run: the caller proves
+    // it is 0 when nothing else bounds the count.
+    if (still_running)
+        *still_running = exited ? RTLIL::SigSpec(RTLIL::State::S0) : next_run();
+}
+
+// The bits of `sig` are 0 for every value of the signals its combinational
+// cone reads (SAT over that cone; the outputs of flip-flops, memories and
+// processes, undriven wires and x bits are free).  False when it is not
+// proven: a satisfiable 1, a cone over `max_cells` cells, or a cell the SAT
+// encoder does not model.
+bool UhdmImporter::prove_always_zero(RTLIL::Module* mod, const RTLIL::SigSpec& sig,
+                                     int max_cells) {
+    SigMap sigmap(mod);
+    RTLIL::SigSpec s = sigmap(sig);
+    if (s.is_fully_const())
+        return s.is_fully_zero();
+    CellTypes comb;
+    comb.setup_internals();
+    comb.setup_stdcells();
+    dict<RTLIL::SigBit, RTLIL::Cell*> driver;
+    for (auto cell : mod->cells()) {
+        if (!comb.cell_known(cell->type)) continue;
+        for (auto& conn : cell->connections())
+            if (cell->output(conn.first))
+                for (auto bit : sigmap(conn.second))
+                    if (bit.wire) driver[bit] = cell;
+    }
+    pool<RTLIL::Cell*> cone;
+    pool<RTLIL::SigBit> seen;
+    std::vector<RTLIL::SigBit> work(s.begin(), s.end());
+    while (!work.empty()) {
+        RTLIL::SigBit bit = work.back();
+        work.pop_back();
+        if (!bit.wire || !seen.insert(bit).second) continue;
+        auto it = driver.find(bit);
+        if (it == driver.end() || cone.count(it->second)) continue;
+        cone.insert(it->second);
+        if ((int)cone.size() > max_cells) return false;
+        for (auto& conn : it->second->connections())
+            if (it->second->input(conn.first))
+                for (auto b : sigmap(conn.second)) work.push_back(b);
+    }
+    ezSatPtr ez;
+    SatGen satgen(ez.get(), &sigmap);
+    for (auto cell : cone)
+        if (!satgen.importCell(cell)) return false;
+    std::vector<int> v = satgen.importSigSpec(s);
+    return !ez->solve(ez->vec_reduce_or(v));
+}
+
+// Whether a loop condition bounds the loop variable `var`: a <, <=, > or >=
+// with `var` on one side, alone or as a term of a conjunction -- what the
+// static unroller reads its iteration count from.
+bool UhdmImporter::cond_bounds_loop_var(const any* cond, const std::string& var) {
+    if (!cond || cond->VpiType() != vpiOperation) return false;
+    auto op = any_cast<const operation*>(cond);
+    if (!op->Operands()) return false;
+    int t = op->VpiOpType();
+    if (t == vpiLogAndOp) {
+        for (auto o : *op->Operands())
+            if (cond_bounds_loop_var(o, var)) return true;
+        return false;
+    }
+    if (!(t == vpiLtOp || t == vpiLeOp || t == vpiGtOp || t == vpiGeOp) ||
+        op->Operands()->size() != 2)
+        return false;
+    for (auto side : *op->Operands())
+        if ((side->VpiType() == vpiRefObj || side->VpiType() == vpiRefVar) &&
+            std::string(side->VpiName()) == var)
+            return true;
+    return false;
 }
 
 // `always @(posedge clk or negedge rst_a or negedge rst_b) if (!rst_a ||

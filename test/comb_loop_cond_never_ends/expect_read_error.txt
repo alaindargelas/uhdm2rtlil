@@ -1,0 +1,1 @@
+a combinational `for` loop whose condition does not bound its variable `i` is not proven to end within 8 iterations; not unrolled
