@@ -1,0 +1,17 @@
+# The sole module, nothing instantiates it: the top, not a black box.
+read_sv dffx.sv
+select -assert-none =A:blackbox
+hierarchy -top dffx
+rename -top gold
+select -assert-mod-count 1 =gold
+design -reset
+# -top names one port-only module among others: it is the top.
+read_sv -top s2 named_top.sv
+select -assert-none =A:blackbox =s2 %i
+hierarchy -top s2
+rename -top gold
+select -assert-mod-count 1 =gold
+design -reset
+# Several lone stubs, no top named: all stay black boxes.
+read_sv stubs.sv
+select -assert-mod-count 3 =A:blackbox
