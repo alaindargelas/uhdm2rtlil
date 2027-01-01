@@ -10106,6 +10106,17 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     int w = 0;
                     for (int i = 0; i < 2; i++)
                         if (!func_def || !scalar[i]) w = std::max(w, v[i].size());
+                    // A package's own MAXIMUM / MINIMUM of two INTEGER
+                    // (std_logic_signed's and std_logic_unsigned's, which
+                    // size their "+" / "-" by maximum(L'length, R'length)):
+                    // the two integers, as the predefined one below compares
+                    // them.  It returned nothing, the result of the "+" was 0
+                    // bits wide and read as 0 (#2568).
+                    const bool all_scalar = func_def && scalar[0] && scalar[1];
+                    if (all_scalar) {
+                        w = std::max(v[0].size(), v[1].size());
+                        sgn = true;
+                    }
                     if (w == 0) return RTLIL::SigSpec();
                     // The predefined one of a scalar subtype (unbound): each
                     // operand by its OWN sign, one bit wider, compared signed
@@ -10113,14 +10124,14 @@ RTLIL::SigSpec UhdmImporter::import_expression(const expr* uhdm_expr, const std:
                     // and read as signed 100 was negative: maximum(100, 0)
                     // gave 0 (#2209).
                     bool own_sign[2] = {sgn, sgn};
-                    if (!func_def) {
+                    if (!func_def || all_scalar) {
                         for (int i = 0; i < 2; i++)
                             own_sign[i] = (v[i].is_wire() && v[i].as_wire()->is_signed) ||
                                           is_expr_signed(any_cast<const expr*>((*args)[i]));
                         w += 1;
                     }
                     for (int i = 0; i < 2; i++) {
-                        const bool ext_signed = (func_def && scalar[i]) ? true : own_sign[i];
+                        const bool ext_signed = (func_def && scalar[i] && !all_scalar) ? true : own_sign[i];
                         if (v[i].size() > w) v[i] = v[i].extract(0, w);
                         else v[i].extend_u0(w, ext_signed);
                     }

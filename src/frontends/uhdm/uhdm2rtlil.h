@@ -184,6 +184,21 @@ static inline int synopsys_shift_arg_signed(const UHDM::task_func* tf) {
     return 0;
 }
 
+// A Synopsys conversion: std_logic_arith's CONV_INTEGER, CONV_UNSIGNED,
+// CONV_SIGNED, CONV_STD_LOGIC_VECTOR, EXT or SXT, or the CONV_INTEGER of
+// std_logic_unsigned / std_logic_signed.
+static inline bool synopsys_conversion(const UHDM::task_func* tf) {
+    if (!tf) return false;
+    const std::string_view fn = tf->VpiFullName();
+    if (fn.substr(0, 5) != "ieee@") return false;
+    const std::string_view pkg = fn.substr(5, fn.rfind('.') == std::string_view::npos ? 0 : fn.rfind('.') - 5);
+    const std::string_view name = tf->VpiName();
+    if (pkg == "std_logic_arith")
+        return name == "conv_integer" || name == "conv_unsigned" || name == "conv_signed" ||
+               name == "conv_std_logic_vector" || name == "ext" || name == "sxt";
+    return (pkg == "std_logic_unsigned" || pkg == "std_logic_signed") && name == "conv_integer";
+}
+
 // Whether a typespec is REAL, or a record / array with a real element
 // (math_complex's `complex`, `real_vector`).  For the #2300 refusal.
 static inline bool vhdl_typespec_has_real(const UHDM::typespec* ts, int depth = 0) {

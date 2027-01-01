@@ -340,6 +340,49 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
             if (shift_sgn == 1) r.flags |= RTLIL::CONST_FLAG_SIGNED;
             return r;
         }
+        // The Synopsys conversions (std_logic_arith's CONV_INTEGER,
+        // CONV_UNSIGNED, CONV_SIGNED, CONV_STD_LOGIC_VECTOR, EXT, SXT, and
+        // the std_logic_unsigned / std_logic_signed CONV_INTEGER), as on the
+        // import path: the operand extends by the TYPE of the bound
+        // overload's formal -- SIGNED and INTEGER sign-extend, UNSIGNED and
+        // STD_ULOGIC zero-extend, a STD_LOGIC_VECTOR only in std_logic_signed
+        // -- EXT zero-extends, SXT sign-extends, and a narrowing keeps the low
+        // bits.  Interpreted, CONV_SIGNED's MAKE_BINARY (a table lookup) and
+        // `rtype'(others => ...)` of a subtype sized by SIZE read X / 0, so
+        // every std_logic_arith comparison, whose body is a CONV_*, was not a
+        // constant in a process run once (GhdlSynth sns02, #2576).  An operand
+        // with a metavalue is left to the interpreter, which refuses it by
+        // name: CONV_INTEGER zeroes the bit with a warning, MAKE_BINARY makes
+        // all X, and an X constant here would compare as any integer.
+        if (synopsys_conversion(func_def) &&
+            const_args.size() == (fn == "conv_integer" ? 1u : 2u) &&
+            const_args[0].size() > 0 && const_args[0].is_fully_def() &&
+            (const_args.size() == 1 || const_args[1].is_fully_def())) {
+            bool sgn = fn == "sxt";
+            if (fn != "ext" && fn != "sxt" && func_def->Io_decls() && !func_def->Io_decls()->empty()) {
+                auto io = func_def->Io_decls()->at(0);
+                const typespec* ts = io->Typespec() ? io->Typespec()->Actual_typespec() : nullptr;
+                if (ts) {
+                    std::string tn(ts->VpiName());
+                    for (auto& ch : tn) ch = (char)std::tolower((unsigned char)ch);
+                    auto lt = dynamic_cast<const logic_typespec*>(ts);
+                    sgn = ts->UhdmType() == uhdminteger_typespec || ts->UhdmType() == uhdmint_typespec ||
+                          tn == "signed" || tn == "integer" || (lt && lt->VpiSigned()) ||
+                          (tn == "std_logic_vector" &&
+                           std::string_view(func_def->VpiFullName()).find("std_logic_signed") !=
+                               std::string_view::npos);
+                }
+            }
+            const int64_t n = fn == "conv_integer" ? kVhdlIntegerWidth : const_as_int64(const_args[1]);
+            const RTLIL::Const& v = const_args[0];
+            if (n > 0 && n <= (1 << 24)) {
+                RTLIL::Const r(RTLIL::State::S0, (int)n);
+                for (int i = 0; i < n; i++)
+                    r.set(i, i < v.size() ? v[i] : (sgn ? v[v.size() - 1] : RTLIL::State::S0));
+                if (fn == "conv_signed" || fn == "conv_integer") r.flags |= RTLIL::CONST_FLAG_SIGNED;
+                return r;
+            }
+        }
         if (fn == "to_unsigned" || fn == "to_signed" || fn == "resize" || fn == "to_integer") {
             bool sgn = false;
             if (func_def->Io_decls() && !func_def->Io_decls()->empty()) {
