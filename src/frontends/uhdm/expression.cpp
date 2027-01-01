@@ -12872,6 +12872,55 @@ bool UhdmImporter::vhdl_std_ulogic_case_check(const UHDM::case_stmt* cs, const U
     return false;
 }
 
+// An IEEE SIGNED / UNSIGNED operand of `=` / `/=` (#2577): numeric_std's
+// "=" maps each operand through TO_01 first, and std_logic_arith's through
+// MAKE_BINARY (tbl_BINARY), both of which read 'L' and 'H' as '0' and '1' --
+// exactly read_uhdm's 1-bit encoding.  So the L / H refusal below is not
+// needed there.  A design that declares its OWN type of that name (in a
+// package of its own or in a scope around the comparison) keeps the
+// predefined array "=", under which 'H' is not '1': refused as before.
+static int vhdl_numeric_kind(const UHDM::any* e);
+static bool vhdl_is_numeric_name(std::string n) {
+    std::transform(n.begin(), n.end(), n.begin(), ::tolower);
+    return n == "signed" || n == "unsigned" || n == "unresolved_signed" || n == "unresolved_unsigned" ||
+           n == "u_signed" || n == "u_unsigned";
+}
+static bool vhdl_scope_declares_numeric_type(const UHDM::scope* sc) {
+    if (!sc || !sc->Typespecs()) return false;
+    for (auto t : *sc->Typespecs()) {
+        if (!vhdl_is_numeric_name(std::string(t->VpiName()))) continue;
+        // A subtype INDICATION (`signal u : unsigned(3 downto 0)`) is listed
+        // here too, under the IEEE type's name: constrained, with no alias.
+        // A declaration of the scope's own is a full type (`type unsigned is
+        // array (natural range <>) of ...`, no range) or a subtype aliasing
+        // another type.
+        const UHDM::VectorOfrange* rg = nullptr;
+        if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(t)) rg = lt->Ranges();
+        else if (auto at = dynamic_cast<const UHDM::array_typespec*>(t)) rg = at->Ranges();
+        if (t->Typedef_alias() || !rg || rg->empty()) return true;
+    }
+    return false;
+}
+static bool vhdl_ieee_numeric_operand(const UHDM::design* d, const UHDM::any* op, const UHDM::any* e) {
+    if (vhdl_numeric_kind(e) < 0) return false;
+    static const UHDM::design* cached_for = nullptr;
+    static bool user_decl = false;
+    if (cached_for != d) {
+        cached_for = d;
+        user_decl = false;
+        if (d && d->AllPackages())
+            for (auto pk : *d->AllPackages()) {
+                std::string n(pk->VpiName());
+                if (n.rfind("ieee@", 0) == 0 || n.rfind("std@", 0) == 0) continue;
+                if (vhdl_scope_declares_numeric_type(pk)) user_decl = true;
+            }
+    }
+    if (user_decl) return false;
+    for (const UHDM::any* p = op; p; p = p->VpiParent())
+        if (vhdl_scope_declares_numeric_type(dynamic_cast<const UHDM::scope*>(p))) return false;
+    return true;
+}
+
 // A VHDL comparison under the rules above: true with `out` set when it is
 // folded; refused by name; false when the ordinary path reads it.
 bool UhdmImporter::vhdl_std_ulogic_compare(const UHDM::operation* op, RTLIL::SigSpec& out) {
@@ -12888,6 +12937,11 @@ bool UhdmImporter::vhdl_std_ulogic_compare(const UHDM::operation* op, RTLIL::Sig
             if (!std::strchr(set, c)) return false;
         return true;
     };
+    const bool numeric = !wild && (vhdl_ieee_numeric_operand(uhdm_design, op, x[0]) ||
+                                   vhdl_ieee_numeric_operand(uhdm_design, op, x[1]));
+    if (numeric)
+        for (auto& ki : k)
+            for (auto& c : ki) c = c == 'L' ? '0' : c == 'H' ? '1' : c;
     if (known[0] && known[1]) {
         if (only(k[0], "01") && only(k[1], "01")) return false;
         if (!wild) {
@@ -12923,7 +12977,7 @@ bool UhdmImporter::vhdl_std_ulogic_compare(const UHDM::operation* op, RTLIL::Sig
             out = RTLIL::SigSpec(ne ? RTLIL::State::S1 : RTLIL::State::S0);
             return true;
         }
-        const char* fine = wild ? "01LH-" : "01";
+        const char* fine = wild ? "01LH-" : "01";   // numeric: L / H mapped above
         if (!only(k[i], fine)) {
             char c = 0;
             for (char ch : k[i])
@@ -12935,7 +12989,7 @@ bool UhdmImporter::vhdl_std_ulogic_compare(const UHDM::operation* op, RTLIL::Sig
                       get_src_attribute(op).c_str(), c, src.empty() ? "a value that is not static" : src.c_str()));
         }
     }
-    if (wild) return false;
+    if (wild || numeric) return false;
     for (int i = 0; i < 2; i++)
         if (m[i] & 1)
             vhdl_mv_refuse(stringf("%s: a comparison reads %s: read_uhdm's 1-bit encoding of std_ulogic reads L and H as 0 "

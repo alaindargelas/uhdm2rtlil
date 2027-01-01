@@ -1,0 +1,10 @@
+# The values nvc 1.23.1 gives: TO_01 reads 'L' / 'H' as '0' / '1'.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_numeric_std_lh_compare
+proc; flatten; opt
+# a = 0011: u = "00HH", a /= "0H0L"; s = 1 -> w = "001H" (not "HLL1") = signed(a)
+sat -set a 4'b0011 -set s 1 -prove y 4'b1011 -verify
+# a = 0100 = "0H0L"; s = 0 -> w = a
+sat -set a 4'b0100 -set s 0 -prove y 4'b1000 -verify
+# a = 1000; s = 1 -> w = "100H" = "HLL1"; w /= signed(a)
+sat -set a 4'b1000 -set s 1 -prove y 4'b0110 -verify
