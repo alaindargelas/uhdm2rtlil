@@ -1,0 +1,10 @@
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_synopsys_signed_add_wide
+proc
+flatten
+opt
+check -assert
+# nvc 1.23.1.
+sat -set a 100'h8000000000000000000000001 -set b 4'hF -prove s 100'h8000000000000000000000000 -verify
+sat -set a 100'h0000000000000000000000005 -set b 4'h3 -prove s 100'h8 -verify
+sat -set a 100'h7FFFFFFFFFFFFFFFFFFFFFFFF -set b 4'h1 -prove s 100'h8000000000000000000000000 -verify
