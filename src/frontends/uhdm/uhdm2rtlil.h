@@ -1370,6 +1370,13 @@ struct UhdmImporter {
     std::vector<const UHDM::any*> elab_scopes_;
     bool elab_scopes_built_ = false;
     void confine_listener_to_scope(UHDM::UhdmListener& l, const UHDM::any* scope);
+    // A `for` whose condition the width of its loop variable makes always
+    // true (`reg [2:0] k; for (k = 0; k <= 7; k = k + 1)`: k wraps before it
+    // passes 7) never ends; Verilator refuses it (INFINITELOOP).  Stops the
+    // read with an error naming the loop and the variable when one of the
+    // loops in `stmt` is provably of that kind; anything not provable is left
+    // to the unrolling as before.
+    void refuse_provably_infinite_loops(const UHDM::any* stmt);
     bool loop_var_dead(const UHDM::any* loop, const std::string& name);
     // Names loop_var_dead() found dead, per RTLIL module; their leftover
     // writes and wires are removed by finalize_dead_loop_vars().

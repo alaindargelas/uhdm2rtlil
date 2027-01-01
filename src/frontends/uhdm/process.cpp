@@ -816,6 +816,8 @@ static const process_stmt* vhdl_guarded_edge_process(const process_stmt* p, cons
 
 void UhdmImporter::import_process(const process_stmt* uhdm_process) {
     VhdlParamEval vhdl_param_eval(this);
+    // A loop its variable's width makes endless is refused, not unrolled.
+    refuse_provably_infinite_loops(uhdm_process->Stmt());
     if (is_vhdl_source(uhdm_process) && uhdm_design && uhdm_process->VpiType() == vpiAlways &&
         uhdm_process->Stmt() && uhdm_process->Stmt()->VpiType() == vpiIf) {
         auto is = any_cast<const if_stmt*>(uhdm_process->Stmt());

@@ -1,0 +1,8 @@
+# `k < 7` on a 3-bit k ends: y is the number of ones in a[6:0] (Verilator
+# 5.054 agrees).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top for_loop_var_width_lt_unrolls
+flatten; proc; opt
+sat -verify -set a 8'hff -prove y 7
+sat -verify -set a 8'h80 -prove y 0
+sat -verify -set a 8'h41 -prove y 2
