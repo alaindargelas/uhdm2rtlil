@@ -1,0 +1,24 @@
+# Every input against Verilator 5.054 (dout = 0 1 0 1 5 6 5 6 8 9 8 9 d e d e
+# over din = 0..f).  The concatenation target writes dout_array[0], not
+# din_array[0] or the din port it was copied from (#2599).  check -assert
+# first: with a cell driving din, each sat below would hold vacuously.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top mem2reg_test6
+proc; flatten; opt
+check -assert
+sat -verify -set din 4'h0 -prove dout 4'h0
+sat -verify -set din 4'h1 -prove dout 4'h1
+sat -verify -set din 4'h2 -prove dout 4'h0
+sat -verify -set din 4'h3 -prove dout 4'h1
+sat -verify -set din 4'h4 -prove dout 4'h5
+sat -verify -set din 4'h5 -prove dout 4'h6
+sat -verify -set din 4'h6 -prove dout 4'h5
+sat -verify -set din 4'h7 -prove dout 4'h6
+sat -verify -set din 4'h8 -prove dout 4'h8
+sat -verify -set din 4'h9 -prove dout 4'h9
+sat -verify -set din 4'ha -prove dout 4'h8
+sat -verify -set din 4'hb -prove dout 4'h9
+sat -verify -set din 4'hc -prove dout 4'hd
+sat -verify -set din 4'hd -prove dout 4'he
+sat -verify -set din 4'he -prove dout 4'hd
+sat -verify -set din 4'hf -prove dout 4'he
