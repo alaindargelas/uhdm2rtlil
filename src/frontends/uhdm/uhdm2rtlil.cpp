@@ -1274,7 +1274,8 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
     // be the top at all: `hierarchy -top` / `rename -top` found "No top
     // module" (#2574).  read_slang keeps it an ordinary module; read_verilog
     // boxes it.  Several uninstantiated port-only modules (a library of cell
-    // stubs read on its own) list several tops and all stay black boxes.
+    // stubs read on its own) list several tops and all stay black boxes.  A
+    // VHDL top must also have an empty SOURCE (below).
     std::string sole_top_def;
     if (uhdm_design && uhdm_design->TopModules() && uhdm_design->TopModules()->size() == 1) {
         sole_top_def = std::string(uhdm_design->TopModules()->front()->VpiDefName());
@@ -1375,7 +1376,10 @@ void UhdmImporter::import_design(UHDM::design* uhdm_design) {
         }
         // Only mark as blackbox if the module has ports — a portless empty module
         // (e.g., parameter-only top module) is not a blackbox
-        if (is_empty && !module->ports.empty() && !vhdl_top && !sole_top) {
+        // A VHDL top keeps the source-empty guard above: empty after
+        // elaboration while its source has a process, an assignment or a
+        // generate, it may have lost them, and stays a black box.
+        if (is_empty && !module->ports.empty() && !vhdl_top && !(sole_top && (!vhdl_src || src_empty))) {
             module->set_bool_attribute(ID::blackbox);
             uhdm_trace("UHDM: Module %s has no implementation, marking as blackbox\n", module->name.str().c_str());
         }
