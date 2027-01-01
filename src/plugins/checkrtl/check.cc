@@ -640,7 +640,7 @@ const char *rule_severity(const std::string &rule)
 	// The design does not do what is written, or a simulator and the gates
 	// can disagree.
 	static const std::set<std::string> errors = {
-		"undriven", "multidriven", "combloop", "latch", "cdc", "rdc", "rstsync", "reconv", "cdcbus",
+		"undriven", "multidriven", "inputdriven", "combloop", "latch", "cdc", "rdc", "rstsync", "reconv", "cdcbus",
 		"cdcpulse", "clkgate", "looppath", "rstclk", "rstglitch", "tristate", "casepragma", "connspec",
 		"power", "sdc"};
 	// A measure, not a defect.
@@ -867,6 +867,7 @@ std::vector<std::unique_ptr<Check>> all_checks()
 	checks.push_back(make_connectivity_check());
 	checks.push_back(make_comb_loop_check());
 	checks.push_back(make_multi_driver_check());
+	checks.push_back(make_input_driven_check());
 	checks.push_back(make_latch_check());
 	checks.push_back(make_xsource_check());
 	checks.push_back(make_stuck_check());

@@ -1,0 +1,60 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 2
+
+  inputdriven: a cell output drives an input port of its own module (run after proc, before flatten)
+    1. inst_on_input.a  [inputdriven]  inputdriven.sv:14.28-14.29
+        input port driven inside its module (1 bit): port o[0] of cell u (sub)
+    2. latch_on_input.din [3:0]  [inputdriven]  inputdriven.sv:5.60-5.63
+        input port driven inside its module (4 bits): port Q[0] of cell
+        $auto$proc_dlatch.cc:proc_dlatch$N ($dlatch)
+
+Summary
+  rule           violations   waived
+  inputdriven             2        0
+  total                   2        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 2
+
+  inputdriven: a cell output drives an input port of its own module (run after proc, before flatten)
+    1. inst_on_input.a  [inputdriven]  inputdriven.sv:14.28-14.29
+        input port driven inside its module (1 bit): port o[0] of cell u (sub)
+    2. latch_on_input.din [3:0]  [inputdriven]  inputdriven.sv:5.60-5.63
+        input port driven inside its module (4 bits): port Q[0] of cell
+        $auto$proc_dlatch.cc:proc_dlatch$N ($dlatch)
+
+Summary
+  rule           violations   waived
+  inputdriven             2        0
+  total                   2        0
+==== end of checkrtl report ====
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 2
+
+  multidriven: a signal with more than one driver
+    1. inst_on_input.y  [multidriven]  inputdriven.sv:14.38-14.39
+        signal has 2 drivers (1 bit): module input port a; port o[0] of cell u (sub)
+    2. latch_on_input.q [3:0]  [multidriven]  inputdriven.sv:5.78-5.79
+        signal has 2 drivers (4 bits): module input port din [0]; port Q[0] of cell
+        $auto$proc_dlatch.cc:proc_dlatch$N ($dlatch)
+
+Summary
+  rule           violations   waived
+  multidriven             2        0
+  total                   2        0
+==== end of checkrtl report ====

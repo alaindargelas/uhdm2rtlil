@@ -505,6 +505,8 @@ struct CheckRtlPass : public Pass {
 			enabled.erase("xctrl");
 			enabled.erase("rststyle");
 			enabled.erase("testability");
+			// Meant for the netlist after proc (see checks/input_driven.cc).
+			enabled.erase("inputdriven");
 			if (!testmode) {
 				enabled.erase("dftscan");
 				enabled.erase("dftclk");
