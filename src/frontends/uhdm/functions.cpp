@@ -250,6 +250,11 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
         explicit FnRetLocalScope(std::string& r) : ref(r), saved(std::move(r)) { ref.clear(); }
         ~FnRetLocalScope() { ref = std::move(saved); }
     } fn_ret_local_scope(fn_returned_local_);
+    struct FnRetVecScope {
+        VhdlVecRange& ref; VhdlVecRange saved;
+        explicit FnRetVecScope(VhdlVecRange& r) : ref(r), saved(r) { ref = VhdlVecRange(); }
+        ~FnRetVecScope() { ref = saved; }
+    } fn_ret_vec_scope(fn_return_vec_range_);
     struct FnRetLayoutScope {
         bool& f; bool saved;
         explicit FnRetLayoutScope(bool& r) : f(r), saved(r) { f = false; }
@@ -1524,6 +1529,7 @@ RTLIL::Const UhdmImporter::evaluate_function_call(const UHDM::function* func_def
                 }
         }
         if (!nested_call) last_vhdl_array_result_dims_.clear();
+        if (!nested_call) last_vhdl_vec_result_range_ = fn_return_vec_range_;
         // The shape of a multi-dimensional result, for a generic of an
         // unconstrained type (#2171): the type's, else the returned
         // aggregate's.  It stays in the evaluator's layout here.
@@ -3569,6 +3575,32 @@ RTLIL::Const UhdmImporter::evaluate_function_stmt(const UHDM::any* stmt,
                                 fn_return_eval_layout_ = true;
                             }
                         }
+                    }
+                }
+                // A returned VECTOR slice of a local (`return v(l-1 downto
+                // 0)`, v a `bit_vector(i'length-1 downto 0)`): the slice's
+                // bounds and its local's direction (LRM 8.5) are the
+                // result's range, which a constant the call values takes
+                // (LRM 5.3.2.2, #2573).  The return that ran: one per call.
+                if (auto vps = dynamic_cast<const part_select*>(rs->VpiCondition());
+                    vps && is_vhdl_source(rs) && v.size() > 0 && vps->Left_range() && vps->Right_range()) {
+                    int dir = 0;
+                    if (auto bv = dynamic_cast<const variables*>(vps->Actual_group()); bv && bv->Typespec()) {
+                        const typespec* bts = bv->Typespec()->Actual_typespec();
+                        const VectorOfrange* brs = nullptr;
+                        if (auto lt = dynamic_cast<const logic_typespec*>(bts)) brs = lt->Ranges();
+                        else if (auto bt = dynamic_cast<const bit_typespec*>(bts)) brs = bt->Ranges();
+                        if (brs && brs->size() == 1 && is_vhdl_source((*brs)[0]))
+                            dir = (*brs)[0]->VhpiIsUpP() ? 1 : -1;
+                    }
+                    RTLIL::Const lv, rv;
+                    if (dir) {
+                        lv = evaluate_single_operand(any_cast<const expr*>(vps->Left_range()), local_vars);
+                        rv = evaluate_single_operand(any_cast<const expr*>(vps->Right_range()), local_vars);
+                    }
+                    if (dir && lv.size() && rv.size() && lv.is_fully_def() && rv.is_fully_def() &&
+                        std::abs(lv.as_int(true) - rv.as_int(true)) + 1 == v.size()) {
+                        fn_return_vec_range_ = VhdlVecRange{true, lv.as_int(true), rv.as_int(true), dir};
                     }
                 }
                 if (is_vhdl_source(rs))
