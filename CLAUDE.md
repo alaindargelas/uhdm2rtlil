@@ -1736,8 +1736,9 @@ the read_uhdm netlist against it with `equiv_make` / `equiv_induct` (a
 `-tempinduct` miter does not converge: it cannot pair GHDL's register names
 with ours), and `# simref: <files> <top>` makes the Verilator co-sim
 simulate that reference as the RTL side.  A mixed test keeps its SV top and
-swaps only the entity (test/vhdl_mixed/vreg_shim.sv).  CI installs `ghdl`
-(ubuntu-24.04: 4.1, which has `--synth --out=verilog`); locally
+swaps only the entity (test/vhdl_mixed/vreg_shim.sv).  CI installs GHDL
+6.1.0 (the pinned mcode release tarball, checked by SHA-256 -- ubuntu-24.04's apt
+package is 4.1); locally
 `ghdl_ref.sh` also finds /usr/local/bin/HDL_simulator/GHDL/bin/ghdl.
 The equivalence matches on PORTS only (`rename -hide` of every other
 name): GHDL packs an internal record's fields in its own order.

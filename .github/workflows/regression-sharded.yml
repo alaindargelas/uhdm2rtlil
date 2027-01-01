@@ -187,9 +187,17 @@ jobs:
         sudo ln -sf /usr/bin/gcc-13 /usr/bin/gcc
         g++ --version | head -1
         # GHDL synthesizes the VHDL tests' reference netlist (test/ghdl_ref.sh):
-        # no other reader the suite uses can read VHDL.
-        sudo apt-get install -y ghdl
-        ghdl --version | head -1
+        # no other reader the suite uses can read VHDL.  The release tarball,
+        # pinned (Ubuntu 24.04's apt GHDL is 4.1): the mcode build, whose only
+        # runtime dependency is libgnat-13 (ubuntu.requirements in the tarball).
+        sudo apt-get install -y libgnat-13
+        curl -sSfL -o /tmp/ghdl.tgz \
+          https://github.com/ghdl/ghdl/releases/download/v6.1.0/ghdl-mcode-6.1.0-ubuntu24.04-x86_64.tar.gz
+        echo "5bd26d92d459fa208fa05507598e4742d3ddd51b4233a756b72eed410dc3e588  /tmp/ghdl.tgz" | sha256sum -c -
+        sudo mkdir -p /opt/ghdl
+        sudo tar -xzf /tmp/ghdl.tgz -C /opt/ghdl --strip-components=1
+        echo "/opt/ghdl/bin" >> $GITHUB_PATH
+        /opt/ghdl/bin/ghdl --version | head -1
         # nvc simulates the VHDL tests' RTL against their read_uhdm netlist
         # (test/nvc_cosim.py).  The release package, pinned: the same nvc as a
         # local run, not Ubuntu's much older one.
