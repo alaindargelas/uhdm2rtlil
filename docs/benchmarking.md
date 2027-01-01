@@ -44,69 +44,74 @@ line and in the total:
 | **RgGen** | 25 | 25 | 23 | 23 | 0 | 0 | 23 | 23 | 0 | 0 | 0 |
 | **VeeR EH1** | 67 | 55 | 62 | 62 | 0 | 0 | 62 | 62 | 0 | 0 | 0 |
 | **TNoC** | 43 | 20 | 9 | 9 | 0 | 0 | 9 | 9 | 0 | 0 | 0 |
-| **WireGuard FPGA** | 36 | 25 | 28 | 28 | 0 | 0 | 29 | 28 | 0 | 1 | 0 |
+| **WireGuard FPGA** | 36 | 27 | 28 | 28 | 0 | 0 | 29 | 28 | 0 | 1 | 0 |
 | **VeeR EL2** | 91 | 77 | 82 | 82 | 0 | 0 | 83 | 83 | 0 | 0 | 0 |
-| **VeeR EH2** | 100 | 81 | 91 | 90 | **1** | 0 | 91 | 91 | 0 | 0 | 0 |
-| **RSD** | 165 | 118 | 139 | 135 | **3** | 1 | 142 | 140 | **1** | 1 | 0 |
-| **BlackParrot** | 124 | 59 | 68 | 64 | **3** | 1 | 78 | 77 | 0 | 1 | 0 |
+| **VeeR EH2** | 100 | 82 | 91 | 90 | **1** | 0 | 91 | 91 | 0 | 0 | 0 |
+| **RSD** | 165 | 119 | 139 | 135 | **3** | 1 | 142 | 141 | 0 | 1 | 0 |
+| **BlackParrot** | 124 | 58 | 68 | 64 | **3** | 1 | 78 | 73 | **4** | 1 | 0 |
 | **OpenTitan** (upstream) | 32 | 28 | 29 | 26 | 0 | 3 | 29 | 26 | 0 | 3 | 0 |
-| **OpenTitan IP library** (upstream, the other 44 blocks) | 605 | 536 | 535 | 529 | **1** | 5 | 537 | 530 | **1** | 6 | 0 |
+| **OpenTitan IP library** (upstream, the other 44 blocks) | 605 | 536 | 533 | 528 | **1** | 4 | 535 | 529 | **1** | 5 | 0 |
 | **OpenTitan Earlgrey** (the `top_earlgrey` chip top) | 1 | 0 | 1 | 1 | 0 | 0 | 1 | 1 | 0 | 0 | 0 |
-| **Pavona** (300 modules + 100 chip instances) | 400 | 380 | 390 | 380 | 0 | 10 | 389 | 379 | 0 | 10 | 0 |
-| **Ariane CVA6** (142 modules + 138 core instantiations, the latter formal-only) | 280 | 227 | 135 | 128 | **1** | 6 | 133 | 127 | 0 | 6 | 0 |
-| **Ariane CVA6 flavours** (the three other sv-tests configurations: HPDcache, H-extension, RV32) | 429 | 307 | 405 | 382 | **5** | 18 | 398 | 380 | 0 | 18 | 0 |
+| **Pavona** (300 modules + 100 chip instances) | 400 | 380 | 389 | 379 | 0 | 10 | 388 | 378 | 0 | 10 | 0 |
+| **Ariane CVA6** (142 modules + 138 core instantiations, the latter formal-only) | 280 | 228 | 135 | 128 | **1** | 6 | 133 | 127 | 0 | 6 | 0 |
+| **Ariane CVA6 flavours** (the three other sv-tests configurations: HPDcache, H-extension, RV32) | 429 | 308 | 405 | 382 | **5** | 18 | 398 | 380 | 0 | 18 | 0 |
 | **Caliptra** | 22 | 19 | 18 | 18 | 0 | 0 | 18 | 18 | 0 | 0 | 0 |
 | **XiangShan** (香山) | 21 | 18 | 21 | 21 | 0 | 0 | 21 | 21 | 0 | 0 | 0 |
-| **XiangShan core** (香山) | 2002 | 1604 | 1876 | 1870 | **6** | 0 | 1877 | 1877 | 0 | 0 | 0 |
-| **External IP** (the other 40 repos; the XiangShan library is the row above) | 6819 | 5557 | 5830 | 5726 | **36** | 68 | 5898 | 5778 | **17** | 103 | 0 |
+| **XiangShan core** (香山) | 2002 | 1608 | 1876 | 1870 | **6** | 0 | 1876 | 1876 | 0 | 0 | 0 |
+| **External IP** (the other 40 repos; the XiangShan library is the row above) | 6819 | 5564 | 5829 | 5725 | **34** | 70 | 5896 | 5768 | **20** | 108 | 0 |
 | **chipsalliance/sv-tests** | 708 | 17 | 10 | 10 | 0 | 0 | 10 | 10 | 0 | 0 | 0 |
 | **sv-synth-tests** (the converted sv-tests of `test/sv_tests`) | 434 | 420 | 405 | 401 | 0 | 4 | 411 | 406 | 0 | 5 | 0 |
-| **sv-yosys-issues** (the YosysHQ/yosys SystemVerilog-issue corpus of `test/yosys_issues`) | 212 | 151 | 154 | 145 | 0 | 9 | 177 | 162 | **1** | 14 | 0 |
-| **sv-elab-issues** (the povik/sv-elab issue corpus of `test/sv_elab_issues`) | 138 | 60 | 49 | 46 | **1** | 2 | 61 | 57 | **1** | 3 | 0 |
-| **slang-issues** (the MikePopoloski/slang synthesizable issue corpus of `test/slang_issues`) | 178 | 67 | 57 | 51 | **2** | 4 | 64 | 54 | **2** | 8 | 0 |
-| **All sweeps** (25 workflows) | **13032** | **9926** | **10493** | **10293** | **59** | **141** | **10620** | **10406** | **23** | **191** | **0** |
+| **sv-yosys-issues** (the YosysHQ/yosys SystemVerilog-issue corpus of `test/yosys_issues`) | 243 | 177 | 171 | 161 | **1** | 9 | 195 | 179 | **2** | 14 | 0 |
+| **sv-elab-issues** (the povik/sv-elab issue corpus of `test/sv_elab_issues`) | 143 | 67 | 54 | 51 | **1** | 2 | 65 | 60 | **1** | 4 | 0 |
+| **slang-issues** (the MikePopoloski/slang synthesizable issue corpus of `test/slang_issues`) | 194 | 69 | 60 | 54 | **2** | 4 | 68 | 58 | **2** | 8 | 0 |
+| **All sweeps** (25 workflows) | **13084** | **9977** | **10514** | **10314** | **58** | **142** | **10640** | **10414** | **30** | **196** | **0** |
 
-**23 `read_uhdm` divergences** across 10620 co-simulated rows: 10406 pass
-outright and 191 are divergences a SAT miter proved to be simulation
-artefacts.  The 23, with what has happened to each since the run (**9 resolved by
-[#2086](https://github.com/chipsalliance/uhdm2rtlil/pull/2086)**: 4 fixed, 5 adjudicated; they drop out
-at the next run of their sweep):
+**30 `read_uhdm` divergences** across 10640 co-simulated rows: 10414 pass
+outright and 196 are divergences a SAT miter proved to be simulation
+artefacts.  The 30, row by row (none adjudicated yet unless it says so):
 
-| family | rows | status |
-|---|---|---|
-| Cheshire, CORE-V MCU, PULPissimo | 8 | rows `read_slang` cannot read, so there is no reference to adjudicate against: simulation models and interface shims (`SimDTM`, `tcdm_model`, `obi_sim_mem`, `cam_vip`, `rand_stream_mst`, `apbt1_interface`, `tcdm_interface`) and `axi_rt_unit_top_xilinx` -- OPEN, no reference |
-| verilog-pcie | 3 | `pcie_us_if` (160 cycles), `pcie_us_if_cc` (71), `pcie_us_if_rq` (135), `read_slang` clean -- a regression since 2026-12-06 ([#2085](https://github.com/chipsalliance/uhdm2rtlil/issues/2085): two static selects of one variable in a `for` body, #1755) -- **FIXED by #2086**, all three co-sim PASS and formally equivalent |
-| aib-phy-hardware | 2 | `aib_channel_n` (37 cycles) and `aibio_ana_top` (278), whose co-sim builds for the first time in this run (before: `skip (sim build)`); `read_slang` cannot read them -- **ADJUDICATED by #2086**: behavioural analog models whose clock phases come from run-time real-valued delays, which no synthesized netlist reproduces |
-| OpenPiton | 4 | `oled_transform`, 67 cycles, `read_slang` clean -- **ADJUDICATED by #2086**: an out-of-range read of its 128-entry table (index 212), X by the LRM, which Verilator and `read_slang` wrap (the formal side was adjudicated on 2026-11-08); the clock-header cells `bw_clk_cl_fpu_cmp`, `bw_clk_cl_sparc_cmp` and `cluster_header`, 1 to 3 cycles, which `read_slang` cannot read -- OPEN, no reference |
-| RSD | 1 | `DCacheArray`, 98 cycles, `read_slang` clean -- a regression since 2026-12-03 (#1753: a dead loop variable `way` dropped the binding of an inlined function's formal of the same name) -- **FIXED by #2086**, co-sim PASS |
-| OpenTitan IP library | 1 | `rstmgr_crash_info`, 202 cycles; `read_slang` cannot elaborate it -- OPEN |
-| sv-yosys-issues | 1 | issue #4574 (shareable memory ports), 161 cycles; `read_slang` cannot run it -- **ADJUDICATED by #2086**: `integer word_addr = AD*2;` is a variable initializer, once at time 0 by the LRM (Verilator); read_uhdm and read_verilog read it as continuous |
-| sv-elab-issues | 1 | issue #249 (initializers ignored), 135 cycles; `read_slang` errors on it -- **ADJUDICATED by #2086**, the same variable-initializer reading as #4574 |
-| slang-issues | 2 | #1124 (`initial begin a <= 1; b <= a; end`: the LRM leaves `b` X, read_uhdm and read_verilog give 1) and #331 (`initial c = a;` from an input, read as continuous); `read_slang` cannot read either -- OPEN |
+| class | family | rows | status |
+|---|---|---|---|
+| `read_slang` clean | verilog-pcie | 7 | `pcie_ptile_if` (272 cycles), `pcie_ptile_if_rx` (265), `pcie_s10_if` (269), `pcie_s10_if_rx` (269), `pcie_tlp_demux` (244), `pcie_tlp_fifo` (265), `pcie_us_if_cq` (272; formally equivalent to seq 4); the formal side of the first six is over the SAT memory cap -- OPEN, new since the 2026-12-14 runs |
+| `read_slang` clean | BlackParrot | 4 | `bp_be_calculator_top` (18 cycles), `bp_be_fp_rebox` (64), `bp_be_pipe_aux` (40), `bp_be_pipe_fma` (98); the last three also `differs` formally -- OPEN, new since the 2026-12-14 run |
+| `read_slang` clean | caliptra-ss | 1 | `otp_ctrl`, 1 cycle; SAT timeout -- OPEN |
+| `read_slang` clean | NVDLA | 1 | `NV_NVDLA_CDMA_WG_fifo_folded_ram_rws_128x5`, 1 cycle; its miter stops on "Conflicting init values" -- OPEN |
+| shared with `read_slang` | sv-yosys-issues | 1 | issue #6628 (the override `read_verilog -sv` evaluates): both netlists diverge by 300 cycles and the miter proves them equivalent |
+| no reference | Cheshire, CORE-V MCU, PULPissimo | 8 | rows `read_slang` cannot read: simulation models and interface shims (`SimDTM`, `tcdm_model`, `obi_sim_mem`, `cam_vip`, `rand_stream_mst`, `apbt1_interface`, `tcdm_interface`) and `axi_rt_unit_top_xilinx` -- OPEN, no reference |
+| no reference | OpenPiton | 3 | the clock-header cells `bw_clk_cl_fpu_cmp`, `bw_clk_cl_sparc_cmp` and `cluster_header`, 1 to 3 cycles -- OPEN, no reference |
+| no reference | OpenTitan IP library | 1 | `rstmgr_crash_info`, 202 cycles; `read_slang` cannot elaborate it -- OPEN |
+| no reference | sv-yosys-issues | 1 | issue #6597 (a write to an out-of-range index of an inner packed dimension), 300 cycles; `read_slang` fails on it -- OPEN |
+| no reference | sv-elab-issues | 1 | issue #157 (indeterminate loop unrolling, v2), 298 cycles; `read_slang` fails on it -- OPEN |
+| no reference | slang-issues | 2 | #1124 (`initial begin a <= 1; b <= a; end`: the LRM leaves `b` X, read_uhdm and read_verilog give 1) and #331 (`initial c = a;` from an input, read as continuous); `read_slang` cannot read either -- OPEN |
+
+The rows the 2026-12-14 table listed as resolved by #2086 (verilog-pcie's
+`pcie_us_if*`, RSD `DCacheArray`, OpenPiton `oled_transform`,
+aib-phy-hardware's two analog models, yosys #4574, sv-elab #249) no longer
+diverge.
 
 `read_slang`, measured on the same rows under the same stimulus, diverges on
-59 of its own (141 more rows are divergences both netlists share, the miter
+58 of its own (142 more rows are divergences both netlists share, the miter
 adjudicated, or have no oracle).  The `read_slang` divergences are listed with
 their reasons in [slang_unsupported.md](slang_unsupported.md).
 
 ### Provenance
 
 The numbers are the **latest passing run of each of the 25 sweep workflows**,
-2026-12-13 to 2026-12-14, 85 family reports in `build/sweeps/_night1214`,
-counted by [`test/sweep_table.py`](../test/sweep_table.py): **13032 rows, 9926
-formally proven, `read_uhdm` 10406 co-sim passes, `read_slang` 10293**, 0
+2026-12-30 to 2027-01-01, 85 family reports in `build/sweeps/_night0101`,
+counted by [`test/sweep_table.py`](../test/sweep_table.py): **13084 rows, 9977
+formally proven, `read_uhdm` 10414 co-sim passes, `read_slang` 10314**, 0
 undriven.  The VHDL sweep (`sweep-vhdl.yml`) is not a co-simulation sweep and
 is not counted here; its ratchet is `test/VHDL/expected.txt`.
 
-Run ids: black-parrot 49082760277, caliptra 49219520111, cva6 49061737857,
-cva6-flavours 49214967867, earlgrey 49229786708, ext (External IP + OpenTitan
-IP library + XiangShan library) 49208603388, fx68k 49239251207, ibex
-49056466392, opentitan 49078755702, pavona 49208656062, rggen 49087069821, rp32
-49201546846, rsd 49067956356, scr1 49200410961, slang-issues 49073274149,
-sv-elab-issues 49218917788, sv-synth-tests 49212092612, sv-tests 49063449291,
-sv-yosys-issues 49068190689, tnoc 49088450270, veer-eh1 49063107512, veer-eh2
-49211590386, veer-el2 49072663129, wireguard-fpga 49089957662, xiangshan-core
-49215497525.
+Run ids: black-parrot 53107706140, caliptra 52685968404, cva6 53081924851,
+cva6-flavours 52681006639, earlgrey 52694981971, ext (External IP + OpenTitan
+IP library + XiangShan library) 52674235871, fx68k 52706068941, ibex
+53075285206, opentitan 53102526827, pavona 52674332980, rggen 53112540368, rp32
+52666199204, rsd 53089437648, scr1 52664169592, slang-issues 53096321194,
+sv-elab-issues 52685360125, sv-synth-tests 52677800630, sv-tests 53084005521,
+sv-yosys-issues 53089975841, tnoc 53114175610, veer-eh1 53083448693, veer-eh2
+52677309852, veer-el2 53095431284, wireguard-fpga 53116121464, xiangshan-core
+52681910175.
 
 ### Formal-only `differs` rows that are adjudicated non-defects
 
@@ -150,15 +155,16 @@ with a statement of which frontends fail on them.  The same report lists the
 because a document that can only record another tool's mistakes is not a
 measurement.
 
-**What the reference frontend cannot read.** 146 sweep rows carry
+**What the reference frontend cannot read.** 396 sweep rows carry
 `no reference (read_slang fails)` -- `read_slang` cannot elaborate the module,
 so there is nothing for the miter or the co-sim to judge us against -- and of
-the 125 rows where it does build a netlist that diverges from the RTL (the
-*diverge* and *artefact / no oracle* columns of the table above), **34 are
+the 200 rows where it does build a netlist that diverges from the RTL (the
+*diverge* and *artefact / no oracle* columns of the table above), **57 are
 rows ours passes outright**.
-The other 91 are rows where both netlists diverge
-and a miter has adjudicated ours as the same simulation artefact, which is the
-shared-divergence class rather than a verdict on either frontend.  Every one of
+The other 143 are rows where both netlists diverge: 142 a miter has
+adjudicated as the same simulation artefact (or whose RTL gives Verilator no
+oracle), which is the shared-divergence class rather than a verdict on either
+frontend, and 1 (yosys #6628) not yet adjudicated.  Every one of
 these is in [slang_unsupported.md](slang_unsupported.md) with the
 reason, a link to the module's source and the recipe that reproduces it, next
 to the local and upstream tests slang cannot read.  Rows that carry no verdict
@@ -184,28 +190,32 @@ golden to compare against, so it is verified against the RTL by co-simulation).
 
 The nightly run
 ([Frontend Matrix](https://github.com/chipsalliance/uhdm2rtlil/actions/workflows/frontend-matrix.yml),
-2046 tests, run 44548705897 on 2026-11-19) reports two things separately: what each frontend could **read**,
+3042 tests, run 53098123372 on 2027-01-01) reports two things separately: what each frontend could **read**,
 and — where a `read_verilog` golden exists to compare against — whether it was
 **right**.
 
 | Frontend | Read | Failed to read | Correct | Incorrect | No golden | Unknown |
 |---|---:|---:|---:|---:|---:|---:|
-| **`uhdm`** (this project) | **2013** | 41 | 1131 | 24 | 768 | 82 |
-| `sv2v` | 1798 | 249 | 1083 | 0 | 631 | 83 |
-| `slang` (Yosys sv-elab) | 1737 | 309 | 932 | 0 | 664 | 141 |
-| `verilog` (Yosys native, the golden) | 1194 | 852 | 1194 | 0 | — | 0 |
+| **`uhdm`** (this project) | **2913** | 136 | 1241 | 25 | 1428 | 212 |
+| `sv2v` | 1977 | 1066 | 1191 | 0 | 691 | 94 |
+| `slang` (Yosys sv-elab) | 1921 | 1121 | 1032 | 0 | 734 | 155 |
+| `verilog` (Yosys native, the golden) | 1318 | 1724 | 1318 | 0 | — | 0 |
 
 *Failed to read* = failed + crashed + timed out + out-of-memory.  *No golden* = this
 frontend synthesized but `read_verilog` could not, so there is nothing to
 compare against — a capability win, verified against the RTL by co-simulation
 rather than formally.  *Unknown* = formal non-equivalence the co-sim could not
 adjudicate.  No test is a *disagreement* (one frontend incorrect where
-another is correct).  `uhdm`'s 41 failures to read are 33 failures and 8
+another is correct).  `uhdm`'s 136 failures to read are 129 failures and 7
 timeouts over the matrix's 6-minute limit (`macc` and three Yosys `arch`
-multiplier tests, `genscope_memory_dyn_index`, and the rp32 SoC / CSR tops).
+multiplier tests, `genscope_memory_dyn_index`, and two rp32 SoC tops).  Of the
+129, **96 are refusal tests** (`expect_read_error.txt`: designs read_uhdm must
+reject, where a netlist would be the failure), 29 are upstream Yosys tests and
+4 are others.
 
-On this corpus the UHDM frontend reads the most SystemVerilog — **2013 of 2046**,
-including **768 designs the native Verilog frontend cannot read at all**.
+On this corpus the UHDM frontend reads the most SystemVerilog — **2913 of 3042**,
+including **1428 designs the native Verilog frontend cannot read at all** (VHDL
+and mixed-language tests among them, which no other column reads).
 
 **How to read this table honestly:**
 
@@ -214,13 +224,13 @@ including **768 designs the native Verilog frontend cannot read at all**.
   chipsalliance/UHDM-integration tests), and many tests were added specifically to
   exercise constructs this frontend targets. The ranking is real but it is *not* a
   neutral third-party comparison — a tool graded on the set its authors curated is
-  playing at home. Read "#1 by ~10 points" in that light.
+  playing at home. Read the ranking in that light.
 - **The benchmark rewards breadth over conservatism.** `sv2v` and `slang` report
-  **0 incorrect** results here; `uhdm`'s **24** are a real (tracked) triage backlog
+  **0 incorrect** results here; `uhdm`'s **25** are a real (tracked) triage backlog
   in `test/failing_tests.txt`. Ranking by how much is read favors breadth, but
   "accepts less yet is never wrong on what it accepts" is a legitimate — sometimes
   preferable — posture, and it's the one `sv2v`/`slang` show on this corpus. Their
-  higher "Failed to read" counts (249 / 309 vs 41) reflect that trade-off, not a
+  higher "Failed to read" counts (1066 / 1121 vs 136) reflect that trade-off, not a
   defect.
 - **Coverage ≠ ecosystem fit.** `slang`/sv-elab is the frontend that has been
   **upstreamed into Yosys itself**, ships in the OSS CAD Suite, and is used by
@@ -234,7 +244,8 @@ the SV subset it can parse. Numbers are from one nightly run and drift between r
 (seq-equiv induction is inductively incomplete on some designs) — treat any single
 figure as approximate.
 
-The 24 `uhdm` *Incorrect* tests are what remains of the 349 DUTs imported from
+The 25 `uhdm` *Incorrect* tests are, but for `rsp_gen_minimal` and
+`vhdl19_inferred_constraint`, what remains of the 349 DUTs imported from
 [chipsalliance/UHDM-integration-tests](https://github.com/chipsalliance/UHDM-integration-tests)
 (`test/<Name>/dut.sv`); they are tracked in `test/failing_tests.txt`.
 
