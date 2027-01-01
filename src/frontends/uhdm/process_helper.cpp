@@ -4305,4 +4305,267 @@ void UhdmImporter::finalize_dead_loop_vars()
     }
     dead_loop_vars_.clear();
 }
+
+// ============================================================================
+// Loops the width of their variable makes endless
+// ============================================================================
+//
+// `reg [2:0] k; for (k = 0; k <= 7; k = k + 1)`: k is 3 bits, so `k <= 7`
+// holds for every value it can take; k + 1 wraps 7 to 0 and the loop never
+// ends.  Verilator 5.054 stops on it (%Warning-INFINITELOOP "condition always
+// true"), slang exhausts its unroll limit, and unrolling it eight times, as
+// the reader did, builds a circuit for a loop that does not exist.
+//
+// Refused only when it is provable:
+//   * one loop variable, an unsigned integral variable of w bits (w < 64);
+//   * the condition is that variable against a constant bound B >= 0 alone:
+//     `v < B` / `B > v` with B >= 2^w, or `v <= B` / `B >= v` with
+//     B >= 2^w - 1;
+//   * the step is `v = v + 1`, `v = 1 + v`, `v += 1`, `v++` or `++v`;
+//   * the body does not write v, and has no way out: no break, return,
+//     disable, no $finish / $stop, no task or function call (a task can
+//     write v or end the simulation).
+// The start value does not matter: every w-bit value meets the condition.
+namespace {
+
+const UHDM::any* loop_var_target(const UHDM::any* e) {
+    auto r = dynamic_cast<const UHDM::ref_obj*>(e);
+    return r ? r->Actual_group() : nullptr;
+}
+
+bool same_loop_var(const UHDM::any* e, const UHDM::any* var, std::string_view name) {
+    auto r = dynamic_cast<const UHDM::ref_obj*>(e);
+    if (!r) return false;
+    if (r->Actual_group() && var) return r->Actual_group() == var;
+    return r->VpiName() == name;
+}
+
+// The statements under `s`, `s` included, in order, each once: the block
+// and control statements are entered, expressions are not.  (A UhdmListener
+// would follow a variable reference to its declaration and from there into
+// every process of the module.)
+void for_each_stmt(const UHDM::any* s, const std::function<void(const UHDM::any*)>& fn) {
+    if (!s) return;
+    fn(s);
+    auto each = [&](const UHDM::VectorOfany* v) {
+        if (v)
+            for (auto x : *v) for_each_stmt(x, fn);
+    };
+    switch (s->UhdmType()) {
+        case UHDM::uhdmbegin: each(any_cast<const UHDM::begin*>(s)->Stmts()); break;
+        case UHDM::uhdmnamed_begin: each(any_cast<const UHDM::named_begin*>(s)->Stmts()); break;
+        case UHDM::uhdmfork_stmt: each(any_cast<const UHDM::fork_stmt*>(s)->Stmts()); break;
+        case UHDM::uhdmnamed_fork: each(any_cast<const UHDM::named_fork*>(s)->Stmts()); break;
+        case UHDM::uhdmif_stmt: for_each_stmt(any_cast<const UHDM::if_stmt*>(s)->VpiStmt(), fn); break;
+        case UHDM::uhdmif_else: {
+            auto x = any_cast<const UHDM::if_else*>(s);
+            for_each_stmt(x->VpiStmt(), fn);
+            for_each_stmt(x->VpiElseStmt(), fn);
+            break;
+        }
+        case UHDM::uhdmcase_stmt: {
+            auto x = any_cast<const UHDM::case_stmt*>(s);
+            if (x->Case_items())
+                for (auto ci : *x->Case_items()) for_each_stmt(ci->Stmt(), fn);
+            break;
+        }
+        case UHDM::uhdmfor_stmt: {
+            auto x = any_cast<const UHDM::for_stmt*>(s);
+            each(x->VpiForInitStmts());
+            for_each_stmt(x->VpiForInitStmt(), fn);
+            each(x->VpiForIncStmts());
+            for_each_stmt(x->VpiForIncStmt(), fn);
+            for_each_stmt(x->VpiStmt(), fn);
+            break;
+        }
+        case UHDM::uhdmwhile_stmt: for_each_stmt(any_cast<const UHDM::while_stmt*>(s)->VpiStmt(), fn); break;
+        case UHDM::uhdmdo_while: for_each_stmt(any_cast<const UHDM::do_while*>(s)->VpiStmt(), fn); break;
+        case UHDM::uhdmrepeat: for_each_stmt(any_cast<const UHDM::repeat*>(s)->VpiStmt(), fn); break;
+        case UHDM::uhdmforever_stmt: for_each_stmt(any_cast<const UHDM::forever_stmt*>(s)->VpiStmt(), fn); break;
+        case UHDM::uhdmforeach_stmt: for_each_stmt(any_cast<const UHDM::foreach_stmt*>(s)->VpiStmt(), fn); break;
+        case UHDM::uhdmevent_control: for_each_stmt(any_cast<const UHDM::event_control*>(s)->Stmt(), fn); break;
+        case UHDM::uhdmdelay_control: for_each_stmt(any_cast<const UHDM::delay_control*>(s)->Stmt(), fn); break;
+        default: break;
+    }
+}
+
+// Does expression `e` call a task or a function (which can write the loop
+// variable, or end the simulation)?  System functions other than $finish /
+// $stop do neither.
+bool expr_has_call(const UHDM::any* e) {
+    if (!e) return false;
+    switch (e->UhdmType()) {
+        case UHDM::uhdmfunc_call: case UHDM::uhdmmethod_func_call: return true;
+        case UHDM::uhdmsys_func_call: {
+            auto c = any_cast<const UHDM::sys_func_call*>(e);
+            if (c->VpiName() == "$finish" || c->VpiName() == "$stop") return true;
+            if (c->Tf_call_args())
+                for (auto a : *c->Tf_call_args())
+                    if (expr_has_call(a)) return true;
+            return false;
+        }
+        case UHDM::uhdmoperation: {
+            auto o = any_cast<const UHDM::operation*>(e);
+            if (o->Operands())
+                for (auto x : *o->Operands())
+                    if (expr_has_call(x)) return true;
+            return false;
+        }
+        default: return false;
+    }
+}
+
+// Can the body `body` of a loop over `var` end it, other than by its
+// condition: does it write `var`, leave the loop, or call something?
+bool loop_body_may_exit(const UHDM::any* body, const UHDM::any* var, std::string_view name) {
+    bool found = false;
+    for_each_stmt(body, [&](const UHDM::any* s) {
+        if (found) return;
+        switch (s->UhdmType()) {
+            case UHDM::uhdmassignment: {
+                auto a = any_cast<const UHDM::assignment*>(s);
+                if (same_loop_var(a->Lhs(), var, name) || expr_has_call(a->Rhs())) found = true;
+                break;
+            }
+            case UHDM::uhdmassign_stmt: {
+                auto a = any_cast<const UHDM::assign_stmt*>(s);
+                if (same_loop_var(a->Lhs(), var, name) || expr_has_call(a->Rhs())) found = true;
+                break;
+            }
+            case UHDM::uhdmoperation: {
+                auto o = any_cast<const UHDM::operation*>(s);
+                int ot = o->VpiOpType();
+                if ((ot == vpiPostIncOp || ot == vpiPreIncOp || ot == vpiPostDecOp || ot == vpiPreDecOp) &&
+                    o->Operands() && !o->Operands()->empty() && same_loop_var((*o->Operands())[0], var, name))
+                    found = true;
+                if (expr_has_call(o)) found = true;
+                break;
+            }
+            case UHDM::uhdmbreak_stmt: case UHDM::uhdmreturn_stmt: case UHDM::uhdmdisable:
+            case UHDM::uhdmdisable_fork: case UHDM::uhdmtask_call: case UHDM::uhdmfunc_call:
+            case UHDM::uhdmmethod_task_call: case UHDM::uhdmmethod_func_call:
+                found = true;
+                break;
+            case UHDM::uhdmsys_func_call: case UHDM::uhdmsys_task_call:
+                if (s->VpiName() == "$finish" || s->VpiName() == "$stop") found = true;
+                break;
+            // A condition that calls a function (`if (f(k))`).
+            case UHDM::uhdmif_stmt:
+                if (expr_has_call(any_cast<const UHDM::if_stmt*>(s)->VpiCondition())) found = true;
+                break;
+            case UHDM::uhdmif_else:
+                if (expr_has_call(any_cast<const UHDM::if_else*>(s)->VpiCondition())) found = true;
+                break;
+            case UHDM::uhdmcase_stmt:
+                if (expr_has_call(any_cast<const UHDM::case_stmt*>(s)->VpiCondition())) found = true;
+                break;
+            case UHDM::uhdmbegin: case UHDM::uhdmnamed_begin: case UHDM::uhdmfor_stmt:
+            case UHDM::uhdmwhile_stmt: case UHDM::uhdmdo_while: case UHDM::uhdmrepeat:
+            case UHDM::uhdmforever_stmt: case UHDM::uhdmforeach_stmt: case UHDM::uhdmevent_control:
+            case UHDM::uhdmdelay_control: case UHDM::uhdmfork_stmt: case UHDM::uhdmnamed_fork:
+            case UHDM::uhdmnull_stmt:
+                break;
+            // Anything else (a wait, an assertion, an event trigger ...): not
+            // worth proving anything about.
+            default:
+                found = true;
+                break;
+        }
+    });
+    return found;
+}
+
+}  // namespace
+
+void UhdmImporter::refuse_provably_infinite_loops(const UHDM::any* stmt) {
+    if (!stmt || is_vhdl_source(stmt)) return;
+    std::vector<const UHDM::for_stmt*> loops;
+    for_each_stmt(stmt, [&](const UHDM::any* s) {
+        if (s->UhdmType() == UHDM::uhdmfor_stmt) loops.push_back(any_cast<const UHDM::for_stmt*>(s));
+    });
+    for (const UHDM::for_stmt* fs : loops) {
+        // The step: exactly one statement, +1 on one variable.
+        std::vector<const UHDM::any*> incs;
+        if (fs->VpiForIncStmts()) incs.assign(fs->VpiForIncStmts()->begin(), fs->VpiForIncStmts()->end());
+        else if (fs->VpiForIncStmt()) incs.push_back(fs->VpiForIncStmt());
+        if (incs.size() != 1) continue;
+        const UHDM::any* step_var = nullptr;
+        const UHDM::any* step_ref = nullptr;
+        bool invalid = false;
+        UHDM::ExprEval eval;
+        auto is_one = [&](const UHDM::any* e) {
+            auto c = dynamic_cast<const UHDM::constant*>(e);
+            if (!c) return false;
+            bool inv = false;
+            int64_t v = eval.get_value(inv, c);
+            return !inv && v == 1;
+        };
+        if (auto o = dynamic_cast<const UHDM::operation*>(incs[0])) {
+            if ((o->VpiOpType() == vpiPostIncOp || o->VpiOpType() == vpiPreIncOp) && o->Operands() &&
+                o->Operands()->size() == 1)
+                step_ref = (*o->Operands())[0];
+        } else if (auto a = dynamic_cast<const UHDM::assignment*>(incs[0])) {
+            const UHDM::any* rhs = a->Rhs();
+            if (a->VpiOpType() == vpiAddOp) {
+                if (is_one(rhs)) step_ref = a->Lhs();
+            } else if (a->VpiOpType() == 0 || a->VpiOpType() == vpiAssignmentOp) {
+                auto ro = dynamic_cast<const UHDM::operation*>(rhs);
+                if (ro && ro->VpiOpType() == vpiAddOp && ro->Operands() && ro->Operands()->size() == 2) {
+                    const UHDM::any* x = (*ro->Operands())[0];
+                    const UHDM::any* y = (*ro->Operands())[1];
+                    if (is_one(y) && same_loop_var(x, loop_var_target(a->Lhs()), std::string(a->Lhs()->VpiName())))
+                        step_ref = a->Lhs();
+                    else if (is_one(x) && same_loop_var(y, loop_var_target(a->Lhs()), std::string(a->Lhs()->VpiName())))
+                        step_ref = a->Lhs();
+                }
+            }
+        }
+        if (!step_ref || step_ref->VpiType() != vpiRefObj) continue;
+        step_var = loop_var_target(step_ref);
+        if (!step_var) continue;
+        std::string name(step_ref->VpiName());
+        // The variable: unsigned, integral, narrower than 64 bits.
+        switch (step_var->UhdmType()) {
+            case uhdmlogic_var: case uhdmbit_var: case uhdmbyte_var: case uhdmshort_int_var:
+            case uhdmint_var: case uhdmlong_int_var: case uhdminteger_var: case uhdmlogic_net:
+                break;
+            default:
+                continue;
+        }
+        if (is_expr_signed(any_cast<const UHDM::expr*>(step_ref))) continue;
+        int w = get_width(step_var);
+        if (w <= 0 || w >= 64) continue;
+        // The condition: the variable against a constant, nothing else.
+        auto co = dynamic_cast<const UHDM::operation*>(fs->VpiCondition());
+        if (!co || !co->Operands() || co->Operands()->size() != 2) continue;
+        const UHDM::any* l = (*co->Operands())[0];
+        const UHDM::any* r = (*co->Operands())[1];
+        int ot = co->VpiOpType();
+        const UHDM::any* bound = nullptr;
+        bool inclusive = false;
+        if ((ot == vpiLtOp || ot == vpiLeOp) && same_loop_var(l, step_var, name)) {
+            bound = r;
+            inclusive = ot == vpiLeOp;
+        } else if ((ot == vpiGtOp || ot == vpiGeOp) && same_loop_var(r, step_var, name)) {
+            bound = l;
+            inclusive = ot == vpiGeOp;
+        }
+        auto bc = dynamic_cast<const UHDM::constant*>(bound);
+        if (!bc) continue;
+        int64_t b = eval.get_value(invalid, bc);
+        if (invalid || b < 0) continue;
+        const int64_t span = int64_t(1) << w;  // 2^w
+        if (inclusive ? b < span - 1 : b < span) continue;
+        // The body: nothing writes the variable, nothing leaves the loop.
+        if (loop_body_may_exit(fs->VpiStmt(), step_var, name)) continue;
+        std::string where = fs->VpiFile().empty() ? std::string("")
+                                                    : stringf(" at %s:%d", std::string(fs->VpiFile()).c_str(),
+                                                              fs->VpiLineNo());
+        log_error("for loop%s never ends: loop variable `%s` is %d bit%s unsigned, so `%s %s %lld` is always "
+                  "true (it wraps at %lld).  Verilator refuses it too (INFINITELOOP).\n",
+                  where.c_str(), name.c_str(), w, w == 1 ? "" : "s", name.c_str(), inclusive ? "<=" : "<",
+                  (long long)b, (long long)span);
+    }
+}
+
 YOSYS_NAMESPACE_END
