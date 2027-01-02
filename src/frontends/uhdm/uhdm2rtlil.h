@@ -2232,7 +2232,10 @@ struct UhdmImporter {
     std::map<RTLIL::Wire*, RTLIL::SyncRule*> decl_init_sta_;
     bool interp_module_value(const std::string& name, int64_t index, int64_t& out);
     void import_symbolic_loop_comb(const UHDM::any* cond_expr, const UHDM::any* body,
-        const UHDM::any* step, RTLIL::CaseRule* case_rule, const UHDM::any* src, int bound);
+        const UHDM::any* step, RTLIL::CaseRule* case_rule, const UHDM::any* src, int bound,
+        RTLIL::SigSpec* still_running = nullptr);
+    bool prove_always_zero(RTLIL::Module* mod, const RTLIL::SigSpec& sig, int max_cells = 200000);
+    bool cond_bounds_loop_var(const UHDM::any* cond, const std::string& var);
     void collapse_composite_async_condition(RTLIL::Process* proc,
         const std::vector<std::pair<RTLIL::SigSpec, bool>>& triggers);
     // Parameter values of the functions being inlined, innermost last:
@@ -2757,8 +2760,18 @@ struct UhdmImporter {
     bool level_sensitive_comb_process() const;
     // Staging temp for a per-element array write inside a level-sensitive
     // process; nullptr when there is nothing to stage into.
-    RTLIL::Wire* stage_level_sensitive_elem(RTLIL::Wire* ew,
-                                            const std::string& ename);
+    // Returns the staging bits for [off +: w] of the element; empty when
+    // there is nothing to stage into.  Staged per PROCESS and per bit range
+    // (level_stage_): see the definition.
+    RTLIL::SigSpec stage_level_sensitive_elem(RTLIL::Wire* ew,
+                                              const std::string& ename,
+                                              int off, int w);
+    // per (process, element): the staging bit of each element bit, or an
+    // undriven-marker State::Sx where the process stages nothing yet
+    std::map<std::string, RTLIL::SigSpec> level_stage_;
+    // Is `tw` a staging temp the CURRENT comb process commits (one of its
+    // sync actions reads it)?
+    bool comb_process_commits(const RTLIL::Wire* tw) const;
     RTLIL::SigSpec memwr_size_addr(RTLIL::SigSpec& addr, int aw);
     bool emit_dynamic_unpacked_array_elem_write(
         const std::string& base_name,

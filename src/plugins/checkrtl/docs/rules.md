@@ -11,6 +11,7 @@
 | `unused` | A signal that is driven but never read, or a declaration that is not connected at all. |
 | `combloop` | A combinational loop: a signal that depends on itself with no register in between. |
 | `multidriven` | A signal with more than one driver. |
+| `inputdriven` | A cell output that drives an input port of its own module: a latch or flip-flop `proc` made of a process that writes the port, an operator, an instance output. Inout ports and tri-state drivers are not findings. Meant for the netlist after `proc` and before `flatten`, which hides it. Only with `-rule inputdriven`. |
 | `cdc` | A signal that crosses to another clock domain without a synchronizer. |
 | `rdc` | A signal that crosses to another reset domain without a synchronizer. |
 | `rstsync` | An asynchronous reset that reaches flip-flops without a reset synchronizer of their clock. |
@@ -166,7 +167,7 @@ sorts or filters the findings; the printed report does not use it.
 
 | Severity | Meaning | Rules |
 |---|---|---|
-| `error` | The design does not do what is written, or a simulator and the gates can disagree. | `undriven`, `multidriven`, `combloop`, `latch`, `cdc`, `rdc`, `rstsync`, `reconv`, `cdcbus`, `cdcpulse`, `clkgate`, `looppath`, `rstclk`, `rstglitch`, `tristate`, `casepragma`, `connspec`, `power`, `sdc` |
+| `error` | The design does not do what is written, or a simulator and the gates can disagree. | `undriven`, `multidriven`, `inputdriven`, `combloop`, `latch`, `cdc`, `rdc`, `rstsync`, `reconv`, `cdcbus`, `cdcpulse`, `clkgate`, `looppath`, `rstclk`, `rstglitch`, `tristate`, `casepragma`, `connspec`, `power`, `sdc` |
 | `warning` | A likely mistake, or a risk. | Every other rule |
 | `info` | A measure, not a defect. | `testability`, `dftscore` |
 

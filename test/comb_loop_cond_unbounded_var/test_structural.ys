@@ -1,0 +1,18 @@
+# povik/sv-elab#157 v2 (hand-computed, the same as Verilator 5.054 on all 256
+# values of a): n is the number of leading bits of a equal to a[7], minus 1,
+# or 7 when all eight are equal.  m counts the ones of a[3:0].
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -top top
+proc
+flatten
+opt
+check -assert
+sat -verify -set a 8'h00 -prove n 7 -prove m 0
+sat -verify -set a 8'hff -prove n 7 -prove m 4
+sat -verify -set a 8'h80 -prove n 0 -prove m 0
+sat -verify -set a 8'h40 -prove n 0 -prove m 0
+sat -verify -set a 8'hc0 -prove n 1 -prove m 0
+sat -verify -set a 8'h01 -prove n 6 -prove m 1
+sat -verify -set a 8'h03 -prove n 5 -prove m 2
+sat -verify -set a 8'hfe -prove n 6 -prove m 3
+sat -verify -set a 8'h0f -prove n 3 -prove m 4

@@ -1,0 +1,47 @@
+==== checkrtl report ====
+
+Clocks: 0 domains, 0 flip-flop bits
+
+Resets: 0 asynchronous, 0 synchronous
+
+Violations: 16
+
+  latch: a latch inferred from a combinational block that does not assign a variable on every path
+    1. lvl_ram#(W=4,B=3,A=2).array[0] [0]  [inferred]  dut.sv:21.15-21.20
+        latch inferred (1 bit): process $proc$dut.sv:26$N does not assign it on every path
+    2. lvl_ram#(W=4,B=3,A=2).array[0] [1]  [inferred]  dut.sv:21.15-21.20
+        latch inferred (1 bit): process $proc$dut.sv:26$N does not assign it on every path
+    3. lvl_ram#(W=4,B=3,A=2).array[0] [2]  [inferred]  dut.sv:21.15-21.20
+        latch inferred (1 bit): process $proc$dut.sv:26$N does not assign it on every path
+    4. lvl_ram#(W=4,B=3,A=2).array[1] [0]  [inferred]  dut.sv:21.15-21.20
+        latch inferred (1 bit): process $proc$dut.sv:26$N does not assign it on every path
+    5. lvl_ram#(W=4,B=3,A=2).array[1] [1]  [inferred]  dut.sv:21.15-21.20
+        latch inferred (1 bit): process $proc$dut.sv:26$N does not assign it on every path
+    6. lvl_ram#(W=4,B=3,A=2).array[1] [2]  [inferred]  dut.sv:21.15-21.20
+        latch inferred (1 bit): process $proc$dut.sv:26$N does not assign it on every path
+    7. lvl_ram#(W=4,B=3,A=2).array[2] [0]  [inferred]  dut.sv:21.15-21.20
+        latch inferred (1 bit): process $proc$dut.sv:26$N does not assign it on every path
+    8. lvl_ram#(W=4,B=3,A=2).array[2] [1]  [inferred]  dut.sv:21.15-21.20
+        latch inferred (1 bit): process $proc$dut.sv:26$N does not assign it on every path
+    9. lvl_ram#(W=4,B=3,A=2).array[2] [2]  [inferred]  dut.sv:21.15-21.20
+        latch inferred (1 bit): process $proc$dut.sv:26$N does not assign it on every path
+   10. lvl_ram#(W=4,B=3,A=2).array[3] [0]  [inferred]  dut.sv:21.15-21.20
+        latch inferred (1 bit): process $proc$dut.sv:26$N does not assign it on every path
+   11. lvl_ram#(W=4,B=3,A=2).array[3] [1]  [inferred]  dut.sv:21.15-21.20
+        latch inferred (1 bit): process $proc$dut.sv:26$N does not assign it on every path
+   12. lvl_ram#(W=4,B=3,A=2).array[3] [2]  [inferred]  dut.sv:21.15-21.20
+        latch inferred (1 bit): process $proc$dut.sv:26$N does not assign it on every path
+   13. lvl_two_slices.m[0] [2:0]  [inferred]  dut.sv:41.13-41.14
+        latch inferred (3 bits): process $proc$dut.sv:42$N does not assign it on every path
+   14. lvl_two_slices.m[1] [2:0]  [inferred]  dut.sv:41.13-41.14
+        latch inferred (3 bits): process $proc$dut.sv:42$N does not assign it on every path
+   15. lvl_two_slices.m[2] [2:0]  [inferred]  dut.sv:41.13-41.14
+        latch inferred (3 bits): process $proc$dut.sv:42$N does not assign it on every path
+   16. lvl_two_slices.m[3] [2:0]  [inferred]  dut.sv:41.13-41.14
+        latch inferred (3 bits): process $proc$dut.sv:42$N does not assign it on every path
+
+Summary
+  rule           violations   waived
+  latch                  16        0
+  total                  16        0
+==== end of checkrtl report ====

@@ -29,3 +29,13 @@ combloop  func_local_read_before_write_loop   checkrtl-only
 multidriven  comb_loop_runtime_exit                yosys-only
 multidriven  mixed_array_elem_field_write_loop     yosys-only
 multidriven  struct_member_trailing_index          yosys-only
+
+# `inputdriven`: a cell output driving an input port of its own module, on the
+# netlist after `proc` and before `flatten`.  No yosys counterpart; every line
+# is a known reader bug (format: inputdriven <test> <issue>).
+#
+# An illegal design: Surelog reports UH0734 (a non-constant select where the
+# LRM requires one) and read_sv refuses it, as test_structural.ys expects.
+# The sweep reads its UHDM with read_uhdm, which does not stop, and lowers
+# `assign tgt[n] = d` as a read of tgt into d.  Not a bug of the normal flow.
+inputdriven  err_nonconst_select   UH0734

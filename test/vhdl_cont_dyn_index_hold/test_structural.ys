@@ -1,0 +1,12 @@
+# y is driven, lowered as its 11.6 process form is: the 6-cell
+# read-modify-write, the untouched bits held through y itself.
+# Element i takes d(i), for every i.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_cont_dyn_index_hold
+proc; flatten; opt -full
+select -assert-count 6 w:y %ci* t:* %i
+select -assert-count 1 w:y %ci* t:$shiftx %i
+sat -verify -set i 0 -prove y[0] d[0]
+sat -verify -set i 1 -prove y[1] d[1]
+sat -verify -set i 2 -prove y[2] d[2]
+sat -verify -set i 3 -prove y[3] d[3]

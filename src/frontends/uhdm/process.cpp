@@ -20,6 +20,8 @@
 #include <uhdm/UhdmListener.h>
 #include "kernel/fmt.h"
 #include "kernel/consteval.h"
+#include "kernel/satgen.h"
+#include "kernel/celltypes.h"
 #include <algorithm>
 #include <functional>
 #include <set>
@@ -16427,7 +16429,16 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
             if (current_comb_process && fl_init->VpiType() == vpiAssignment) {
                 const assignment* ia0 = any_cast<const assignment*>(fl_init);
                 std::string lv = (ia0 && ia0->Lhs()) ? std::string(ia0->Lhs()->VpiName()) : "";
-                if (!lv.empty() && function_body_writes_to(fl_body, lv)) {
+                // A condition that does not BOUND the loop variable (no <,
+                // <=, > or >= on it; sv-elab#157 v2's `for (i = 6; done == 0;
+                // i = i - 1)`, or `j != 4`) has no static iteration list
+                // either: the unroller below reads the bound from that
+                // relation, and without one it logged "Cannot unroll for loop
+                // in comb context (complex bounds)" and DROPPED the loop.  It
+                // takes the same symbolic route, and its end is proven
+                // (below), not assumed.
+                const bool cond_free = !lv.empty() && !cond_bounds_loop_var(fl_cond, lv);
+                if (!lv.empty() && (cond_free || function_body_writes_to(fl_body, lv))) {
                     int bound = while_static_bound(fl_cond);
                     if (bound <= 0 || bound > 256) bound = 256;
                     // The loop variable gets its OWN wire even when the name
@@ -16438,11 +16449,18 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
                     bool had = nm != name_map.end();
                     RTLIL::Wire* prev = had ? nm->second : nullptr;
                     int w = 32;
+                    bool w_known = false;
                     if (auto le = dynamic_cast<const expr*>(ia0->Lhs()))
                         if (le->Typespec()) {
                             int gw = get_width(ia0->Lhs(), current_instance);
-                            if (gw > 0) w = gw;
+                            if (gw > 0) { w = gw; w_known = true; }
                         }
+                    // Of a condition that does not bound the variable: a
+                    // module-level variable (`reg [2:0] i;`) has no typespec
+                    // on its reference; the wire it maps to has the width,
+                    // which sets the 2^w bound below.  The body-writes route
+                    // keeps its 32-bit wire.
+                    if (cond_free && !w_known && had && prev && prev->width > 0) w = prev->width;
                     // A PUBLIC name: the comb in-flight values are looked up
                     // for public wires (as for a block-local `int i`), and an
                     // internal `$` name read back the wire's FINAL value -- a
@@ -16466,10 +16484,23 @@ void UhdmImporter::import_statement_comb(const any* uhdm_stmt, RTLIL::Process* p
                         else if (v.size() > w) v = v.extract(0, w);
                         emit_comb_assign(RTLIL::SigSpec(vw), v, proc);
                     }
+                    // Of a narrow variable (at most 8 bits) and a constant
+                    // step, one full period of its values: 2^w iterations.
+                    if (cond_free && w <= 8) bound = 1 << w;
+                    RTLIL::SigSpec still;
                     import_symbolic_loop_comb(fl_cond, fl_body, fl_inc, &proc->root_case,
-                                              for_loop, bound);
+                                              for_loop, bound, cond_free ? &still : nullptr);
                     if (had_lv) loop_values[lv] = saved_lv;
                     if (had) name_map[lv] = prev; else name_map.erase(lv);
+                    // Nothing bounds the count: the netlist is the loop only
+                    // if no input keeps it running past `bound` iterations.
+                    // Prove it (SAT over the cone of the run guard), or
+                    // refuse the design by name -- never a truncated loop.
+                    if (cond_free && !prove_always_zero(module, still))
+                        log_error("%s: a combinational `for` loop whose condition does not "
+                                  "bound its variable `%s` is not proven to end within %d "
+                                  "iterations; not unrolled.\n",
+                                  get_src_attribute(for_loop).c_str(), lv.c_str(), bound);
                     break;
                 }
             }
@@ -23230,24 +23261,72 @@ bool UhdmImporter::level_sensitive_comb_process() const {
     return sta;
 }
 
-RTLIL::Wire* UhdmImporter::stage_level_sensitive_elem(RTLIL::Wire* ew,
-                                                      const std::string& ename) {
-    if (!ew || !module || !current_comb_process) return nullptr;
+bool UhdmImporter::comb_process_commits(const RTLIL::Wire* tw) const {
+    if (!tw || !current_comb_process) return false;
+    for (auto* sy : current_comb_process->syncs)
+        for (auto& a : sy->actions)
+            for (auto& c : a.second.chunks())
+                if (c.wire == tw) return true;
+    return false;
+}
+
+// Stage a per-element write of a LEVEL-sensitive process through a temp with
+// a hold default and an STa update, the pair proc_dlatch turns into a latch.
+// The temp belongs to THIS process and covers only the bits it writes.  A
+// generate loop of per-bit processes over one element
+//
+//     for (idx = 0; idx < bits; idx++) begin : write
+//       always @(bitclk[idx] or w0_clk or w0_addr or w0_din[idx])
+//         if (bitclk[idx] && w0_clk) array[w0_addr][idx] <= w0_din[idx];
+//
+// (NVDLA's RAMDP_* models) found the FIRST process's `$0\array[k]` by name:
+// the later processes wrote bits of a temp only the first one committed, so
+// those bits were never updated and proc_dlatch's latches drove the written
+// VALUE, the input port w0_din (#2591).  read_verilog stages each process's
+// own bits (`$0\array[k][2:2]`).  A later write of the same process to bits
+// it does not stage yet gets a temp of its own for those bits.
+RTLIL::SigSpec UhdmImporter::stage_level_sensitive_elem(RTLIL::Wire* ew,
+                                                        const std::string& ename,
+                                                        int off, int w) {
+    if (!ew || !module || !current_comb_process || w <= 0 || off < 0 ||
+        off + w > ew->width)
+        return {};
     RTLIL::SyncRule* sta = nullptr;
     for (auto* sy : current_comb_process->syncs)
         if (sy->type == RTLIL::SyncType::STa) { sta = sy; break; }
-    if (!sta) return nullptr;
-    std::string temp_name = "$0\\" + ename;
-    if (RTLIL::Wire* ex = module->wire(temp_name)) return ex;
-    RTLIL::Wire* tw = module->addWire(RTLIL::escape_id(temp_name), ew->width);
-    tw->attributes = ew->attributes;
-    // hold default, then the STa update -- the pair proc_dlatch looks for
-    current_comb_process->root_case.actions.push_back(
-        RTLIL::SigSig(RTLIL::SigSpec(tw), RTLIL::SigSpec(ew)));
-    sta->actions.push_back(RTLIL::SigSig(RTLIL::SigSpec(ew), RTLIL::SigSpec(tw)));
-    uhdm_trace("      staged level-sensitive element write %s through %s\n",
-               ename.c_str(), temp_name.c_str());
-    return tw;
+    if (!sta) return {};
+    // Keyed by NAMES: a process or wire pointer can be reused once an
+    // isolated-fold module is discarded.
+    std::string key = module->name.str() + "|" + current_comb_process->name.str() + "|" + ename;
+    auto it = level_stage_.find(key);
+    if (it == level_stage_.end())
+        it = level_stage_.emplace(key, RTLIL::SigSpec(RTLIL::State::Sx, ew->width)).first;
+    RTLIL::SigSpec& staged = it->second;
+    if (staged.size() != ew->width) staged = RTLIL::SigSpec(RTLIL::State::Sx, ew->width);
+    // A temp per run of bits this process does not stage yet; bits already
+    // staged keep their temp, so nothing emitted earlier is ever rewritten.
+    auto& ra = current_comb_process->root_case.actions;
+    for (int b = off; b < off + w;) {
+        if (staged[b].wire) { b++; continue; }
+        int e = b;
+        while (e < off + w && !staged[e].wire) e++;
+        std::string base = "$0\\" + ename;
+        std::string name = (b == 0 && e == ew->width && !module->wire(base))
+            ? base
+            : base + "[" + std::to_string(e - 1) + ":" + std::to_string(b) + "]$" +
+                  std::to_string(incr_autoidx());
+        RTLIL::Wire* tw = module->addWire(RTLIL::escape_id(name), e - b);
+        tw->attributes = ew->attributes;
+        RTLIL::SigSpec ews = RTLIL::SigSpec(ew).extract(b, e - b);
+        // hold default, then the STa update -- the pair proc_dlatch looks for
+        ra.insert(ra.begin(), RTLIL::SigSig(RTLIL::SigSpec(tw), ews));
+        sta->actions.push_back(RTLIL::SigSig(ews, RTLIL::SigSpec(tw)));
+        staged.replace(b, RTLIL::SigSpec(tw));
+        uhdm_trace("      staged level-sensitive element write %s[%d:%d] through %s\n",
+                   ename.c_str(), e - 1, b, name.c_str());
+        b = e;
+    }
+    return staged.extract(off, w);
 }
 
 bool UhdmImporter::emit_dynamic_unpacked_array_elem_write(
@@ -23565,9 +23644,13 @@ bool UhdmImporter::emit_dynamic_unpacked_array_elem_write(
             // invisible until the row was given a read_verilog oracle, because
             // read_slang cannot lower its netlist for Verilator.
             bool level = level_sensitive_comb_process();
-            if (!tw && level) tw = stage_level_sensitive_elem(ew, ename);
-            RTLIL::SigSpec tgt = tw ? RTLIL::SigSpec(tw) : RTLIL::SigSpec(ew);
-            tgt = tgt.extract(slice_off, slice_w);
+            RTLIL::SigSpec tgt;
+            // A `$0\` temp of the same name that ANOTHER process commits is
+            // not ours to write (stage_level_sensitive_elem, #2591).
+            if (level && !comb_process_commits(tw))
+                tgt = stage_level_sensitive_elem(ew, ename, slice_off, slice_w);
+            if (tgt.empty())
+                tgt = (tw ? RTLIL::SigSpec(tw) : RTLIL::SigSpec(ew)).extract(slice_off, slice_w);
             // The unconditional form below folds every earlier write into
             // `cur`, so an earlier action for the same target inside this
             // case's switches is stale and must go.  The level-sensitive form
@@ -27815,8 +27898,16 @@ void UhdmImporter::import_assignment_comb(const assignment* uhdm_assign, RTLIL::
         int lt = lhs_expr->VpiType();
         bool keep = (lt == vpiBitSelect || lt == vpiPartSelect ||
                      lt == vpiIndexedPartSelect || lt == vpiVarSelect);
+        // A concatenation of targets (`{a[0][1], a[0][0]} = ...`) is a
+        // write target too: each select in it keeps its base wire.
+        // Without this its selects read the element's IN-FLIGHT value,
+        // and after `a[0] = b[0]` the write drove b -- an input port
+        // (#2599).  Its operands import with no read map, as before.
+        const bool concat_target =
+            lt == vpiOperation &&
+            any_cast<const operation*>(lhs_expr)->VpiOpType() == vpiConcatOp;
         bool saved_keep = comb_lhs_keep_base;
-        if (keep) comb_lhs_keep_base = true;
+        if (keep || concat_target) comb_lhs_keep_base = true;
         bool saved_wt = importing_write_target;
         importing_write_target = true;
         // The base stays the target wire (comb_lhs_keep_base); the INDEX of a
@@ -28830,11 +28921,15 @@ static std::string comb_blocking_base(const RTLIL::SigSpec& target) {
 // and by a `for` whose body writes its own loop variable (sv-elab#157).
 void UhdmImporter::import_symbolic_loop_comb(const any* cond_expr, const any* body,
                                              const any* step, RTLIL::CaseRule* case_rule,
-                                             const any* src, int bound) {
+                                             const any* src, int bound,
+                                             RTLIL::SigSpec* still_running) {
     RTLIL::Process* proc = current_comb_process;
+    if (still_running) *still_running = RTLIL::SigSpec(RTLIL::State::S1);
     if (!proc || !cond_expr || !body) return;
     RTLIL::SigSpec live = RTLIL::SigSpec(RTLIL::State::S1);
-    for (int it = 0; it < bound; it++) {
+    // The guard of the next iteration: live && cond, cond read against the
+    // in-flight values the earlier iterations left.
+    auto next_run = [&]() {
         RTLIL::SigSpec cond = import_expression(any_cast<const expr*>(cond_expr), comb_read_map());
         if (cond.size() > 1) {
             if (cond.is_fully_const())
@@ -28850,7 +28945,12 @@ void UhdmImporter::import_symbolic_loop_comb(const any* cond_expr, const any* bo
             run = live.as_const().as_bool() ? cond : RTLIL::SigSpec(RTLIL::State::S0);
         else
             run = module->And(NEW_ID, live, cond);
-        if (run.is_fully_const() && !run.as_const().as_bool()) break;   // loop exits
+        return run;
+    };
+    bool exited = false;
+    for (int it = 0; it < bound; it++) {
+        RTLIL::SigSpec run = next_run();
+        if (run.is_fully_const() && !run.as_const().as_bool()) { exited = true; break; }   // loop exits
 
         RTLIL::Wire* bw = module->addWire(NEW_ID, 1);
         proc->root_case.actions.push_back(
@@ -28897,6 +28997,78 @@ void UhdmImporter::import_symbolic_loop_comb(const any* cond_expr, const any* bo
         live = (run.is_fully_const() && run.as_const().as_bool())
                    ? nb : module->And(NEW_ID, run, nb);
     }
+    // Whether an iteration past `bound` would still run: the caller proves
+    // it is 0 when nothing else bounds the count.
+    if (still_running)
+        *still_running = exited ? RTLIL::SigSpec(RTLIL::State::S0) : next_run();
+}
+
+// The bits of `sig` are 0 for every value of the signals its combinational
+// cone reads (SAT over that cone; the outputs of flip-flops, memories and
+// processes, undriven wires and x bits are free).  False when it is not
+// proven: a satisfiable 1, a cone over `max_cells` cells, or a cell the SAT
+// encoder does not model.
+bool UhdmImporter::prove_always_zero(RTLIL::Module* mod, const RTLIL::SigSpec& sig,
+                                     int max_cells) {
+    SigMap sigmap(mod);
+    RTLIL::SigSpec s = sigmap(sig);
+    if (s.is_fully_const())
+        return s.is_fully_zero();
+    CellTypes comb;
+    comb.setup_internals();
+    comb.setup_stdcells();
+    dict<RTLIL::SigBit, RTLIL::Cell*> driver;
+    for (auto cell : mod->cells()) {
+        if (!comb.cell_known(cell->type)) continue;
+        for (auto& conn : cell->connections())
+            if (cell->output(conn.first))
+                for (auto bit : sigmap(conn.second))
+                    if (bit.wire) driver[bit] = cell;
+    }
+    pool<RTLIL::Cell*> cone;
+    pool<RTLIL::SigBit> seen;
+    std::vector<RTLIL::SigBit> work(s.begin(), s.end());
+    while (!work.empty()) {
+        RTLIL::SigBit bit = work.back();
+        work.pop_back();
+        if (!bit.wire || !seen.insert(bit).second) continue;
+        auto it = driver.find(bit);
+        if (it == driver.end() || cone.count(it->second)) continue;
+        cone.insert(it->second);
+        if ((int)cone.size() > max_cells) return false;
+        for (auto& conn : it->second->connections())
+            if (it->second->input(conn.first))
+                for (auto b : sigmap(conn.second)) work.push_back(b);
+    }
+    ezSatPtr ez;
+    SatGen satgen(ez.get(), &sigmap);
+    for (auto cell : cone)
+        if (!satgen.importCell(cell)) return false;
+    std::vector<int> v = satgen.importSigSpec(s);
+    return !ez->solve(ez->vec_reduce_or(v));
+}
+
+// Whether a loop condition bounds the loop variable `var`: a <, <=, > or >=
+// with `var` on one side, alone or as a term of a conjunction -- what the
+// static unroller reads its iteration count from.
+bool UhdmImporter::cond_bounds_loop_var(const any* cond, const std::string& var) {
+    if (!cond || cond->VpiType() != vpiOperation) return false;
+    auto op = any_cast<const operation*>(cond);
+    if (!op->Operands()) return false;
+    int t = op->VpiOpType();
+    if (t == vpiLogAndOp) {
+        for (auto o : *op->Operands())
+            if (cond_bounds_loop_var(o, var)) return true;
+        return false;
+    }
+    if (!(t == vpiLtOp || t == vpiLeOp || t == vpiGtOp || t == vpiGeOp) ||
+        op->Operands()->size() != 2)
+        return false;
+    for (auto side : *op->Operands())
+        if ((side->VpiType() == vpiRefObj || side->VpiType() == vpiRefVar) &&
+            std::string(side->VpiName()) == var)
+            return true;
+    return false;
 }
 
 // `always @(posedge clk or negedge rst_a or negedge rst_b) if (!rst_a ||

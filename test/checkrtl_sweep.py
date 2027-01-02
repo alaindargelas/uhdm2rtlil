@@ -6,6 +6,7 @@ test/ or test/sv_tests/):
 
   1. surelog -parse ...            -> UHDM, written under <out>/work/<test>/
   2. yosys: read_uhdm; hierarchy -check; checkrtl -json; check;
+            on a copy: proc; checkrtl -rule inputdriven   (before flatten)
             flatten; proc; check   (a second opinion on loops)
   3. every checkrtl finding is cross-checked against the design's RTL source
 
@@ -40,7 +41,9 @@ and gives each finding a verdict:
 
 The sweep checks itself.  Every test directory has a checkrtl.expected: the
 report checkrtl prints for the design (its clocks and resets, every
-violation, the counts).  With --strict a test whose report differs fails.
+violation, the counts).  With --strict a test whose report differs fails,
+and so does any `inputdriven` finding (a cell output driving an input port of
+its own module, after proc) on a test checkrtl_sweep_expected.txt does not list.
 When that happens, look at the difference (<out>/deviations.txt): if the new
 report is right, record it with --update-expected; if not, fix the code.
 
@@ -339,6 +342,14 @@ def run_test(test, out, timeout):
         hier,
         f"checkrtl{' -mt ' + str(CHECKRTL_MT) if CHECKRTL_MT else ''} -json {os.path.join(work, 'checkrtl.json')}",
         "check",
+        # `inputdriven` looks at the netlist after `proc`, per module, before
+        # `flatten` hides a cell driving an input port of its own module (a
+        # latch proc_dlatch made of a block writing the port, #2591).  On a
+        # copy: the steps below see the netlist they always saw.
+        "design -save checkrtl_pre",
+        "proc",
+        f"checkrtl -rule inputdriven -json {os.path.join(work, 'inputdriven.json')}",
+        "design -load checkrtl_pre",
         # Second opinion on loops: yosys `check` sees them only once the
         # processes are gone and the hierarchy is flat.
         "flatten",
@@ -402,6 +413,12 @@ def run_test(test, out, timeout):
     res["check_undriven"] = len(check_wires)
     # yosys prints an escaped name for `check`; ours are unescaped.
     check_wires = {(m.lstrip("\\"), w.lstrip("\\")) for m, w in check_wires}
+
+    # The findings of the run after `proc` (a rule of its own).
+    post = os.path.join(work, "inputdriven.json")
+    if os.path.exists(post):
+        data["findings"] += [f for f in json.load(open(post))["findings"] if f["rule"] == "inputdriven"]
+        res["rules"] = sorted(set(res["rules"]) | {"inputdriven"})
 
     text = source_text(test_dir, srcs)
     ours = set()
@@ -537,6 +554,14 @@ def strict_check(out):
     for (rule, test), kind in sorted(seen.items()):
         if expected.get((rule, test)) != kind:
             problems.append(f"{test}: {rule} reported by {kind.split('-')[0]} only (not in checkrtl_sweep_expected.txt)")
+    # `inputdriven` has no yosys counterpart: every finding is a bug, unless
+    # checkrtl_sweep_expected.txt lists the test (`inputdriven <test> <issue>`).
+    for r in rows:
+        if r["status"] in ("ok", "check_fail") and int(r.get("inputdriven", 0) or 0) > 0:
+            seen[("inputdriven", r["test"])] = expected.get(("inputdriven", r["test"]), "")
+            if ("inputdriven", r["test"]) not in expected:
+                problems.append(f"{r['test']}: inputdriven: {r['inputdriven']} input port(s) driven inside their module "
+                                f"(after proc, before flatten; not in checkrtl_sweep_expected.txt)")
     tests = {r["test"] for r in rows}
     for (rule, test), kind in sorted(expected.items()):
         if (rule, test) not in seen and test in tests:
