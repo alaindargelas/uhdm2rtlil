@@ -818,6 +818,8 @@ static const process_stmt* vhdl_guarded_edge_process(const process_stmt* p, cons
 
 void UhdmImporter::import_process(const process_stmt* uhdm_process) {
     VhdlParamEval vhdl_param_eval(this);
+    // A loop its variable's width makes endless is refused, not unrolled.
+    refuse_provably_infinite_loops(uhdm_process->Stmt());
     if (is_vhdl_source(uhdm_process) && uhdm_design && uhdm_process->VpiType() == vpiAlways &&
         uhdm_process->Stmt() && uhdm_process->Stmt()->VpiType() == vpiIf) {
         auto is = any_cast<const if_stmt*>(uhdm_process->Stmt());
@@ -27896,8 +27898,16 @@ void UhdmImporter::import_assignment_comb(const assignment* uhdm_assign, RTLIL::
         int lt = lhs_expr->VpiType();
         bool keep = (lt == vpiBitSelect || lt == vpiPartSelect ||
                      lt == vpiIndexedPartSelect || lt == vpiVarSelect);
+        // A concatenation of targets (`{a[0][1], a[0][0]} = ...`) is a
+        // write target too: each select in it keeps its base wire.
+        // Without this its selects read the element's IN-FLIGHT value,
+        // and after `a[0] = b[0]` the write drove b -- an input port
+        // (#2599).  Its operands import with no read map, as before.
+        const bool concat_target =
+            lt == vpiOperation &&
+            any_cast<const operation*>(lhs_expr)->VpiOpType() == vpiConcatOp;
         bool saved_keep = comb_lhs_keep_base;
-        if (keep) comb_lhs_keep_base = true;
+        if (keep || concat_target) comb_lhs_keep_base = true;
         bool saved_wt = importing_write_target;
         importing_write_target = true;
         // The base stays the target wire (comb_lhs_keep_base); the INDEX of a

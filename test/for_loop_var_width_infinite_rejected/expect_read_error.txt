@@ -1,0 +1,1 @@
+never ends: loop variable `k` is 3 bits unsigned, so `k <= 7` is always true
