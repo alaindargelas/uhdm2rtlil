@@ -1,0 +1,1 @@
+a constant that is not two-state: run-once VHDL process

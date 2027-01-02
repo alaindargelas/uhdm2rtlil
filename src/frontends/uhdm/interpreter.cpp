@@ -162,6 +162,27 @@ int UhdmImporter::interp_scalar_signal_bit(const std::string& name, int64_t idx)
     return bit >= 0 && bit < wire->width ? int(bit) : -1;
 }
 
+// The interpreter's variables as SigSpec values of their names, for an
+// expression the interpreter hands to import_expression (a call, a slice): a
+// VHDL bit-vector local at its own width, any other value as a 32-bit (or
+// 64-bit) integer.
+std::map<std::string, RTLIL::SigSpec> UhdmImporter::interp_var_values(
+        const std::map<std::string, int64_t>& variables) {
+    std::map<std::string, RTLIL::SigSpec> var_values;
+    for (auto& [n, v] : variables) {
+        if (auto vw = interp_vec_widths_.find(n); vw != interp_vec_widths_.end()) {
+            var_values[n] = RTLIL::SigSpec(RTLIL::Const::from_string(
+                std::bitset<64>((uint64_t)v).to_string()).extract(0, vw->second));
+            continue;
+        }
+        const bool fits32 = v >= INT32_MIN && v <= INT32_MAX;
+        var_values[n] = fits32 ? RTLIL::SigSpec(RTLIL::Const((int)v, 32))
+                               : RTLIL::SigSpec(RTLIL::Const::from_string(
+                                     std::bitset<64>((uint64_t)v).to_string()));
+    }
+    return var_values;
+}
+
 int64_t UhdmImporter::evaluate_expression(const any* expr, 
                                          std::map<std::string, int64_t>& variables,
                                          std::map<std::string, std::vector<int64_t>>& arrays) {
@@ -188,7 +209,10 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
                 // 'x and 'z are undefined; treat as 0 for integer evaluation
             }
             RTLIL::SigSpec val = import_constant(c);
-            if (val.is_fully_const()) {
+            // is_fully_const() holds for x / z bits too: `x := X"U000"` read
+            // as 0, and `x + y = X"XXXX"` computed a wrong check (NvcRegress
+            // synopsys2).  The interpreter's values are two-state.
+            if (val.is_fully_const() && val.is_fully_def()) {
                 if (val.size() > 64) interp_fallback(expr, stringf("a %d-bit constant", val.size()));
                 return const_as_int64(val.as_const());
             }
@@ -648,18 +672,7 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
             // with the interpreter's variables as the values of their names:
             // without them `to_unsigned(count + x, 8)` read two unknown
             // signals and the call folded to nothing.
-            std::map<std::string, RTLIL::SigSpec> var_values;
-            for (auto& [n, v] : variables) {
-                if (auto vw = interp_vec_widths_.find(n); vw != interp_vec_widths_.end()) {
-                    var_values[n] = RTLIL::SigSpec(RTLIL::Const::from_string(
-                        std::bitset<64>((uint64_t)v).to_string()).extract(0, vw->second));
-                    continue;
-                }
-                const bool fits32 = v >= INT32_MIN && v <= INT32_MAX;
-                var_values[n] = fits32 ? RTLIL::SigSpec(RTLIL::Const((int)v, 32))
-                                       : RTLIL::SigSpec(RTLIL::Const::from_string(
-                                             std::bitset<64>((uint64_t)v).to_string()));
-            }
+            std::map<std::string, RTLIL::SigSpec> var_values = interp_var_values(variables);
             // Everything here is a value: fold, never build cells.
             const bool saved_fcf = force_const_fold;
             force_const_fold = true;
@@ -706,16 +719,30 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
 
         case uhdmpart_select: {
             if (interp_reads_tainted(expr)) interp_taint_ = true;
-            // Handle part selects like OUTPUT[15:8]
-            RTLIL::SigSpec result = import_expression(any_cast<const UHDM::expr*>(expr));
+            // Handle part selects like OUTPUT[15:8].  The base may be one of
+            // the interpreter's own variables (`x * a(8 to 15)`, NvcRegress
+            // synopsys2): read it with their values, as a call's arguments
+            // are, or the slice read the module wire, folded to nothing and
+            // refused the whole process.
+            std::map<std::string, RTLIL::SigSpec> var_values = interp_var_values(variables);
+            const bool saved_fcf = force_const_fold;
+            force_const_fold = true;
+            RTLIL::SigSpec result = import_expression(any_cast<const UHDM::expr*>(expr), &var_values);
+            force_const_fold = saved_fcf;
             // An EMPTY result is "fully const" too: a slice whose base did
             // not resolve read as 0 and the run-once fold was silently wrong
             // (GhdlVests tc1086: `str(1 to 3)` of a process string variable).
-            if (result.size() > 0 && result.is_fully_const()) {
+            if (result.size() > 0 && result.is_fully_const() && result.is_fully_def()) {
                 if (result.size() > 64) interp_fallback(expr, stringf("a %d-bit slice", result.size()));
+                // A slice of a VHDL SIGNED is a SIGNED (`a = b(8 to 15)`:
+                // X"f5" is -11, not 245), as a whole SIGNED variable is (#2481).
+                if (is_vhdl_source(expr) && result.size() < 64)
+                    if (auto ts = interp_vhdl_object_ts(any_cast<const ref_obj*>(expr));
+                        ts && ts->UhdmType() == uhdmlogic_typespec && is_typespec_signed(ts))
+                        return interp_bits(const_as_int64(result.as_const()), result.size(), true);
                 return const_as_int64(result.as_const());
             }
-            interp_fallback(expr, "a slice that does not fold to a constant");
+            interp_fallback(expr, "a slice that does not fold to a two-state constant");
             return 0;
         }
 

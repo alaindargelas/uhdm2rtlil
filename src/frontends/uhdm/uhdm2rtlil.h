@@ -1410,6 +1410,7 @@ struct UhdmImporter {
     std::string interp_fallback_;
     pool<std::string> interp_undef_vars_;   // VHDL locals with no known T'left, unwritten
     dict<std::string, int> interp_wide_vars_;  // VHDL locals over 64 bits: no value here
+    std::map<std::string, RTLIL::SigSpec> interp_var_values(const std::map<std::string, int64_t>& variables);
     dict<std::string, int> interp_vec_widths_;  // VHDL bit-vector locals: their width
     bool interp_names_variable(const UHDM::any* e, const std::map<std::string, int64_t>& variables,
                                const std::map<std::string, std::vector<int64_t>>& arrays, int depth = 0);
