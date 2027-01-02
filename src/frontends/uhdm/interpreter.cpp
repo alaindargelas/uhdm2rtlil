@@ -720,15 +720,43 @@ int64_t UhdmImporter::evaluate_expression(const any* expr,
         case uhdmpart_select: {
             if (interp_reads_tainted(expr)) interp_taint_ = true;
             // Handle part selects like OUTPUT[15:8].  The base may be one of
-            // the interpreter's own variables (`x * a(8 to 15)`, NvcRegress
-            // synopsys2): read it with their values, as a call's arguments
-            // are, or the slice read the module wire, folded to nothing and
-            // refused the whole process.
-            std::map<std::string, RTLIL::SigSpec> var_values = interp_var_values(variables);
-            const bool saved_fcf = force_const_fold;
-            force_const_fold = true;
-            RTLIL::SigSpec result = import_expression(any_cast<const UHDM::expr*>(expr), &var_values);
-            force_const_fold = saved_fcf;
+            // the interpreter's own bit-vector variables (`x * a(8 to 15)`,
+            // NvcRegress synopsys2): slice its value here, through its
+            // declared range -- index i is bit r - i of an ascending range
+            // and bit i - r of a descending one, r its right bound.  Read as
+            // the module wire, the slice folded to nothing and refused the
+            // whole process; handed to import_expression as a bare value, it
+            // lost the declared range and `s(4 to 7)` of a `bit_vector(0 to
+            // 7)` read the left half (GhdlVests tc1932).
+            if (const any* ag = any_cast<const ref_obj*>(expr)->Actual_group()) {
+                const std::string vn(ag->VpiName());
+                auto vi = variables.find(vn);
+                auto vw = interp_vec_widths_.find(vn);
+                const auto* lts = dynamic_cast<const logic_typespec*>(
+                    interp_vhdl_object_ts(any_cast<const ref_obj*>(expr)));
+                auto ps = any_cast<const part_select*>(expr);
+                if (vi != variables.end() && vw != interp_vec_widths_.end() && lts &&
+                    lts->Ranges() && lts->Ranges()->size() == 1 &&
+                    ps->Left_range() && ps->Right_range()) {
+                    const range* r0 = (*lts->Ranges())[0];
+                    const int64_t l = evaluate_expression(r0->Left_expr(), variables, arrays);
+                    const int64_t r = evaluate_expression(r0->Right_expr(), variables, arrays);
+                    const int64_t a = evaluate_expression(ps->Left_range(), variables, arrays);
+                    const int64_t b = evaluate_expression(ps->Right_range(), variables, arrays);
+                    const int n = vw->second;
+                    auto bit = [&](int64_t i) { return l <= r ? r - i : i - r; };
+                    const int64_t lo = std::min(bit(a), bit(b));
+                    const int64_t w = std::abs(a - b) + 1;
+                    if (!interp_fallback_.empty()) return 0;
+                    if (std::abs(l - r) + 1 != n || lo < 0 || lo + w > n) {
+                        interp_fallback(expr, "a slice out of its variable's range");
+                        return 0;
+                    }
+                    const int64_t v = int64_t(uint64_t(vi->second) >> lo);
+                    return interp_bits(v, int(w), is_typespec_signed(lts));
+                }
+            }
+            RTLIL::SigSpec result = import_expression(any_cast<const UHDM::expr*>(expr));
             // An EMPTY result is "fully const" too: a slice whose base did
             // not resolve read as 0 and the run-once fold was silently wrong
             // (GhdlVests tc1086: `str(1 to 3)` of a process string variable).

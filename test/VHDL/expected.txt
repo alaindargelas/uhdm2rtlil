@@ -454,6 +454,7 @@ GhdlSynthCob/synth/mem02/tb_dpram8.cob.vhdl read-fail dpram8.vhdl:25: unsupporte
 GhdlSynthCob/synth/oper03/div01.cob.vhdl read-fail div01.cob.vhdl:18: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlSynthCob/synth/oper03/mul01.cob.vhdl read-fail mul01.cob.vhdl:16: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
 GhdlSynthCob/synth/oper03/mul02.cob.vhdl read-fail mul02.cob.vhdl:16: 'r' is of a type holding REAL values and the design reads it: read_uhdm has no real type, and would compute with the reals as integers (#2313
+GhdlSynthCob/synth/oper03/tox01.cob.vhdl read-fail tox01.cob.vhdl:26.13-26.29: a comparison with the std_ulogic metavalue 'X' reads 'to_x01z', which may hold 'X': read_uhdm's 1-bit encoding of std_ulogic (U, X, 
 GhdlSynthCob/synth/synth121/fpadd_normalize_struct.cob.vhdl read-fail fpadd_normalize_struct.cob.vhdl:205.35-205.49: a comparison with the std_ulogic metavalue 'H' reads 'stemp', which may hold a metavalue: read_uhdm's 1-bit encod
 GhdlSynthCob/synth/synth179/repro2.cob.vhdl read-fail repro2.cob.vhdl:26: unsupported VHDL clocked-process shape: `rising_edge` is not the edge test of a recognised clocked process (#2027)
 GhdlSynthCob/synth/synth180/bitbang.cob.vhdl read-fail bitbang.cob.vhdl:96: the resolved signal 'active_reg' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of
