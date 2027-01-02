@@ -1461,3 +1461,21 @@ Test: vhdl_cont_dyn_unpacked_elem_write
     integer starting at 'left (0) against a latch starting at X.  The
     process form of the same write diverges the same way.  test_structural.ys
     proves each element's write with wp = rp = k.
+
+Test: vhdl_cont_dyn_elem_tail_write
+    Non-static-index writes below a static prefix (`p(0)(i) <= d`,
+    `g(col, row).ai <= dv ...`) hold the other bits, so the netlist keeps
+    them in latches whose enables are decoded from the index.  The harness
+    changes the index and the data in the same delta, and the zero-delay
+    gate-level netlist shows the same latch-enable race as
+    vhdl_cont_dyn_unpacked_elem_write: the old bit captures the new data.
+    With the index driven 1 ns before the data, the netlist matches nvc on
+    all 200 cycles, for four seeds.  test_structural.ys proves each write
+    with the index set.
+
+Test: vhdl_proc_dyn_elem_bit_write
+    The process form (`process (all) begin r(2)(i) <= d; end`, #2613): the
+    held bit is a latch, and the same zero-delay latch-enable race shows as
+    in vhdl_cont_dyn_elem_tail_write.  With the index driven 1 ns before the
+    data, the netlist matches nvc on all 200 cycles, for four seeds.
+    test_structural.ys proves the write of each bit.

@@ -1046,8 +1046,6 @@ NvcUnit/elab/issue969.vhd read-fail issue969.vhd:1.1-2.27: module 'mre_conversio
 NvcUnit/elab/signal34.vhd timeout yosys: memory limit
 NvcUnit/elab/tc846.vhd read-fail genpack5.vhd:21: port 'x' connects 'x', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcUnit/elab/toplevel4.vhd read-fail toplevel4.vhd:2: generic 'config' has no default and nothing maps it (a top-level entity's generic needs a default, or a value set with Surelog's -P<name>=<valu
-NvcUnit/eopt/arrayref1.vhd read-fail arrayref1.vhd:25.5-25.20: the target of this continuous assignment could not be imported as a signal to drive (it reads as a computed value); not assigned. -- needs its own path: a dynamic select inside an array-of-vectors element or a 2-D array of records field
-NvcUnit/eopt/issue250.vhd read-fail issue250.vhd:23.5-24.62: the target of this continuous assignment could not be imported as a signal to drive (it reads as a computed value); not assigned. -- needs its own path: a dynamic select inside an array-of-vectors element or a 2-D array of records field
 NvcUnit/eopt/issue427.vhd read-fail issue427.vhd:45: the resolved signal 'sync' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#22
 NvcUnit/eopt/slice1.vhd read-fail slice1.vhd:17: the resolved signal 'x' has 3 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
 NvcUnit/eopt/source1.vhd read-fail source1.vhd:23: the resolved signal 'x' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2211)
@@ -1084,8 +1082,6 @@ NvcUnitCob/driver/sanity2.cob.vhd read-fail sanity2.cob.vhd:30: the resolved sig
 NvcUnitCob/driver/unique3.cob.vhd read-fail unique3.cob.vhd:24: the resolved signal 's1' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#2
 NvcUnitCob/elab/genpack5.cob.vhd read-fail genpack5.cob.vhd:51: port 'xr' connects 'xr', of a type holding REAL values: read_uhdm has no real type, and would carry the reals as integers (#2313)
 NvcUnitCob/elab/signal34.cob.vhd timeout yosys: memory limit
-NvcUnitCob/eopt/arrayref1.cob.vhd read-fail arrayref1.cob.vhd:30.5-30.20: the target of this continuous assignment could not be imported as a signal to drive (it reads as a computed value); not assigned. -- needs its own path: a dynamic select inside an array-of-vectors element or a 2-D array of records field
-NvcUnitCob/eopt/issue250.cob.vhd read-fail issue250.cob.vhd:38.5-39.62: the target of this continuous assignment could not be imported as a signal to drive (it reads as a computed value); not assigned. -- needs its own path: a dynamic select inside an array-of-vectors element or a 2-D array of records field
 NvcUnitCob/eopt/issue427.cob.vhd read-fail issue427.cob.vhd:48: the resolved signal 'sync' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them 
 NvcUnitCob/eopt/source1.cob.vhd read-fail source1.cob.vhd:29: the resolved signal 'x' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#22
 NvcUnitCob/lower/transfer1.cob.vhd read-fail transfer1.cob.vhd:28: the resolved signal 'd' has 2 drivers: read_uhdm does not model the std_logic resolution of several drivers, and would keep one of them (#

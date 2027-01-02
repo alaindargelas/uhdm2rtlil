@@ -2859,6 +2859,139 @@ void UhdmImporter::import_continuous_assign(const cont_assign* uhdm_assign) {
     // It is tried only for a target the plain import below could not write
     // (the guard after it): a static index keeps the plain connect.
     // `p` is the (empty) process to build; removed when the shape is not one.
+    // `g(col, row).f <= v` -- a field of an element of a MULTI-dimensional
+    // array of records with non-static indices (NvcUnit eopt/issue250).  Its
+    // 11.6 process drives the longest static prefix, the whole of `g`: the
+    // addressed element's field takes the value, everything else holds.  One
+    // case per index tuple (the array is small and its bounds static): each
+    // writes the bits the same target with those indices constant imports as,
+    // into `$0` of the array wire, which starts as the array and is the STa
+    // sync's update.  Declined (nothing built) unless every tuple imports as
+    // bits of one wire.
+    auto emit_vhdl_md_elem_field_write = [&](RTLIL::Process* p, RTLIL::CaseRule* root) -> bool {
+        if (!lhs_expr || lhs_expr->UhdmType() != uhdmhier_path || !uhdm_design) return false;
+        auto hp = any_cast<const hier_path*>(lhs_expr);
+        if (!hp->Path_elems() || hp->Path_elems()->size() != 2) return false;
+        auto vs = dynamic_cast<const var_select*>((*hp->Path_elems())[0]);
+        auto fr = dynamic_cast<const ref_obj*>((*hp->Path_elems())[1]);
+        if (!vs || !fr || !vs->Exprs() || vs->Exprs()->size() < 2) return false;
+        auto an = dynamic_cast<const array_net*>(vs->Actual_group());
+        if (!an || !an->Ranges() || an->Ranges()->size() != vs->Exprs()->size()) return false;
+        const size_t nd = vs->Exprs()->size();
+        std::vector<int> lo(nd), hi(nd);
+        long long tuples = 1;
+        for (size_t d = 0; d < nd; d++) {
+            const range* r = (*an->Ranges())[d];
+            if (!r->Left_expr() || !r->Right_expr()) return false;
+            bool sf = force_const_fold;
+            force_const_fold = true;
+            RTLIL::SigSpec l = import_expression(r->Left_expr());
+            RTLIL::SigSpec rr = import_expression(r->Right_expr());
+            force_const_fold = sf;
+            if (!l.is_fully_const() || !rr.is_fully_const() || !l.size() || !rr.size()) return false;
+            lo[d] = std::min(l.as_const().as_int(true), rr.as_const().as_int(true));
+            hi[d] = std::max(l.as_const().as_int(true), rr.as_const().as_int(true));
+            tuples *= hi[d] - lo[d] + 1;
+            if (tuples > 256) return false;
+        }
+        for (auto e : *vs->Exprs()) {
+            auto t = e->VpiType();
+            if (t == vpiPartSelect || t == vpiIndexedPartSelect || !dynamic_cast<const expr*>(e)) return false;
+        }
+        UHDM::Serializer* ser = uhdm_design->GetSerializer();
+        // The target bits of each tuple, imported with constant indices.
+        std::vector<std::vector<int>> keys;
+        std::vector<RTLIL::SigSpec> tbits;
+        RTLIL::Wire* base = nullptr;
+        std::vector<int> k(lo);
+        for (long long n = 0; n < tuples; n++) {
+            UHDM::var_select* nvs = ser->MakeVar_select();
+            nvs->VpiName(vs->VpiName());
+            nvs->VpiFullName(vs->VpiFullName());
+            nvs->Actual_group(const_cast<any*>(vs->Actual_group()));
+            nvs->VpiFile(vs->VpiFile()); nvs->VpiLineNo(vs->VpiLineNo()); nvs->VpiColumnNo(vs->VpiColumnNo());
+            UHDM::VectorOfexpr* ex = ser->MakeExprVec();
+            for (size_t d = 0; d < nd; d++) {
+                UHDM::constant* c = ser->MakeConstant();
+                c->VpiValue("INT:" + std::to_string(k[d]));
+                c->VpiDecompile(std::to_string(k[d]));
+                c->VpiConstType(vpiIntConst);
+                c->VpiSize(32);
+                c->VpiParent(nvs);
+                ex->push_back(c);
+            }
+            nvs->Exprs(ex);
+            UHDM::hier_path* nhp = ser->MakeHier_path();
+            nhp->VpiName(hp->VpiName());
+            nhp->VpiFullName(hp->VpiFullName());
+            nhp->VpiFile(hp->VpiFile()); nhp->VpiLineNo(hp->VpiLineNo()); nhp->VpiColumnNo(hp->VpiColumnNo());
+            nhp->VpiEndLineNo(hp->VpiEndLineNo()); nhp->VpiEndColumnNo(hp->VpiEndColumnNo());
+            UHDM::VectorOfany* pes = ser->MakeAnyVec();
+            pes->push_back(nvs);
+            pes->push_back(const_cast<ref_obj*>(fr));
+            nhp->Path_elems(pes);
+            nvs->VpiParent(nhp);
+            nhp->VpiParent(const_cast<cont_assign*>(uhdm_assign));
+            RTLIL::SigSpec t = import_expression(nhp);
+            if (t.size() == 0) return false;
+            for (auto& c : t.chunks()) {
+                if (!c.wire) return false;
+                if (!base) base = c.wire;
+                if (c.wire != base) return false;
+            }
+            if (!tbits.empty() && t.size() != tbits[0].size()) return false;
+            keys.push_back(k);
+            tbits.push_back(t);
+            for (size_t d = nd; d-- > 0;) {
+                if (++k[d] <= hi[d]) break;
+                k[d] = lo[d];
+            }
+        }
+        if (!base || !base->name.isPublic() || base->port_input) return false;
+        const int fw = tbits[0].size();
+        std::vector<RTLIL::SigSpec> idx;
+        for (auto e : *vs->Exprs()) {
+            RTLIL::SigSpec s = import_expression(any_cast<const expr*>(e));
+            if (s.size() == 0) return false;
+            if (s.size() < 32) s.extend_u0(32, is_expr_signed(any_cast<const expr*>(e)));
+            idx.push_back(s);
+        }
+        expression_context_width = fw;
+        RTLIL::SigSpec v = import_expression(rhs_expr);
+        expression_context_width = 0;
+        if (v.size() == 0) return false;
+        if (v.size() < fw) v.extend_u0(fw, false);
+        else if (v.size() > fw) v = v.extract(0, fw);
+        // Only the bits some tuple writes are staged: a bit no case writes
+        // (another field, `ao`) would be a `$0` = itself hold with no
+        // enable -- a combinational loop.  It is left undriven instead.
+        pool<int> wbits;
+        for (auto& t : tbits) for (auto b : t.bits()) wbits.insert(b.offset);
+        RTLIL::SigSpec held;
+        for (int o = 0; o < base->width; o++) if (wbits.count(o)) held.append(RTLIL::SigBit(base, o));
+        RTLIL::Wire* tw = module->addWire(NEW_ID, base->width);
+        RTLIL::SigSpec tws;
+        for (int o = 0; o < base->width; o++) if (wbits.count(o)) tws.append(RTLIL::SigBit(tw, o));
+        root->actions.push_back(RTLIL::SigSig(tws, held));
+        for (size_t n = 0; n < keys.size(); n++) {
+            RTLIL::SigSpec cond;
+            for (size_t d = 0; d < nd; d++)
+                cond.append(module->Eq(NEW_ID, idx[d], RTLIL::SigSpec(RTLIL::Const(keys[n][d], idx[d].size()))));
+            RTLIL::SigSpec all = cond.size() == 1 ? cond : module->ReduceAnd(NEW_ID, cond);
+            RTLIL::SigSpec dst;
+            for (auto b : tbits[n].bits()) dst.append(RTLIL::SigBit(tw, b.offset));
+            RTLIL::SwitchRule* sw = new RTLIL::SwitchRule;
+            sw->signal = all;
+            RTLIL::CaseRule* c = new RTLIL::CaseRule;
+            c->compare.push_back(RTLIL::SigSpec(RTLIL::State::S1));
+            c->actions.push_back(RTLIL::SigSig(dst, v));
+            sw->cases.push_back(c);
+            root->switches.push_back(sw);
+        }
+        p->syncs[0]->actions.push_back(RTLIL::SigSig(held, tws));
+        return true;
+    };
+
     auto lower_vhdl_elem_write_process = [&](RTLIL::Process* p) -> bool {
         if (!(lhs_expr && !is_net_decl_assign &&
               (lhs_expr->VpiType() == vpiBitSelect || lhs_expr->VpiType() == vpiVarSelect ||
@@ -2881,7 +3014,8 @@ void UhdmImporter::import_continuous_assign(const cont_assign* uhdm_assign) {
         if (lhs_expr->VpiType() == vpiHierPath) {
             auto hp = any_cast<const hier_path*>(lhs_expr);
             done = emit_dynamic_array_elem_field_write(hp, rhs_expr, nullptr, root) ||
-                   emit_dynamic_struct_field_bit_write(hp, rhs_expr, nullptr, root);
+                   emit_dynamic_struct_field_bit_write(hp, rhs_expr, nullptr, root) ||
+                   emit_vhdl_md_elem_field_write(p, root);
         } else {
             if (lhs_expr->VpiType() == vpiBitSelect)
                 done = emit_dynamic_unpacked_array_write(

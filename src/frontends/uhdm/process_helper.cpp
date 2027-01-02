@@ -1316,6 +1316,27 @@ void UhdmImporter::extract_assigned_signals(const any* stmt, std::vector<Assigne
                                 if (module->wire(RTLIL::escape_id(en)) || find_wire_in_scope(en)) {
                                     sig.name = en;
                                     sig.is_part_select = true;
+                                    // A DYNAMIC bit tail (`p(0)(i) <= '1'`) has no
+                                    // slice to stage: imported, the select READ
+                                    // the element into an anonymous temp, the
+                                    // process staged THAT, and the element was
+                                    // never written (constant 0).  The target is
+                                    // then the whole element.
+                                    if (vsel->Exprs()->size() == 2) {
+                                        const any* t1 = (*vsel->Exprs())[1];
+                                        if (t1 && t1->VpiType() != vpiPartSelect &&
+                                            t1->VpiType() != vpiIndexedPartSelect)
+                                            if (auto te = dynamic_cast<const expr*>(t1)) {
+                                                bool sf = force_const_fold;
+                                                force_const_fold = true;
+                                                RTLIL::SigSpec ts = import_expression(te);
+                                                force_const_fold = sf;
+                                                if (!ts.is_fully_const()) {
+                                                    sig.is_part_select = false;
+                                                    sig.lhs_expr = nullptr;
+                                                }
+                                            }
+                                    }
                                     signals.push_back(sig);
                                     log("extract_assigned_signals: Found assignment to var select of element '%s'\n",
                                         en.c_str());

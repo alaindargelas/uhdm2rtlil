@@ -1,0 +1,15 @@
+# Each write lands where it is addressed and the rest holds: after one step
+# with the index set, the addressed bits read what was written (the held
+# bits are latches; async2sync makes them provable).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top vhdl_cont_dyn_elem_tail_write
+proc; flatten; opt_clean
+select -assert-min 1 t:$dlatch
+async2sync
+sat -verify -seq 1 -set i 0 -prove o0[0] d
+sat -verify -seq 1 -set i 1 -prove o0[1] d
+sat -verify -seq 1 -prove op 2'b00
+sat -verify -seq 1 -set col 0 -set row 0 -prove og00 2'b01
+sat -verify -seq 1 -set col 0 -set row 1 -prove og01 dv
+sat -verify -seq 1 -set col 1 -set row 0 -prove og10 dv
+sat -verify -seq 1 -set col 1 -set row 1 -prove og11 dv

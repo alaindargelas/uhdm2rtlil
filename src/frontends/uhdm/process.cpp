@@ -23700,8 +23700,15 @@ bool UhdmImporter::emit_dynamic_unpacked_array_elem_write(
 bool UhdmImporter::emit_dynamic_tail_as_ifs(const UHDM::var_select* vs, const UHDM::any* rhs_any,
                                             RTLIL::Process* proc, RTLIL::CaseRule* case_rule) {
     if (!vs || !vs->Exprs() || vs->Exprs()->size() != 2 || !uhdm_design) return false;
+    // The write is an `assignment` of a process, or -- built into its 11.6
+    // process by import_continuous_assign -- a VHDL concurrent one
+    // (`p(0)(i) <= '1'`, NvcUnit eopt/arrayref1).
     auto asg = dynamic_cast<const UHDM::assignment*>(vs->VpiParent());
-    if (!asg || asg->Lhs() != vs || asg->Rhs() != rhs_any) return false;
+    auto ca = asg ? nullptr : dynamic_cast<const UHDM::cont_assign*>(vs->VpiParent());
+    if (asg ? (asg->Lhs() != vs || asg->Rhs() != rhs_any)
+            : (!ca || ca->Lhs() != vs || ca->Rhs() != rhs_any || !is_vhdl_source(ca)))
+        return false;
+    const UHDM::any* asg_loc = asg ? static_cast<const UHDM::any*>(asg) : ca;
     const UHDM::expr* sel = dynamic_cast<const UHDM::expr*>((*vs->Exprs())[1]);
     if (!sel || sel->VpiType() == vpiPartSelect || sel->VpiType() == vpiIndexedPartSelect) return false;
     std::string base_name = std::string(vs->VpiName());
@@ -23713,6 +23720,7 @@ bool UhdmImporter::emit_dynamic_tail_as_ifs(const UHDM::var_select* vs, const UH
     if (!ew || ew->width <= 0 || ew->width > 1024) return false;
     // The element's declared bit range: an array of single-range vectors.
     int lo = 0, hi = ew->width - 1;
+    bool desc = true;
     const UHDM::any* ag = vs->Actual_group();
     const UHDM::typespec* ets = nullptr;
     if (auto av = dynamic_cast<const UHDM::array_var*>(ag)) {
@@ -23728,9 +23736,24 @@ bool UhdmImporter::emit_dynamic_tail_as_ifs(const UHDM::var_select* vs, const UH
     } else {
         return false;
     }
+    // A vector element: a logic_typespec, or a VHDL bit_vector's bit_typespec.
+    const UHDM::VectorOfrange* eranges = nullptr;
     if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(ets)) {
-        if (lt->Elem_typespec() || !lt->Ranges() || lt->Ranges()->size() != 1) return false;
-        const UHDM::range* pr = (*lt->Ranges())[0];
+        if (lt->Elem_typespec()) return false;
+        eranges = lt->Ranges();
+    } else if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(ets)) {
+        eranges = bt->Ranges();
+    } else if (auto at = dynamic_cast<const UHDM::array_typespec*>(ets)) {
+        // A VHDL array of a resolved bit subtype (`r_bit_vector(1 downto
+        // 0)`, NvcUnit eopt/arrayref1): one bit per index, as the width
+        // check below confirms.
+        eranges = at->Ranges();
+    } else if (ets) {
+        return false;
+    }
+    if (ets) {
+        if (!eranges || eranges->size() != 1) return false;
+        const UHDM::range* pr = (*eranges)[0];
         bool sf = force_const_fold;
         force_const_fold = true;
         RTLIL::SigSpec l = import_expression(pr->Left_expr());
@@ -23740,13 +23763,51 @@ bool UhdmImporter::emit_dynamic_tail_as_ifs(const UHDM::var_select* vs, const UH
         lo = std::min(l.as_const().as_int(), r.as_const().as_int());
         hi = std::max(l.as_const().as_int(), r.as_const().as_int());
         if (hi - lo + 1 != ew->width) return false;
-    } else if (ets) {
-        return false;
+        desc = l.as_const().as_int() == hi;
+    }
+    if (ca) {
+        // The concurrent write's 11.6 process drives the whole element (its
+        // longest static prefix `p(0)`): the addressed bit takes the value
+        // and the others hold -- `$0` starts as the element, one case per
+        // bit overwrites its bit, and the STa sync updates the element, the
+        // shape proc_dlatch makes latches of.  The element index must be
+        // static; a dynamic one is not this shape.
+        if (!ets || !case_rule || !current_comb_process || current_comb_process->syncs.empty())
+            return false;
+        bool sf = force_const_fold;
+        force_const_fold = true;
+        RTLIL::SigSpec e0 = import_expression(any_cast<const expr*>((*vs->Exprs())[0]));
+        force_const_fold = sf;
+        if (e0.size() == 0 || !e0.is_fully_const()) return false;
+        RTLIL::Wire* tgt = module->wire(RTLIL::escape_id(
+            eb + "[" + std::to_string(e0.as_const().as_int()) + "]"));
+        if (!tgt || tgt->width != ew->width) return false;
+        RTLIL::SigSpec ssel = import_expression(sel);
+        RTLIL::SigSpec v = import_expression(any_cast<const expr*>(rhs_any));
+        if (ssel.size() == 0 || v.size() == 0) return false;
+        if (ssel.size() < 32) ssel.extend_u0(32, is_expr_signed(sel));
+        v = v.extract(0, 1);
+        RTLIL::Wire* tw = module->addWire(NEW_ID, tgt->width);
+        case_rule->actions.push_back(RTLIL::SigSig(RTLIL::SigSpec(tw), RTLIL::SigSpec(tgt)));
+        for (int k = lo; k <= hi; k++) {
+            const int off = desc ? k - lo : hi - k;
+            RTLIL::SigSpec eq = module->Eq(NEW_ID, ssel, RTLIL::SigSpec(RTLIL::Const(k, ssel.size())));
+            RTLIL::SwitchRule* sw = new RTLIL::SwitchRule;
+            sw->signal = eq;
+            RTLIL::CaseRule* c = new RTLIL::CaseRule;
+            c->compare.push_back(RTLIL::SigSpec(RTLIL::State::S1));
+            c->actions.push_back(RTLIL::SigSig(RTLIL::SigSpec(tw).extract(off, 1), v));
+            sw->cases.push_back(c);
+            case_rule->switches.push_back(sw);
+        }
+        current_comb_process->syncs[0]->actions.push_back(
+            RTLIL::SigSig(RTLIL::SigSpec(tgt), RTLIL::SigSpec(tw)));
+        return true;
     }
     UHDM::Serializer* ser = uhdm_design->GetSerializer();
     auto loc = [&](any* o) {
-        o->VpiFile(asg->VpiFile()); o->VpiLineNo(asg->VpiLineNo()); o->VpiColumnNo(asg->VpiColumnNo());
-        o->VpiEndLineNo(asg->VpiEndLineNo()); o->VpiEndColumnNo(asg->VpiEndColumnNo());
+        o->VpiFile(asg_loc->VpiFile()); o->VpiLineNo(asg_loc->VpiLineNo()); o->VpiColumnNo(asg_loc->VpiColumnNo());
+        o->VpiEndLineNo(asg_loc->VpiEndLineNo()); o->VpiEndColumnNo(asg_loc->VpiEndColumnNo());
     };
     UHDM::begin* blk = ser->MakeBegin();
     UHDM::VectorOfany* stmts = ser->MakeAnyVec();
@@ -23773,8 +23834,8 @@ bool UhdmImporter::emit_dynamic_tail_as_ifs(const UHDM::var_select* vs, const UH
         na->Lhs(nvs);
         nvs->VpiParent(na);
         na->Rhs(const_cast<any*>(rhs_any));
-        na->VpiOpType(asg->VpiOpType());
-        na->VpiBlocking(asg->VpiBlocking());
+        na->VpiOpType(asg ? asg->VpiOpType() : vpiAssignmentOp);
+        na->VpiBlocking(asg ? asg->VpiBlocking() : false);
         loc(na);
         UHDM::operation* eq = ser->MakeOperation();
         eq->VpiOpType(vpiEqOp);
@@ -23792,7 +23853,7 @@ bool UhdmImporter::emit_dynamic_tail_as_ifs(const UHDM::var_select* vs, const UH
         stmts->push_back(is);
     }
     blk->Stmts(stmts);
-    blk->VpiParent(const_cast<any*>(asg->VpiParent()));
+    blk->VpiParent(const_cast<any*>(asg_loc->VpiParent()));
     loc(blk);
     if (case_rule) import_statement_comb(blk, case_rule);
     else if (proc) import_statement_comb(blk, proc);
@@ -23937,10 +23998,18 @@ bool UhdmImporter::emit_dynamic_unpacked_array_partial_write(
                            (*any_cast<const UHDM::array_net*>(ag)->Nets())[0])) {
                 if (n0->Typespec()) ets = n0->Typespec()->Actual_typespec();
             }
-            const UHDM::logic_typespec* lt = dynamic_cast<const UHDM::logic_typespec*>(ets);
-            if (!lt || lt->Elem_typespec() || !lt->Ranges() || lt->Ranges()->size() != 1)
-                return false;
-            const UHDM::range* pr = (*lt->Ranges())[0];
+            // A logic vector, or a VHDL bit_vector's bit_typespec
+            // (`p(0)(1)` of an array of bit_vector(1 downto 0)).
+            const UHDM::VectorOfrange* eranges = nullptr;
+            if (auto lt = dynamic_cast<const UHDM::logic_typespec*>(ets)) {
+                if (!lt->Elem_typespec()) eranges = lt->Ranges();
+            } else if (auto bt = dynamic_cast<const UHDM::bit_typespec*>(ets)) {
+                eranges = bt->Ranges();
+            } else if (auto at = dynamic_cast<const UHDM::array_typespec*>(ets)) {
+                eranges = at->Ranges();   // a resolved-bit vector: one bit per index
+            }
+            if (!eranges || eranges->size() != 1) return false;
+            const UHDM::range* pr = (*eranges)[0];
             int lo, hi;
             if (!range_bounds(pr, lo, hi)) return false;
             if (hi - lo + 1 != ew->width || k < lo || k > hi) return false;
