@@ -3705,7 +3705,31 @@ void UhdmImporter::import_parameter(const any* uhdm_param) {
             const int xf0 = feval_x_folds_;
             if (vhdl_param) { if (vhdl_param_import_depth_++ == 0) vhdl_real_first_.clear(); }
             last_vhdl_array_result_dims_.clear();
-            RTLIL::SigSpec value_spec = import_expression(expr);
+            // An override actual Surelog left unfolded (`ResetValues[k]`, a
+            // bare `ResetValue` bound to the definition's parameter) names
+            // the INSTANTIATING scope's objects (#2603): fold it there, as
+            // the module name and the body's parameter pass do.  Read here,
+            // its names resolved in the child.
+            RTLIL::SigSpec value_spec;
+            {
+                const UHDM::param_assign* opa = nullptr;
+                const int et = expr->UhdmType();
+                if (current_instance && current_instance->Param_assigns() &&
+                    (et == uhdmref_obj || et == uhdmbit_select || et == uhdmvar_select ||
+                     et == uhdmpart_select || et == uhdmindexed_part_select))
+                    for (auto pa : *current_instance->Param_assigns())
+                        if (auto l = dynamic_cast<const UHDM::parameter*>(pa->Lhs()))
+                            if (std::string(l->VpiName()) == param_name) {
+                                if (pa->VpiOverriden() && pa->Rhs() &&
+                                    pa->Rhs()->UhdmType() == et)
+                                    opa = pa;
+                                break;
+                            }
+                if (opa)
+                    value_spec = fold_override_in_parent(current_instance, opa, param_name);
+            }
+            if (value_spec.empty())
+                value_spec = import_expression(expr);
             if (vhdl_param) vhdl_param_import_depth_--;
             const std::vector<VhdlDim> call_dims = last_vhdl_array_result_dims_;
             const bool call_reader_layout = last_vhdl_array_result_reader_layout_;
@@ -4575,6 +4599,16 @@ void UhdmImporter::import_instance(const module_inst* uhdm_inst) {
                         // collapsing to zeros (rp32 gpio SYS_IRQ='1 -> blackbox).
                         param_string += "\\" + param_name + "=s32'"
                             + encode_param_bits32(value_type, val_str);
+                        has_params = true;
+                    }
+                } else if (param->VpiOverriden()) {
+                    // A non-constant override actual (`.ResetValue(ResetValue)`
+                    // whose actual is the DEFINITION's parameter, #2603) folds
+                    // in the instantiating scope; without a value here every
+                    // such instance shared one paramod whatever it was passed.
+                    RTLIL::SigSpec v = fold_override_in_parent(uhdm_inst, param, param_name);
+                    if (!v.empty()) {
+                        param_string += "\\" + param_name + "=" + paramod_name_value(v.as_const());
                         has_params = true;
                     }
                 }

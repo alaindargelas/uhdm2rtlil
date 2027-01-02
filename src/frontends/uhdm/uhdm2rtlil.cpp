@@ -2858,6 +2858,102 @@ void UhdmImporter::discard_eval_module(RTLIL::Module* tmp) {
     design->remove(tmp);
 }
 
+// An OVERRIDE actual (`.ResetValue(ResetValues[k])`) is written in the
+// INSTANTIATING scope (LRM 23.10), so every name in it is the parent's.  When
+// Surelog leaves it unfolded, fold it here: in an isolated module SEEDED with
+// the instantiating module's parameter values, with the instantiating
+// instance as current_instance.  Imported in the CHILD instead, the
+// localparam the select names is re-derived by name there, and its own
+// parameters resolve to the child's: OpenTitan prim_count's `ResetValues =
+// {{Width{1'b1}} - ResetValue, ResetValue}` read the child flop's own
+// ResetValue, the self-reference Surelog reports as EL0542, and the secondary
+// counter reset to 0 (caliptra-ss otp_ctrl, #2603).  The modname and the body
+// both use this, so they cannot disagree.  Empty when it does not fold to a
+// defined constant.
+RTLIL::SigSpec UhdmImporter::fold_override_in_parent(const UHDM::module_inst* child,
+        const UHDM::param_assign* pa, const std::string& param_name) {
+    if (!child || !pa || !pa->Rhs()) return RTLIL::SigSpec();
+    // A RELAYED override (`pflop #(.ResetValue(ResetValues[1]))` whose body
+    // passes `.ResetValue(ResetValue)` on to gflop): Surelog hands the
+    // grandchild a copy of the expression whose parent is the INTERMEDIATE
+    // instance's param_assign.  It is written where that one is, so fold it
+    // there.
+    if (auto rp = dynamic_cast<const UHDM::param_assign*>(pa->Rhs()->VpiParent()))
+        if (rp != pa)
+            if (auto m2 = dynamic_cast<const UHDM::module_inst*>(rp->VpiParent()))
+                if (m2 != child && rp->VpiOverriden()) {
+                    std::string n2 = rp->Lhs() ? std::string(rp->Lhs()->VpiName()) : param_name;
+                    return fold_override_in_parent(m2, rp, n2);
+                }
+    // A localparam is never an override, whatever VpiOverriden says (Surelog
+    // sets it on cnt's `ResetValues`, whose value depends on the module's own
+    // Width): it is the module's own, folded in its own scope.
+    if (auto lp = dynamic_cast<const UHDM::parameter*>(pa->Lhs()))
+        if (lp->VpiLocalParam()) return RTLIL::SigSpec();
+    const UHDM::module_inst* pmi = nullptr;
+    for (const UHDM::any* pp = child->VpiParent(); pp; pp = pp->VpiParent())
+        if ((pmi = dynamic_cast<const UHDM::module_inst*>(pp))) break;
+    auto pit = pmi ? inst_to_modname_.find(pmi) : inst_to_modname_.end();
+    RTLIL::Module* pmod = (pit != inst_to_modname_.end())
+        ? design->module(RTLIL::escape_id(pit->second)) : nullptr;
+    if (!pmod) return RTLIL::SigSpec();
+    // A bare reference to one of the instantiating module's parameters is
+    // that module's value: importing it would chase the parameter's own,
+    // possibly unfolded, expression (`ResetValues[1]`) in the wrong scope.
+    // (UhdmType, not a cast: bit_select and the other selects derive from ref_obj.)
+    if (pa->Rhs()->UhdmType() == uhdmref_obj) {
+        auto ro = static_cast<const UHDM::ref_obj*>(pa->Rhs());
+        // Only a parameter that HAS a value: one declared with no default
+        // (`parameter els_4k_p`, never overridden) has a param_assign with no
+        // RHS, and the module keeps a placeholder for it that is not its
+        // value -- in the name it gave the child `els_p=0` while the body
+        // sized by the child's default (valueless_param_ref_not_a_signal).
+        // It stays out of the name, as it was before #2603.
+        bool has_value = false;
+        if (pmi->Param_assigns())
+            for (auto ppa : *pmi->Param_assigns())
+                if (ppa->Lhs() && ppa->Lhs()->VpiName() == ro->VpiName()) {
+                    has_value = ppa->Rhs() != nullptr;
+                    break;
+                }
+        if (!has_value) return RTLIL::SigSpec();
+        auto it = pmod->parameter_default_values.find(uid(RTLIL::escape_id(std::string(ro->VpiName()))));
+        if (it != pmod->parameter_default_values.end()) {
+            const RTLIL::Const& c = it->second;
+            if (c.size() > 0 && RTLIL::SigSpec(c).is_fully_def()) {
+                uhdm_trace("UHDM: override '%s' of %s is %s's own parameter: %s\n",
+                    param_name.c_str(), std::string(child->VpiFullName()).c_str(),
+                    log_id(pmod->name), c.as_string().c_str());
+                return RTLIL::SigSpec(c);
+            }
+        }
+        return RTLIL::SigSpec();
+    }
+    RTLIL::Module* saved_m = this->module;
+    const UHDM::module_inst* saved_ci = current_instance;
+    const UHDM::module_inst* saved_oc = override_eval_child_;
+    bool saved_fcf = force_const_fold;
+    this->module = design->addModule(NEW_ID);
+    for (auto& kv : pmod->parameter_default_values) {
+        this->module->avail_parameters(kv.first);
+        this->module->parameter_default_values[kv.first] = kv.second;
+    }
+    current_instance = pmi;
+    force_const_fold = true;
+    override_eval_child_ = param_assign_is_override(child, param_name, pa->Rhs()) ? child : nullptr;
+    RTLIL::SigSpec v = import_expression(any_cast<const UHDM::expr*>(pa->Rhs()));
+    override_eval_child_ = saved_oc;
+    force_const_fold = saved_fcf;
+    current_instance = saved_ci;
+    discard_eval_module(this->module);
+    this->module = saved_m;
+    if (!(v.is_fully_const() && v.is_fully_def() && v.size() > 0)) return RTLIL::SigSpec();
+    uhdm_trace("UHDM: override '%s' of %s folded in the instantiating scope %s: %s\n",
+        param_name.c_str(), std::string(child->VpiFullName()).c_str(),
+        pmod->name.str().c_str(), v.as_const().as_string().c_str());
+    return v;
+}
+
 // Is `pname = rhs` on `inst` an OVERRIDE (written by the instantiating
 // parent) rather than the definition's default?  Surelog leaves
 // param_assign::VpiOverriden unset, so compare against the definition's own
@@ -3152,6 +3248,23 @@ void UhdmImporter::import_module_hierarchy(const module_inst* uhdm_module, bool 
                             param_signature += param_signature_value(vs2.as_const());
                             uhdm_trace("UHDM: Added evaluated parameter %s=%d to signature\n",
                                 param_name.c_str(), vs2.as_int());
+                        }
+                    } else if (param_assign->VpiOverriden() &&
+                               (param_assign->Rhs()->UhdmType() == uhdmref_obj ||
+                                param_assign->Rhs()->UhdmType() == uhdmbit_select ||
+                                param_assign->Rhs()->UhdmType() == uhdmvar_select ||
+                                param_assign->Rhs()->UhdmType() == uhdmpart_select ||
+                                param_assign->Rhs()->UhdmType() == uhdmindexed_part_select)) {
+                        // An override Surelog left as a reference or a select
+                        // (`.ResetValue(ResetValue)`, `.ResetValue(ResetValues[k])`)
+                        // folds in the instantiating scope, as the module name
+                        // and the cell type do (#2603); with no value here the
+                        // instances collapse to one signature.
+                        RTLIL::SigSpec vsr = fold_override_in_parent(uhdm_module, param_assign, param_name);
+                        if (!vsr.empty()) {
+                            param_signature += param_signature_value(vsr.as_const());
+                            uhdm_trace("UHDM: Added override parameter %s=%s to signature\n",
+                                param_name.c_str(), vsr.as_const().as_string().c_str());
                         }
                     } else if (param_assign->Rhs()->UhdmType() == uhdmoperation) {
                         // Struct/array PATTERN or concat override RHS that
@@ -6474,6 +6587,17 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                             param_string += "\\" + param_name + "="
                                 + paramod_name_value(vs2.as_const());
                         }
+                    } else if (param_assign->Rhs()->UhdmType() == uhdmref_obj &&
+                               param_assign->VpiOverriden()) {
+                        // An override Surelog left as a bare reference
+                        // (`.ResetValue(ResetValue)` bound to the DEFINITION's
+                        // parameter, #2603): fold it where it is written, or
+                        // every such instance shares one $paramod.  The cell
+                        // type (module.cpp import_instance) folds it the same way.
+                        RTLIL::SigSpec vr = fold_override_in_parent(uhdm_module, param_assign, param_name);
+                        if (!vr.empty())
+                            param_string += "\\" + param_name + "="
+                                + paramod_name_value(vr.as_const());
                     } else if (param_assign->Rhs()->UhdmType() == uhdmoperation ||
                                param_assign->Rhs()->UhdmType() == uhdmvar_select ||
                                param_assign->Rhs()->UhdmType() == uhdmbit_select ||
@@ -6506,6 +6630,12 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                         // signature builder does -- the two MUST agree, or the
                         // cell type `$paramod\leaf\W=4` names a module that
                         // was imported as plain `\leaf` at its default width.
+                        // An override folds in the instantiating scope,
+                        // as the body applies it (#2603).
+                        RTLIL::SigSpec vs5;
+                        if (param_assign->VpiOverriden())
+                            vs5 = fold_override_in_parent(uhdm_module, param_assign, param_name);
+                        if (vs5.empty()) {
                         RTLIL::Module* saved_m = this->module;
                         this->module = design->addModule(NEW_ID);
                         bool saved_fcf5 = force_const_fold;
@@ -6513,12 +6643,13 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                         const module_inst* saved_oc5 = override_eval_child_;
                         override_eval_child_ = param_assign_is_override(uhdm_module, param_name, param_assign->Rhs())
                                                    ? uhdm_module : nullptr;
-                        RTLIL::SigSpec vs5 = this->import_expression(
+                        vs5 = this->import_expression(
                             any_cast<const expr*>(param_assign->Rhs()));
                         override_eval_child_ = saved_oc5;
                         force_const_fold = saved_fcf5;
                         discard_eval_module(this->module);
                         this->module = saved_m;
+                        }
                         if (vs5.is_fully_const() && vs5.size() > 0) {
                             param_string += "\\" + param_name + "="
                                 + paramod_name_value(vs5.as_const());
@@ -6805,6 +6936,25 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                     // reeval_stamped_param_assign).
                     auto rhs_expr = any_cast<const expr*>(param_assign->Rhs());
                     RTLIL::SigSpec value_spec;
+                    // An override Surelog left unfolded is folded in the
+                    // INSTANTIATING scope, as the modname is (#2603); the
+                    // child-scope import below resolves its names in the
+                    // child.
+                    const bool sel_override = rhs_expr && param_assign->VpiOverriden() &&
+                        (rhs_expr->UhdmType() == uhdmoperation ||
+                         rhs_expr->UhdmType() == uhdmvar_select ||
+                         rhs_expr->UhdmType() == uhdmbit_select ||
+                         rhs_expr->UhdmType() == uhdmpart_select ||
+                         rhs_expr->UhdmType() == uhdmindexed_part_select ||
+                         // `.ResetValue(ResetValue)` whose actual is the
+                         // DEFINITION's parameter: read in the child it is
+                         // the child's own default.
+                         rhs_expr->UhdmType() == uhdmref_obj);
+                    bool override_folded = false;
+                    if (sel_override) {
+                        value_spec = fold_override_in_parent(uhdm_module, param_assign, param_name);
+                        override_folded = !value_spec.empty();
+                    }
                     bool suspicious_stamp = rhs_expr &&
                         (rhs_expr->UhdmType() == uhdmpacked_array_var ||
                          rhs_expr->UhdmType() == uhdmstruct_var);
@@ -6900,6 +7050,7 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                     // Surelog cannot fold).  Evaluated in the child it was "not
                     // found" and every partition's DataDefault became all X.
                     // Retry in the parent RTLIL module / instance.
+                    bool parent_retry_ok = false;
                     if (rhs_expr && param_assign->VpiOverriden() &&
                         !(value_spec.is_fully_const() && value_spec.is_fully_def()) &&
                         rhs_expr->UhdmType() != uhdmconstant) {
@@ -6926,6 +7077,7 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                                 uhdm_trace("UHDM: parameter '%s' override evaluated in parent %s\n",
                                     param_name.c_str(), pmod->name.str().c_str());
                                 value_spec = pv;
+                                parent_retry_ok = true;
                             }
                         }
                     }
@@ -6961,6 +7113,21 @@ void UhdmImporter::import_module(const module_inst* uhdm_module) {
                             param_value = RTLIL::Const(std::stoi(iv), 32);
                             have_value = true;
                         }
+                    } else if (override_folded) {
+                        param_value = value_spec.as_const();
+                        have_value = true;
+                    } else if (sel_override && !parent_retry_ok &&
+                               rhs_expr->UhdmType() != uhdmoperation && rhs_expr->UhdmType() != uhdmref_obj &&
+                               value_spec.is_fully_const() && value_spec.size() > 0) {
+                        // The override did not fold in the instantiating
+                        // scope, and the value left is the CHILD-scope
+                        // import's: its names resolved in the child, the
+                        // very self-reference Surelog reports as EL0542.
+                        log_error("UHDM: parameter '%s' of instance %s: its override does not "
+                                  "fold in the instantiating scope (%s:%d), and the value "
+                                  "read in the instance's own scope is not the override's (#2603)\n",
+                                  param_name.c_str(), std::string(uhdm_module->VpiFullName()).c_str(),
+                                  std::string(param_assign->VpiFile()).c_str(), param_assign->VpiLineNo());
                     } else if (rhs_expr &&
                                rhs_expr->UhdmType() == uhdmoperation &&
                                param_assign->VpiOverriden()) {

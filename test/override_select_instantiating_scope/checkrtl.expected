@@ -1,0 +1,29 @@
+==== checkrtl report ====
+
+Clocks: 1 domain, 10 flip-flop bits
+  clk_i                        10 flip-flop bits (10 on the clock itself)
+
+Resets: 1 asynchronous, 0 synchronous
+  rst_ni                       10 flip-flop bits (asynchronous, active low)
+
+Violations: 4
+
+  unused: a signal that is driven but never read, or not connected at all
+    1. cnt#(Width=4,ResetValue=0).rv_o [3:1]  [unused]  dut.sv:34.68-34.72
+        output port is not read by any instance of the module (3 bits); driven by: port rv_o[1] of
+        cell gen_cnts[0].u_cnt_flop (pflop#(Width=4,ResetValue=0))
+    2. cnt#(Width=4,ResetValue=0).rv_o [7:5]  [unused]  dut.sv:34.68-34.72
+        output port is not read by any instance of the module (3 bits); driven by: port rv_o[1] of
+        cell gen_cnts[1].u_cnt_flop (pflop#(Width=4,ResetValue=15))
+    3. part_buf#(Info=16).rv [3:1]  [unused]  dut.sv:47.32-47.34
+        wire is driven but never used (3 bits); driven by: port rv_o[1] of cell u_prim_count
+        (cnt#(Width=4,ResetValue=0))
+    4. part_buf#(Info=16).rv [7:5]  [unused]  dut.sv:47.32-47.34
+        wire is driven but never used (3 bits); driven by: port rv_o[5] of cell u_prim_count
+        (cnt#(Width=4,ResetValue=0))
+
+Summary
+  rule           violations   waived
+  unused                  4        0
+  total                   4        0
+==== end of checkrtl report ====

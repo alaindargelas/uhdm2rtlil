@@ -1,0 +1,7 @@
+# #2603: partition 0 (size 1, CntWidth 1) has ResetValues = {1, 0}: its
+# secondary flop resets to 1.  rv_o is each counter's bit 0 of ResetValue,
+# {p1 sec, p1 pri, p0 sec, p0 pri} = {1, 0, 1, 0} (p1: CntWidth 4, 4'hf / 0).
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc; flatten; opt; async2sync
+sat -seq 1 -verify -prove rv_o 4'b1010

@@ -936,6 +936,9 @@ struct UhdmImporter {
     // Delete a module that only existed to fold an expression in isolation,
     // dropping every cached pointer to the wires it owned first.
     void discard_eval_module(RTLIL::Module* tmp);
+    // Fold an override actual in the INSTANTIATING scope (#2603).
+    RTLIL::SigSpec fold_override_in_parent(const UHDM::module_inst* child,
+            const UHDM::param_assign* pa, const std::string& param_name);
     // A VHDL select WRITE's bits are found by the read path on a PROBE wire
     // standing in for the base (#2498).  A probe the read left unused is
     // reused by the next write of that width and removed with the others at

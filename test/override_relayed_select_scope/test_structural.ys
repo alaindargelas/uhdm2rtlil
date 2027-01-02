@@ -1,0 +1,6 @@
+# #2603: ResetValues = {1 - 0, 0} = 2'b10, so u_hi resets to 1 and u_lo to 0.
+read_uhdm slpp_all/surelog.uhdm
+hierarchy -check -top dut
+proc; flatten; opt; async2sync
+sat -seq 1 -verify -prove rv_o 2'b10
+sat -seq 1 -verify -set rst_ni 0 -prove q_o 2'b10
